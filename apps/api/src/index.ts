@@ -58,6 +58,16 @@ startScheduling();
 startDailyDigest();
 startAnomalyMonitor();
 
+// Optional plugins: a .mjs file in ./plugins that exports start() is loaded at boot.
+// Deleting a plugin file is always safe: the app simply starts without it.
+try {
+  const pluginName = "aiNetwork";
+  const plugin = await import(`./plugins/${pluginName}.mjs`);
+  await plugin.start?.({ httpServer });
+} catch (err) {
+  logger.warn({ err }, "optional plugin not loaded");
+}
+
 httpServer.listen(port, (err?: Error) => {
   if (err) {
     logger.error({ err }, "Error listening on port");
