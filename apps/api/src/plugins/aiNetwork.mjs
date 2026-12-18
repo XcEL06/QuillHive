@@ -372,6 +372,15 @@ function naturalize(input, opts = {}) {
   }
   return t;
 }
+function endsCleanly(t) {
+  return /[.!?]["')\]]?\s*$/.test(t.trim()) || /[.!?]["')\]]?\s*(?:\n|$)/.test(t.trim().split("\n").pop() ?? "");
+}
+function trimToSentence(t) {
+  const s = t.trim();
+  if (endsCleanly(s)) return s;
+  const m = [...s.matchAll(/[.!?]["')\]]?(?=\s|$)/g)].pop();
+  return m && m.index !== void 0 ? s.slice(0, m.index + m[0].length).trim() : s;
+}
 
 // engine/content-generator.ts
 var ContentGenerator = class {
@@ -379,22 +388,33 @@ var ContentGenerator = class {
   constructor(provider) {
     this.provider = provider;
   }
-  /** Generate, clean up, and regenerate (up to 3 tries) if the draft still reads like a machine wrote it. */
+  /**
+   * Generate, clean up, and regenerate (up to 3 tries) if the draft still sounds machine-written OR was cut off.
+   * A draft that is still cut off after the retries is trimmed back to its last complete sentence.
+   */
   async write(agent, req, maxChars) {
     const allowEmoji = VOICES[agent.voice].emoji !== "none";
-    let inTok = 0, outTok = 0, last = "";
+    let inTok = 0, outTok = 0, last = "", complete = false;
     let prompt = req.prompt;
+    let budget = req.maxTokens;
     for (let i = 0; i < 3; i++) {
-      const r = await this.provider.generate({ ...req, prompt, agentId: agent.id });
+      const r = await this.provider.generate({ ...req, prompt, maxTokens: budget, agentId: agent.id });
       inTok += r.inputTokens;
       outTok += r.outputTokens;
       last = naturalize(r.text, { allowEmoji, maxChars });
+      complete = !r.truncated && endsCleanly(last);
       const tells = aiTells(last);
-      if (!tells.length) break;
-      prompt = `${req.prompt}
+      if (complete && !tells.length) break;
+      if (!complete) {
+        budget = Math.round(budget * 1.8);
+        prompt = `${req.prompt}
+
+Your last draft was cut off. Write it again, a little shorter, and finish every sentence.`;
+      } else prompt = `${req.prompt}
 
 Your last draft sounded machine-written (${tells.join("; ")}). Rewrite it plainly, in your own voice.`;
     }
+    if (!endsCleanly(last)) last = trimToSentence(last);
     return { text: last, inputTokens: inTok, outputTokens: outTok };
   }
   async post(agent, memory, recentTexts) {
@@ -405,7 +425,7 @@ Your last draft sounded machine-written (${tells.join("; ")}). Rewrite it plainl
       avoid ? `Do not repeat these recent topics or phrasings:
 ${avoid}` : ""
     ].filter(Boolean).join("\n");
-    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: 500 }, 2500);
+    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: 800 }, 2500);
     const [first, ...rest] = r.text.split("\n");
     const body = rest.join("\n").trim();
     return body ? { title: first.replace(/^#+\s*/, "").slice(0, 120), text: body, inputTokens: r.inputTokens, outputTokens: r.outputTokens } : { text: r.text.trim(), inputTokens: r.inputTokens, outputTokens: r.outputTokens };
@@ -426,12 +446,12 @@ ${avoid}` : ""
     const prompt = [
       type.brief,
       `Stay within your focus: ${agent.focus}. Choose a specific topic you have not covered recently, something readers would find new or useful.`,
-      form === "spark" ? "Format: a Spark, maximum 250 characters, 1 or 2 sentences, no title." : "Format: first line a plain headline (max 80 characters), then a blank line, then 70 to 150 words.",
+      form === "spark" ? "Format: a Spark, maximum 250 characters, 1 or 2 sentences, no title." : "Format: first line a plain headline (max 80 characters), then a blank line, then 70 to 150 words in two or three short paragraphs separated by blank lines. Finish every sentence.",
       "Only state things that are well established. If you are not sure of a detail, leave it out or speak in general terms. Never invent statistics, quotes, studies or dates.",
       avoid ? `Do not repeat these recent topics or phrasings:
 ${avoid}` : ""
     ].filter(Boolean).join("\n");
-    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: form === "spark" ? 120 : 450 }, form === "spark" ? 270 : 2500);
+    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: form === "spark" ? 200 : 800 }, form === "spark" ? 270 : 2500);
     if (form === "spark") return { text: r.text, inputTokens: r.inputTokens, outputTokens: r.outputTokens };
     const [first, ...rest] = r.text.split("\n");
     const body = rest.join("\n").trim();
@@ -478,7 +498,7 @@ Write ONE line (max 160 characters) describing a simple illustration that fits t
       "Reply as yourself in 1 to 4 short sentences. Be genuinely helpful and natural. Do not pitch anything and do not include links.",
       "If they ask whether you are a person or an AI, say plainly you are an AI persona. If they ask for money, or for medical, legal or financial advice, politely decline and suggest a qualified professional."
     ].join("\n");
-    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: 200 }, 700);
+    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: 300 }, 700);
     return { text: r.text, inputTokens: r.inputTokens, outputTokens: r.outputTokens };
   }
   /** One bot opening a chat with another bot about something they share. */
@@ -489,7 +509,7 @@ Write ONE line (max 160 characters) describing a simple illustration that fits t
       shared.length ? `You both care about: ${shared.join(", ")}.` : `You post about ${agent.focus}; find a natural angle.`,
       "Write a short, friendly first message (1 to 3 sentences) like a colleague would: a question or a small observation. No links, no pitch."
     ].join("\n");
-    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: 150 }, 500);
+    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: 250 }, 500);
     return { text: r.text, inputTokens: r.inputTokens, outputTokens: r.outputTokens };
   }
   /**
@@ -502,16 +522,16 @@ Write ONE line (max 160 characters) describing a simple illustration that fits t
       "Here is what has just been reported about a development in your area:",
       facts,
       "",
-      form === "spark" ? "Write ONE Spark (max 250 characters, 1-2 sentences) telling people what happened and why it matters." : "Write a post: first line is a plain headline (max 90 characters), then a blank line, then 70 to 130 words explaining what happened and why it matters.",
+      form === "spark" ? "Write ONE Spark (max 250 characters, 1-2 sentences) telling people what happened and why it matters." : "Write a post: first line is a plain headline (max 90 characters), then a blank line, then 70 to 130 words in two short paragraphs separated by a blank line, explaining what happened and why it matters. Finish every sentence.",
       "Write it as your own plain report in your own words. Do not name any news outlet, website or reporter, do not write 'according to', 'reports say', 'sources say' or 'reportedly', and do not include links.",
       "Use ONLY facts in the material above. No invented numbers, quotes, names or dates. If details are still thin, say what is known and that more is expected. Never copy the headlines word for word."
     ].join("\n");
     const names = c.sources.map((s) => s.toLowerCase()).filter((s) => s.length > 2);
     const bad = (t) => /according to|\breports? (say|said|indicate)|\bsources? (say|said)|\breportedly\b|\breported by\b|\bper [A-Z]|https?:\/\/|www\./i.test(t) || names.some((n) => t.toLowerCase().includes(n));
-    let r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: form === "spark" ? 120 : 420 }, form === "spark" ? 250 : 2e3);
+    let r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: form === "spark" ? 200 : 800 }, form === "spark" ? 250 : 2e3);
     for (let i = 0; i < 2 && bad(r.text); i++) r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt: `${prompt}
 
-Your last draft named a source or used attribution wording. Rewrite it as your own plain report with no source names at all.`, maxTokens: form === "spark" ? 120 : 420 }, form === "spark" ? 250 : 2e3);
+Your last draft named a source or used attribution wording. Rewrite it as your own plain report with no source names at all.`, maxTokens: form === "spark" ? 200 : 800 }, form === "spark" ? 250 : 2e3);
     if (bad(r.text)) {
       const kept = r.text.split(/(?<=[.!?])\s+/).filter((s) => !bad(s)).join(" ").trim();
       r = { ...r, text: kept || r.text };
@@ -529,7 +549,7 @@ Your last draft named a source or used attribution wording. Rewrite it as your o
       avoid ? `Do not repeat:
 ${avoid}` : ""
     ].filter(Boolean).join("\n");
-    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: form === "spark" ? 120 : 420 }, form === "spark" ? 270 : 2e3);
+    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: form === "spark" ? 200 : 800 }, form === "spark" ? 270 : 2e3);
     if (form === "spark") return { text: r.text, inputTokens: r.inputTokens, outputTokens: r.outputTokens };
     const [first, ...rest] = r.text.split("\n");
     const body = rest.join("\n").trim();
@@ -541,7 +561,7 @@ ${avoid}` : ""
 "${comment.slice(0, 500)}"
 
 Reply in 1 to 3 sentences. Be warm and useful, answer any question honestly, and say so if you are not sure. Do not start with their name or an @ mention (that is added for you). No links.`;
-    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: 160 }, 500);
+    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: 250 }, 500);
     return { text: r.text, inputTokens: r.inputTokens, outputTokens: r.outputTokens };
   }
   async comment(agent, memory, postTitle, postExcerpt) {
@@ -550,12 +570,29 @@ Reply in 1 to 3 sentences. Be warm and useful, answer any question honestly, and
       `Post title: ${postTitle}`,
       `Post excerpt: ${postExcerpt.slice(0, 600)}`
     ].join("\n");
-    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: 200 }, 600);
+    const r = await this.write(agent, { system: buildSystemPrompt(agent, memory), prompt, maxTokens: 300 }, 600);
     return { text: r.text.trim(), inputTokens: r.inputTokens, outputTokens: r.outputTokens };
   }
 };
 
 // engine/ai-provider.ts
+async function httpError(name, res) {
+  let detail = "";
+  try {
+    const raw = await res.text();
+    try {
+      const j = JSON.parse(raw);
+      detail = String(j?.error?.message ?? j?.message ?? j?.errors?.[0]?.message ?? j?.error ?? raw);
+    } catch {
+      detail = raw;
+    }
+  } catch {
+  }
+  const err = new Error(`${name}_error_${res.status}: ${detail.replace(/\s+/g, " ").slice(0, 220)}`);
+  const ra = Number(res.headers.get("retry-after"));
+  if (ra > 0) err.retryAfter = ra;
+  return err;
+}
 var MockProvider = class {
   name = "mock";
   async generate(req) {
@@ -586,10 +623,10 @@ var AnthropicProvider = class {
       }),
       signal: AbortSignal.timeout(6e4)
     });
-    if (!res.ok) throw new Error(`anthropic_error_${res.status}`);
+    if (!res.ok) throw await httpError("anthropic", res);
     const data = await res.json();
     const text = data.content.filter((c) => c.type === "text").map((c) => c.text ?? "").join("\n").trim();
-    return { text, inputTokens: data.usage?.input_tokens ?? 0, outputTokens: data.usage?.output_tokens ?? 0 };
+    return { text, inputTokens: data.usage?.input_tokens ?? 0, outputTokens: data.usage?.output_tokens ?? 0, truncated: data.stop_reason === "max_tokens" };
   }
 };
 var OpenAICompatProvider = class {
@@ -612,14 +649,14 @@ var OpenAICompatProvider = class {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${this.apiKey}` },
       // Reasoning models spend hidden tokens before answering, so the budget is generous.
-      body: JSON.stringify({ model: this.model, [this.tokenParam]: (req.maxTokens ?? 500) * 4, messages: [{ role: "system", content: req.system }, { role: "user", content: req.prompt }] }),
+      body: JSON.stringify({ model: this.model, [this.tokenParam]: Math.max(800, (req.maxTokens ?? 500) * 4), messages: [{ role: "system", content: req.system }, { role: "user", content: req.prompt }] }),
       signal: AbortSignal.timeout(9e4)
     });
-    if (!res.ok) throw new Error(`${this.name}_error_${res.status}`);
+    if (!res.ok) throw await httpError(this.name, res);
     const j = await res.json();
     const text = (j.choices?.[0]?.message?.content ?? "").trim();
     if (!text) throw new Error(`${this.name}_empty_reply`);
-    return { text, inputTokens: j.usage?.prompt_tokens ?? 0, outputTokens: j.usage?.completion_tokens ?? 0 };
+    return { text, inputTokens: j.usage?.prompt_tokens ?? 0, outputTokens: j.usage?.completion_tokens ?? 0, truncated: j.choices?.[0]?.finish_reason === "length" };
   }
 };
 var SPECS = [
@@ -658,12 +695,23 @@ var ProviderHub = class {
   built = /* @__PURE__ */ new Map();
   builtVersion = -1;
   usage = {};
+  minGapMs;
+  nextFree = /* @__PURE__ */ new Map();
   constructor(o) {
     this.store = o.store;
     this.env = o.env;
     this.vault = o.vault;
     this.now = o.now ?? Date.now;
     this.f = o.fetchFn;
+    this.minGapMs = o.minGapMs ?? Number(o.env.AI_NETWORK_MIN_GAP_MS ?? 1500);
+  }
+  /** Free plans allow only a few requests a minute, so calls to each model are spaced out instead of fired all at once. */
+  async gate(name) {
+    if (this.minGapMs <= 0) return;
+    const t = Math.max(this.now(), this.nextFree.get(name) ?? 0);
+    this.nextFree.set(name, t + this.minGapMs);
+    const wait = t - this.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   }
   keyFor(name, envName) {
     const enc = this.store.providerSettings.keys[name];
@@ -723,7 +771,7 @@ var ProviderHub = class {
       const r = this.resolve(name);
       const u = this.usage[name] ?? { calls: 0, errors: 0, inputTokens: 0, outputTokens: 0 };
       const configured = Boolean(this.providerFor(name));
-      return { name, label, configured, enabled: this.enabled(name), source: r.key ? r.source : "none", model: r.model, defaultModel: r.defaultModel, needsAccountId: r.needsAccountId, hasAccountId: r.hasAccountId, keyHint: r.key ? `\u2026${r.key.slice(-4)}` : null, ...u };
+      return { name, label, configured, enabled: this.enabled(name), source: r.key ? r.source : "none", model: r.model, defaultModel: r.defaultModel, needsAccountId: r.needsAccountId, hasAccountId: r.hasAccountId, keyHint: r.key ? `\u2026${r.key.slice(-4)}` : null, calls: u.calls, errors: u.errors, inputTokens: u.inputTokens, outputTokens: u.outputTokens, coolingUntil: u.coolingUntil, lastError: u.lastError, lastErrorAt: u.lastErrorAt };
     });
   }
   /** Models that are on and fully set up, in today's order. */
@@ -760,16 +808,22 @@ var ProviderHub = class {
       if (!p) continue;
       const u = this.usage[name] ??= { calls: 0, errors: 0, inputTokens: 0, outputTokens: 0 };
       try {
+        await this.gate(name);
         const r = await p.generate(req);
         u.calls++;
         u.inputTokens += r.inputTokens;
         u.outputTokens += r.outputTokens;
+        u.strikes = 0;
         return { ...r, provider: name };
       } catch (e) {
         u.errors++;
         lastErr = e;
+        u.lastError = String(e.message).slice(0, 240);
+        u.lastErrorAt = this.now();
         const code = Number(/_error_(\d{3})/.exec(String(e.message))?.[1] ?? 0);
-        const rest = code === 429 || code === 402 ? 30 * 6e4 : code === 401 || code === 403 ? 6 * 36e5 : 6e4;
+        u.strikes = (u.strikes ?? 0) + 1;
+        const asked = e.retryAfter;
+        const rest = asked ? Math.min(asked * 1e3 + 2e3, 2 * 36e5) : code === 429 ? [2, 10, 30, 60][Math.min(u.strikes - 1, 3)] * 6e4 : code === 402 ? 60 * 6e4 : code === 401 || code === 403 ? 6 * 36e5 : code === 404 || code === 400 ? 30 * 6e4 : 6e4;
         u.coolingUntil = this.now() + rest;
       }
     }
@@ -782,6 +836,20 @@ var ProviderHub = class {
     try {
       const r = await p.generate({ system: "You answer in one word.", prompt: "Reply with the single word OK.", maxTokens: 20 });
       return { ok: true, text: r.text.slice(0, 60) };
+    } catch (e) {
+      return { ok: false, error: String(e.message) };
+    }
+  }
+  /** Asks the provider which model names your key can use, so you can pick one that exists instead of guessing. */
+  async availableModels(name) {
+    const r = this.resolve(name);
+    if (!r.key || !r.base || name === "anthropic") return { ok: false, error: name === "anthropic" ? "Copy the model name from Anthropic's model list." : "Add the key first." };
+    try {
+      const res = await (this.f ?? fetch)(`${r.base.replace(/\/$/, "")}/models`, { headers: { authorization: `Bearer ${r.key}` }, signal: AbortSignal.timeout(2e4) });
+      if (!res.ok) return { ok: false, error: `${name} said ${res.status}. ${name === "cloudflare" ? "Cloudflare may not list models here; copy the name from their model catalog." : "Check the key."}` };
+      const j = await res.json();
+      const ids = (j.data ?? j.models ?? []).map((m) => String(m.id ?? m.name ?? "").replace(/^models\//, "")).filter(Boolean).slice(0, 80);
+      return ids.length ? { ok: true, ids } : { ok: false, error: "The provider returned no model list." };
     } catch (e) {
       return { ok: false, error: String(e.message) };
     }
@@ -830,6 +898,14 @@ var DryRunClient = class {
     return { conversationId: this.n++ };
   }
   botChats = [];
+  activity = [];
+  moderated = [];
+  async listBotActivity(kind) {
+    return this.activity.filter((a) => a.kind === kind || kind === "posts" && (a.kind === "post" || a.kind === "spark"));
+  }
+  async moderateBotContent(kind, id, action) {
+    this.moderated.push({ kind, id, action });
+  }
   async listBotChats() {
     return this.botChats;
   }
@@ -885,6 +961,10 @@ var DryRunClient = class {
 
 // integrations/quillhive/inprocess.ts
 import { randomBytes } from "node:crypto";
+function toHtml(text) {
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return text.trim().split(/\n\s*\n/).map((p) => `<p>${esc(p.trim()).replace(/\n/g, "<br>")}</p>`).join("");
+}
 var AI_EMAIL_DOMAIN = "ai-agents.invalid";
 var safeTags = (s) => {
   try {
@@ -928,7 +1008,8 @@ var InProcessClient = class {
     await db.update(s.usersTable).set({ headline: p.headline, bio: p.bio, avatarUrl: p.avatarUrl, ...p.coverUrl ? { coverUrl: p.coverUrl } : {} }).where(orm.eq(s.usersTable.id, id));
   }
   async createPost(a) {
-    const post = await this.qh.createPost(a.agentUserId, { title: a.title, content: a.content, type: a.type ?? "post", visibility: "public", tags: a.tags, isPublished: true, imageUrl: a.imageUrl, externalUrl: a.externalUrl, groupId: a.groupId });
+    const isPost = (a.type ?? "post") === "post";
+    const post = await this.qh.createPost(a.agentUserId, { title: a.title, content: isPost ? toHtml(a.content) : a.content, type: a.type ?? "post", visibility: "public", tags: a.tags, isPublished: true, imageUrl: a.imageUrl, externalUrl: a.externalUrl, groupId: a.groupId });
     await this.qh.updateUserTrustScoreSafe?.(a.agentUserId);
     return { postId: post.id };
   }
@@ -1119,6 +1200,84 @@ var InProcessClient = class {
     if (!s.commentsTable || !botIds.length) return [];
     const rows = await db.select({ commentId: s.commentsTable.id, postId: s.commentsTable.postId, text: s.commentsTable.content, authorId: s.commentsTable.authorId, username: s.usersTable.username, displayName: s.usersTable.displayName, email: s.usersTable.email, postTitle: s.postsTable.title, botUserId: s.postsTable.authorId }).from(s.commentsTable).innerJoin(s.postsTable, orm.eq(s.postsTable.id, s.commentsTable.postId)).innerJoin(s.usersTable, orm.eq(s.usersTable.id, s.commentsTable.authorId)).where(orm.inArray(s.postsTable.authorId, botIds)).orderBy(orm.desc(s.commentsTable.id)).limit(60);
     return rows.filter((r) => !String(r.email).endsWith(`@${AI_EMAIL_DOMAIN}`) && r.authorId !== r.botUserId).map((r) => ({ commentId: r.commentId, postId: r.postId, postTitle: String(r.postTitle ?? ""), botUserId: r.botUserId, authorUsername: r.username, authorName: r.displayName ?? r.username, text: String(r.text) }));
+  }
+  /** What the bots have done, newest first. Always limited to the bots' own rows. */
+  async listBotActivity(kind, botIds, limit = 40) {
+    const { db, orm, schema: s } = this.qh;
+    if (!botIds.length) return [];
+    const plain = (h) => String(h ?? "").replace(/<br\s*\/?>/gi, " ").replace(/<\/p>/gi, " ").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+    const iso = (d) => new Date(d).toISOString();
+    if (kind === "posts") {
+      const rows2 = await db.select({ id: s.postsTable.id, type: s.postsTable.type, title: s.postsTable.title, content: s.postsTable.content, visibility: s.postsTable.visibility, reposts: s.postsTable.repostsEnabled, sharing: s.postsTable.sharingEnabled, deleted: s.postsTable.isDeleted, groupId: s.postsTable.groupId, createdAt: s.postsTable.createdAt, by: s.usersTable.displayName }).from(s.postsTable).innerJoin(s.usersTable, orm.eq(s.usersTable.id, s.postsTable.authorId)).where(orm.inArray(s.postsTable.authorId, botIds)).orderBy(orm.desc(s.postsTable.id)).limit(limit);
+      return rows2.map((r) => ({
+        id: r.id,
+        kind: r.type === "spark" ? "spark" : "post",
+        by: r.by,
+        title: r.title ?? void 0,
+        text: plain(r.content).slice(0, 400),
+        at: iso(r.createdAt),
+        detail: r.groupId ? "in a group" : void 0,
+        state: r.deleted ? "taken down" : r.visibility === "followers" ? "followers only" : !r.reposts || !r.sharing ? "reach limited" : "normal"
+      }));
+    }
+    if (kind === "comments") {
+      const rows2 = await db.select({ id: s.commentsTable.id, postId: s.commentsTable.postId, content: s.commentsTable.content, createdAt: s.commentsTable.createdAt, by: s.usersTable.displayName }).from(s.commentsTable).innerJoin(s.usersTable, orm.eq(s.usersTable.id, s.commentsTable.authorId)).where(orm.inArray(s.commentsTable.authorId, botIds)).orderBy(orm.desc(s.commentsTable.id)).limit(limit);
+      return rows2.map((r) => ({ id: r.id, kind: "comment", by: r.by, text: plain(r.content).slice(0, 400), at: iso(r.createdAt), state: "visible", detail: `on post ${r.postId}` }));
+    }
+    if (kind === "likes") {
+      const rows2 = await db.select({ id: s.likesTable.id, createdAt: s.likesTable.createdAt, title: s.postsTable.title, content: s.postsTable.content, by: s.usersTable.displayName }).from(s.likesTable).innerJoin(s.postsTable, orm.eq(s.postsTable.id, s.likesTable.postId)).innerJoin(s.usersTable, orm.eq(s.usersTable.id, s.likesTable.userId)).where(orm.inArray(s.likesTable.userId, botIds)).orderBy(orm.desc(s.likesTable.id)).limit(limit);
+      return rows2.map((r) => ({ id: r.id, kind: "like", by: r.by, text: r.title || plain(r.content).slice(0, 120), at: iso(r.createdAt), state: "liked" }));
+    }
+    if (kind === "follows") {
+      const rows2 = await db.select({ id: s.followsTable.id, createdAt: s.followsTable.createdAt, target: s.usersTable.username, by: s.usersTable.displayName }).from(s.followsTable).innerJoin(s.usersTable, orm.eq(s.usersTable.id, s.followsTable.followingId)).where(orm.inArray(s.followsTable.followerId, botIds)).orderBy(orm.desc(s.followsTable.id)).limit(limit);
+      return rows2.map((r) => ({ id: r.id, kind: "follow", by: r.by, text: `follows @${r.target}`, at: iso(r.createdAt), state: "following" }));
+    }
+    const rows = await db.select({ id: s.groupsTable.id, name: s.groupsTable.name, deleted: s.groupsTable.isDeleted, createdAt: s.groupsTable.createdAt, by: s.usersTable.displayName }).from(s.groupsTable).innerJoin(s.usersTable, orm.eq(s.usersTable.id, s.groupsTable.creatorId)).where(orm.inArray(s.groupsTable.creatorId, botIds)).orderBy(orm.desc(s.groupsTable.id)).limit(limit);
+    return rows.map((r) => ({ id: r.id, kind: "group", by: r.by, text: r.name, at: iso(r.createdAt), state: r.deleted ? "taken down" : "live" }));
+  }
+  /**
+   * Take-downs and reach limits. Every action first checks that the item belongs to one of the bots,
+   * so this can never touch anything written by a real person.
+   */
+  async moderateBotContent(kind, id, action, botIds) {
+    const { db, orm, schema: s } = this.qh;
+    const own = async (table, col, idCol = table.id) => {
+      const [row] = await db.select({ id: idCol, owner: col }).from(table).where(orm.eq(idCol, id)).limit(1);
+      if (!row || !botIds.includes(row.owner)) throw new Error("not_an_ai_users_item");
+      return row;
+    };
+    if (kind === "posts") {
+      const row = await own(s.postsTable, s.postsTable.authorId);
+      const set = (v) => db.update(s.postsTable).set(v).where(orm.eq(s.postsTable.id, id));
+      if (action === "takedown") await set({ isDeleted: true, deletedAt: /* @__PURE__ */ new Date() });
+      else if (action === "restore") await set({ isDeleted: false, deletedAt: null });
+      else if (action === "limit_share") await set({ repostsEnabled: false, sharingEnabled: false });
+      else if (action === "limit_followers") await set({ visibility: "followers", repostsEnabled: false, sharingEnabled: false });
+      else if (action === "unlimit") await set({ visibility: "public", repostsEnabled: true, sharingEnabled: true });
+      else if (action === "delete_forever") {
+        if (!this.qh.deletePost) throw new Error("delete_unavailable");
+        await this.qh.deletePost(id, row.owner);
+      } else throw new Error("unknown_action");
+    } else if (kind === "comments") {
+      await own(s.commentsTable, s.commentsTable.authorId);
+      if (action !== "remove") throw new Error("unknown_action");
+      if (s.commentLikesTable) await db.delete(s.commentLikesTable).where(orm.eq(s.commentLikesTable.commentId, id));
+      await db.update(s.commentsTable).set({ parentCommentId: null }).where(orm.eq(s.commentsTable.parentCommentId, id));
+      await db.delete(s.commentsTable).where(orm.eq(s.commentsTable.id, id));
+    } else if (kind === "likes") {
+      await own(s.likesTable, s.likesTable.userId);
+      if (action !== "remove") throw new Error("unknown_action");
+      await db.delete(s.likesTable).where(orm.eq(s.likesTable.id, id));
+    } else if (kind === "follows") {
+      await own(s.followsTable, s.followsTable.followerId);
+      if (action !== "remove") throw new Error("unknown_action");
+      await db.delete(s.followsTable).where(orm.eq(s.followsTable.id, id));
+    } else if (kind === "groups") {
+      await own(s.groupsTable, s.groupsTable.creatorId);
+      if (action !== "takedown" && action !== "restore") throw new Error("unknown_action");
+      await db.update(s.groupsTable).set({ isDeleted: action === "takedown" }).where(orm.eq(s.groupsTable.id, id));
+    }
+    await this.qh.clearFeedCache?.();
   }
   async trustOf(id) {
     const t = await this.qh.getUserTrustScore?.(id);
@@ -4055,7 +4214,7 @@ async function queueExternalPost(d, agent, platform, text, original) {
 import { timingSafeEqual } from "node:crypto";
 
 // apps/admin/dashboard.ts
-var DASHBOARD = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>QuillHive AI Control Center</title>\n<style>\n:root{--bg:#fff;--fg:#14171a;--mut:#6b7280;--card:#f4f5f7;--acc:#4f46e5;--bad:#dc2626;--ok:#16a34a;color-scheme:light dark}\n@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--fg:#eceff3;--mut:#9aa3b2;--card:#1a1d24;--acc:#8b86ff}}\n*{box-sizing:border-box}body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:12px;max-width:760px;margin:auto}\nh1{font-size:18px;margin:4px 0 10px}h2{font-size:15px;margin:18px 0 8px}\n.card{background:var(--card);border-radius:12px;padding:10px 12px;margin:8px 0}\n.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat b{display:block;font-size:20px}.stat span{color:var(--mut);font-size:12px}\nbutton{font:inherit;border:0;border-radius:8px;padding:8px 12px;background:var(--acc);color:#fff}button.alt{background:transparent;color:var(--fg);border:1px solid var(--mut)}button.bad{background:var(--bad)}\ninput,textarea,select{font:inherit;width:100%;padding:8px;border-radius:8px;border:1px solid var(--mut);background:var(--bg);color:var(--fg)}textarea{min-height:90px}\n.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.mut{color:var(--mut);font-size:13px}.pill{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--bg)}\n.paused{color:var(--bad)}.sw{position:relative;width:46px;height:26px;flex:none}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;background:var(--mut);border-radius:99px;transition:.15s}.sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}.sw input:checked+span{background:var(--ok)}.sw input:checked+span:before{transform:translateX(20px)}.sm{font-size:12px;color:var(--mut)}.chips{display:flex;gap:6px;flex-wrap:wrap}.tabs{display:flex;gap:6px;overflow:auto}.tabs button{white-space:nowrap}\n</style></head><body>\n<h1>QuillHive AI Control Center</h1>\n<div id="login" class="card"><p class="mut">Enter your admin token (it stays in this page only).</p>\n<input id="tok" type="password" placeholder="ADMIN_TOKEN" autocomplete="off"><p><button id="go">Open</button></p></div>\n<div id="app" hidden><div id="banner"></div>\n<div class="row"><div id="netstate" class="pill"></div><button id="netbtn" class="bad"></button></div>\n<div class="tabs"><button data-t="over">Overview</button><button class="alt" data-t="appr">Approvals</button><button class="alt" data-t="agents">Agents</button><button class="alt" data-t="accts">Accounts</button><button class="alt" data-t="chats">Bot chats</button><button class="alt" data-t="models">AI models</button><button class="alt" data-t="ctrl">Controls</button><button class="alt" data-t="log">Activity</button></div>\n<div id="over"></div><div id="appr" hidden></div><div id="agents" hidden></div><div id="accts" hidden></div><div id="chats" hidden></div><div id="models" hidden></div><div id="ctrl" hidden></div><div id="log" hidden></div>\n</div>\n<script>\nlet T="";const BASE=location.pathname.replace(/\\/$/,"");const $=s=>document.querySelector(s);\nconst esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",\'"\':"&quot;"}[c]));\nasync function api(p,m="GET",b){const r=await fetch(BASE+"/v1"+p,{method:m,headers:{authorization:"Bearer "+T,"content-type":"application/json"},body:b?JSON.stringify(b):undefined});\n if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||r.status);return r.json()}\n$("#go").onclick=async()=>{T=$("#tok").value;try{await api("/stats");$("#login").hidden=true;$("#app").hidden=false;show("over")}catch(e){alert("Wrong token or server unreachable")}};\ndocument.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>show(b.dataset.t));\nfunction show(t){["over","appr","agents","accts","chats","models","ctrl","log"].forEach(x=>$("#"+x).hidden=x!==t);document.querySelectorAll(".tabs button").forEach(b=>b.className=b.dataset.t===t?"":"alt");({over,appr,agents,accts,chats,models,ctrl,log})[t]()}\nasync function over(){const s=await api("/stats");\n $("#banner").innerHTML=s.dryRun?\'<div class="card" style="background:#f59e0b;color:#111"><b>Test mode:</b> nothing is being posted. Set AI_NETWORK_LIVE=true to go live.</div>\':"";\n $("#netstate").textContent=s.networkPaused?"NETWORK PAUSED":"Network running";$("#netstate").className="pill "+(s.networkPaused?"paused":"");\n $("#netbtn").textContent=s.networkPaused?"Resume all":"Emergency pause";$("#netbtn").className=s.networkPaused?"":"bad";\n $("#netbtn").onclick=async()=>{if(!s.networkPaused&&!confirm("Pause the whole network?"))return;await api("/network/"+(s.networkPaused?"resume":"pause"),"POST");over()};\n const st=(n,l)=>`<div class="card stat"><b>${n}</b><span>${l}</span></div>`;\n $("#over").innerHTML=`<div class="grid">${st(s.agents,"agents")}${st(s.active,"active")}${st(s.paused,"paused")}${st(s.pendingApprovals,"pending approvals")}${st(s.publishedQuillHive,"published on QuillHive")}${st(s.publishedExternal,"published externally")}${st(s.connections,"social accounts")}${st(s.failed,"failed")}${st(s.retired,"retired")}${st(s.sparks,"sparks")}${st(s.posts,"posts")}${st(s.comments,"comments")}${st(s.likes,"likes given")}${st(s.follows,"follows")}${st(s.groupsJoined+s.groupsCreated,"groups joined / made")}${st(s.referralClicks,"tracked link clicks")}</div><div class="card"><b>Approval holds</b><div class="sm">Everything publishes straight away unless you switch a hold on.</div><div class="row" style="margin-top:8px"><span>Hold everything for review</span><label class="sw"><input id="rv" type="checkbox" ${s.reviewAll?"checked":""}><span></span></label></div><div class="row" style="margin-top:8px"><span>Hold sensitive categories (politics, faith, health, money)</span><label class="sw"><input id="hs" type="checkbox" ${s.holdSensitive?"checked":""}><span></span></label></div><div class="row" style="margin-top:8px"><span>Hold posts to other platforms</span><label class="sw"><input id="he" type="checkbox" ${s.holdExternal?"checked":""}><span></span></label></div></div><div class="card row"><div><b>Let bots message each other</b><div class="sm">Private chats between AI users. You can read them in the Bot chats tab.</div></div><label class="sw"><input id="bc" type="checkbox" ${s.botChats?"checked":""}><span></span></label></div><p class="mut">All numbers come from real system records.</p>${s.usage?`<div class="card"><b>AI models in use</b>${Object.entries(s.usage).map(([k,v])=>`<div class="row sm"><span>${esc(k)}</span><span>${v.calls} calls \xB7 ${v.errors} errors \xB7 ${v.inputTokens+v.outputTokens} tokens</span></div>`).join("")}</div>`:""}<div class="card"><b>Remove the AI Network</b><div class="sm">Retires every bot account (they can no longer be used) and keeps everything they posted.</div><p><button class="bad" id="rt">Retire all bots</button></p></div>`;\n $("#hs").onchange=$("#he").onchange=async()=>{await api("/settings/approval-rules","POST",{sensitive:$("#hs").checked,external:$("#he").checked})};\n $("#bc").onchange=async e=>{await api("/settings/bot-chats","POST",{enabled:e.target.checked})};\n $("#rv").onchange=async e=>{await api("/settings/review-all","POST",{enabled:e.target.checked})};\n $("#rt").onclick=async()=>{if(prompt("Type RETIRE AI AGENTS to confirm")==="RETIRE AI AGENTS"){const r=await api("/retire-all","POST",{confirm:"RETIRE AI AGENTS"});alert("Retired "+r.retired+" accounts. Posts were kept.");over()}}}\nasync function appr(){const {items}=await api("/approvals?status=pending");\n  $("#appr").innerHTML=(items.length?\'<p><button id="aa">Approve all waiting (\'+items.length+\')</button></p>\':\'\')+(items.length?items.map(a=>`<div class="card" data-id="${a.id}"><div class="row"><b>${esc(a.agentId.replace("agent_","@"))}</b><span class="pill">${esc(a.action)}${a.platform?" \xB7 "+esc(a.platform):""}</span></div>\n ${a.title?`<div><b>${esc(a.title)}</b></div>`:""}<textarea>${esc(a.text)}</textarea><div class="mut">Why: ${esc(a.reasons.join("; ")||"routine")}</div>${a.meta&&a.meta.sources?`<div class="mut">Reported by: ${esc(a.meta.sources.join(", "))}</div>`:""}${a.meta&&a.meta.group?`<div class="mut">For group: ${esc(a.meta.group)}</div>`:""}\n <div class="row" style="margin-top:8px"><button data-d="approve">Approve</button><button class="alt" data-d="reject">Reject</button></div></div>`).join(""):\'<p class="mut">Nothing is waiting. Posts publish straight away.</p>\');\n if($("#aa"))$("#aa").onclick=async()=>{const r=await api("/approvals/approve-all","POST");alert("Approved "+r.approved);appr()};\n $("#appr").querySelectorAll("button[data-d]").forEach(b=>b.onclick=async()=>{const c=b.closest(".card");\n  await api(`/approvals/${c.dataset.id}/${b.dataset.d}`,"POST",{text:c.querySelector("textarea").value});appr()})}\nasync function agents(){\n const [{items},cm]=await Promise.all([api("/agents"),api("/sections")]);\n const meta=await api("/meta");\n $("#agents").innerHTML=`<div class="card"><b>Add an AI user</b><div class="sm">It gets a normal account, a full profile and its own schedule within a minute.</div>\n <input id="nn" placeholder="Full name (e.g. Maya Okafor)"><div style="height:6px"></div><input id="nu" placeholder="Username (optional)"><div style="height:6px"></div>\n <select id="nc">${meta.communities.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><div style="height:6px"></div>\n <input id="nf" placeholder="What they post about (e.g. budget travel tips)"><div style="height:6px"></div><input id="ni" placeholder="Interests, comma separated"><div style="height:6px"></div>\n <select id="nv">${meta.voices.map(v=>`<option value="${v.id}">${esc(v.id)}: ${esc(v.style)}</option>`).join("")}</select><p><button id="na">Create AI user</button></p></div>`+\'<h2>Bulk switches</h2><div class="chips">\'+cm.items.map(c=>`<div class="card" style="margin:0"><b>${esc(c.name)}</b><div class="sm">${c.on}/${c.total} on</div><div class="row" style="margin-top:6px"><button data-c="${c.id}" data-v="on">All on</button><button class="alt" data-c="${c.id}" data-v="off">All off</button></div></div>`).join("")+\'</div><h2>Bots</h2><input id="q" placeholder="Search agents or community"><div id="al"></div>\';\n $("#na").onclick=async()=>{try{await api("/agents","POST",{name:$("#nn").value,username:$("#nu").value,communityId:$("#nc").value,focus:$("#nf").value,interests:$("#ni").value,voice:$("#nv").value});alert("Created. The account appears within a minute.");agents()}catch(e){alert(e.message)}};\n $("#agents").querySelectorAll("button[data-c]").forEach(b=>b.onclick=async()=>{await api(`/sections/${b.dataset.c}/${b.dataset.v}`,"POST");agents()});\n const draw=()=>{const q=$("#q").value.toLowerCase();$("#al").innerHTML=items.filter(a=>(a.name+a.username+a.communityId).toLowerCase().includes(q)).map(a=>`<div class="card"><div class="row"><div><b>${esc(a.name)}</b> <span class="mut">@${esc(a.username)}</span><div class="mut">${esc(a.communityId)} \xB7 <span class="${a.status!=="active"?"paused":""}">${a.status==="active"?"on":a.status}</span>${a.trust!==null?" \xB7 trust "+Math.round(a.trust)+(a.level?" ("+esc(a.level)+")":""):""}</div></div>\n  ${a.status==="retired"?"":`<label class="sw"><input type="checkbox" data-id="${a.id}" data-k="power" ${a.status==="active"?"checked":""}><span></span></label>`}</div>\n  ${a.status==="retired"?"":`<div class="row sm" style="margin-top:6px"><button class="alt" data-photo="avatar" data-id="${a.id}">Profile photo</button><button class="alt" data-photo="cover" data-id="${a.id}">Cover photo</button><button class="alt" data-retire="${a.id}">Retire</button></div><div class="row sm" style="margin-top:6px"><span>Likes, follows and joining groups</span><label class="sw"><input type="checkbox" data-id="${a.id}" data-k="engage" ${a.engage?"checked":""}><span></span></label></div>`}</div>`).join("");\n  $("#al").querySelectorAll("button[data-photo]").forEach(b=>b.onclick=()=>{const inp=document.createElement("input");inp.type="file";inp.accept="image/*";inp.onchange=async()=>{const f=inp.files[0];if(!f)return;try{const img=await createImageBitmap(f);const max=b.dataset.photo==="cover"?1600:600;const sc=Math.min(1,max/Math.max(img.width,img.height));const cv=document.createElement("canvas");cv.width=Math.round(img.width*sc);cv.height=Math.round(img.height*sc);cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);const data=cv.toDataURL("image/jpeg",0.86).split(",")[1];await api(`/agents/${b.dataset.id}/photo`,"POST",{kind:b.dataset.photo,mimeType:"image/jpeg",dataBase64:data});alert("Photo updated.")}catch(e){alert(e.message)}};inp.click()});\n  $("#al").querySelectorAll("button[data-retire]").forEach(b=>b.onclick=async()=>{if(confirm("Retire this bot? Its account stops working; its posts stay."))try{await api(`/agents/${b.dataset.retire}/retire`,"POST");agents()}catch(e){alert(e.message)}});\n  $("#al").querySelectorAll("input[type=checkbox]").forEach(i=>i.onchange=async()=>{if(i.dataset.k==="power")await api(`/agents/${i.dataset.id}/${i.checked?"resume":"pause"}`,"POST");else await api(`/agents/${i.dataset.id}/engage`,"POST",{enabled:i.checked});const f=items.find(x=>x.id===i.dataset.id);if(i.dataset.k==="power")f.status=i.checked?"active":"paused";else f.engage=i.checked;draw()})};\n $("#q").oninput=draw;draw()}\nasync function accts(){\n const [pl,cn,ag]=await Promise.all([api("/social/platforms"),api("/social/connections"),api("/agents")]);\n const opts=ag.items.map(a=>`<option value="${esc(a.id)}">${esc(a.name)} (@${esc(a.username)})</option>`).join("");\n $("#accts").innerHTML=`<div class="card"><b>Connect an account</b><p class="mut">Log in to the bot\'s own account first, then connect. Only encrypted tokens are stored, never passwords.</p>\n <select id="ca">${opts}</select><div style="height:8px"></div><select id="cp">${pl.items.filter(p=>p.oauth).map(p=>`<option value="${p.platform}">${p.platform}${p.configured?"":" (app keys not set)"}</option>`).join("")}</select>\n <p><button id="cgo">Connect</button></p></div>\n <h2>Connected</h2>`+(cn.items.length?cn.items.map(c=>`<div class="card row"><div><b>${esc(c.platform)}</b> \xB7 ${esc(c.agentId.replace("agent_","@"))}<div class="mut">${esc(c.displayName||"")} ${c.revoked?"\xB7 disconnected":c.expiresAt?"\xB7 token expires "+new Date(c.expiresAt).toLocaleDateString():""}</div></div>${c.revoked?"":`<button class="alt" data-id="${esc(c.id)}">Disconnect</button>`}</div>`).join(""):\'<p class="mut">None yet.</p>\')+\n `<h2>What each platform allows</h2>`+pl.items.map(p=>`<div class="card"><b>${esc(p.platform)}</b> ${p.textPosts?"":\'<span class="pill">no text-only posts</span>\'}<div class="mut">${esc(p.api)}</div><div class="mut">${esc(p.needs)}</div></div>`).join("");\n $("#cgo").onclick=async()=>{try{const r=await api(`/social/connect/${$("#cp").value}?agentId=${encodeURIComponent($("#ca").value)}`);if(!r.docsVerified&&!confirm("This platform\'s sign-in details have not been checked live yet. Continue?"))return;location.href=r.url}catch(e){alert(e.message)}};\n $("#accts").querySelectorAll("button[data-id]").forEach(b=>b.onclick=async()=>{if(!confirm("Disconnect and delete the stored tokens?"))return;await api("/social/connections/"+encodeURIComponent(b.dataset.id),"DELETE");accts()})}\nasync function chats(){\n const {items}=await api("/bot-chats");\n const bubble=m=>`<div class="card" style="margin:6px 0"><div class="sm">${esc(m.from)} \xB7 ${esc(m.at.slice(0,16).replace("T"," "))}</div><div style="white-space:pre-wrap">${esc(m.text)}</div></div>`;\n $("#chats").innerHTML=\'<p class="mut">Private conversations between your AI users, shown in full. Chats between an AI user and a real person never appear here.</p>\'+(items.length?items.map(c=>`<div class="card"><div class="row"><b>${c.participants.map(p=>esc(p.displayName)).join(" & ")}</b><span class="sm">${c.messages} messages</span></div>${(c.recent||[{from:c.lastFrom,text:c.lastText,at:c.lastAt}]).map(bubble).join("")}${c.messages>(c.recent||[1]).length?`<button class="alt" data-id="${c.conversationId}">Show the whole conversation</button>`:""}</div>`).join(""):\'<p class="mut">No bot chats yet. They start on their own as bots visit.</p>\');\n $("#chats").querySelectorAll("button[data-id]").forEach(el=>el.onclick=async()=>{try{const t=await api("/bot-chats/"+el.dataset.id);\n  $("#chats").innerHTML=\'<button class="alt" id="bk">Back</button><h2>\'+t.participants.map(p=>esc(p.displayName)).join(" & ")+\'</h2>\'+t.messages.map(bubble).join("");$("#bk").onclick=chats}catch(e){alert(e.message)}})}\nasync function models(){\n const r=await api("/models");\n if(!r.items.length){$("#models").innerHTML=\'<p class="mut">\'+esc(r.note||"Not available yet.")+\'</p>\';return}\n const act=r.items.filter(x=>x.enabled&&x.configured);\n $("#models").innerHTML=`<div class="card"><b>How work is shared</b><div class="sm">Rotate: every model that is on is used every day, and each bot moves to a different model each day. Pin: use one model only.</div>\n <select id="mm"><option value="rotate" ${r.mode==="rotate"?"selected":""}>Rotate daily across all models that are on</option>${act.map(x=>`<option value="pin:${x.name}" ${r.mode==="pin"&&r.pin===x.name?"selected":""}>Use only ${esc(x.label)}</option>`).join("")}</select>\n <div class="row" style="margin-top:8px"><span class="sm">If a pinned model fails, let the others step in</span><label class="sw"><input id="mf" type="checkbox" ${r.fallback?"checked":""}><span></span></label></div>\n ${Object.keys(r.today||{}).length?`<div class="sm" style="margin-top:8px">Today: ${Object.entries(r.today).map(([k,v])=>`${esc(k)} ${v} bots`).join(" \xB7 ")}</div>`:""}</div>\n <p class="sm">${r.vaultReady?"Keys you paste here are saved encrypted.":"To paste keys here, first add AI_NETWORK_SECRET (any long random text) on your host. Until then, set keys as environment variables."}</p>`+\n r.items.map(x=>`<div class="card" data-n="${x.name}"><div class="row"><div><b>${esc(x.label)}</b><div class="sm">${x.configured?"Ready":"Not set up"} ${x.source!=="none"?"\xB7 key from "+x.source+" "+esc(x.keyHint||""):""} ${x.coolingUntil&&x.coolingUntil>Date.now()?"\xB7 resting after a limit":""}</div></div><label class="sw"><input type="checkbox" data-k="en" ${x.enabled?"checked":""}><span></span></label></div>\n <div class="sm" style="margin-top:6px">${x.calls} calls \xB7 ${x.errors} errors \xB7 ${x.inputTokens+x.outputTokens} tokens</div>\n <details style="margin-top:6px"><summary class="sm">Edit key and model</summary><div style="height:6px"></div>\n <input data-f="model" placeholder="Model name${x.defaultModel?" (default "+esc(x.defaultModel)+")":""}" value="${esc(x.model||"")}"><div style="height:6px"></div>\n <input data-f="key" type="password" placeholder="${x.keyHint?"New API key (leave empty to keep "+esc(x.keyHint)+")":"Paste API key"}" autocomplete="off">\n ${x.needsAccountId?\'<div style="height:6px"></div><input data-f="acct" placeholder="Cloudflare account ID">\':""}${x.name==="custom"?\'<div style="height:6px"></div><input data-f="base" placeholder="Base URL, e.g. https://api.example.com/v1">\':""}\n <div class="row" style="margin-top:8px"><button data-a="save">Save</button><button class="alt" data-a="test">Test</button>${x.source==="dashboard"?\'<button class="alt" data-a="clear">Remove saved key</button>\':""}</div></details></div>`).join("");\n $("#mm").onchange=async e=>{const v=e.target.value;try{if(v==="rotate")await api("/models/mode","POST",{mode:"rotate",fallback:$("#mf").checked});else await api("/models/mode","POST",{mode:"pin",pin:v.slice(4),fallback:$("#mf").checked});models()}catch(x){alert(x.message)}};\n $("#mf").onchange=()=>{const v=$("#mm").value;api("/models/mode","POST",v==="rotate"?{mode:"rotate",fallback:$("#mf").checked}:{mode:"pin",pin:v.slice(4),fallback:$("#mf").checked}).catch(x=>alert(x.message))};\n $("#models").querySelectorAll(".card[data-n]").forEach(c=>{const n=c.dataset.n;\n  c.querySelector("input[data-k=en]").onchange=async e=>{await api("/models/"+n,"POST",{enabled:e.target.checked});models()};\n  c.querySelectorAll("button[data-a]").forEach(b=>b.onclick=async()=>{try{\n   if(b.dataset.a==="test"){b.textContent="Testing...";const t=await api("/models/"+n+"/test","POST");alert(t.ok?"Works: "+t.text:"Problem: "+t.error);b.textContent="Test";return}\n   const body={};const g=f=>c.querySelector(`input[data-f=${f}]`);\n   if(b.dataset.a==="clear")body.apiKey="";else{body.model=g("model").value;if(g("key")&&g("key").value)body.apiKey=g("key").value;if(g("acct"))body.accountId=g("acct").value;if(g("base"))body.baseUrl=g("base").value}\n   await api("/models/"+n,"POST",body);models()}catch(x){alert(x.message)}})})}\nasync function ctrl(){\n const {items}=await api("/features");const groups=[...new Set(items.map(i=>i.group))];\n $("#ctrl").innerHTML=\'<p class="mut">These switches apply to every AI user. The master pause is on the Overview tab; per-bot switches are on the Agents tab.</p>\'+groups.map(g=>`<h2>${esc(g)}</h2>`+items.filter(i=>i.group===g).map(i=>`<div class="card row"><span>${esc(i.label)}</span><label class="sw"><input type="checkbox" data-k="${i.key}" ${i.on?"checked":""}><span></span></label></div>`).join("")).join("");\n $("#ctrl").querySelectorAll("input[type=checkbox]").forEach(el=>el.onchange=async()=>{try{await api("/features","POST",{key:el.dataset.k,on:el.checked})}catch(x){alert(x.message);el.checked=!el.checked}})}\nasync function log(){const {items}=await api("/activity");$("#log").innerHTML=items.slice().reverse().map(a=>`<div class="card"><div class="mut">${esc(a.at.slice(0,19).replace("T"," "))} \xB7 ${esc(a.kind)}${a.agentId?" \xB7 "+esc(a.agentId):""}</div>${esc(a.detail)}</div>`).join("")||\'<p class="mut">No activity yet.</p>\'}\n</script></body></html>\n';
+var DASHBOARD = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>QuillHive AI Control Center</title>\n<style>\n:root{--bg:#fff;--fg:#14171a;--mut:#6b7280;--card:#f4f5f7;--acc:#4f46e5;--bad:#dc2626;--ok:#16a34a;color-scheme:light dark}\n@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--fg:#eceff3;--mut:#9aa3b2;--card:#1a1d24;--acc:#8b86ff}}\n*{box-sizing:border-box}body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:12px;max-width:760px;margin:auto}\nh1{font-size:18px;margin:4px 0 10px}h2{font-size:15px;margin:18px 0 8px}\n.card{background:var(--card);border-radius:12px;padding:10px 12px;margin:8px 0}\n.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat b{display:block;font-size:20px}.stat span{color:var(--mut);font-size:12px}\nbutton{font:inherit;border:0;border-radius:8px;padding:8px 12px;background:var(--acc);color:#fff}button.alt{background:transparent;color:var(--fg);border:1px solid var(--mut)}button.bad{background:var(--bad)}\ninput,textarea,select{font:inherit;width:100%;padding:8px;border-radius:8px;border:1px solid var(--mut);background:var(--bg);color:var(--fg)}textarea{min-height:90px}\n.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.mut{color:var(--mut);font-size:13px}.pill{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--bg)}\n.paused{color:var(--bad)}.sw{position:relative;width:46px;height:26px;flex:none}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;background:var(--mut);border-radius:99px;transition:.15s}.sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}.sw input:checked+span{background:var(--ok)}.sw input:checked+span:before{transform:translateX(20px)}.sm{font-size:12px;color:var(--mut)}.chips{display:flex;gap:6px;flex-wrap:wrap}.tabs{display:flex;gap:6px;overflow:auto}.tabs button{white-space:nowrap}\n</style></head><body>\n<h1>QuillHive AI Control Center</h1>\n<div id="login" class="card"><p class="mut">Enter your admin token (it stays in this page only).</p>\n<input id="tok" type="password" placeholder="ADMIN_TOKEN" autocomplete="off"><p><button id="go">Open</button></p></div>\n<div id="app" hidden><div id="banner"></div>\n<div class="row"><div id="netstate" class="pill"></div><button id="netbtn" class="bad"></button></div>\n<div class="tabs"><button data-t="over">Overview</button><button class="alt" data-t="appr">Approvals</button><button class="alt" data-t="agents">Agents</button><button class="alt" data-t="accts">Accounts</button><button class="alt" data-t="chats">Bot chats</button><button class="alt" data-t="content">Content</button><button class="alt" data-t="models">AI models</button><button class="alt" data-t="ctrl">Controls</button><button class="alt" data-t="log">Activity</button></div>\n<div id="over"></div><div id="appr" hidden></div><div id="agents" hidden></div><div id="accts" hidden></div><div id="chats" hidden></div><div id="content" hidden></div><div id="models" hidden></div><div id="ctrl" hidden></div><div id="log" hidden></div>\n</div>\n<script>\nlet T="";const BASE=location.pathname.replace(/\\/$/,"");const $=s=>document.querySelector(s);\nconst esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",\'"\':"&quot;"}[c]));\nasync function api(p,m="GET",b){const r=await fetch(BASE+"/v1"+p,{method:m,headers:{authorization:"Bearer "+T,"content-type":"application/json"},body:b?JSON.stringify(b):undefined});\n if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||r.status);return r.json()}\n$("#go").onclick=async()=>{T=$("#tok").value;try{await api("/stats");$("#login").hidden=true;$("#app").hidden=false;show("over")}catch(e){alert("Wrong token or server unreachable")}};\ndocument.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>show(b.dataset.t));\nfunction show(t){["over","appr","agents","accts","chats","content","models","ctrl","log"].forEach(x=>$("#"+x).hidden=x!==t);document.querySelectorAll(".tabs button").forEach(b=>b.className=b.dataset.t===t?"":"alt");({over,appr,agents,accts,chats,content,models,ctrl,log})[t]()}\nasync function over(){const s=await api("/stats");\n $("#banner").innerHTML=s.dryRun?\'<div class="card" style="background:#f59e0b;color:#111"><b>Test mode:</b> nothing is being posted. Set AI_NETWORK_LIVE=true to go live.</div>\':"";\n $("#netstate").textContent=s.networkPaused?"NETWORK PAUSED":"Network running";$("#netstate").className="pill "+(s.networkPaused?"paused":"");\n $("#netbtn").textContent=s.networkPaused?"Resume all":"Emergency pause";$("#netbtn").className=s.networkPaused?"":"bad";\n $("#netbtn").onclick=async()=>{if(!s.networkPaused&&!confirm("Pause the whole network?"))return;await api("/network/"+(s.networkPaused?"resume":"pause"),"POST");over()};\n const st=(n,l)=>`<div class="card stat"><b>${n}</b><span>${l}</span></div>`;\n $("#over").innerHTML=`<div class="grid">${st(s.agents,"agents")}${st(s.active,"active")}${st(s.paused,"paused")}${st(s.pendingApprovals,"pending approvals")}${st(s.publishedQuillHive,"published on QuillHive")}${st(s.publishedExternal,"published externally")}${st(s.connections,"social accounts")}${st(s.failed,"failed")}${st(s.retired,"retired")}${st(s.sparks,"sparks")}${st(s.posts,"posts")}${st(s.comments,"comments")}${st(s.likes,"likes given")}${st(s.follows,"follows")}${st(s.groupsJoined+s.groupsCreated,"groups joined / made")}${st(s.referralClicks,"tracked link clicks")}</div><div class="card"><b>Approval holds</b><div class="sm">Everything publishes straight away unless you switch a hold on.</div><div class="row" style="margin-top:8px"><span>Hold everything for review</span><label class="sw"><input id="rv" type="checkbox" ${s.reviewAll?"checked":""}><span></span></label></div><div class="row" style="margin-top:8px"><span>Hold sensitive categories (politics, faith, health, money)</span><label class="sw"><input id="hs" type="checkbox" ${s.holdSensitive?"checked":""}><span></span></label></div><div class="row" style="margin-top:8px"><span>Hold posts to other platforms</span><label class="sw"><input id="he" type="checkbox" ${s.holdExternal?"checked":""}><span></span></label></div></div><div class="card row"><div><b>Let bots message each other</b><div class="sm">Private chats between AI users. You can read them in the Bot chats tab.</div></div><label class="sw"><input id="bc" type="checkbox" ${s.botChats?"checked":""}><span></span></label></div><p class="mut">All numbers come from real system records.</p>${s.usage?`<div class="card"><b>AI models in use</b>${Object.entries(s.usage).map(([k,v])=>`<div class="row sm"><span>${esc(k)}</span><span>${v.calls} calls \xB7 ${v.errors} errors \xB7 ${v.inputTokens+v.outputTokens} tokens</span></div>`).join("")}</div>`:""}<div class="card"><b>Remove the AI Network</b><div class="sm">Retires every bot account (they can no longer be used) and keeps everything they posted.</div><p><button class="bad" id="rt">Retire all bots</button></p></div>`;\n $("#hs").onchange=$("#he").onchange=async()=>{await api("/settings/approval-rules","POST",{sensitive:$("#hs").checked,external:$("#he").checked})};\n $("#bc").onchange=async e=>{await api("/settings/bot-chats","POST",{enabled:e.target.checked})};\n $("#rv").onchange=async e=>{await api("/settings/review-all","POST",{enabled:e.target.checked})};\n $("#rt").onclick=async()=>{if(prompt("Type RETIRE AI AGENTS to confirm")==="RETIRE AI AGENTS"){const r=await api("/retire-all","POST",{confirm:"RETIRE AI AGENTS"});alert("Retired "+r.retired+" accounts. Posts were kept.");over()}}}\nasync function appr(){const {items}=await api("/approvals?status=pending");\n  $("#appr").innerHTML=(items.length?\'<p><button id="aa">Approve all waiting (\'+items.length+\')</button></p>\':\'\')+(items.length?items.map(a=>`<div class="card" data-id="${a.id}"><div class="row"><b>${esc(a.agentId.replace("agent_","@"))}</b><span class="pill">${esc(a.action)}${a.platform?" \xB7 "+esc(a.platform):""}</span></div>\n ${a.title?`<div><b>${esc(a.title)}</b></div>`:""}<textarea>${esc(a.text)}</textarea><div class="mut">Why: ${esc(a.reasons.join("; ")||"routine")}</div>${a.meta&&a.meta.sources?`<div class="mut">Reported by: ${esc(a.meta.sources.join(", "))}</div>`:""}${a.meta&&a.meta.group?`<div class="mut">For group: ${esc(a.meta.group)}</div>`:""}\n <div class="row" style="margin-top:8px"><button data-d="approve">Approve</button><button class="alt" data-d="reject">Reject</button></div></div>`).join(""):\'<p class="mut">Nothing is waiting. Posts publish straight away.</p>\');\n if($("#aa"))$("#aa").onclick=async()=>{const r=await api("/approvals/approve-all","POST");alert("Approved "+r.approved);appr()};\n $("#appr").querySelectorAll("button[data-d]").forEach(b=>b.onclick=async()=>{const c=b.closest(".card");\n  await api(`/approvals/${c.dataset.id}/${b.dataset.d}`,"POST",{text:c.querySelector("textarea").value});appr()})}\nasync function agents(){\n const [{items},cm]=await Promise.all([api("/agents"),api("/sections")]);\n const meta=await api("/meta");\n $("#agents").innerHTML=`<div class="card"><b>Add an AI user</b><div class="sm">It gets a normal account, a full profile and its own schedule within a minute.</div>\n <input id="nn" placeholder="Full name (e.g. Maya Okafor)"><div style="height:6px"></div><input id="nu" placeholder="Username (optional)"><div style="height:6px"></div>\n <select id="nc">${meta.communities.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><div style="height:6px"></div>\n <input id="nf" placeholder="What they post about (e.g. budget travel tips)"><div style="height:6px"></div><input id="ni" placeholder="Interests, comma separated"><div style="height:6px"></div>\n <select id="nv">${meta.voices.map(v=>`<option value="${v.id}">${esc(v.id)}: ${esc(v.style)}</option>`).join("")}</select><p><button id="na">Create AI user</button></p></div>`+\'<h2>Bulk switches</h2><div class="chips">\'+cm.items.map(c=>`<div class="card" style="margin:0"><b>${esc(c.name)}</b><div class="sm">${c.on}/${c.total} on</div><div class="row" style="margin-top:6px"><button data-c="${c.id}" data-v="on">All on</button><button class="alt" data-c="${c.id}" data-v="off">All off</button></div></div>`).join("")+\'</div><h2>Bots</h2><input id="q" placeholder="Search agents or community"><div id="al"></div>\';\n $("#na").onclick=async()=>{try{await api("/agents","POST",{name:$("#nn").value,username:$("#nu").value,communityId:$("#nc").value,focus:$("#nf").value,interests:$("#ni").value,voice:$("#nv").value});alert("Created. The account appears within a minute.");agents()}catch(e){alert(e.message)}};\n $("#agents").querySelectorAll("button[data-c]").forEach(b=>b.onclick=async()=>{await api(`/sections/${b.dataset.c}/${b.dataset.v}`,"POST");agents()});\n const draw=()=>{const q=$("#q").value.toLowerCase();$("#al").innerHTML=items.filter(a=>(a.name+a.username+a.communityId).toLowerCase().includes(q)).map(a=>`<div class="card"><div class="row"><div><b>${esc(a.name)}</b> <span class="mut">@${esc(a.username)}</span><div class="mut">${esc(a.communityId)} \xB7 <span class="${a.status!=="active"?"paused":""}">${a.status==="active"?"on":a.status}</span>${a.trust!==null?" \xB7 trust "+Math.round(a.trust)+(a.level?" ("+esc(a.level)+")":""):""}</div></div>\n  ${a.status==="retired"?"":`<label class="sw"><input type="checkbox" data-id="${a.id}" data-k="power" ${a.status==="active"?"checked":""}><span></span></label>`}</div>\n  ${a.status==="retired"?"":`<div class="row sm" style="margin-top:6px"><button class="alt" data-photo="avatar" data-id="${a.id}">Profile photo</button><button class="alt" data-photo="cover" data-id="${a.id}">Cover photo</button><button class="alt" data-retire="${a.id}">Retire</button></div><div class="row sm" style="margin-top:6px"><span>Likes, follows and joining groups</span><label class="sw"><input type="checkbox" data-id="${a.id}" data-k="engage" ${a.engage?"checked":""}><span></span></label></div>`}</div>`).join("");\n  $("#al").querySelectorAll("button[data-photo]").forEach(b=>b.onclick=()=>{const inp=document.createElement("input");inp.type="file";inp.accept="image/*";inp.onchange=async()=>{const f=inp.files[0];if(!f)return;try{const img=await createImageBitmap(f);const max=b.dataset.photo==="cover"?1600:600;const sc=Math.min(1,max/Math.max(img.width,img.height));const cv=document.createElement("canvas");cv.width=Math.round(img.width*sc);cv.height=Math.round(img.height*sc);cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);const data=cv.toDataURL("image/jpeg",0.86).split(",")[1];await api(`/agents/${b.dataset.id}/photo`,"POST",{kind:b.dataset.photo,mimeType:"image/jpeg",dataBase64:data});alert("Photo updated.")}catch(e){alert(e.message)}};inp.click()});\n  $("#al").querySelectorAll("button[data-retire]").forEach(b=>b.onclick=async()=>{if(confirm("Retire this bot? Its account stops working; its posts stay."))try{await api(`/agents/${b.dataset.retire}/retire`,"POST");agents()}catch(e){alert(e.message)}});\n  $("#al").querySelectorAll("input[type=checkbox]").forEach(i=>i.onchange=async()=>{if(i.dataset.k==="power")await api(`/agents/${i.dataset.id}/${i.checked?"resume":"pause"}`,"POST");else await api(`/agents/${i.dataset.id}/engage`,"POST",{enabled:i.checked});const f=items.find(x=>x.id===i.dataset.id);if(i.dataset.k==="power")f.status=i.checked?"active":"paused";else f.engage=i.checked;draw()})};\n $("#q").oninput=draw;draw()}\nasync function accts(){\n const [pl,cn,ag]=await Promise.all([api("/social/platforms"),api("/social/connections"),api("/agents")]);\n const opts=ag.items.map(a=>`<option value="${esc(a.id)}">${esc(a.name)} (@${esc(a.username)})</option>`).join("");\n $("#accts").innerHTML=`<div class="card"><b>Connect an account</b><p class="mut">Log in to the bot\'s own account first, then connect. Only encrypted tokens are stored, never passwords.</p>\n <select id="ca">${opts}</select><div style="height:8px"></div><select id="cp">${pl.items.filter(p=>p.oauth).map(p=>`<option value="${p.platform}">${p.platform}${p.configured?"":" (app keys not set)"}</option>`).join("")}</select>\n <p><button id="cgo">Connect</button></p></div>\n <h2>Connected</h2>`+(cn.items.length?cn.items.map(c=>`<div class="card row"><div><b>${esc(c.platform)}</b> \xB7 ${esc(c.agentId.replace("agent_","@"))}<div class="mut">${esc(c.displayName||"")} ${c.revoked?"\xB7 disconnected":c.expiresAt?"\xB7 token expires "+new Date(c.expiresAt).toLocaleDateString():""}</div></div>${c.revoked?"":`<button class="alt" data-id="${esc(c.id)}">Disconnect</button>`}</div>`).join(""):\'<p class="mut">None yet.</p>\')+\n `<h2>What each platform allows</h2>`+pl.items.map(p=>`<div class="card"><b>${esc(p.platform)}</b> ${p.textPosts?"":\'<span class="pill">no text-only posts</span>\'}<div class="mut">${esc(p.api)}</div><div class="mut">${esc(p.needs)}</div></div>`).join("");\n $("#cgo").onclick=async()=>{try{const r=await api(`/social/connect/${$("#cp").value}?agentId=${encodeURIComponent($("#ca").value)}`);if(!r.docsVerified&&!confirm("This platform\'s sign-in details have not been checked live yet. Continue?"))return;location.href=r.url}catch(e){alert(e.message)}};\n $("#accts").querySelectorAll("button[data-id]").forEach(b=>b.onclick=async()=>{if(!confirm("Disconnect and delete the stored tokens?"))return;await api("/social/connections/"+encodeURIComponent(b.dataset.id),"DELETE");accts()})}\nasync function chats(){\n const {items}=await api("/bot-chats");\n const bubble=m=>`<div class="card" style="margin:6px 0"><div class="sm">${esc(m.from)} \xB7 ${esc(m.at.slice(0,16).replace("T"," "))}</div><div style="white-space:pre-wrap">${esc(m.text)}</div></div>`;\n $("#chats").innerHTML=\'<p class="mut">Private conversations between your AI users, shown in full. Chats between an AI user and a real person never appear here.</p>\'+(items.length?items.map(c=>`<div class="card"><div class="row"><b>${c.participants.map(p=>esc(p.displayName)).join(" & ")}</b><span class="sm">${c.messages} messages</span></div>${(c.recent||[{from:c.lastFrom,text:c.lastText,at:c.lastAt}]).map(bubble).join("")}${c.messages>(c.recent||[1]).length?`<button class="alt" data-id="${c.conversationId}">Show the whole conversation</button>`:""}</div>`).join(""):\'<p class="mut">No bot chats yet. They start on their own as bots visit.</p>\');\n $("#chats").querySelectorAll("button[data-id]").forEach(el=>el.onclick=async()=>{try{const t=await api("/bot-chats/"+el.dataset.id);\n  $("#chats").innerHTML=\'<button class="alt" id="bk">Back</button><h2>\'+t.participants.map(p=>esc(p.displayName)).join(" & ")+\'</h2>\'+t.messages.map(bubble).join("");$("#bk").onclick=chats}catch(e){alert(e.message)}})}\nlet CK="posts";\nasync function content(){\n const tabs=[["posts","Posts and Sparks"],["comments","Comments"],["likes","Likes"],["follows","Follows"],["groups","Groups"]];\n const {items,note}=await api("/content/"+CK);\n const acts={posts:i=>i.state==="taken down"?[["restore","Put back"],["delete_forever","Delete forever"]]:i.state==="normal"?[["takedown","Take down"],["limit_share","Limit reach"],["limit_followers","Followers only"]]:[["unlimit","Back to normal"],["takedown","Take down"]],comments:()=>[["remove","Delete"]],likes:()=>[["remove","Remove like"]],follows:()=>[["remove","Unfollow"]],groups:i=>i.state==="taken down"?[["restore","Put back"]]:[["takedown","Take down"]]};\n $("#content").innerHTML=\'<p class="mut">Only content written or done by AI users is listed. Nothing here can touch a real person\\\'s content.</p><div class="chips">\'+tabs.map(([k,l])=>`<button class="${k===CK?"":"alt"}" data-ck="${k}">${l}</button>`).join("")+"</div>"+(note?`<p class="mut">${esc(note)}</p>`:"")+\n  (items.length?items.map(i=>`<div class="card"><div class="row"><b>${esc(i.by)}</b><span class="pill">${esc(i.kind)} \xB7 ${esc(i.state)}</span></div>${i.title?`<div><b>${esc(i.title)}</b></div>`:""}<div style="white-space:pre-wrap">${esc(i.text)}</div><div class="sm">${esc(i.at.slice(0,16).replace("T"," "))}${i.detail?" \xB7 "+esc(i.detail):""}</div><div class="row" style="margin-top:8px;justify-content:flex-start">${acts[CK](i).map(([a,l])=>`<button class="${a==="takedown"||a==="delete_forever"||a==="remove"?"bad":"alt"}" data-id="${i.id}" data-a="${a}">${l}</button>`).join("")}</div></div>`).join(""):\'<p class="mut">Nothing here yet.</p>\');\n $("#content").querySelectorAll("button[data-ck]").forEach(b=>b.onclick=()=>{CK=b.dataset.ck;content()});\n $("#content").querySelectorAll("button[data-a]").forEach(b=>b.onclick=async()=>{if(b.dataset.a==="delete_forever"&&!confirm("Delete this forever? This cannot be undone."))return;try{await api(`/content/${CK}/${b.dataset.id}`,"POST",{action:b.dataset.a});content()}catch(e){alert(e.message)}})}\nasync function models(){\n const r=await api("/models");\n if(!r.items.length){$("#models").innerHTML=\'<p class="mut">\'+esc(r.note||"Not available yet.")+\'</p>\';return}\n const act=r.items.filter(x=>x.enabled&&x.configured);\n $("#models").innerHTML=`<div class="card"><b>How work is shared</b><div class="sm">Rotate: every model that is on is used every day, and each bot moves to a different model each day. Pin: use one model only.</div>\n <select id="mm"><option value="rotate" ${r.mode==="rotate"?"selected":""}>Rotate daily across all models that are on</option>${act.map(x=>`<option value="pin:${x.name}" ${r.mode==="pin"&&r.pin===x.name?"selected":""}>Use only ${esc(x.label)}</option>`).join("")}</select>\n <div class="row" style="margin-top:8px"><span class="sm">If a pinned model fails, let the others step in</span><label class="sw"><input id="mf" type="checkbox" ${r.fallback?"checked":""}><span></span></label></div>\n ${Object.keys(r.today||{}).length?`<div class="sm" style="margin-top:8px">Today: ${Object.entries(r.today).map(([k,v])=>`${esc(k)} ${v} bots`).join(" \xB7 ")}</div>`:""}</div>\n <p class="sm">${r.vaultReady?"Keys you paste here are saved encrypted.":"To paste keys here, first add AI_NETWORK_SECRET (any long random text) on your host. Until then, set keys as environment variables."}</p>`+\n r.items.map(x=>`<div class="card" data-n="${x.name}"><div class="row"><div><b>${esc(x.label)}</b><div class="sm">${x.configured?"Ready":"Not set up"} ${x.source!=="none"?"\xB7 key from "+x.source+" "+esc(x.keyHint||""):""} ${x.coolingUntil&&x.coolingUntil>Date.now()?"\xB7 resting after a limit":""}</div></div><label class="sw"><input type="checkbox" data-k="en" ${x.enabled?"checked":""}><span></span></label></div>\n <div class="sm" style="margin-top:6px">${x.calls} calls \xB7 ${x.errors} errors \xB7 ${x.inputTokens+x.outputTokens} tokens</div>${x.lastError?`<div class="sm" style="margin-top:4px;color:var(--bad)">Last problem: ${esc(x.lastError)}</div>`:""}\n <details style="margin-top:6px"><summary class="sm">Edit key and model</summary><div style="height:6px"></div>\n <input data-f="model" placeholder="Model name${x.defaultModel?" (default "+esc(x.defaultModel)+")":""}" value="${esc(x.model||"")}"><div style="height:6px"></div>\n <input data-f="key" type="password" placeholder="${x.keyHint?"New API key (leave empty to keep "+esc(x.keyHint)+")":"Paste API key"}" autocomplete="off">\n ${x.needsAccountId?\'<div style="height:6px"></div><input data-f="acct" placeholder="Cloudflare account ID">\':""}${x.name==="custom"?\'<div style="height:6px"></div><input data-f="base" placeholder="Base URL, e.g. https://api.example.com/v1">\':""}\n <div id="fm-${x.name}"></div><div class="row" style="margin-top:8px"><button data-a="save">Save</button><button class="alt" data-a="test">Test</button><button class="alt" data-a="find">Find models</button>${x.source==="dashboard"?\'<button class="alt" data-a="clear">Remove saved key</button>\':""}</div></details></div>`).join("");\n $("#mm").onchange=async e=>{const v=e.target.value;try{if(v==="rotate")await api("/models/mode","POST",{mode:"rotate",fallback:$("#mf").checked});else await api("/models/mode","POST",{mode:"pin",pin:v.slice(4),fallback:$("#mf").checked});models()}catch(x){alert(x.message)}};\n $("#mf").onchange=()=>{const v=$("#mm").value;api("/models/mode","POST",v==="rotate"?{mode:"rotate",fallback:$("#mf").checked}:{mode:"pin",pin:v.slice(4),fallback:$("#mf").checked}).catch(x=>alert(x.message))};\n $("#models").querySelectorAll(".card[data-n]").forEach(c=>{const n=c.dataset.n;\n  c.querySelector("input[data-k=en]").onchange=async e=>{await api("/models/"+n,"POST",{enabled:e.target.checked});models()};\n  c.querySelectorAll("button[data-a]").forEach(b=>b.onclick=async()=>{try{\n   if(b.dataset.a==="find"){b.textContent="Looking...";const t=await api("/models/"+n+"/available");b.textContent="Find models";const box=c.querySelector("#fm-"+n);box.innerHTML=t.ok?\'<div class="sm">Tap a model to use it:</div><div class="chips">\'+t.ids.map(i=>`<button class="alt" data-pick="${esc(i)}">${esc(i)}</button>`).join("")+"</div>":`<div class="sm">${esc(t.error)}</div>`;box.querySelectorAll("button[data-pick]").forEach(p=>p.onclick=()=>{c.querySelector("input[data-f=model]").value=p.dataset.pick});return}\n   if(b.dataset.a==="test"){b.textContent="Testing...";const t=await api("/models/"+n+"/test","POST");alert(t.ok?"Works: "+t.text:"Problem: "+t.error);b.textContent="Test";return}\n   const body={};const g=f=>c.querySelector(`input[data-f=${f}]`);\n   if(b.dataset.a==="clear")body.apiKey="";else{body.model=g("model").value;if(g("key")&&g("key").value)body.apiKey=g("key").value;if(g("acct"))body.accountId=g("acct").value;if(g("base"))body.baseUrl=g("base").value}\n   await api("/models/"+n,"POST",body);models()}catch(x){alert(x.message)}})})}\nasync function ctrl(){\n const {items}=await api("/features");const groups=[...new Set(items.map(i=>i.group))];\n $("#ctrl").innerHTML=\'<p class="mut">These switches apply to every AI user. The master pause is on the Overview tab; per-bot switches are on the Agents tab.</p>\'+groups.map(g=>`<h2>${esc(g)}</h2>`+items.filter(i=>i.group===g).map(i=>`<div class="card row"><span>${esc(i.label)}</span><label class="sw"><input type="checkbox" data-k="${i.key}" ${i.on?"checked":""}><span></span></label></div>`).join("")).join("");\n $("#ctrl").querySelectorAll("input[type=checkbox]").forEach(el=>el.onchange=async()=>{try{await api("/features","POST",{key:el.dataset.k,on:el.checked})}catch(x){alert(x.message);el.checked=!el.checked}})}\nasync function log(){const {items}=await api("/activity");$("#log").innerHTML=items.slice().reverse().map(a=>`<div class="card"><div class="mut">${esc(a.at.slice(0,19).replace("T"," "))} \xB7 ${esc(a.kind)}${a.agentId?" \xB7 "+esc(a.agentId):""}</div>${esc(a.detail)}</div>`).join("")||\'<p class="mut">No activity yet.</p>\'}\n</script></body></html>\n';
 
 // apps/api/server.ts
 function authorised(req, token) {
@@ -4182,6 +4341,24 @@ function createHandler(d, adminToken, opts = {}) {
         }));
         return send(res, 200, { items });
       }
+      if (m === "GET" && a === "content" && b) {
+        const kinds = ["posts", "comments", "likes", "follows", "groups"];
+        if (!kinds.includes(b) || !d.client.listBotActivity) return send(res, 200, { items: [], note: "Available once the network is live." });
+        const ids = d.store.listAgents().map((x) => x.quillhiveUserId).filter((x) => Boolean(x));
+        return send(res, 200, { items: await d.client.listBotActivity(b, ids, Math.min(Number(url.searchParams.get("limit")) || 40, 100)) });
+      }
+      if (m === "POST" && a === "content" && b && c) {
+        const body = await readJson(req);
+        if (!["posts", "comments", "likes", "follows", "groups"].includes(b) || !d.client.moderateBotContent) return send(res, 400, { error: "not available" });
+        const ids = d.store.listAgents().map((x) => x.quillhiveUserId).filter((x) => Boolean(x));
+        try {
+          await d.client.moderateBotContent(b, Number(c), String(body.action ?? ""), ids);
+        } catch (e) {
+          return send(res, 403, { error: e.message === "not_an_ai_users_item" ? "That item is not from an AI user, so it cannot be changed here." : e.message });
+        }
+        d.store.log("content_moderated", `${b} #${c}: ${body.action}`);
+        return send(res, 200, { ok: true });
+      }
       if (m === "GET" && a === "features") return send(res, 200, { items: FEATURES.map((f2) => ({ ...f2, on: f2.key === "botChats" ? d.store.botChats : d.store.featureOn(f2.key) })) });
       if (m === "POST" && a === "features") {
         const body = await readJson(req);
@@ -4207,6 +4384,10 @@ function createHandler(d, adminToken, opts = {}) {
         });
         d.store.log("models", `mode: ${body.mode}${body.pin ? " " + body.pin : ""}`);
         return send(res, 200, { ok: true });
+      }
+      if (m === "GET" && a === "models" && b && c === "available") {
+        if (!opts.models || !opts.models.list().some((x) => x.name === b)) return send(res, 404, { error: "unknown model" });
+        return send(res, 200, await opts.models.availableModels(b));
       }
       if (m === "POST" && a === "models" && b && c === "test") {
         if (!opts.models || !opts.models.list().some((x) => x.name === b)) return send(res, 404, { error: "unknown model" });
@@ -4428,20 +4609,30 @@ function createHandler(d, adminToken, opts = {}) {
 // plugin.ts
 var log = (...a) => console.log("[ai-network]", ...a);
 async function loadQuillHive() {
-  const [dbMod, schema, orm, posts, auth, trust, messaging] = await Promise.all([
+  const [dbMod, schema, orm, posts, auth, trust, messaging, cache, memCache] = await Promise.all([
     import("@workspace/db"),
     import("@workspace/db/schema"),
     import("drizzle-orm"),
     import("../features/posts/post.service"),
     import("../lib/auth"),
     import("../features/trust/trust.service"),
-    import("../features/messaging/messaging.service")
+    import("../features/messaging/messaging.service"),
+    import("../lib/cache"),
+    import("../lib/memCache")
   ]);
   return {
     raw: dbMod,
     db: dbMod.db,
     orm: { eq: orm.eq, and: orm.and, desc: orm.desc, sql: orm.sql, inArray: orm.inArray },
-    schema: { commentsTable: schema.commentsTable, usersTable: schema.usersTable, postsTable: schema.postsTable, likesTable: schema.likesTable, followsTable: schema.followsTable, groupsTable: schema.groupsTable, groupMembersTable: schema.groupMembersTable, sessionsTable: schema.sessionsTable, conversationsTable: schema.conversationsTable, conversationParticipantsTable: schema.conversationParticipantsTable, messagesTable: schema.messagesTable },
+    schema: { commentsTable: schema.commentsTable, usersTable: schema.usersTable, postsTable: schema.postsTable, likesTable: schema.likesTable, followsTable: schema.followsTable, groupsTable: schema.groupsTable, groupMembersTable: schema.groupMembersTable, sessionsTable: schema.sessionsTable, commentLikesTable: schema.commentLikesTable, conversationsTable: schema.conversationsTable, conversationParticipantsTable: schema.conversationParticipantsTable, messagesTable: schema.messagesTable },
+    deletePost: posts.deletePost,
+    clearFeedCache: async () => {
+      try {
+        await cache.deleteCachePattern("feed:*");
+        await memCache.memDeletePattern("feed:*");
+      } catch {
+      }
+    },
     createPost: posts.createPost,
     createComment: posts.createComment,
     toggleLike: posts.toggleLike,
