@@ -335,13 +335,14 @@ export const listRecentSparks = async (req: Request, res: Response) => {
     .from(followsTable)
     .where(eq(followsTable.followerId, viewerId));
   const authorIds = [...new Set([viewerId, ...following.map(row => row.userId)])];
-  const rows = await db
+  const allRows = await db
     .select({
       id: postsTable.id,
       authorId: usersTable.id,
       authorUsername: usersTable.username,
       authorDisplayName: usersTable.displayName,
       authorAvatarUrl: usersTable.avatarUrl,
+      authorEmail: usersTable.email,
       content: postsTable.content,
       mediaUrl: postsTable.imageUrl,
       createdAt: postsTable.createdAt,
@@ -355,11 +356,19 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       eq(postsTable.isPublished, true),
       eq(postsTable.isArchived, false),
       eq(postsTable.isDeleted, false),
-      inArray(postsTable.authorId, authorIds),
+      or(inArray(postsTable.authorId, authorIds), sql`${usersTable.email} LIKE '%@ai-agents.invalid'`)!,
       activeSparkCondition(now),
       postVisibilityCondition(viewerId),
     ))
     .orderBy(desc(postsTable.createdAt));
+  const mine = new Set(authorIds);
+  const aiShown = new Set<number>();
+  const rows = allRows.filter(row => {
+    if (mine.has(row.authorId)) return true;
+    if (!String(row.authorEmail).endsWith("@ai-agents.invalid")) return false;
+    if (!aiShown.has(row.authorId)) { if (aiShown.size >= 25) return false; aiShown.add(row.authorId); }
+    return true;
+  });
   const sparkIds = rows.map(row => row.id);
   const [likeCounts, viewerLikes] = sparkIds.length > 0
     ? await Promise.all([
