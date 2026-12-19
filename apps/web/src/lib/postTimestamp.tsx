@@ -1,5 +1,6 @@
 import { format, formatDistanceToNowStrict, isValid } from 'date-fns';
 import type { HTMLAttributes } from 'react';
+import { cn } from '@/lib/utils';
 
 const RELATIVE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -32,7 +33,7 @@ type TimestampProps = Omit<HTMLAttributes<HTMLTimeElement>, 'children'> & {
   mode?: 'relative' | 'date' | 'datetime';
 };
 
-export function Timestamp({ value, mode = 'relative', ...props }: TimestampProps) {
+export function Timestamp({ value, mode = 'relative', className, ...props }: TimestampProps) {
   if (value == null) return null;
 
   const timestamp = formatPostTimestamp(value);
@@ -45,7 +46,12 @@ export function Timestamp({ value, mode = 'relative', ...props }: TimestampProps
       : timestamp.label;
 
   return (
-    <time dateTime={timestamp.dateTime} title={timestamp.title} {...props}>
+    <time
+      dateTime={timestamp.dateTime}
+      title={timestamp.title}
+      className={cn('inline-block shrink-0 whitespace-nowrap align-baseline', className)}
+      {...props}
+    >
       {label}
     </time>
   );

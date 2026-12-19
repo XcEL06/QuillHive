@@ -1147,8 +1147,8 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         )}
 
         {/* Actions */}
-        <div className={`${feedStyle ? 'mt-3 pt-2' : 'mt-4 pt-3'} flex items-center justify-between gap-2 border-t border-border/40 text-sm text-muted-foreground`}>
-          <div className="flex items-center gap-1">
+        <div className={`${feedStyle ? 'mt-3 pt-2' : 'mt-4 pt-3'} flex flex-wrap items-center justify-between gap-2 border-t border-border/40 text-sm text-muted-foreground`}>
+          <div className="flex flex-wrap items-center gap-1">
             {post.likesEnabled !== false && <button
               onClick={() => {
                 if (!currentUser) {
@@ -1241,7 +1241,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             </button>
           </div>
 
-          <span className={`text-muted-foreground ${feedStyle ? 'hidden text-[11px] sm:inline' : 'text-[11px]'}`}>
+          <span className={`shrink-0 whitespace-nowrap text-muted-foreground ${feedStyle ? 'hidden text-[11px] sm:inline' : 'text-[11px]'}`}>
             {readingTimeLabel(post.content || post.excerpt || '') || '1 min'} read
           </span>
         </div>

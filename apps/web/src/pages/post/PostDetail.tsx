@@ -550,13 +550,13 @@ export default function PostDetail() {
                     </Tooltip>
                   )}
                 </h3>
-                <p className="text-sm text-muted-foreground flex items-center gap-2">
+                <p className="text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Timestamp value={post.createdAt} mode="date" />
                   {(post.updatedAt && post.updatedAt !== post.createdAt) || (post as { isEdited?: boolean }).isEdited ? (
                     <button
                       type="button"
                       onClick={() => setHistoryOpen(true)}
-                      className="inline-flex items-center text-[11px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors"
+                      className="inline-flex items-center whitespace-nowrap text-[11px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors"
                       title={`Edited ${formatPostTimestamp(post.updatedAt || post.createdAt)?.title ?? ''}`}
                       data-testid="button-edit-history"
                     >
@@ -564,11 +564,11 @@ export default function PostDetail() {
                     </button>
                   ) : null}
                   {readingTimeLabel(post.content) && (
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
                       · <Clock className="w-3 h-3" /> {readingTimeLabel(post.content)}
                     </span>
                   )}
-                  <span className="inline-flex items-center gap-1">
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
                     · <LiveReadCounter postId={post.id} initialViews={(post as { viewCount?: number }).viewCount} />
                   </span>
                 </p>
