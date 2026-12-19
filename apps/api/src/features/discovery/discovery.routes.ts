@@ -203,7 +203,7 @@ discoveryRouter.post("/streaks/record", async (req, res) => {
   void (async () => {
     try {
       const { readingActivityTable, postsTable, notificationsTable } = await import("@workspace/db/schema");
-      const { count: countFn, eq: eqOp } = await import("drizzle-orm");
+      const { count: countFn, eq: eqOp, and: andOp } = await import("drizzle-orm");
       const [{ total }] = await db
         .select({ total: countFn() })
         .from(readingActivityTable)
@@ -215,16 +215,28 @@ discoveryRouter.post("/streaks/record", async (req, res) => {
         .from(postsTable).where(eqOp(postsTable.id, postId)).limit(1);
       if (!post || post.authorId === viewerId) return;
       const label = views >= 10000 ? '10,000' : views >= 1000 ? '1,000' : '100';
-      await db.insert(notificationsTable).values({
+      const message = `🎉 Your post "${(post.title || 'Untitled').slice(0, 60)}" just hit ${label} reads!`;
+      const existing = await db
+        .select({ id: notificationsTable.id })
+        .from(notificationsTable)
+        .where(andOp(
+          eqOp(notificationsTable.userId, post.authorId),
+          eqOp(notificationsTable.type, "view_milestone"),
+          eqOp(notificationsTable.postId, postId),
+          eqOp(notificationsTable.message, message),
+        ))
+        .limit(1);
+      if (existing.length > 0) return;
+      const [notification] = await db.insert(notificationsTable).values({
         userId: post.authorId,
         actorId: post.authorId,
         type: "view_milestone",
         postId,
-        message: `🎉 Your post "${(post.title || 'Untitled').slice(0, 60)}" just hit ${label} reads!`,
+        message,
         isRead: false,
-      });
+      }).returning();
       const { emitToUser } = await import("../../lib/socket");
-      emitToUser(post.authorId, "notification:new", { type: "view_milestone", postId, views });
+      if (notification) emitToUser(post.authorId, "notification:new", notification);
     } catch { /* best-effort */ }
   })();
   return res.json(result);

@@ -11,17 +11,27 @@ async function processJob(job: Job): Promise<void> {
 
   switch (name) {
     case "send_notification": {
-      const { userId, type, actorId, postId, message, notifId } =
+      const { userId, type, notifId } =
         job.data as JobPayloads["send_notification"];
       try {
-        emitToUser(userId, "notification:new", {
-          id: notifId,
-          type,
-          actorId,
-          postId,
-          message,
-          createdAt: new Date().toISOString(),
-        });
+        if (!notifId) {
+          logger.warn({ userId, type }, "Skipping queued notification without a persisted notification id");
+          break;
+        }
+        const { db } = await import("@workspace/db");
+        const { notificationsTable } = await import("@workspace/db/schema");
+        const { and, eq } = await import("drizzle-orm");
+        const [notification] = await db
+          .select()
+          .from(notificationsTable)
+          .where(and(
+            eq(notificationsTable.id, notifId),
+            eq(notificationsTable.userId, userId),
+            eq(notificationsTable.isRead, false),
+          ))
+          .limit(1);
+        if (!notification) break;
+        emitToUser(userId, "notification:new", notification);
         logger.info({ userId, type }, "Notification emitted via queue");
       } catch (err) {
         logger.error({ err, userId }, "Failed to emit notification");
@@ -388,28 +398,64 @@ async function processJob(job: Job): Promise<void> {
       const { topicId, postId, authorId } = job.data as JobPayloads["send_topic_notification"];
       try {
         const { db } = await import("@workspace/db");
-        const { topicFollowsTable, usersTable, notificationsTable } = await import("@workspace/db/schema");
-        const { eq, and, ne } = await import("drizzle-orm");
-        const followers = await db
-          .select({ userId: topicFollowsTable.userId })
-          .from(topicFollowsTable)
-          .innerJoin(usersTable, eq(topicFollowsTable.userId, usersTable.id))
-          .where(and(eq(topicFollowsTable.topicId, topicId), ne(topicFollowsTable.userId, authorId)));
+        const { topicFollowsTable, usersTable, notificationsTable, postsTable, postTopicsTable } =
+          await import("@workspace/db/schema");
+        const { eq, and, ne, sql } = await import("drizzle-orm");
+        const createdNotifications = await db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"topic_post:" + topicId + ":" + postId}))`);
+          const [publishedPost] = await tx
+            .select({ id: postsTable.id })
+            .from(postsTable)
+            .innerJoin(postTopicsTable, and(
+              eq(postTopicsTable.postId, postsTable.id),
+              eq(postTopicsTable.topicId, topicId),
+            ))
+            .where(and(
+              eq(postsTable.id, postId),
+              eq(postsTable.authorId, authorId),
+              eq(postsTable.isPublished, true),
+              eq(postsTable.isDeleted, false),
+            ))
+            .limit(1);
+          if (!publishedPost) return [];
 
-        if (followers.length > 0 && notificationsTable) {
-          const notifValues = followers.slice(0, 200).map(f => ({
-            userId: f.userId,
-            type: "topic_post",
-            actorId: authorId,
-            postId,
-            message: "A new post was published in a topic you follow",
-          }));
-          await db.insert(notificationsTable).values(notifValues);
-          for (const f of notifValues) {
-            emitToUser(f.userId, "notification:new", { type: f.type, actorId: f.actorId, postId: f.postId, message: f.message, createdAt: new Date().toISOString() });
-          }
+          const followers = await tx
+            .select({ userId: topicFollowsTable.userId })
+            .from(topicFollowsTable)
+            .innerJoin(usersTable, eq(topicFollowsTable.userId, usersTable.id))
+            .where(and(
+              eq(topicFollowsTable.topicId, topicId),
+              ne(topicFollowsTable.userId, authorId),
+              eq(usersTable.isDeleted, false),
+              eq(usersTable.isBanned, false),
+            ))
+            .limit(200);
+          if (followers.length === 0) return [];
+
+          const existing = await tx
+            .select({ userId: notificationsTable.userId })
+            .from(notificationsTable)
+            .where(and(
+              eq(notificationsTable.type, "topic_post"),
+              eq(notificationsTable.postId, postId),
+            ));
+          const alreadyNotified = new Set(existing.map(({ userId }) => userId));
+          const notifValues = followers
+            .filter(({ userId }) => !alreadyNotified.has(userId))
+            .map(({ userId }) => ({
+              userId,
+              type: "topic_post",
+              actorId: authorId,
+              postId,
+              message: "A new post was published in a topic you follow",
+            }));
+          if (notifValues.length === 0) return [];
+          return tx.insert(notificationsTable).values(notifValues).returning();
+        });
+        for (const notification of createdNotifications) {
+          emitToUser(notification.userId, "notification:new", notification);
         }
-        logger.info({ topicId, postId, count: followers.length }, "Topic notifications sent");
+        logger.info({ topicId, postId, count: createdNotifications.length }, "Topic notifications sent");
       } catch (err) {
         logger.error({ err, topicId, postId }, "Failed to send topic notifications");
       }

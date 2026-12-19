@@ -8,11 +8,15 @@ describe("permanent post deletion", () => {
       from: vi.fn(),
       set: vi.fn(),
       where: vi.fn(),
+      for: vi.fn(),
+      then: (resolve: (rows: Array<{ id: number }>) => unknown) =>
+        Promise.resolve([{ id: 17 }, { id: 18 }]).then(resolve),
     };
     const deletedTables: unknown[] = [];
     query.from.mockReturnValue(query);
     query.set.mockReturnValue(query);
-    query.where.mockImplementation(() => Promise.resolve([{ id: 17 }, { id: 18 }]));
+    query.where.mockReturnValue(query);
+    query.for.mockReturnValue(query);
     const executor = {
       select: vi.fn(() => query),
       update: vi.fn(() => query),
@@ -30,6 +34,7 @@ describe("permanent post deletion", () => {
     expect(deletedTables).toContain(schema.postTopicsTable);
     expect(deletedTables).toContain(schema.collectionPostsTable);
     expect(deletedTables).toContain(schema.writingActivityTable);
+    expect(deletedTables).toContain(schema.notificationsTable);
     expect(deletedTables.at(-1)).toBe(schema.postsTable);
     expect(executor.update).toHaveBeenCalledWith(schema.postsTable);
     expect(executor.update).toHaveBeenCalledWith(schema.creatorTipsTable);

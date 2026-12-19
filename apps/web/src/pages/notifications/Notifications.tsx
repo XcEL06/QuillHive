@@ -99,6 +99,7 @@ export default function Notifications() {
 
   const getLink = (notif: any) => {
     if (notif.type === 'official_notice') return `/notifications?notice=${encodeURIComponent(notif.id)}`;
+    if (notif.type === 'draft_reminder' && notif.postId) return `/write?draftId=${notif.postId}`;
     if (notif.type === 'follow' && notif.actor?.username) return `/u/${encodeURIComponent(notif.actor.username)}`;
     if ((notif.type === 'group_invite' || notif.type.startsWith('group_')) && notif.groupId) return `/groups/${notif.groupId}`;
     if (['comment', 'comment_like', 'reply'].includes(notif.type) && notif.postId) {
@@ -121,12 +122,17 @@ export default function Notifications() {
       credentials: 'include',
     }).then(res => {
       if (!res.ok) throw new Error('Could not mark notification as read');
+      queryClient.setQueriesData({ queryKey: ['/api/notifications'] }, (current: any[] | undefined) =>
+        Array.isArray(current) ? current.map(item => item.id === notif.id ? { ...item, isRead: true } : item) : current,
+      );
       queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
       queryClient.invalidateQueries({ queryKey: ['/api/notifications/count'] });
-    }).catch(() => {});
-    queryClient.setQueriesData({ queryKey: ['/api/notifications'] }, (current: any[] | undefined) =>
-      Array.isArray(current) ? current.map(item => item.id === notif.id ? { ...item, isRead: true } : item) : current,
-    );
+    }).catch((error) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/notifications/count'] });
+      toast({ title: 'Could not mark notification as read', variant: 'destructive' });
+      console.error('Could not mark notification as read', error);
+    });
   };
 
   const allNotifs: any[] = Array.isArray(data) ? data : [];

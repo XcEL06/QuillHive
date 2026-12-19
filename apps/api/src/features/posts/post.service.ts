@@ -730,6 +730,11 @@ type PostDeleteExecutor = Pick<typeof db, "select" | "update" | "delete">;
 async function removePostRows(executor: PostDeleteExecutor, postIds: number[]) {
   if (postIds.length === 0) return;
 
+  await executor.select({ id: postsTable.id })
+    .from(postsTable)
+    .where(inArray(postsTable.id, postIds))
+    .for("update");
+
   await executor.update(postsTable).set({ quotedPostId: null })
     .where(inArray(postsTable.quotedPostId, postIds));
 
@@ -754,6 +759,7 @@ async function removePostRows(executor: PostDeleteExecutor, postIds: number[]) {
   await executor.delete(writingActivityTable).where(inArray(writingActivityTable.postId, postIds));
   await executor.update(creatorTipsTable).set({ postId: null })
     .where(inArray(creatorTipsTable.postId, postIds));
+  await executor.delete(notificationsTable).where(inArray(notificationsTable.postId, postIds));
   await executor.delete(postsTable).where(inArray(postsTable.id, postIds));
 }
 

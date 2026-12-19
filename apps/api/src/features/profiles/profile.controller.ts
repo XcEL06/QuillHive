@@ -961,19 +961,16 @@ export const followUser = async (req: Request, res: Response) => {
           const hirePrompt = followedUser.hireMeEnabled
             ? ""
             : " Open yourself to opportunities in Settings → Creator Profile.";
-          await db.insert(_notifTable).values({
+          const [notification] = await db.insert(_notifTable).values({
             userId: followedUser.id,
             type: "opportunity_nudge",
             actorId: followedUser.id,
             message: `🎯 You reached ${milestone.toLocaleString()} followers, ${followedUser.displayName}!${hirePrompt}`,
             category: "growth",
-          });
+          }).returning();
           const { getIO } = await import("../../lib/socket");
           const io = getIO();
-          io?.to(`user:${followedUser.id}`).emit("notification:new", {
-            type: "opportunity_nudge",
-            message: `🎯 You hit ${milestone.toLocaleString()} followers!`,
-          });
+          if (notification) io?.to(`user:${followedUser.id}`).emit("notification:new", notification);
           break;
         }
       } catch { /* never block follow action */ }

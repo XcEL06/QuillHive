@@ -40,7 +40,8 @@ export type NotificationType =
   | "collaboration_declined"
   | "post_approved"
   | "post_rejected"
-  | "digest";
+  | "digest"
+  | "draft_reminder";
 
 type StandardNotificationType = Exclude<NotificationType, "official_notice">;
 
@@ -93,6 +94,7 @@ const NOTIFICATION_CATEGORY_MAP: Record<NotificationType, string> = {
   post_approved: "system",
   post_rejected: "system",
   digest: "system",
+  draft_reminder: "growth",
 };
 
 const NOTIFICATION_TITLE_MAP: Partial<Record<NotificationType, string>> = {
@@ -108,6 +110,7 @@ const NOTIFICATION_TITLE_MAP: Partial<Record<NotificationType, string>> = {
   birthday: "A QuillHive birthday",
   official_notice: "A message from the QuillHive team",
   admin_alert: "Job listing needs review",
+  draft_reminder: "A draft is waiting for you",
 };
 
 /**

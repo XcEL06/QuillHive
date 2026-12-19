@@ -1,7 +1,4 @@
-import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useToast } from '@/hooks/use-toast';
-import { useAuthStore } from '@/store/auth';
 import { useSocketEvent } from '@/hooks/useSocket';
 
 interface RealtimeNotification {
@@ -22,33 +19,15 @@ interface UnreadCountEvent {
 }
 
 export function useRealtimeNotifications() {
-  const { user } = useAuthStore();
   const queryClient = useQueryClient();
-  const { toast } = useToast();
 
   useSocketEvent<RealtimeNotification>('notification:new', (data) => {
+    if (data.type === 'message') return;
     queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
-
-    const { dismiss } = toast({
-      title: data.title,
-      description: data.message,
-      duration: 5000,
-    });
-
-    if (data.url) {
-      const clickHandler = () => {
-        dismiss();
-        window.location.href = data.url!;
-      };
-      void clickHandler;
-    }
   });
 
   useSocketEvent<UnreadCountEvent>('unread_count', (data) => {
     queryClient.setQueryData(['notifications', 'unread_count'], data.count);
   });
 
-  useEffect(() => {
-    return () => {};
-  }, [user?.id]);
 }

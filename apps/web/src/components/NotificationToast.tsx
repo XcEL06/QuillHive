@@ -1,8 +1,10 @@
 import { useCallback, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSocketEvent } from "@/hooks/useSocket";
 import { useToast } from "@/hooks/use-toast";
 import { useAuthStore } from "@/store/auth";
 import { useLocation } from "wouter";
+import { apiUrl, getStoredToken } from "@/lib/api";
 import {
   Heart, MessageCircle, UserPlus, AtSign, Users, AlertCircle,
   Info, Zap, Trophy, TrendingUp, Bookmark, Star, BookOpen, BadgeCheck,
@@ -54,6 +56,9 @@ function getNotifLink(notif: NotificationPayload): string {
   if (notif.type === "official_notice") {
     return `/notifications?notice=${encodeURIComponent(notif.id)}`;
   }
+  if (notif.type === "draft_reminder" && notif.postId) {
+    return `/write?draftId=${notif.postId}`;
+  }
   if (notif.type === "follow" && notif.actor?.username) {
     return `/u/${encodeURIComponent(notif.actor.username)}`;
   }
@@ -73,8 +78,9 @@ function getNotifLink(notif: NotificationPayload): string {
 
 export function NotificationToast() {
   const { isAuthenticated } = useAuthStore();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
 
   const shouldSkip = location.startsWith("/notifications");
 
@@ -82,6 +88,7 @@ export function NotificationToast() {
     (data: NotificationPayload) => {
       if (shouldSkip) return;
       if (!data || !data.type) return;
+      if (data.type === "message") return;
 
       const link = getNotifLink(data);
       const actorName = data.actor?.displayName || data.actor?.username || "";
@@ -103,14 +110,30 @@ export function NotificationToast() {
         action: link
           ? {
               altText: "View",
-              onClick: () => {
-                window.location.href = link;
+              onClick: async () => {
+                if (data.id) {
+                  try {
+                    const token = getStoredToken();
+                    const response = await fetch(apiUrl(`/api/notifications/${data.id}/read`), {
+                      method: "PATCH",
+                      headers: token ? { Authorization: `Bearer ${token}` } : {},
+                      credentials: "include",
+                    });
+                    if (!response.ok) throw new Error("Could not mark notification as read");
+                  } catch (error) {
+                    console.error("Could not mark notification as read", error);
+                  } finally {
+                    void queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
+                    void queryClient.invalidateQueries({ queryKey: ["/api/notifications/count"] });
+                  }
+                }
+                setLocation(link);
               },
             } as any
           : undefined,
       });
     },
-    [shouldSkip, toast],
+    [queryClient, setLocation, shouldSkip, toast],
   );
 
   useSocketEvent<NotificationPayload>("notification:new", handleNotif);

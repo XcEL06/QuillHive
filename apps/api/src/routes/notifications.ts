@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { notificationsTable } from "@workspace/db/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, sql } from "drizzle-orm";
 import { getSessionUserId } from "../lib/auth";
 import { getUserWithCounts } from "../features/profiles/profile.service";
 
@@ -13,9 +13,27 @@ function getViewerId(req: any): number | null {
   return getSessionUserId(auth.slice(7));
 }
 
+async function removeOrphanedDraftReminders(viewerId: number): Promise<void> {
+  await db.execute(sql`
+    DELETE FROM notifications n
+    WHERE n.user_id = ${viewerId}
+      AND n.type = 'draft_reminder'
+      AND NOT EXISTS (
+        SELECT 1
+        FROM posts p
+        WHERE p.id = n.post_id
+          AND p.author_id = n.user_id
+          AND p.is_published = false
+          AND p.is_deleted = false
+          AND p.scheduled_at IS NULL
+      )
+  `);
+}
+
 router.get("/count", async (req, res) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  await removeOrphanedDraftReminders(viewerId);
   const rows = await db
     .select({ id: notificationsTable.id })
     .from(notificationsTable)
@@ -27,6 +45,7 @@ router.get("/", async (req, res) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
 
+  await removeOrphanedDraftReminders(viewerId);
   const notifications = await db
     .select()
     .from(notificationsTable)
@@ -46,6 +65,7 @@ router.get("/digest", async (req, res) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
 
+  await removeOrphanedDraftReminders(viewerId);
   const notifications = await db
     .select()
     .from(notificationsTable)

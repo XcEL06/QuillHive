@@ -168,8 +168,24 @@ export async function sendBirthdayNotifications(now = new Date()): Promise<void>
       return Object.fromEntries(parts.map((part) => [part.type, part.value]));
     };
 
-    for (const celebrant of celebrants) {
-      if (!celebrant.dateOfBirth) continue;
+    for (const candidate of celebrants) {
+      const [celebrant] = await db
+        .select({
+          id: usersTable.id,
+          displayName: usersTable.displayName,
+          username: usersTable.username,
+          dateOfBirth: usersTable.dateOfBirth,
+          timezone: usersTable.lastKnownTimezone,
+        })
+        .from(usersTable)
+        .where(and(
+          eq(usersTable.id, candidate.id),
+          eq(usersTable.isDeleted, false),
+          eq(usersTable.isBanned, false),
+          isNotNull(usersTable.dateOfBirth),
+        ))
+        .limit(1);
+      if (!celebrant?.dateOfBirth) continue;
       let localDate: Record<string, string>;
       try {
         localDate = dateParts(now, celebrant.timezone || "UTC");
@@ -232,7 +248,6 @@ let digestTimer: ReturnType<typeof setInterval> | null = null;
 let highlightTimer: ReturnType<typeof setInterval> | null = null;
 let draftReminderTimer: ReturnType<typeof setInterval> | null = null;
 let lastDraftReminder = 0;
-let lastStreakNudge = 0;
 let lastAffinityUpdate = 0;
 let lastWeeklyDigest = 0;
 let lastDormantNudge = 0;
@@ -241,7 +256,7 @@ let lastProfileViewNotif = 0;
 let lastSparkExpiry = 0;
 let lastBirthdayRunHour = -1;
 
-async function sendDraftReminders(): Promise<void> {
+export async function sendDraftReminders(): Promise<void> {
   try {
     const { notificationsTable: notifs } = await import("@workspace/db/schema");
     const { and: _and, eq: _eq, lt: _lt, gt: _gt, isNull: _isNull } = await import("drizzle-orm");
@@ -251,77 +266,68 @@ async function sendDraftReminders(): Promise<void> {
     const staleDrafts = await db
       .select({ id: postsTable.id, title: postsTable.title, authorId: postsTable.authorId, updatedAt: postsTable.updatedAt })
       .from(postsTable)
+      .innerJoin(usersTable, eq(usersTable.id, postsTable.authorId))
       .where(_and(
         _eq(postsTable.isPublished, false),
         _eq(postsTable.isDeleted, false),
         _isNull(postsTable.scheduledAt),
         _lt(postsTable.updatedAt, cutoff48h),
         _gt(postsTable.updatedAt, cutoff14d),
+        eq(usersTable.isDeleted, false),
+        eq(usersTable.isBanned, false),
       ))
       .limit(100);
 
     for (const draft of staleDrafts) {
       if (!draft.authorId) continue;
-      const existing = await db
-        .select({ id: notifs.id })
-        .from(notifs)
-        .where(_and(_eq(notifs.userId, draft.authorId), _eq(notifs.type, "draft_reminder"), _eq(notifs.postId, draft.id)))
-        .limit(1);
-      if (existing.length > 0) continue;
-      const label = draft.title ? `"${draft.title.slice(0, 50)}"` : "A draft in progress";
-      await db.insert(notifs).values({
-        userId: draft.authorId,
-        actorId: draft.authorId,
-        type: "draft_reminder",
-        postId: draft.id,
-        message: `✍️ ${label} is waiting for you. Pick up where you left off when you're ready to share it.`,
-        category: "growth",
+      await db.transaction(async (tx) => {
+        const checkedAt = new Date();
+        const freshCutoff48h = new Date(checkedAt.getTime() - 48 * 60 * 60 * 1000);
+        const freshCutoff14d = new Date(checkedAt.getTime() - 14 * 24 * 60 * 60 * 1000);
+        const [currentDraft] = await tx
+          .select({ id: postsTable.id, title: postsTable.title, authorId: postsTable.authorId })
+          .from(postsTable)
+          .innerJoin(usersTable, eq(usersTable.id, postsTable.authorId))
+          .where(_and(
+            _eq(postsTable.id, draft.id),
+            _eq(postsTable.authorId, draft.authorId),
+            _eq(postsTable.isPublished, false),
+            _eq(postsTable.isDeleted, false),
+            _isNull(postsTable.scheduledAt),
+            _lt(postsTable.updatedAt, freshCutoff48h),
+            _gt(postsTable.updatedAt, freshCutoff14d),
+            eq(usersTable.isDeleted, false),
+            eq(usersTable.isBanned, false),
+          ))
+          .for("update")
+          .limit(1);
+        if (!currentDraft) return;
+
+        const existing = await tx
+          .select({ id: notifs.id })
+          .from(notifs)
+          .where(_and(
+            _eq(notifs.userId, currentDraft.authorId),
+            _eq(notifs.type, "draft_reminder"),
+            _eq(notifs.postId, currentDraft.id),
+          ))
+          .limit(1);
+        if (existing.length > 0) return;
+
+        const label = currentDraft.title ? `"${currentDraft.title.slice(0, 50)}"` : "A draft in progress";
+        await tx.insert(notifs).values({
+          userId: currentDraft.authorId,
+          actorId: currentDraft.authorId,
+          type: "draft_reminder",
+          postId: currentDraft.id,
+          message: `✍️ ${label} is waiting for you. Pick up where you left off when you're ready to share it.`,
+          category: "growth",
+        });
       });
     }
     logger.info({ count: staleDrafts.length }, "Draft reminders processed");
   } catch (err) {
     logger.warn({ err }, "sendDraftReminders attempt failed");
-    throw err;
-  }
-}
-
-async function sendStreakMilestoneNudges(): Promise<void> {
-  try {
-    const { notificationsTable: notifs, writingStreaksTable: streaks } = await import("@workspace/db/schema");
-    const { and: _and, eq: _eq, inArray: _inArray } = await import("drizzle-orm");
-
-    const MILESTONES = [3, 7, 14, 30, 60, 100, 365];
-    const milestoneTodayStreaks = await db
-      .select({ userId: streaks.userId, currentStreak: streaks.currentStreak })
-      .from(streaks)
-      .limit(500);
-
-    for (const row of milestoneTodayStreaks) {
-      const streak = Number(row.currentStreak ?? 0);
-      if (!MILESTONES.includes(streak)) continue;
-      const existing = await db
-        .select({ id: notifs.id })
-        .from(notifs)
-        .where(_and(
-          _eq(notifs.userId, row.userId),
-          _eq(notifs.type, "streak_milestone"),
-          _eq(notifs.message, `🔥 ${streak}-day streak!`),
-        ))
-        .limit(1);
-      if (existing.length > 0) continue;
-      const emoji = streak >= 100 ? '🏆' : streak >= 30 ? '💎' : streak >= 14 ? '🌟' : streak >= 7 ? '🔥' : '⚡';
-      const msg = `${emoji} ${streak}-day streak! You're on fire - keep the momentum going.`;
-      await db.insert(notifs).values({
-        userId: row.userId,
-        actorId: row.userId,
-        type: "streak_milestone",
-        message: msg,
-        category: "growth",
-      });
-    }
-    logger.info("Streak milestone nudges processed");
-  } catch (err) {
-    logger.warn({ err }, "sendStreakMilestoneNudges attempt failed");
     throw err;
   }
 }
@@ -633,108 +639,96 @@ async function sendNurtureEmails(): Promise<void> {
 
 async function notifyDormantUsers(): Promise<void> {
   const { db: _db } = await import("@workspace/db");
-  const { notificationsTable } = await import("@workspace/db/schema");
   const { sql: _sql } = await import("drizzle-orm");
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
-  const dormantUsers = await _db.execute(_sql`
-    SELECT DISTINCT u.id, u.email, u.display_name, u.username
-    FROM users u
-    WHERE u.is_deleted = false
-      AND u.email_verified = true
-      AND EXISTS (
-        SELECT 1 FROM posts p
-        WHERE p.author_id = u.id
-          AND p.is_published = true
-          AND p.created_at < ${sevenDaysAgo}
-          AND p.created_at > ${thirtyDaysAgo}
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM posts p2
-        WHERE p2.author_id = u.id
-          AND p2.is_published = true
-          AND p2.created_at > ${sevenDaysAgo}
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM notifications n
-        WHERE n.user_id = u.id
-          AND n.type = 'dormant_nudge'
-          AND n.created_at > ${fourteenDaysAgo}
-      )
-    LIMIT 50
-  `);
+  const inserted = await _db.transaction(async (tx) => {
+    await tx.execute(_sql`SELECT pg_advisory_xact_lock(hashtext('dormant_nudge'))`);
+    return tx.execute(_sql`
+      INSERT INTO notifications (user_id, actor_id, type, message, category, is_read)
+      SELECT u.id, u.id, 'dormant_nudge',
+        '✍️ Your audience misses you, ' || COALESCE(NULLIF(u.display_name, ''), u.username) || '! Share what you''ve been creating lately.',
+        'growth', false
+      FROM users u
+      WHERE u.is_deleted = false
+        AND u.is_banned = false
+        AND u.email_verified = true
+        AND EXISTS (
+          SELECT 1 FROM posts p
+          WHERE p.author_id = u.id
+            AND p.is_published = true
+            AND p.is_deleted = false
+            AND p.created_at < ${sevenDaysAgo}
+            AND p.created_at > ${thirtyDaysAgo}
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM posts p2
+          WHERE p2.author_id = u.id
+            AND p2.is_published = true
+            AND p2.is_deleted = false
+            AND p2.created_at > ${sevenDaysAgo}
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM notifications n
+          WHERE n.user_id = u.id
+            AND n.type = 'dormant_nudge'
+            AND n.created_at > ${fourteenDaysAgo}
+        )
+      LIMIT 50
+      RETURNING id
+    `);
+  });
 
-  interface DormantUser { id: number; email: string; display_name: string; username: string }
-  const users = dormantUsers.rows as unknown as DormantUser[];
-
-  for (const user of users) {
-    await _db.insert(notificationsTable).values({
-      userId: user.id,
-      actorId: user.id,
-      type: "dormant_nudge",
-      message: `✍️ Your audience misses you, ${user.display_name}! Share what you've been creating lately.`,
-      category: "growth",
-    });
-  }
-
-  if (users.length > 0) {
-    logger.info({ count: users.length }, "dormant nudges sent");
+  if (inserted.rows.length > 0) {
+    logger.info({ count: inserted.rows.length }, "dormant nudges sent");
   }
 }
 
 async function sendOpportunityNotifications(): Promise<void> {
   try {
     const { db: _db } = await import("@workspace/db");
-    const { notificationsTable } = await import("@workspace/db/schema");
     const { sql: _sql } = await import("drizzle-orm");
 
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
 
-    const creators = await _db.execute<{ id: number; followers_gained: number; post_count: number }>(_sql`
-      SELECT id, followers_gained, post_count FROM (
-        SELECT
-          u.id,
-          (SELECT COUNT(*)::int FROM follows f WHERE f.following_id = u.id AND f.created_at > ${sevenDaysAgo}) AS followers_gained,
-          (SELECT COUNT(*)::int FROM posts p WHERE p.author_id = u.id AND p.is_published = true AND p.created_at > ${sevenDaysAgo}) AS post_count
-        FROM users u
-        WHERE u.is_deleted = false AND u.is_banned = false AND u.email_verified = true
-          AND NOT EXISTS (
-            SELECT 1 FROM notifications n
-            WHERE n.user_id = u.id AND n.type = 'opportunity_insight' AND n.created_at > ${threeDaysAgo}
-          )
-      ) sub
-      WHERE sub.followers_gained >= 3 OR sub.post_count >= 2
-      LIMIT 30
-    `);
+    const inserted = await _db.transaction(async (tx) => {
+      await tx.execute(_sql`SELECT pg_advisory_xact_lock(hashtext('opportunity_insight'))`);
+      return tx.execute(_sql`
+        WITH eligible AS (
+          SELECT
+            u.id,
+            (SELECT COUNT(*)::int FROM follows f WHERE f.following_id = u.id AND f.created_at > ${sevenDaysAgo}) AS followers_gained,
+            (SELECT COUNT(*)::int FROM posts p
+              WHERE p.author_id = u.id AND p.is_published = true AND p.is_deleted = false AND p.created_at > ${sevenDaysAgo}) AS post_count
+          FROM users u
+          WHERE u.is_deleted = false AND u.is_banned = false AND u.email_verified = true
+            AND NOT EXISTS (
+              SELECT 1 FROM notifications n
+              WHERE n.user_id = u.id AND n.type = 'opportunity_insight' AND n.created_at > ${threeDaysAgo}
+            )
+        )
+        INSERT INTO notifications (user_id, actor_id, type, message, category, is_read)
+        SELECT eligible.id, eligible.id, 'opportunity_insight',
+          CASE
+            WHEN eligible.followers_gained >= 3 THEN
+              '⚡ You gained ' || eligible.followers_gained || ' new followers this week - your growth is accelerating!'
+            ELSE
+              '📈 Great posting streak! Your content consistency is building long-term audience trust.'
+          END,
+          'growth', false
+        FROM eligible
+        WHERE eligible.followers_gained >= 3 OR eligible.post_count >= 2
+        LIMIT 30
+        RETURNING id
+      `);
+    });
 
-    for (const creator of creators.rows) {
-      const messages: string[] = [];
-      if ((creator.followers_gained ?? 0) >= 3) {
-        messages.push(`⚡ You gained ${creator.followers_gained} new followers this week - your growth is accelerating!`);
-      }
-      if ((creator.post_count ?? 0) >= 2) {
-        messages.push(`📈 Great posting streak! Your content consistency is building long-term audience trust.`);
-      }
-      const message = messages[0];
-      if (!message) continue;
-
-      await _db.insert(notificationsTable).values({
-        userId: creator.id,
-        actorId: creator.id,
-        type: "opportunity_insight",
-        message,
-        category: "growth",
-      }).catch((err) => {
-        logger.error({ err, userId: creator.id, name: "sendOpportunityNotifications" }, "Opportunity notification failed for user");
-      });
-    }
-
-    if (creators.rows.length > 0) {
-      logger.info({ count: creators.rows.length }, "opportunity notifications sent");
+    if (inserted.rows.length > 0) {
+      logger.info({ count: inserted.rows.length }, "opportunity notifications sent");
     }
   } catch (err) {
     logger.warn({ err }, "sendOpportunityNotifications attempt failed");
@@ -744,8 +738,8 @@ async function sendOpportunityNotifications(): Promise<void> {
 
 async function sendProfileViewNotifications(): Promise<void> {
   try {
-    const { profileViewsTable } = await import("@workspace/db/schema");
-    const { gte, sql: _sql } = await import("drizzle-orm");
+    const { profileViewsTable, notificationsTable: notifs } = await import("@workspace/db/schema");
+    const { and: _and, eq: _eq, gte: _gte, sql: _sql } = await import("drizzle-orm");
     const { notify } = await import("../notifications/notification.service");
 
     const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
@@ -758,14 +752,45 @@ async function sendProfileViewNotifications(): Promise<void> {
         lastWeek: _sql<number>`count(case when viewed_at >= ${twoWeeksAgo.toISOString()} and viewed_at < ${weekAgo.toISOString()} then 1 end)::int`,
       })
       .from(profileViewsTable)
-      .where(gte(profileViewsTable.viewedAt, twoWeeksAgo))
+      .where(_gte(profileViewsTable.viewedAt, twoWeeksAgo))
       .groupBy(profileViewsTable.profileUserId)
       .having(_sql`count(case when viewed_at >= ${weekAgo.toISOString()} then 1 end) > 0`);
 
     for (const row of viewsByUser) {
-      const thisWeek = Number(row.thisWeek);
+      const [recipient] = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(and(
+          eq(usersTable.id, row.profileUserId),
+          eq(usersTable.isDeleted, false),
+          eq(usersTable.isBanned, false),
+        ))
+        .limit(1);
+      if (!recipient) continue;
+      const [freshCounts] = await db
+        .select({
+          thisWeek: _sql<number>`count(case when viewed_at >= ${weekAgo.toISOString()} then 1 end)::int`,
+          lastWeek: _sql<number>`count(case when viewed_at >= ${twoWeeksAgo.toISOString()} and viewed_at < ${weekAgo.toISOString()} then 1 end)::int`,
+        })
+        .from(profileViewsTable)
+        .where(_and(
+          _eq(profileViewsTable.profileUserId, row.profileUserId),
+          _gte(profileViewsTable.viewedAt, twoWeeksAgo),
+        ));
+      const thisWeek = Number(freshCounts?.thisWeek ?? 0);
       if (thisWeek === 0) continue;
-      const lastWeek = Number(row.lastWeek);
+      const lastWeek = Number(freshCounts?.lastWeek ?? 0);
+      const [existingNotification] = await db
+        .select({ id: notifs.id })
+        .from(notifs)
+        .where(_and(
+          _eq(notifs.userId, row.profileUserId),
+          _eq(notifs.type, "system"),
+          _eq(notifs.url, "/profile"),
+          _gte(notifs.createdAt, weekAgo),
+        ))
+        .limit(1);
+      if (existingNotification) continue;
       const trend = lastWeek > 0
         ? thisWeek > lastWeek
           ? ` - up ${Math.round(((thisWeek - lastWeek) / lastWeek) * 100)}% from last week`
@@ -794,13 +819,13 @@ async function sendChallengeDeadlineReminders(): Promise<void> {
   try {
     const { challengesTable, challengeSubmissionsTable, usersTable: _usersTable } =
       await import("@workspace/db/schema");
+    const { notificationsTable: notifs } = await import("@workspace/db/schema");
     const { and: _and, eq: _eq, gt: _gt, lt: _lt } = await import("drizzle-orm");
     const { notify } = await import("../notifications/notification.service");
 
     const in24h = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const in25h = new Date(Date.now() + 25 * 60 * 60 * 1000);
 
-    // Challenges closing in next 24-25h window
     const closingChallenges = await db
       .select({ id: challengesTable.id, title: challengesTable.title })
       .from(challengesTable)
@@ -811,12 +836,6 @@ async function sendChallengeDeadlineReminders(): Promise<void> {
       ));
 
     for (const challenge of closingChallenges) {
-      const submitted = await db
-        .select({ userId: challengeSubmissionsTable.userId })
-        .from(challengeSubmissionsTable)
-        .where(_eq(challengeSubmissionsTable.challengeId, challenge.id));
-      const submittedIds = new Set(submitted.map(s => s.userId));
-
       const eligibleUsers = await db
         .select({ id: _usersTable.id })
         .from(_usersTable)
@@ -824,13 +843,52 @@ async function sendChallengeDeadlineReminders(): Promise<void> {
         .limit(500);
 
       for (const u of eligibleUsers) {
-        if (submittedIds.has(u.id)) continue;
+        const checkedAt = new Date();
+        const currentIn24h = new Date(checkedAt.getTime() + 24 * 60 * 60 * 1000);
+        const currentIn25h = new Date(checkedAt.getTime() + 25 * 60 * 60 * 1000);
+        const [eligible] = await db
+          .select({ id: _usersTable.id, title: challengesTable.title })
+          .from(_usersTable)
+          .innerJoin(challengesTable, _eq(challengesTable.id, challenge.id))
+          .where(_and(
+            _eq(_usersTable.id, u.id),
+            _eq(_usersTable.isDeleted, false),
+            _eq(_usersTable.isBanned, false),
+            _eq(challengesTable.isActive, true),
+            _gt(challengesTable.endsAt, currentIn24h),
+            _lt(challengesTable.endsAt, currentIn25h),
+          ))
+          .limit(1);
+        if (!eligible) continue;
+
+        const [submission] = await db
+          .select({ userId: challengeSubmissionsTable.userId })
+          .from(challengeSubmissionsTable)
+          .where(_and(
+            _eq(challengeSubmissionsTable.challengeId, challenge.id),
+            _eq(challengeSubmissionsTable.userId, u.id),
+          ))
+          .limit(1);
+        if (submission) continue;
+
+        const url = `/challenges/${challenge.id}`;
+        const [existingNotification] = await db
+          .select({ id: notifs.id })
+          .from(notifs)
+          .where(_and(
+            _eq(notifs.userId, u.id),
+            _eq(notifs.type, "system"),
+            _eq(notifs.url, url),
+          ))
+          .limit(1);
+        if (existingNotification) continue;
+
         await notify({
           userId: u.id,
           type: "system",
-          title: `⏰ Last 24 hours - "${challenge.title}"`,
-          message: `The ${challenge.title} challenge closes tomorrow. Submit your entry before it ends.`,
-          url: `/challenges/${challenge.id}`,
+          title: `⏰ Last 24 hours - "${eligible.title}"`,
+          message: `The ${eligible.title} challenge closes tomorrow. Submit your entry before it ends.`,
+          url,
         });
       }
       logger.info({ challengeId: challenge.id, title: challenge.title }, "Challenge deadline reminders sent");
@@ -902,10 +960,6 @@ export function startScheduling(): void {
     if (now - lastDraftReminder > 12 * 60 * 60 * 1000) {
       lastDraftReminder = now;
       scheduleJob("sendDraftReminders", sendDraftReminders);
-    }
-    if (now - lastStreakNudge > 24 * 60 * 60 * 1000) {
-      lastStreakNudge = now;
-      scheduleJob("sendStreakMilestoneNudges", sendStreakMilestoneNudges);
     }
     if (now - lastAffinityUpdate > 24 * 60 * 60 * 1000) {
       lastAffinityUpdate = now;

@@ -99,17 +99,17 @@ export async function recordPostView(postId: number, viewerId: number | null, re
           if (existing.length === 0) {
             const emoji = totalViews >= 1000 ? "🔥" : totalViews >= 100 ? "🎉" : "👀";
             const msg = `${emoji} Your post reached ${totalViews.toLocaleString()} views!`;
-            await db.insert(notificationsTable).values({
+            const [notification] = await db.insert(notificationsTable).values({
               userId: post.authorId,
               actorId: post.authorId,
               type: "milestone",
               message: msg,
               postId,
               category: "growth",
-            });
+            }).returning();
             const io = getIO();
-            if (io) {
-              io.to(`user:${post.authorId}`).emit("notification:new", { type: "milestone", message: msg });
+            if (io && notification) {
+              io.to(`user:${post.authorId}`).emit("notification:new", notification);
             }
           }
         }
@@ -133,17 +133,17 @@ export async function recordPostView(postId: number, viewerId: number | null, re
               const tags = (() => { try { return JSON.parse(post.tags || "[]") as string[]; } catch { return [] as string[]; } })();
               const topicLabel = tags[0] ? ` in #${tags[0]}` : "";
               const msg = `📈 Your post is trending${topicLabel}! It reached 100 views in under 24 hours.`;
-              await db.insert(notificationsTable).values({
+              const [notification] = await db.insert(notificationsTable).values({
                 userId: post.authorId,
                 actorId: post.authorId,
                 type: "trending",
                 message: msg,
                 postId,
                 category: "growth",
-              });
+              }).returning();
               const io2 = getIO();
-              if (io2) {
-                io2.to(`user:${post.authorId}`).emit("notification:new", { type: "trending", message: `📈 Your post is trending${topicLabel}!` });
+              if (io2 && notification) {
+                io2.to(`user:${post.authorId}`).emit("notification:new", notification);
               }
             }
           }

@@ -79,19 +79,31 @@ export async function recordWrite(userId: number, postId: number) {
     try {
       const { db: _db } = await import("@workspace/db");
       const { notificationsTable } = await import("@workspace/db/schema");
-      await _db.insert(notificationsTable).values({
-        userId,
-        actorId: userId,
-        type: "streak_milestone",
-        message: `${milestone.emoji} You've hit a ${milestone.days}-day streak! You've earned the "${milestone.name}" badge.`,
-        category: "growth",
+      const notification = await _db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"streak_milestone:" + userId + ":" + milestone.days}))`);
+        const message = `${milestone.emoji} You've hit a ${milestone.days}-day streak! You've earned the "${milestone.name}" badge.`;
+        const [existingNotification] = await tx
+          .select({ id: notificationsTable.id })
+          .from(notificationsTable)
+          .where(and(
+            eq(notificationsTable.userId, userId),
+            eq(notificationsTable.type, "streak_milestone"),
+            eq(notificationsTable.message, message),
+          ))
+          .limit(1);
+        if (existingNotification) return null;
+        const [created] = await tx.insert(notificationsTable).values({
+          userId,
+          actorId: userId,
+          type: "streak_milestone",
+          message,
+          category: "growth",
+        }).returning();
+        return created ?? null;
       });
       const { getIO } = await import("../../lib/socket");
       const io = getIO();
-      io?.to(`user:${userId}`).emit("notification:new", {
-        type: "streak_milestone",
-        message: `${milestone.emoji} ${milestone.name} badge earned! ${milestone.days}-day streak!`,
-      });
+      if (notification) io?.to(`user:${userId}`).emit("notification:new", notification);
     } catch { /* never block write recording */ }
   }
 
