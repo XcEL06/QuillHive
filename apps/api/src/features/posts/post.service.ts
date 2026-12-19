@@ -214,6 +214,7 @@ export async function listPosts(
     eq(postsTable.isArchived, false),
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
+    eq(postsTable.distributionLimited, false),
   ];
   if (feed === "following" && viewerId) {
     const followingFiltered = followingIds.filter(id => !hiddenAuthorIds.includes(id));
@@ -690,6 +691,7 @@ export async function updatePost(id: number, authorId: number, data: Record<stri
     updates.aiTextScore = aiTextScore(String(updates.content ?? post.content));
   }
   if (data.isPublished !== undefined) updates.isPublished = data.isPublished;
+  if (post.moderationHiddenAt) updates.isPublished = false;
   if (data.visibility !== undefined) updates.visibility = data.visibility;
 
   const contentFields = [

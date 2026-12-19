@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import {
-  usersTable, postsTable, likesTable, commentsTable, postSharesTable, repostsTable,
+  usersTable, postsTable, likesTable, commentsTable, commentLikesTable, postSharesTable, repostsTable,
   reportsTable, moderationStrikesTable, adminLogsTable, systemSettingsTable, followsTable,
   userTrustScoresTable, topicsTable, moderationRulesTable, adminNotesTable,
   behaviorEventsTable, reputationEventsTable, blockedEmailAttemptsTable, translationCacheTable,
@@ -24,6 +24,7 @@ import { addJob, getQueue } from "../lib/queue/queue";
 import { getUserTrustScore } from "../features/trust/trust.service";
 import { invalidateUserCache } from "../features/profiles/profile.service";
 import { calculateCoinBalance } from "../features/rewards/rewards.service";
+import { collectCommentThreadIds } from "../features/posts/commentModeration.service";
 
 const router = Router();
 router.use(requireAdmin);
@@ -791,17 +792,32 @@ router.post("/users/:id/revive", requireSuperAdmin, async (req: any, res) => {
 });
 
 router.get("/posts", async (req, res) => {
-  const page = parseInt(req.query.page as string) || 1;
-  const limit = parseInt(req.query.limit as string) || 50;
+  const page = Math.max(1, Number.parseInt(req.query.page as string) || 1);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit as string) || 50));
   const includeDeleted = req.query.includeDeleted === "true";
+  const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+  const conditions = [includeDeleted ? sql`true` : eq(postsTable.isDeleted, false)];
+  if (query) {
+    const escapedQuery = query.replace(/[\\%_]/g, "\\$&");
+    const parsedId = /^\d+$/.test(query) ? Number(query) : Number.NaN;
+    const numericId = Number.isSafeInteger(parsedId) && parsedId > 0 && parsedId <= 2_147_483_647 ? parsedId : null;
+    conditions.push(or(
+      ilike(postsTable.title, `%${escapedQuery}%`),
+      ilike(postsTable.content, `%${escapedQuery}%`),
+      ilike(postsTable.type, `%${escapedQuery}%`),
+      ilike(usersTable.username, `%${escapedQuery}%`),
+      ilike(usersTable.displayName, `%${escapedQuery}%`),
+      ...(numericId !== null ? [eq(postsTable.id, numericId)] : []),
+    )!);
+  }
   const posts = await db
-    .select({ id: postsTable.id, title: postsTable.title, type: postsTable.type, isPublished: postsTable.isPublished, isDeleted: postsTable.isDeleted, deletedAt: postsTable.deletedAt, isArchived: postsTable.isArchived, archiveType: postsTable.archiveType, authorId: postsTable.authorId, createdAt: postsTable.createdAt, authorUsername: usersTable.username, authorDisplayName: usersTable.displayName })
+    .select({ id: postsTable.id, title: postsTable.title, type: postsTable.type, isPublished: postsTable.isPublished, isDeleted: postsTable.isDeleted, deletedAt: postsTable.deletedAt, moderationHiddenAt: postsTable.moderationHiddenAt, distributionLimited: postsTable.distributionLimited, isArchived: postsTable.isArchived, archiveType: postsTable.archiveType, authorId: postsTable.authorId, createdAt: postsTable.createdAt, authorUsername: usersTable.username, authorDisplayName: usersTable.displayName })
     .from(postsTable)
     .leftJoin(usersTable, eq(postsTable.authorId, usersTable.id))
-    .where(includeDeleted ? sql`true` : eq(postsTable.isDeleted, false))
+    .where(and(...conditions))
     .orderBy(desc(postsTable.createdAt))
     .limit(limit).offset((page - 1) * limit);
-  const [total] = await db.select({ count: count() }).from(postsTable).where(includeDeleted ? sql`true` : eq(postsTable.isDeleted, false));
+  const [total] = await db.select({ count: count() }).from(postsTable).leftJoin(usersTable, eq(postsTable.authorId, usersTable.id)).where(and(...conditions));
   return res.json({ posts, total: total?.count ?? 0, page, limit });
 });
 
@@ -820,6 +836,9 @@ router.get("/posts/:id", async (req, res) => {
       isPublished: postsTable.isPublished,
       isDeleted: postsTable.isDeleted,
       deletedAt: postsTable.deletedAt,
+      moderationHiddenAt: postsTable.moderationHiddenAt,
+      moderationPreviousIsPublished: postsTable.moderationPreviousIsPublished,
+      distributionLimited: postsTable.distributionLimited,
       isArchived: postsTable.isArchived,
       archiveType: postsTable.archiveType,
       createdAt: postsTable.createdAt,
@@ -915,11 +934,12 @@ router.post("/posts/:id/grant-boost", requirePermission("manage_boosts"), async 
   if (reason.length > 1_000) return res.status(400).json({ error: "reason must be 1000 characters or fewer" });
 
   const [post] = await db
-    .select({ id: postsTable.id, title: postsTable.title, authorId: postsTable.authorId, authorDisplayName: usersTable.displayName })
+    .select({ id: postsTable.id, title: postsTable.title, authorId: postsTable.authorId, authorDisplayName: usersTable.displayName, distributionLimited: postsTable.distributionLimited })
     .from(postsTable)
     .leftJoin(usersTable, eq(usersTable.id, postsTable.authorId))
     .where(and(eq(postsTable.id, postId), eq(postsTable.isDeleted, false)));
   if (!post) return res.status(404).json({ error: "Post not found" });
+  if (post.distributionLimited) return res.status(409).json({ error: "This post has distribution limited and cannot receive a boost" });
 
   const planInfo = BOOST_PLANS[plan];
   const now = new Date();
@@ -970,15 +990,194 @@ router.post("/posts/:id/grant-boost", requirePermission("manage_boosts"), async 
   return res.status(201).json({ ok: true, boost, boostEndsAt });
 });
 
+router.patch("/posts/:id/moderation", requirePermission("manage_content"), async (req: any, res) => {
+  const id = Number.parseInt(req.params.id, 10);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid post id" });
+  const { hidden, distributionLimited, reason } = req.body ?? {};
+  if (typeof hidden !== "boolean" && typeof distributionLimited !== "boolean") {
+    return res.status(400).json({ error: "Provide hidden and/or distributionLimited as a boolean" });
+  }
+  if (reason !== undefined && (typeof reason !== "string" || reason.trim().length > 500)) {
+    return res.status(400).json({ error: "reason must be 500 characters or fewer" });
+  }
+
+  const result = await db.transaction(async (tx) => {
+    const [post] = await tx.select({
+      id: postsTable.id,
+      type: postsTable.type,
+      isPublished: postsTable.isPublished,
+      moderationHiddenAt: postsTable.moderationHiddenAt,
+      moderationPreviousIsPublished: postsTable.moderationPreviousIsPublished,
+      distributionLimited: postsTable.distributionLimited,
+    }).from(postsTable)
+      .where(and(eq(postsTable.id, id), eq(postsTable.isDeleted, false)))
+      .for("update");
+    if (!post) return { kind: "missing" as const };
+
+    const updates: Partial<typeof postsTable.$inferInsert> = { updatedAt: new Date() };
+    const auditEntries: Array<{ action: string; details: string }> = [];
+    if (typeof hidden === "boolean" && Boolean(post.moderationHiddenAt) !== hidden) {
+      if (hidden && !post.isPublished) return { kind: "not_published" as const };
+      if (hidden) {
+        const hiddenAt = new Date();
+        updates.isPublished = false;
+        updates.moderationHiddenAt = hiddenAt;
+        updates.moderationPreviousIsPublished = post.isPublished;
+        auditEntries.push({
+          action: "post_taken_down",
+          details: JSON.stringify({ type: post.type, wasPublished: post.isPublished, reason: reason?.trim() || null }),
+        });
+      } else {
+        updates.isPublished = post.moderationPreviousIsPublished ?? false;
+        updates.moderationHiddenAt = null;
+        updates.moderationPreviousIsPublished = null;
+        auditEntries.push({
+          action: "post_restored",
+          details: JSON.stringify({ type: post.type, restoredPublished: post.moderationPreviousIsPublished ?? false, reason: reason?.trim() || null }),
+        });
+      }
+    }
+
+    if (typeof distributionLimited === "boolean" && post.distributionLimited !== distributionLimited) {
+      updates.distributionLimited = distributionLimited;
+      auditEntries.push({
+        action: distributionLimited ? "post_distribution_limited" : "post_distribution_restored",
+        details: JSON.stringify({ type: post.type, limited: distributionLimited, reason: reason?.trim() || null }),
+      });
+    }
+
+    if (auditEntries.length === 0) return { kind: "unchanged" as const, post };
+    const [updated] = await tx.update(postsTable)
+      .set(updates)
+      .where(eq(postsTable.id, id))
+      .returning({
+        id: postsTable.id,
+        type: postsTable.type,
+        isPublished: postsTable.isPublished,
+        moderationHiddenAt: postsTable.moderationHiddenAt,
+        moderationPreviousIsPublished: postsTable.moderationPreviousIsPublished,
+        distributionLimited: postsTable.distributionLimited,
+      });
+    for (const entry of auditEntries) {
+      await tx.insert(adminLogsTable).values({
+        adminId: req.currentUser.id,
+        action: entry.action,
+        targetType: "post",
+        targetId: id,
+        details: entry.details,
+      });
+    }
+    return { kind: "updated" as const, post: updated };
+  });
+
+  if (result.kind === "missing") return res.status(404).json({ error: "Post not found" });
+  if (result.kind === "not_published") return res.status(409).json({ error: "Only published posts can be taken down" });
+  if (result.kind === "updated") {
+    await Promise.all([deleteCachePattern("feed:*"), deleteCachePattern("trending:*")]);
+    memDeletePattern("feed:");
+    memDeletePattern("trending:");
+  }
+  return res.json(result.post);
+});
+
 router.delete("/posts/:id", requirePermission("delete_post"), async (req: any, res) => {
-  const id = parseInt(req.params.id);
+  const id = Number.parseInt(req.params.id, 10);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid post id" });
   if (!checkRateLimit(req.currentUser.id, "delete_post")) return res.status(429).json({ error: "Too many delete actions. Try again in a minute." });
-  const [post] = await db.select().from(postsTable).where(and(eq(postsTable.id, id), eq(postsTable.isDeleted, false)));
+  const post = await db.transaction(async (tx) => {
+    const [target] = await tx.select({ id: postsTable.id, title: postsTable.title, type: postsTable.type })
+      .from(postsTable)
+      .where(eq(postsTable.id, id))
+      .for("update");
+    if (!target) return null;
+    await PostService.deletePostsPermanently([id], tx);
+    await tx.insert(adminLogsTable).values({
+      adminId: req.currentUser.id,
+      action: "post_deleted_permanently",
+      targetType: "post",
+      targetId: id,
+      details: JSON.stringify({ title: target.title, type: target.type }),
+    });
+    return target;
+  });
   if (!post) return res.status(404).json({ error: "Post not found" });
-  await PostService.deletePost(id, req.currentUser.id, true);
-  await auditLog(req.currentUser.id, "post_deleted", "post", id, post.title ?? undefined);
-  await deleteCachePattern("feed:*");
+  await Promise.all([deleteCachePattern("feed:*"), deleteCachePattern("trending:*")]);
+  memDeletePattern("feed:");
+  memDeletePattern("trending:");
   return res.json({ success: true });
+});
+
+router.get("/posts/:id/comments", requirePermission("manage_content"), async (req, res) => {
+  const postIdParam = req.params.id;
+  const postId = typeof postIdParam === "string" ? Number.parseInt(postIdParam, 10) : Number.NaN;
+  if (!Number.isSafeInteger(postId) || postId <= 0) return res.status(400).json({ error: "Invalid post id" });
+  const page = Math.max(1, Number.parseInt(req.query.page as string) || 1);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit as string) || 100));
+  const [total] = await db.select({ count: count() }).from(commentsTable).where(eq(commentsTable.postId, postId));
+  const comments = await db.select({
+    id: commentsTable.id,
+    postId: commentsTable.postId,
+    authorId: commentsTable.authorId,
+    authorUsername: usersTable.username,
+    authorDisplayName: usersTable.displayName,
+    content: commentsTable.content,
+    parentCommentId: commentsTable.parentCommentId,
+    depth: commentsTable.depth,
+    createdAt: commentsTable.createdAt,
+  }).from(commentsTable)
+    .innerJoin(usersTable, eq(usersTable.id, commentsTable.authorId))
+    .where(eq(commentsTable.postId, postId))
+    .orderBy(desc(commentsTable.createdAt))
+    .limit(limit)
+    .offset((page - 1) * limit);
+  return res.json({ comments, total: total?.count ?? 0, page, limit });
+});
+
+router.delete("/comments/:id", requirePermission("manage_content"), async (req: any, res) => {
+  const commentId = Number.parseInt(req.params.id, 10);
+  if (!Number.isSafeInteger(commentId) || commentId <= 0) return res.status(400).json({ error: "Invalid comment id" });
+  if (!checkRateLimit(req.currentUser.id, "delete_comment")) return res.status(429).json({ error: "Too many delete actions. Try again in a minute." });
+
+  const result = await db.transaction(async (tx) => {
+    const [target] = await tx.select({
+      id: commentsTable.id,
+      postId: commentsTable.postId,
+      authorId: commentsTable.authorId,
+      parentCommentId: commentsTable.parentCommentId,
+    }).from(commentsTable)
+      .where(eq(commentsTable.id, commentId))
+      .for("update");
+    if (!target) return null;
+
+    const comments = await tx.select({
+      id: commentsTable.id,
+      parentCommentId: commentsTable.parentCommentId,
+    }).from(commentsTable)
+      .where(eq(commentsTable.postId, target.postId));
+    const deletedIds = collectCommentThreadIds(comments, commentId);
+    if (deletedIds.length === 0) return null;
+
+    await tx.delete(commentLikesTable).where(inArray(commentLikesTable.commentId, deletedIds));
+    await tx.delete(commentsTable).where(inArray(commentsTable.id, deletedIds));
+    if (target.parentCommentId !== null && !deletedIds.includes(target.parentCommentId)) {
+      await tx.update(commentsTable)
+        .set({ replyCount: sql`greatest(0, ${commentsTable.replyCount} - 1)` })
+        .where(eq(commentsTable.id, target.parentCommentId));
+    }
+    await tx.insert(adminLogsTable).values({
+      adminId: req.currentUser.id,
+      action: "comment_deleted_permanently",
+      targetType: "comment",
+      targetId: commentId,
+      details: JSON.stringify({ postId: target.postId, authorId: target.authorId, deletedCount: deletedIds.length }),
+    });
+    return deletedIds;
+  });
+
+  if (!result) return res.status(404).json({ error: "Comment not found" });
+  await deleteCachePattern("feed:*");
+  memDeletePattern("feed:");
+  return res.json({ success: true, deletedIds: result });
 });
 
 router.patch("/posts/:id/unpublish", requirePermission("unpublish_post"), async (req: any, res) => {

@@ -128,10 +128,11 @@ boostRouter.post("/stripe/init-payment", requireAuth, async (req: Request, res: 
   }
 
   const [post] = await db
-    .select({ id: postsTable.id, authorId: postsTable.authorId })
+    .select({ id: postsTable.id, authorId: postsTable.authorId, distributionLimited: postsTable.distributionLimited })
     .from(postsTable)
     .where(and(eq(postsTable.id, postId), eq(postsTable.isDeleted, false)));
   if (!post) return res.status(404).json({ error: "Post not found" });
+  if (post.distributionLimited) return res.status(409).json({ error: "This post has distribution limited and cannot be boosted" });
   if (post.authorId !== userId) return res.status(403).json({ error: "Only the author can boost this post" });
 
   const planInfo = BOOST_PLANS[plan as PlanKey];
@@ -264,10 +265,11 @@ boostRouter.post("/init-payment", requireAuth, async (req: Request, res: Respons
   }
 
   const [post] = await db
-    .select({ id: postsTable.id, authorId: postsTable.authorId, title: postsTable.title })
+    .select({ id: postsTable.id, authorId: postsTable.authorId, title: postsTable.title, distributionLimited: postsTable.distributionLimited })
     .from(postsTable)
     .where(and(eq(postsTable.id, postId), eq(postsTable.isDeleted, false)));
   if (!post) return res.status(404).json({ error: "Post not found" });
+  if (post.distributionLimited) return res.status(409).json({ error: "This post has distribution limited and cannot be boosted" });
   if (post.authorId !== userId) return res.status(403).json({ error: "Only the author can boost this post" });
 
   const existing = await db
@@ -581,10 +583,11 @@ boostRouter.post("/request", requireAuth, async (req: Request, res: Response) =>
   }
 
   const [post] = await db
-    .select({ id: postsTable.id, authorId: postsTable.authorId })
+    .select({ id: postsTable.id, authorId: postsTable.authorId, distributionLimited: postsTable.distributionLimited })
     .from(postsTable)
     .where(and(eq(postsTable.id, postId), eq(postsTable.isDeleted, false)));
   if (!post) return res.status(404).json({ error: "Post not found" });
+  if (post.distributionLimited) return res.status(409).json({ error: "This post has distribution limited and cannot be boosted" });
   if (post.authorId !== userId) return res.status(403).json({ error: "Only the author can boost this post" });
 
   const existing = await db

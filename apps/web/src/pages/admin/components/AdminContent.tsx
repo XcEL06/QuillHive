@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { Eye, Search, Zap } from "lucide-react";
+import { Eye, EyeOff, Search, Trash2, Zap } from "lucide-react";
 import { Link } from "wouter";
 import { safeHtml } from "@/lib/sanitize";
 import { mediaUrl } from "@/lib/api";
@@ -17,6 +17,8 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
   const fetchAdmin = useAdminFetch(token);
   const [posts, setPosts] = useState<any[]>([]);
   const [totalPosts, setTotalPosts] = useState(0);
+  const [totalPostMatches, setTotalPostMatches] = useState(0);
+  const [postPage, setPostPage] = useState(1);
   const [reports, setReports] = useState<any[]>([]);
   const [totalReports, setTotalReports] = useState(0);
   const [search, setSearch] = useState("");
@@ -27,10 +29,68 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
   const [engagement, setEngagement] = useState<any | null>(null);
   const [engagementLoading, setEngagementLoading] = useState(false);
   const [engagementError, setEngagementError] = useState<string | null>(null);
+  const [comments, setComments] = useState<any[]>([]);
+  const [commentsTotal, setCommentsTotal] = useState(0);
+  const [commentPage, setCommentPage] = useState(1);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentsError, setCommentsError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ type: "post" | "comment"; id: number; label: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [plan, setPlan] = useState<"starter" | "growth" | "spotlight">("starter");
   const [reason, setReason] = useState("");
   const [granting, setGranting] = useState(false);
-  useEffect(() => { void Promise.all([fetchAdmin(`/api/admin/posts?limit=100${showDeletedPosts ? "&includeDeleted=true" : ""}`), fetchAdmin("/api/admin/reports?limit=100")]).then(([p, r]) => { setPosts(p.posts ?? p); setTotalPosts(Number(p.total ?? p.posts?.length ?? 0)); setReports(r.reports ?? r); setTotalReports(Number(r.total ?? r.reports?.length ?? 0)); }).catch((err) => toast({ title: "Could not load content", description: err.message, variant: "destructive" })); }, [fetchAdmin, toast, showDeletedPosts]);
+  const canModerateContent = currentUser.role === "admin" || currentUser.role === "super_admin";
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({ page: String(postPage), limit: "50" });
+    const query = search.trim();
+    if (query) params.set("q", query);
+    if (showDeletedPosts) params.set("includeDeleted", "true");
+    void fetchAdmin(`/api/admin/posts?${params}`)
+      .then((result) => {
+        if (!active) return;
+        const nextPosts = result.posts ?? result;
+        setPosts(nextPosts);
+        setTotalPostMatches(Number(result.total ?? nextPosts.length));
+        if (!query) setTotalPosts(Number(result.total ?? nextPosts.length));
+      })
+      .catch((err) => {
+        if (active) toast({ title: "Could not load content", description: err.message, variant: "destructive" });
+      });
+    return () => { active = false; };
+  }, [fetchAdmin, toast, showDeletedPosts, search, postPage]);
+  useEffect(() => {
+    let active = true;
+    void fetchAdmin("/api/admin/reports?limit=100")
+      .then((result) => {
+        if (!active) return;
+        setReports(result.reports ?? result);
+        setTotalReports(Number(result.total ?? result.reports?.length ?? 0));
+      })
+      .catch((err) => {
+        if (active) toast({ title: "Could not load reports", description: err.message, variant: "destructive" });
+      });
+    return () => { active = false; };
+  }, [fetchAdmin, toast]);
+  useEffect(() => {
+    if (!previewPost || !canModerateContent) return;
+    let active = true;
+    setCommentsLoading(true);
+    setCommentsError(null);
+    void fetchAdmin(`/api/admin/posts/${previewPost.id}/comments?page=${commentPage}&limit=100`)
+      .then((result) => {
+        if (!active) return;
+        setComments(result.comments ?? []);
+        setCommentsTotal(Number(result.total ?? result.comments?.length ?? 0));
+      })
+      .catch((err) => {
+        if (active) setCommentsError(err instanceof Error ? err.message : "Could not load comments");
+      })
+      .finally(() => {
+        if (active) setCommentsLoading(false);
+      });
+    return () => { active = false; };
+  }, [fetchAdmin, previewPost?.id, commentPage, canModerateContent]);
   const grantBoost = async () => {
     if (!boostPost) return;
     setGranting(true);
@@ -45,10 +105,58 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
       setGranting(false);
     }
   };
+  const moderatePost = async (post: any, changes: { hidden?: boolean; distributionLimited?: boolean }) => {
+    try {
+      const updatedPost = await fetchAdmin(`/api/admin/posts/${post.id}/moderation`, {
+        method: "PATCH",
+        body: JSON.stringify(changes),
+      });
+      setPosts((current) => current.map((item) => item.id === post.id ? { ...item, ...updatedPost } : item));
+      setPreviewPost((current: any | null) => current?.id === post.id ? { ...current, ...updatedPost } : current);
+      toast({
+        title: changes.hidden === true ? "Post taken down"
+          : changes.hidden === false ? "Post restored"
+            : changes.distributionLimited ? "Distribution limited"
+              : "Distribution restored",
+        description: `${post.title || `${post.type || "Post"} #${post.id}`} moderation state updated.`,
+      });
+    } catch (err) {
+      toast({ title: "Could not update moderation", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" });
+    }
+  };
+  const confirmPermanentDelete = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    try {
+      if (pendingDelete.type === "post") {
+        await fetchAdmin(`/api/admin/posts/${pendingDelete.id}`, { method: "DELETE" });
+        setPosts((current) => current.filter((post) => post.id !== pendingDelete.id));
+        setTotalPosts((current) => Math.max(0, current - 1));
+        setTotalPostMatches((current) => Math.max(0, current - 1));
+        setPreviewPost((current: any | null) => current?.id === pendingDelete.id ? null : current);
+        toast({ title: "Content permanently deleted", description: pendingDelete.label });
+      } else {
+        const result = await fetchAdmin(`/api/admin/comments/${pendingDelete.id}`, { method: "DELETE" });
+        const deletedIds = new Set<number>(result.deletedIds ?? [pendingDelete.id]);
+        setComments((current) => current.filter((comment) => !deletedIds.has(comment.id)));
+        setCommentsTotal((current) => Math.max(0, current - deletedIds.size));
+        toast({ title: "Comment permanently deleted", description: `${deletedIds.size} comment${deletedIds.size === 1 ? "" : "s"} removed including replies.` });
+      }
+      setPendingDelete(null);
+    } catch (err) {
+      toast({ title: "Could not delete content", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" });
+    } finally {
+      setDeleting(false);
+    }
+  };
   const openPostPreview = async (post: any) => {
     setPreviewPost(post);
     setEngagement(null);
     setEngagementError(null);
+    setComments([]);
+    setCommentsTotal(0);
+    setCommentPage(1);
+    setCommentsError(null);
     setPreviewLoading(true);
     try {
       const loadedPost = await fetchAdmin(`/api/admin/posts/${post.id}`);
@@ -70,18 +178,39 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
       setPreviewLoading(false);
     }
   };
-  const needle = search.toLowerCase();
+  const needle = search.trim().toLowerCase();
   const canGrantBoost = currentUser.role === "admin" || currentUser.role === "super_admin";
   const pendingReports = reports.filter((report) => report.status === "pending").length;
   const publishedPosts = posts.filter((post) => post.isPublished && !post.isDeleted).length;
   return <>
     <AdminOverviewStats items={[
       { label: "Total posts", value: totalPosts, detail: showDeletedPosts ? "Includes deleted posts" : "All non-deleted posts" },
-      { label: "Published posts", value: publishedPosts, detail: `Among ${posts.length} latest posts` },
+      { label: "Published posts", value: publishedPosts, detail: `Among ${posts.length} posts on this page` },
       { label: "Pending reports", value: pendingReports, detail: `Awaiting review among ${reports.length} loaded` },
       { label: "Total reports", value: totalReports },
     ]} />
-    <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-4"><div className="relative w-full max-w-sm"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Filter posts by title, creator, or ID" className="pl-9" /></div><label className="flex items-center gap-2 text-sm"><Switch checked={showDeletedPosts} onCheckedChange={setShowDeletedPosts} /><span>Show deleted posts</span></label></div><div className="grid gap-6 lg:grid-cols-2"><List title={`Posts (${posts.length})`} rows={posts.filter((p) => `${p.id} ${p.type} ${p.title} ${p.authorDisplayName} ${p.authorUsername}`.toLowerCase().includes(needle))} label={(p) => p.title || `${p.type || 'Post'} #${p.id}`} inspectLabel="View post" onInspect={(post) => void openPostPreview(post)} actionLabel={canGrantBoost ? "Grant Boost" : undefined} onAction={canGrantBoost ? (post) => setBoostPost(post) : undefined} /><List title={`Reports (${reports.length})`} rows={reports.filter((r) => `${r.reason} ${r.status}`.toLowerCase().includes(needle))} label={(r) => r.reason || r.category || "Reported item"} /></div></div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="relative w-full max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input value={search} onChange={(event) => { setSearch(event.target.value); setPostPage(1); }} placeholder="Search post text, creator, type, or ID" className="pl-9" />
+        </div>
+        <label className="flex items-center gap-2 text-sm"><Switch checked={showDeletedPosts} onCheckedChange={setShowDeletedPosts} /><span>Show deleted posts</span></label>
+      </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-3">
+          <List title={`Posts (${totalPostMatches})`} rows={posts.filter((post) => `${post.id} ${post.type} ${post.title} ${post.content} ${post.authorDisplayName} ${post.authorUsername}`.toLowerCase().includes(needle))} label={(post) => post.title || `${post.type || "Post"} #${post.id}`} inspectLabel="View post" onInspect={(post) => void openPostPreview(post)} actionLabel={canGrantBoost ? "Grant Boost" : undefined} onAction={canGrantBoost ? (post) => setBoostPost(post) : undefined} moderationEnabled={canModerateContent} onTakeDown={(post) => void moderatePost(post, { hidden: !post.moderationHiddenAt })} onLimitDistribution={(post) => void moderatePost(post, { distributionLimited: !post.distributionLimited })} onDelete={(post) => setPendingDelete({ type: "post", id: post.id, label: post.title || `${post.type || "Post"} #${post.id}` })} maxRows={50} />
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">Page {postPage} · {totalPostMatches} matching posts</p>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" disabled={postPage <= 1} onClick={() => setPostPage((page) => page - 1)}>Previous</Button>
+              <Button variant="outline" size="sm" disabled={postPage * 50 >= totalPostMatches} onClick={() => setPostPage((page) => page + 1)}>Next</Button>
+            </div>
+          </div>
+        </div>
+        <List title={`Reports (${reports.length})`} rows={reports.filter((report) => `${report.reason} ${report.status}`.toLowerCase().includes(needle))} label={(report) => report.reason || report.category || "Reported item"} />
+      </div>
+    </div>
     <Dialog open={!!boostPost} onOpenChange={(open) => { if (!open) { setBoostPost(null); setReason(""); } }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Grant Boost</DialogTitle><DialogDescription>Give this post a free editorial campaign. The creator will not be charged.</DialogDescription></DialogHeader>
@@ -98,14 +227,67 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
           <DialogDescription>
             {previewPost?.authorDisplayName || previewPost?.authorUsername || "Unknown creator"}
             {previewPost?.authorUsername ? ` · @${previewPost.authorUsername}` : ""}
-            {previewPost ? ` · ${previewPost.isDeleted ? "Deleted" : previewPost.isArchived ? "Archived" : previewPost.isPublished ? "Published" : "Draft"}` : ""}
+            {previewPost ? ` · ${previewPost.moderationHiddenAt ? "Taken down" : previewPost.isDeleted ? "Deleted" : previewPost.isArchived ? "Archived" : previewPost.isPublished ? "Published" : "Draft"}` : ""}
           </DialogDescription>
         </DialogHeader>
         {previewLoading ? <p className="py-8 text-sm text-muted-foreground">Loading post…</p> : previewPost && (
           <div className="space-y-4">
+            {canModerateContent && !previewPost.isDeleted && (
+              <section className="space-y-3 rounded-lg border border-border p-3" aria-label="Post moderation controls">
+                <h3 className="text-sm font-semibold">Moderation controls</h3>
+                <div className="flex flex-wrap gap-2">
+                  {(previewPost.isPublished || previewPost.moderationHiddenAt) && (
+                    <Button variant="outline" size="sm" onClick={() => void moderatePost(previewPost, { hidden: !previewPost.moderationHiddenAt })}>
+                      {previewPost.moderationHiddenAt ? <Eye className="mr-2 h-4 w-4" /> : <EyeOff className="mr-2 h-4 w-4" />}
+                      {previewPost.moderationHiddenAt ? "Restore visibility" : "Take down"}
+                    </Button>
+                  )}
+                  <Button variant="outline" size="sm" onClick={() => void moderatePost(previewPost, { distributionLimited: !previewPost.distributionLimited })}>
+                    <Zap className="mr-2 h-4 w-4" />
+                    {previewPost.distributionLimited ? "Restore distribution" : "Limit distribution"}
+                  </Button>
+                  <Button variant="destructive" size="sm" onClick={() => setPendingDelete({ type: "post", id: previewPost.id, label: previewPost.title || `${previewPost.type || "Post"} #${previewPost.id}` })}>
+                    <Trash2 className="mr-2 h-4 w-4" /> Permanently delete
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">Distribution limits remove this post from ranked feeds, trends, recommendations, and Spark discovery without deleting its direct page.</p>
+              </section>
+            )}
             {previewPost.imageUrl && <img src={mediaUrl(previewPost.imageUrl)} alt="Post media" className="max-h-80 w-full rounded-lg object-contain bg-muted" />}
             {previewPost.excerpt && <p className="text-sm font-medium text-muted-foreground">{previewPost.excerpt}</p>}
             <div className="prose prose-sm dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: safeHtml(previewPost.content || "") }} />
+            {canModerateContent && (
+              <section className="space-y-3 border-t border-border pt-4" aria-label="Post comments moderation">
+                <h3 className="text-sm font-semibold">Comments</h3>
+                {commentsLoading && <p className="text-sm text-muted-foreground">Loading comments…</p>}
+                {commentsError && <p className="text-sm text-destructive">{commentsError}</p>}
+                {!commentsLoading && !commentsError && comments.length === 0 && <p className="text-sm text-muted-foreground">No comments on this post.</p>}
+                {comments.length > 0 && (
+                  <ul className="max-h-80 space-y-3 overflow-y-auto">
+                    {comments.map((comment) => (
+                      <li key={comment.id} className="flex items-start gap-3 rounded-md border border-border/70 p-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium">{comment.authorDisplayName || `@${comment.authorUsername}`} <span className="font-normal text-muted-foreground">@{comment.authorUsername} · {new Date(comment.createdAt).toLocaleString()}</span></p>
+                          <p className="mt-1 whitespace-pre-wrap break-words text-sm">{comment.content}</p>
+                        </div>
+                        <Button variant="destructive" size="sm" aria-label={`Permanently delete comment ${comment.id}`} onClick={() => setPendingDelete({ type: "comment", id: comment.id, label: `Comment #${comment.id}` })}>
+                          <Trash2 className="h-4 w-4" /><span className="sr-only">Delete</span>
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {commentsTotal > 100 && (
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs text-muted-foreground">Page {commentPage} · {commentsTotal} comments</p>
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" disabled={commentPage <= 1} onClick={() => setCommentPage((page) => page - 1)}>Previous</Button>
+                      <Button variant="outline" size="sm" disabled={commentPage * 100 >= commentsTotal} onClick={() => setCommentPage((page) => page + 1)}>Next</Button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
             {Array.isArray(previewPost.attachments) && previewPost.attachments.length > 0 && (
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                 {previewPost.attachments.map((attachment: { url?: string; filename?: string; mimeType?: string }, index: number) => (
@@ -147,6 +329,19 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <Dialog open={!!pendingDelete} onOpenChange={(open) => { if (!open && !deleting) setPendingDelete(null); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Permanently delete {pendingDelete?.type === "comment" ? "comment" : "post"}?</DialogTitle>
+          <DialogDescription>This action cannot be undone. {pendingDelete?.type === "post" ? "The post and its comments, reactions, and related records will be removed." : "The selected comment and all replies in its thread will be removed."}</DialogDescription>
+        </DialogHeader>
+        <p className="break-words text-sm font-medium">{pendingDelete?.label}</p>
+        <DialogFooter>
+          <Button variant="outline" disabled={deleting} onClick={() => setPendingDelete(null)}>Cancel</Button>
+          <Button variant="destructive" disabled={deleting} onClick={() => void confirmPermanentDelete()}>{deleting ? "Deleting…" : "Permanently delete"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </>;
 }
 function EngagementList({ title, rows, empty, render }: { title: string; rows: any[]; empty: string; render: (row: any) => React.ReactNode }) {
@@ -159,6 +354,76 @@ function EngagementList({ title, rows, empty, render }: { title: string; rows: a
     )}
   </section>;
 }
-function List({ title, rows, label, actionLabel, onAction, inspectLabel, onInspect }: { title: string; rows: any[]; label: (row: any) => string; actionLabel?: string; onAction?: (row: any) => void; inspectLabel?: string; onInspect?: (row: any) => void }) {
-  return <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm"><div className="border-b border-border/70 px-5 py-4"><h2 className="text-sm font-semibold">{title}</h2></div><div className="divide-y divide-border/60">{rows.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">Nothing needs attention here.</p> : rows.slice(0, 8).map((row) => { const href = row.targetType === "post" ? `/post/${row.targetId}` : row.targetType === "user" && row.target?.username ? `/profile/${row.target.username}` : `/post/${row.id}`; const authorUsername = row.authorUsername || row.target?.username; const status = row.isDeleted ? "deleted" : row.isArchived ? "archived" : row.status || (typeof row.isPublished === "boolean" ? row.isPublished ? "published" : "draft" : "published"); return <div key={row.id} className="flex items-center gap-3 px-5 py-3.5"><div className="min-w-0 flex-1">{row.isDeleted || row.isArchived ? <p className="truncate text-sm font-medium">{label(row)}</p> : <Link href={href} target="_blank" rel="noreferrer" className="block hover:underline"><p className="truncate text-sm font-medium">{label(row)}</p></Link>}{authorUsername ? <Link href={`/profile/${encodeURIComponent(authorUsername)}`} target="_blank" rel="noreferrer" className="mt-0.5 block truncate text-xs text-muted-foreground hover:text-primary hover:underline">Open @{authorUsername}</Link> : <p className="truncate text-xs text-muted-foreground">{row.authorDisplayName || row.category || "Awaiting review"}</p>}</div><Badge variant={status === "pending" || status === "draft" ? "secondary" : status === "deleted" ? "destructive" : "outline"} className="text-[10px] capitalize">{status}</Badge>{inspectLabel && onInspect && <Button variant="ghost" size="sm" onClick={() => onInspect(row)} title={inspectLabel}><Eye className="h-4 w-4" /><span className="sr-only">{inspectLabel}</span></Button>}{actionLabel && onAction && !row.isDeleted && !row.isArchived && <Button variant="outline" size="sm" onClick={() => onAction(row)}><Zap className="mr-1.5 h-3.5 w-3.5" />{actionLabel}</Button>}</div>; })}</div></section>;
+function List({
+  title,
+  rows,
+  label,
+  actionLabel,
+  onAction,
+  inspectLabel,
+  onInspect,
+  moderationEnabled,
+  onTakeDown,
+  onLimitDistribution,
+  onDelete,
+  maxRows = 8,
+}: {
+  title: string;
+  rows: any[];
+  label: (row: any) => string;
+  actionLabel?: string;
+  onAction?: (row: any) => void;
+  inspectLabel?: string;
+  onInspect?: (row: any) => void;
+  moderationEnabled?: boolean;
+  onTakeDown?: (row: any) => void;
+  onLimitDistribution?: (row: any) => void;
+  onDelete?: (row: any) => void;
+  maxRows?: number;
+}) {
+  return (
+    <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
+      <div className="border-b border-border/70 px-5 py-4"><h2 className="text-sm font-semibold">{title}</h2></div>
+      <div className="divide-y divide-border/60">
+        {rows.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">Nothing needs attention here.</p> : rows.slice(0, maxRows).map((row) => {
+          const href = row.targetType === "post" ? `/post/${row.targetId}` : row.targetType === "user" && row.target?.username ? `/profile/${row.target.username}` : `/post/${row.id}`;
+          const authorUsername = row.authorUsername || row.target?.username;
+          const status = row.isDeleted ? "deleted"
+            : row.moderationHiddenAt ? "taken down"
+              : row.isArchived ? "archived"
+                : row.distributionLimited ? "distribution limited"
+                  : row.status || (typeof row.isPublished === "boolean" ? row.isPublished ? "published" : "draft" : "published");
+          return (
+            <div key={row.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+              <div className="min-w-0 flex-1">
+                {row.isDeleted || row.isArchived || row.moderationHiddenAt
+                  ? <p className="truncate text-sm font-medium">{label(row)}</p>
+                  : <Link href={href} target="_blank" rel="noreferrer" className="block hover:underline"><p className="truncate text-sm font-medium">{label(row)}</p></Link>}
+                {authorUsername
+                  ? <Link href={`/profile/${encodeURIComponent(authorUsername)}`} target="_blank" rel="noreferrer" className="mt-0.5 block truncate text-xs text-muted-foreground hover:text-primary hover:underline">Open @{authorUsername}</Link>
+                  : <p className="truncate text-xs text-muted-foreground">{row.authorDisplayName || row.category || "Awaiting review"}</p>}
+              </div>
+              <Badge variant={status === "pending" || status === "draft" ? "secondary" : status === "deleted" ? "destructive" : "outline"} className="text-[10px] capitalize">{status}</Badge>
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                {inspectLabel && onInspect && <Button variant="ghost" size="sm" onClick={() => onInspect(row)} title={inspectLabel}><Eye className="h-4 w-4" /><span className="sr-only">{inspectLabel}</span></Button>}
+                {actionLabel && onAction && !row.isDeleted && !row.isArchived && <Button variant="outline" size="sm" onClick={() => onAction(row)}><Zap className="mr-1.5 h-3.5 w-3.5" />{actionLabel}</Button>}
+                {moderationEnabled && onTakeDown && !row.isDeleted && (row.isPublished || row.moderationHiddenAt) && (
+                  <Button variant="outline" size="sm" onClick={() => onTakeDown(row)} title={row.moderationHiddenAt ? "Restore visibility" : "Take down"}>
+                    {row.moderationHiddenAt ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                    <span className="sr-only">{row.moderationHiddenAt ? "Restore visibility" : "Take down"}</span>
+                  </Button>
+                )}
+                {moderationEnabled && onLimitDistribution && !row.isDeleted && (
+                  <Button variant={row.distributionLimited ? "secondary" : "outline"} size="sm" onClick={() => onLimitDistribution(row)} title={row.distributionLimited ? "Restore distribution" : "Limit distribution"}>
+                    <Zap className="h-4 w-4" /><span className="sr-only">{row.distributionLimited ? "Restore distribution" : "Limit distribution"}</span>
+                  </Button>
+                )}
+                {moderationEnabled && onDelete && <Button variant="destructive" size="sm" onClick={() => onDelete(row)} title="Permanently delete"><Trash2 className="h-4 w-4" /><span className="sr-only">Permanently delete</span></Button>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
 }

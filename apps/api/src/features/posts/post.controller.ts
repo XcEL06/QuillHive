@@ -356,6 +356,7 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       eq(postsTable.isPublished, true),
       eq(postsTable.isArchived, false),
       eq(postsTable.isDeleted, false),
+      eq(postsTable.distributionLimited, false),
       or(inArray(postsTable.authorId, authorIds), sql`${usersTable.email} LIKE '%@ai-agents.invalid'`)!,
       activeSparkCondition(now),
       postVisibilityCondition(viewerId),
@@ -687,6 +688,7 @@ export const getFeed = async (req: Request, res: Response) => {
       eq(postsTable.isPublished, true),
       eq(postsTable.isArchived, false),
       eq(postsTable.isDeleted, false),
+      eq(postsTable.distributionLimited, false),
       visiblePostExpiryCondition(),
       postVisibilityCondition(viewerId),
       ...([...new Set([...mutedIds, ...blockedIds])].length > 0
@@ -1280,6 +1282,7 @@ export const getTopLevelComments = async (req: Request, res: Response) => {
     eq(postsTable.isPublished, true),
     eq(postsTable.isArchived, false),
     eq(postsTable.isDeleted, false),
+    eq(postsTable.distributionLimited, false),
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
   ));
@@ -1386,6 +1389,7 @@ export const getMotion = async (req: Request, res: Response) => {
     eq(postsTable.isPublished, true),
     eq(postsTable.isArchived, false),
     eq(postsTable.isDeleted, false),
+    eq(postsTable.distributionLimited, false),
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
     sql`(${postsTable.type} = 'video' OR ${postsTable.attachments} ILIKE '%"mimeType":"video/%' OR ${postsTable.attachments} ~* '\\.(mp4|mov|webm|m4v|ogv)"')`,

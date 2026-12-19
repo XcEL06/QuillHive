@@ -384,11 +384,14 @@ officialPostsRouter.patch("/official-posts/:id", requireAdmin, async (req: Authe
   if (!id) return res.status(400).json({ error: "Invalid id" });
 
   const [existing] = await db
-    .select({ id: postsTable.id, isOfficialPost: postsTable.isOfficialPost })
+    .select({ id: postsTable.id, isOfficialPost: postsTable.isOfficialPost, moderationHiddenAt: postsTable.moderationHiddenAt })
     .from(postsTable)
     .where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true)));
 
   if (!existing) return res.status(404).json({ error: "Official post not found" });
+  if (existing.moderationHiddenAt && req.body?.isPublished === true) {
+    return res.status(409).json({ error: "Restore this post through content moderation before publishing it" });
+  }
 
   const allowed = [
     "title", "content", "excerpt", "imageUrl", "attachments", "tags",
@@ -445,6 +448,15 @@ officialPostsRouter.delete("/official-posts/:id", requireAdmin, async (req: Auth
 officialPostsRouter.post("/official-posts/:id/publish", requireAdmin, async (req: AuthedReq, res: Response) => {
   const id = Number(req.params["id"]);
   if (!id) return res.status(400).json({ error: "Invalid id" });
+
+  const [existing] = await db.select({
+    id: postsTable.id,
+    moderationHiddenAt: postsTable.moderationHiddenAt,
+  }).from(postsTable).where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true)));
+  if (!existing) return res.status(404).json({ error: "Official post not found" });
+  if (existing.moderationHiddenAt) {
+    return res.status(409).json({ error: "Restore this post through content moderation before publishing it" });
+  }
 
   await db
     .update(postsTable)
@@ -513,6 +525,7 @@ officialPublicRouter.get("/official/feed", async (req: Request, res: Response) =
         eq(postsTable.isOfficialPost, true),
         eq(postsTable.isPublished, true),
         eq(postsTable.isDeleted, false),
+        eq(postsTable.distributionLimited, false),
         or(
           sql`${postsTable.scheduledAt} is null`,
           sql`${postsTable.scheduledAt} <= now()`,

@@ -101,6 +101,7 @@ topicsRouter.get("/:slug", async (req, res) => {
         sql`${postsTable.id} = ANY(ARRAY[${sql.join(postIds.map(id => sql`${id}`), sql`, `)}])`,
         eq(postsTable.isPublished, true),
         eq(postsTable.isDeleted, false),
+        eq(postsTable.distributionLimited, false),
         visiblePostExpiryCondition(),
         postVisibilityCondition(viewerId),
       ));
@@ -223,6 +224,7 @@ topicFeedRouter.get("/feed/topic/:slug", async (req, res) => {
       sql`${postsTable.id} = ANY(ARRAY[${sql.join(postIds.map(id => sql`${id}`), sql`, `)}])`,
       eq(postsTable.isPublished, true),
       eq(postsTable.isDeleted, false),
+      eq(postsTable.distributionLimited, false),
       visiblePostExpiryCondition(),
       postVisibilityCondition(viewerId),
     ));

@@ -69,6 +69,7 @@ export async function similarPosts(postId: number, viewerId: number | null, limi
       inArray(postsTable.id, ids),
       eq(postsTable.isPublished, true),
       eq(postsTable.isDeleted, false),
+      eq(postsTable.distributionLimited, false),
     ));
 
   const authorIds = [...new Set(rows.map((p) => p.authorId))];
@@ -195,6 +196,7 @@ export async function recommendedAuthors(viewerId: number, limit = 8) {
           inArray(postsTable.authorId, candidateIds),
           eq(postsTable.isPublished, true),
           eq(postsTable.isDeleted, false),
+          eq(postsTable.distributionLimited, false),
         ));
       for (const p of matchingPosts) {
         if (p.authorId) affinityMatchSet.add(p.authorId);
