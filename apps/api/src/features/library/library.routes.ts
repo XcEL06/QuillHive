@@ -11,6 +11,8 @@ import { z } from "zod";
 import { requireAuth } from "../../middleware/admin";
 import { sanitizeRichText } from "../../lib/sanitize";
 import { logger } from "../../lib/logger";
+import { mediaUrlSchema } from "../uploads/upload.logic";
+import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 
 interface AuthedReq extends Request {
   currentUser: { id: number; role: string };
@@ -68,8 +70,8 @@ const createSchema = z.object({
     .enum(["article", "audio", "video", "document", "collection", "reference"])
     .default("article"),
   tags: z.array(z.string().max(50)).max(10).default([]),
-  mediaUrl: z.string().url().optional(),
-  thumbnailUrl: z.string().url().optional(),
+  mediaUrl: mediaUrlSchema.optional(),
+  thumbnailUrl: mediaUrlSchema.optional(),
   externalUrl: z.string().url().optional(),
   license: z
     .enum(["cc_by", "cc_by_sa", "cc_by_nc", "cc0", "all_rights_reserved"])
@@ -93,6 +95,9 @@ libraryRouter.post("/", requireAuth, async (req: Request, res: Response) => {
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.flatten() });
   }
+
+  const ownership = await assertOwnedMediaUrls(userId, [parsed.data.mediaUrl, parsed.data.thumbnailUrl]);
+  if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
 
   const [author] = await db
     .select({ username: usersTable.username })

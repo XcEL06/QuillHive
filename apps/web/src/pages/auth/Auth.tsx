@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useAuthStore } from "@/store/auth";
 import { apiUrl, setStoredRefreshToken, setStoredToken } from "@/lib/api";
+import { postLoginPath } from "@/lib/auth-redirect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -58,7 +59,7 @@ export default function Auth() {
 
   useEffect(() => {
     if (user) {
-      setLocation("/");
+      setLocation(postLoginPath(window.location.search));
     }
   }, [user, setLocation]);
 
@@ -150,7 +151,7 @@ export default function Auth() {
         fetch(apiUrl("/api/auth/me"), { headers: { Authorization: `Bearer ${tok}` } })
           .then((r) => r.ok ? r.json() : null)
           .then((u) => {
-            if (u) { setAuth(u, tok); setLocation("/"); }
+            if (u) { setAuth(u, tok); setLocation(postLoginPath(window.location.search)); }
             else { toast.error("Sign-in failed. Please try again."); }
           })
           .catch(() => toast.error("Sign-in failed. Please try again."));
@@ -174,7 +175,7 @@ export default function Auth() {
           if (!res.ok) throw new Error(data?.error || t("auth.invalidLink", "Invalid or expired link"));
           storeAuth(data);
           toast.success(t("auth.signedIn", "Signed in successfully!"));
-          setLocation("/");
+          setLocation(postLoginPath(window.location.search));
         } catch (err: any) {
           toast.error(friendlyError(err?.message || t("auth.magicLinkFailed", "Magic link failed")));
         }
@@ -254,7 +255,7 @@ export default function Auth() {
     if (!res.ok) throw new Error(data.error || t("auth.emailVerificationFailed", "Email verification failed"));
     storeAuth(data);
     toast.success(t("auth.emailVerifiedWelcome", "Email verified. Welcome to QuillHive!"));
-    setLocation("/");
+    setLocation(postLoginPath(window.location.search));
   };
 
   const resendVerification = async () => {
@@ -300,7 +301,7 @@ export default function Auth() {
           setLoginChallengeId(null);
           setLoginChallengeCode("");
           toast.success(t("auth.welcomeBackToast", "Welcome back!"));
-          setLocation("/");
+          setLocation(postLoginPath(window.location.search));
           return;
         }
 
@@ -326,7 +327,7 @@ export default function Auth() {
         }
         storeAuth(data);
         toast.success(t("auth.welcomeBackToast", "Welcome back!"));
-        setLocation("/");
+        setLocation(postLoginPath(window.location.search));
       } else {
         if (password !== confirmPassword) {
           toast.error(t("auth.passwordsNoMatch", "Passwords don't match"));

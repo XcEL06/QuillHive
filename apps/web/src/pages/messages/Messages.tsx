@@ -730,7 +730,7 @@ export default function Messages() {
                     <AttachmentPicker
                       attachments={messageAttachments}
                       onChange={setMessageAttachments}
-                      category="general"
+                      category="message"
                       max={5}
                       compact
                       iconOnly

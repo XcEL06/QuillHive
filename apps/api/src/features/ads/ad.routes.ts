@@ -22,6 +22,7 @@ import {
 } from "../boost/stripe.service";
 import { notify } from "../notifications/notification.service";
 import { logger } from "../../lib/logger";
+import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import {
   AD_CPM_USD,
   AD_MAX_BUDGET_USD,
@@ -131,6 +132,9 @@ adsRouter.post("/", requireAuth, async (req: Request, res: Response) => {
 
   const validated = validateCreateAd(req.body ?? {});
   if (!validated.ok) return res.status(400).json({ error: validated.error });
+
+  const ownership = await assertOwnedMediaUrls(userId, [validated.value.mediaUrl]);
+  if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
 
   const [campaign] = await db.insert(adCampaignsTable).values({
     advertiserId: userId,

@@ -10,6 +10,7 @@ import { emitToSupportTicket, emitToUser } from "../../lib/socket";
 import { logger } from "../../lib/logger";
 import { notify } from "../notifications/notification.service";
 import { sendEmail } from "../email/email.service";
+import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 
 export const supportRouter = Router();
 supportRouter.use(requireAuth);
@@ -116,6 +117,10 @@ supportRouter.post("/tickets", preventSpam("support-tickets", { max: 5, windowMs
   severity: z.enum(["low", "normal", "high", "urgent"]).optional(),
   fileId: z.number().int().positive().optional(),
 })), async (req: any, res) => {
+  if (req.body.fileId !== undefined) {
+    const ownership = await assertOwnedMediaUrls(req.currentUser.id, [`/api/file/${req.body.fileId}`]);
+    if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
+  }
   const [supportOwner] = await db.select({ id: usersTable.id }).from(usersTable)
     .where(and(eq(usersTable.role, "super_admin"), eq(usersTable.isDeleted, false))).limit(1);
   if (!supportOwner) return res.status(503).json({ error: "Support is temporarily unavailable. Please try again later." });
@@ -181,6 +186,10 @@ supportRouter.post("/tickets/:id/message", validateParams(z.object({ id: z.coerc
 })), async (req: any, res) => {
   const [ticket] = await db.select().from(supportTicketsTable).where(and(eq(supportTicketsTable.id, Number(req.params.id)), eq(supportTicketsTable.userId, req.currentUser.id)));
   if (!ticket) return res.status(404).json({ error: "Ticket not found" });
+  if (req.body.fileId !== undefined) {
+    const ownership = await assertOwnedMediaUrls(req.currentUser.id, [`/api/file/${req.body.fileId}`]);
+    if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
+  }
   const [message] = await db.insert(supportMessagesTable).values({
     ticketId: ticket.id,
     userId: req.currentUser.id,

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { useAuthStore } from '@/store/auth';
-import { getStoredToken } from '@/lib/api';
+import { apiFetch, getApiErrorMessage, getStoredToken } from '@/lib/api';
 import { Loader2, Zap, Wand2 } from 'lucide-react';
 import { AttachmentPicker, type Attachment } from '@/components/post/AttachmentPicker';
 import { BackButton } from '@/components/ui/BackButton';
@@ -31,16 +31,12 @@ export default function SparksNew() {
     if (!content.trim() && attachments.length === 0) return;
     setPublishing(true);
     try {
-      const token = getStoredToken();
-      const res = await fetch('/api/posts', {
+      const res = await apiFetch('/api/posts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: content.trim() || ' ', type: 'spark', visibility, attachments, isPublished: true }),
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error((err as { error?: string }).error ?? 'Failed to publish');
-      }
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Failed to publish'));
       toast({ title: 'Spark posted' });
       navigate('/');
     } catch (e) {

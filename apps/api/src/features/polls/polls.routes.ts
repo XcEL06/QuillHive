@@ -5,6 +5,8 @@ import { pollsTable, pollOptionsTable, pollVotesTable, postsTable, usersTable } 
 import { and, eq, sql, desc } from "drizzle-orm";
 import { getViewerId } from "../../lib/auth-types";
 import { notify } from "../notifications/notification.service";
+import { attachmentsSchema } from "../uploads/upload.logic";
+import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 
 export const pollsRouter: Router = Router();
 
@@ -73,7 +75,7 @@ const standalonePollSchema = z.object({
   durationHours: z.coerce.number().int().min(1).max(336).optional(),
   multipleChoice: z.boolean().optional(),
   showResultsBeforeVoting: z.boolean().optional(),
-  attachments: z.array(z.any()).max(20).optional(),
+  attachments: attachmentsSchema.optional(),
 });
 
 pollsRouter.post("/standalone", async (req, res) => {
@@ -86,6 +88,8 @@ pollsRouter.post("/standalone", async (req, res) => {
   }
 
   const { question, options, durationHours, multipleChoice, attachments } = parsed.data;
+  const ownership = await assertOwnedMediaUrls(userId, (attachments ?? []).map((a) => a.url));
+  if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
   const closesAt = durationHours ? new Date(Date.now() + durationHours * 60 * 60 * 1000) : null;
 
   // Create the backing post (type='post', isPublished=true)

@@ -5,6 +5,7 @@
  * impressions for a dedicated sponsored post, priced by CPM.
  */
 import type { AdTargeting } from "@workspace/db/schema";
+import { isValidMediaUrl as isValidUploadedMediaUrl } from "../uploads/upload.logic";
 
 export const AD_MIN_BUDGET_USD = 5;
 export const AD_MAX_BUDGET_USD = 500;
@@ -61,9 +62,9 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
-/** Media may be an uploaded relative path or an http(s) URL. */
+/** Media may be an uploaded file path (/api/file/<id>) or an http(s) URL. */
 function isValidMediaUrl(value: string): boolean {
-  return value.startsWith("/") || isHttpUrl(value);
+  return isValidUploadedMediaUrl(value);
 }
 
 export function validateCreateAd(input: CreateAdInput): { ok: true; value: ValidatedAd } | { ok: false; error: string } {

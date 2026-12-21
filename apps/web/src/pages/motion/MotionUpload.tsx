@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
-import { getStoredToken } from '@/lib/api';
+import { apiFetch, getApiErrorMessage } from '@/lib/api';
+import { uploadWithProgress } from '@/lib/uploadWithProgress';
 import { Film, Upload, X, Loader2, CheckCircle2 } from 'lucide-react';
 import { ImageUploadField } from '@/components/media/ImageUploadField';
 import { BackButton } from '@/components/ui/BackButton';
@@ -28,51 +29,35 @@ export default function MotionUpload() {
   const [publishing, setPublishing] = useState(false);
 
   const ACCEPTED = ['video/mp4', 'video/quicktime', 'video/webm'];
-  const MAX_SIZE = 500 * 1024 * 1024;
+  const MAX_SIZE = 50 * 1024 * 1024;
 
   const handleFile = useCallback((f: File) => {
     if (!ACCEPTED.includes(f.type)) {
       toast({ title: 'Unsupported format', description: 'Please upload MP4, MOV, or WebM.', variant: 'destructive' }); return;
     }
     if (f.size > MAX_SIZE) {
-      toast({ title: 'File too large', description: 'Maximum size is 500MB.', variant: 'destructive' }); return;
+      toast({ title: 'File too large', description: 'Maximum size is 50MB.', variant: 'destructive' }); return;
     }
     setFile(f);
-    simulateUpload(f);
+    void startUpload(f);
   }, []);
 
-  const simulateUpload = async (f: File) => {
+  const startUpload = async (f: File) => {
     setUploading(true);
     setUploadProgress(0);
-    const interval = setInterval(() => {
-      setUploadProgress(p => {
-        if (p >= 90) { clearInterval(interval); return 90; }
-        return p + Math.random() * 15;
-      });
-    }, 200);
-
+    setUploadedUrl('');
     try {
-      const token = getStoredToken();
-      const formData = new FormData();
-      formData.append('file', f);
-      formData.append('upload_preset', 'quillhive_motion');
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || 'dff8hzsnr'}/video/upload`, {
-        method: 'POST',
-        body: formData,
-      });
-      clearInterval(interval);
-      if (res.ok) {
-        const data = await res.json() as { secure_url?: string };
-        setUploadedUrl(data.secure_url || '');
-        setUploadProgress(100);
-      } else {
-        setUploadProgress(0);
-        toast({ title: 'Upload failed', description: 'Please try again.', variant: 'destructive' });
-      }
-    } catch {
-      clearInterval(interval);
+      const uploaded = await uploadWithProgress(f, 'post', setUploadProgress);
+      setUploadedUrl(uploaded.url);
+      setUploadProgress(100);
+    } catch (error) {
       setUploadProgress(0);
-      toast({ title: 'Upload failed', description: 'Please check your connection.', variant: 'destructive' });
+      setUploadedUrl('');
+      toast({
+        title: 'Upload failed',
+        description: error instanceof Error ? error.message : 'Please try again.',
+        variant: 'destructive',
+      });
     } finally {
       setUploading(false);
     }
@@ -87,24 +72,28 @@ export default function MotionUpload() {
 
   const handlePublish = async () => {
     if (!title.trim()) { toast({ title: 'Title required', variant: 'destructive' }); return; }
+    if (uploading) { toast({ title: 'Upload still in progress', description: 'Wait for the video to finish uploading.', variant: 'destructive' }); return; }
+    if (!uploadedUrl) {
+      toast({ title: 'Video not uploaded', description: 'The video upload did not complete. Remove the file and try again.', variant: 'destructive' });
+      return;
+    }
     setPublishing(true);
     try {
-      const token = getStoredToken();
       const tags = tagsStr.split(',').map(t => t.trim()).filter(Boolean).slice(0, 5);
-      const res = await fetch('/api/posts', {
+      const res = await apiFetch('/api/posts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: title.trim(),
           content: description.trim() || title.trim(),
           type: 'artwork',
-          imageUrl: thumbnail || uploadedUrl || undefined,
+          imageUrl: thumbnail || undefined,
           tags,
           isPublished: true,
-          attachments: uploadedUrl ? [{ type: 'video', url: uploadedUrl, name: file?.name }] : [],
+          attachments: [{ url: uploadedUrl, mimeType: file?.type || 'video/mp4', filename: file?.name, sizeBytes: file?.size }],
         }),
       });
-      if (!res.ok) throw new Error('Failed to publish');
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Failed to publish'));
       const post = await res.json() as { id?: number };
       toast({ title: 'Motion published!', description: 'Your video is live.' });
       navigate(post.id ? `/post/${post.id}` : '/motion');
@@ -153,7 +142,7 @@ export default function MotionUpload() {
               </div>
               <div>
                 <p className="font-semibold text-foreground">Drop your video here or click to browse</p>
-                <p className="text-sm text-muted-foreground mt-1">MP4, MOV, WebM - max 500MB</p>
+                <p className="text-sm text-muted-foreground mt-1">MP4, MOV, WebM - max 50MB</p>
               </div>
               <Button variant="outline" className="rounded-xl mt-2">Browse files</Button>
             </div>
@@ -218,7 +207,7 @@ export default function MotionUpload() {
               <Button variant="outline" onClick={() => navigate('/motion')} className="rounded-xl flex-1">Cancel</Button>
               <Button
                 onClick={handlePublish}
-                disabled={!title.trim() || publishing || uploading}
+                disabled={!title.trim() || publishing || uploading || !uploadedUrl}
                 className="rounded-xl flex-1 bg-pink-600 hover:bg-pink-700 text-white"
               >
                 {publishing ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Publishing...</> : 'Publish Motion'}

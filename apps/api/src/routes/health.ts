@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { resolveStorageConfig } from "../features/uploads/upload.logic";
 import { HealthCheckResponse } from "@workspace/api-zod";
 import { pool } from "@workspace/db";
 import { getRedis } from "../lib/redis";
@@ -145,13 +146,20 @@ router.get("/health/ai", async (_req, res) => {
 });
 
 router.get("/health/cdn", async (_req, res) => {
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-  const apiKey = process.env.CLOUDINARY_API_KEY;
-  const configured = !!(cloudName && apiKey);
+  const storage = resolveStorageConfig();
+  if (storage.kind === "unconfigured") {
+    return res.status(503).json({
+      status: "unconfigured",
+      provider: "none",
+      missing: storage.missing,
+      error: storage.error,
+      checked_at: new Date().toISOString(),
+    });
+  }
   return res.json({
-    status: configured ? "ok" : "unconfigured",
-    provider: configured ? "cloudinary" : "local",
-    cloud_name: cloudName || null,
+    status: "ok",
+    provider: storage.kind,
+    cloud_name: storage.kind === "cloudinary" ? storage.cloudName : null,
     checked_at: new Date().toISOString(),
   });
 });

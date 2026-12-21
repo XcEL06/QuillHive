@@ -105,7 +105,7 @@ export function AttachmentPicker({ attachments, onChange, max = MAX_ATTACHMENTS,
         ref={inputRef}
         type="file"
         multiple
-        accept="image/*,video/*,audio/*,application/pdf,text/plain,text/csv,text/markdown,application/json,application/xml,application/rtf,application/epub+zip,application/zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.csv,.md,.json,.epub,.zip"
+        accept="image/jpeg,image/png,image/gif,image/webp,image/avif,video/mp4,video/quicktime,video/webm,audio/*,application/pdf,text/plain,text/csv,text/markdown,application/json,application/xml,application/rtf,application/epub+zip,application/zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.csv,.md,.json,.epub,.zip"
         className="hidden"
         onChange={(e) => handleFiles(e.target.files)}
       />

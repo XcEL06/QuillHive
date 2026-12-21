@@ -10,7 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { useAuthStore } from '@/store/auth';
-import { getStoredToken } from '@/lib/api';
+import { apiFetch, getApiErrorMessage } from '@/lib/api';
 import { Plus, X, Loader2, BarChart2, ChevronDown } from 'lucide-react';
 import { AttachmentPicker, type Attachment } from '@/components/post/AttachmentPicker';
 import { BackButton } from '@/components/ui/BackButton';
@@ -57,10 +57,9 @@ export default function PollNew() {
     if (!canPublish) return;
     setPublishing(true);
     try {
-      const token = getStoredToken();
-      const res = await fetch('/api/polls/standalone', {
+      const res = await apiFetch('/api/polls/standalone', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question: question.trim(),
           options: validOptions,
@@ -70,10 +69,7 @@ export default function PollNew() {
           attachments,
         }),
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error((err as { error?: string }).error ?? 'Failed to create poll');
-      }
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Failed to create poll'));
       const data = await res.json() as { pollId?: number; postId?: number };
 
       toast({ title: 'Poll published!', description: 'Your poll is live.' });

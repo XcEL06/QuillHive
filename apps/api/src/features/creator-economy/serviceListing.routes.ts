@@ -14,6 +14,7 @@ import {
 } from "@workspace/db/schema";
 import { eq, and, desc, ilike, or, inArray } from "drizzle-orm";
 import { requireCreatorIncomeEnabled } from "../../middleware/creatorIncome";
+import { mediaUrlSchema } from "../uploads/upload.logic";
 
 export const serviceListingsRouter = Router();
 export const endorsementsRouter = Router();
@@ -31,7 +32,7 @@ const createListingSchema = z.object({
   priceTo: z.number().positive().optional(),
   currency: z.string().length(3).default("USD"),
   deliveryDays: z.number().int().positive().max(365).optional(),
-  portfolioUrls: z.array(z.string().url()).max(6).default([]),
+  portfolioUrls: z.array(mediaUrlSchema).max(6).default([]),
   skills: z.array(z.string().max(60)).max(15).default([]),
 });
 

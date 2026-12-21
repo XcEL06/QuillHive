@@ -11,6 +11,8 @@ import { postVisibilityCondition } from "../features/posts/postVisibility";
 import { sanitizeRichText } from "../lib/sanitize";
 import { deleteCachePattern } from "../lib/cache";
 import { assessGroupReputation, readTrustScoreAtJoin } from "../features/groups/groupReputation";
+import { isValidMediaUrl } from "../features/uploads/upload.logic";
+import { assertOwnedMediaUrls } from "../features/uploads/upload.ownership";
 import { evaluateGroupPostReview, requiresManualJoinReview } from "../features/groups/groupPermissions";
 
 const router = Router();
@@ -62,7 +64,14 @@ export function normalizeGroupCreateInput(input: Record<string, any> = {}) {
     ? input.tags.filter((tag: unknown): tag is string => typeof tag === "string").map((tag: string) => tag.trim().slice(0, 40)).filter(Boolean).slice(0, 20)
     : [];
   const coverImage = input.coverImage || input.coverUrl || null;
-  const iconImage = input.iconImage || input.avatarUrl || null;
+  // The web client sends the uploaded icon as iconUrl (create) / iconImage;
+  // accept every alias so an uploaded icon is never silently dropped.
+  const iconImage = input.iconImage || input.iconUrl || input.avatarUrl || null;
+  for (const [field, value] of [["coverUrl", coverImage], ["iconUrl", iconImage]] as const) {
+    if (value !== null && !isValidMediaUrl(value)) {
+      throw new Error(`${field} must be an uploaded file URL or an http(s) URL`);
+    }
+  }
 
   return {
     name,
@@ -252,6 +261,9 @@ router.post("/", async (req, res) => {
     return res.status(400).json({ error: message });
   }
 
+  const ownership = await assertOwnedMediaUrls(viewerId, [normalized.coverUrl, normalized.avatarUrl]);
+  if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
+
   try {
     const [group] = await db.transaction(async (tx) => {
       const [createdGroup] = await tx.insert(groupsTable).values({
@@ -385,9 +397,11 @@ router.post("/:id/posts", async (req, res) => {
   const normalizedTags = Array.isArray(tags)
     ? tags.filter((tag: unknown): tag is string => typeof tag === "string").map((tag: string) => tag.trim().slice(0, 40)).filter(Boolean).slice(0, type === "question" ? 3 : 12)
     : [];
-  if (!Array.isArray(attachments) || attachments.length > 4 || attachments.some((attachment: any) => !attachment || typeof attachment.url !== "string" || !attachment.mimeType?.startsWith("image/"))) {
+  if (!Array.isArray(attachments) || attachments.length > 4 || attachments.some((attachment: any) => !attachment || !isValidMediaUrl(attachment.url) || !attachment.mimeType?.startsWith("image/"))) {
     return res.status(400).json({ error: "Group posts support up to four image attachments." });
   }
+  const attachmentOwnership = await assertOwnedMediaUrls(viewerId, attachments.map((a: any) => a.url));
+  if (!attachmentOwnership.ok) return res.status(attachmentOwnership.status).json({ error: attachmentOwnership.error });
   const normalizedAttachments = attachments;
   const cleanContent = sanitizeRichText(content.trim());
   const [post] = await db.insert(postsTable).values({

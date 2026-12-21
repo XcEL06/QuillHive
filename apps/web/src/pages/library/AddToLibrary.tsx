@@ -201,7 +201,6 @@ export default function AddToLibrary() {
     }
 
     setSubmitting(true);
-    const token = getStoredToken();
     const body: Record<string, unknown> = {
       title: form.title.trim(),
       summary: form.summary.trim(),
@@ -216,12 +215,9 @@ export default function AddToLibrary() {
     if (form.externalUrl.trim()) body.externalUrl = form.externalUrl;
     if (form.thumbnailUrl.trim()) body.thumbnailUrl = form.thumbnailUrl;
 
-    const res = await fetch("/api/library", {
+    const res = await apiFetch("/api/library", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }).catch(() => null);
 
@@ -237,7 +233,9 @@ export default function AddToLibrary() {
         title: "Failed to add entry",
         description: err?.error?.fieldErrors
           ? Object.values(err.error.fieldErrors).flat().join(", ")
-          : "Please check your inputs and try again.",
+          : typeof err?.error === "string"
+            ? err.error
+            : "Please check your inputs and try again.",
         variant: "destructive",
       });
     }

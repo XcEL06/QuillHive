@@ -1,5 +1,6 @@
 import { useEffect, lazy, Suspense } from "react";
-import "@/lib/api";
+import { TOKEN_KEY, REFRESH_TOKEN_KEY, getStoredToken, getStoredRefreshToken } from "@/lib/api";
+import { authGuardAction, loginPathFor, postLoginPath } from "@/lib/auth-redirect";
 import { Switch, Route, Router as WouterRouter, useLocation, Redirect } from "wouter";
 import { useFeature } from "@/lib/features";
 import { Toaster } from "@/components/ui/toaster";
@@ -127,30 +128,73 @@ function PageLoader() {
 }
 
 function AppRoot({ children }: { children: React.ReactNode }) {
-  const { refreshUser, setInitializing } = useAuthStore();
+  const { refreshUser } = useAuthStore();
 
   useEffect(() => {
-    setInitializing(true);
-    refreshUser().finally(() => {
-      setInitializing(false);
-    });
-  }, [refreshUser, setInitializing]);
+    // refreshUser is single-flight and owns isInitializing/status, so
+    // StrictMode double-effects share one bootstrap instead of racing.
+    void refreshUser();
+  }, [refreshUser]);
+
+  useEffect(() => {
+    // Multi-tab: another tab signing in/out (or rotating tokens) updates
+    // localStorage; reflect that here instead of acting on stale state.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== TOKEN_KEY && event.key !== REFRESH_TOKEN_KEY) return;
+      const state = useAuthStore.getState();
+      if (!getStoredToken() && !getStoredRefreshToken()) {
+        if (state.status === "authenticated" || state.status === "unavailable") state.logout();
+      } else if (state.status !== "unknown") {
+        // Rotation or a different account signing in over there: revalidate
+        // so this tab's user always matches the stored token.
+        void state.refreshUser();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   return <>{children}</>;
 }
 
-function AuthGuard({ children }: { children: React.ReactNode }) {
+function AuthUnavailable() {
   const t = useT();
-  const { isAuthenticated, isInitializing } = useAuthStore();
+  const { refreshUser } = useAuthStore();
+  return (
+    <div className="min-h-[50vh] flex items-center justify-center px-6">
+      <div className="max-w-md text-center space-y-3">
+        <h1 className="text-xl font-serif font-bold text-foreground">
+          {t("auth.sessionCheckUnavailableTitle", "We couldn't verify your session")}
+        </h1>
+        <p className="text-muted-foreground">
+          {t("auth.sessionCheckUnavailableBody", "You are still signed in, but the server didn't respond. Check your connection and try again.")}
+        </p>
+        <button
+          type="button"
+          onClick={() => void refreshUser()}
+          className="inline-block pt-2 text-sm text-primary hover:underline"
+        >
+          {t("auth.sessionCheckRetry", "Try again")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AuthGuard({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, status } = useAuthStore();
   const [location, setLocation] = useLocation();
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      if (location !== "/" && location !== "/login" && location !== "/explore" && !isPublicRoute(location)) {
-        setLocation("/login");
-      }
+    // Never redirect while bootstrap is unresolved ("unknown") or failed
+    // transiently ("unavailable"): on refresh isAuthenticated starts false,
+    // and this effect runs before AppRoot's bootstrap effect, so redirecting
+    // here bounced signed-in users to /login on every page refresh.
+    if (authGuardAction(status) !== "login") return;
+    if (location !== "/" && location !== "/login" && location !== "/explore" && !isPublicRoute(location)) {
+      setLocation(loginPathFor(`${window.location.pathname}${window.location.search}`));
     }
-  }, [isAuthenticated, location, setLocation]);
+  }, [status, location, setLocation]);
 
   // Bug A3: sync user language preference after login
   useEffect(() => {
@@ -172,38 +216,51 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     }
   }, [isAuthenticated, location, setLocation]);
 
-  if (isInitializing) return null;
+  const action = authGuardAction(status);
+  if (action === "wait") return null;
+  if (action === "unavailable" && !isPublicRoute(location)) {
+    return <AuthUnavailable />;
+  }
   return <>{children}</>;
 }
 
 function GuestGuard({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isInitializing } = useAuthStore();
+  const { status } = useAuthStore();
   const [, setLocation] = useLocation();
 
   useEffect(() => {
-    if (!isInitializing && isAuthenticated) setLocation("/");
-  }, [isAuthenticated, isInitializing, setLocation]);
+    if (status === "authenticated") setLocation(postLoginPath(window.location.search));
+  }, [status, setLocation]);
 
-  if (isAuthenticated) return null;
+  // Wait for bootstrap instead of flashing the login form at a signed-in
+  // user who just refreshed; "unavailable" still shows the form so signing
+  // in again remains possible.
+  if (status === "unknown" || status === "authenticated") return null;
   return <>{children}</>;
 }
 
 const ADMIN_ALLOWED_ROLES = ["moderator", "admin", "super_admin"];
 
 function AdminGuard({ children }: { children: React.ReactNode }) {
-  const { user, isAuthenticated, isInitializing } = useAuthStore();
+  const { user, status } = useAuthStore();
   const [, setLocation] = useLocation();
 
   useEffect(() => {
-    if (isInitializing) return;
-    if (!isAuthenticated) { setLocation("/login"); return; }
+    const action = authGuardAction(status);
+    if (action === "wait" || action === "unavailable") return;
+    if (action === "login") {
+      setLocation(loginPathFor(`${window.location.pathname}${window.location.search}`));
+      return;
+    }
     const role = (user as any)?.role;
     if (!ADMIN_ALLOWED_ROLES.includes(role)) { setLocation("/"); }
-  }, [isInitializing, isAuthenticated, user]);
+  }, [status, user, setLocation]);
 
-  if (isInitializing) return null;
+  const action = authGuardAction(status);
+  if (action === "wait") return null;
+  if (action === "unavailable") return <AuthUnavailable />;
   const role = (user as any)?.role;
-  if (!isAuthenticated || !ADMIN_ALLOWED_ROLES.includes(role)) return null;
+  if (action !== "allow" || !ADMIN_ALLOWED_ROLES.includes(role)) return null;
   return <>{children}</>;
 }
 
@@ -220,10 +277,12 @@ function FeatureRoute({
 }
 
 function StudioRoute({ children }: { children: React.ReactNode }) {
-  const { user } = useAuthStore();
+  const { user, status } = useAuthStore();
   const enabled = useFeature("motion_enabled");
   const role = (user as any)?.role;
 
+  if (status === "unknown") return null;
+  if (status === "unavailable") return <AuthUnavailable />;
   if (!enabled || !["admin", "super_admin"].includes(role ?? "")) {
     return <Redirect to="/" />;
   }
@@ -248,7 +307,7 @@ function MaintenanceNotice() {
 }
 
 function Router() {
-  const { user } = useAuthStore();
+  const { user, status } = useAuthStore();
 
   return (
     <Switch>
@@ -411,9 +470,13 @@ function Router() {
         <AuthGuard><CreateAdPage /></AuthGuard>
       </Route>
       <Route path="/carousel">
-        {user?.role === 'admin' || user?.role === 'super_admin'
-          ? <Suspense fallback={<PageLoader />}><CarouselGenerator /></Suspense>
-          : <Redirect to="/" />
+        {status === "unknown"
+          ? null
+          : status === "unavailable"
+            ? <AuthUnavailable />
+            : user?.role === 'admin' || user?.role === 'super_admin'
+              ? <Suspense fallback={<PageLoader />}><CarouselGenerator /></Suspense>
+              : <Redirect to="/" />
         }
       </Route>
       <Route path="/invite">

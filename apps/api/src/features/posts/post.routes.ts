@@ -9,6 +9,7 @@ import { optionalAuth, requireAuth } from "../../middleware/admin";
 import { db } from "@workspace/db";
 import { postsTable, usersTable, userTrustScoresTable } from "@workspace/db/schema";
 import { getSessionUserId } from "../../lib/auth";
+import { attachmentsSchema, mediaUrlSchema } from "../uploads/upload.logic";
 
 const idParamsSchema = z.object({ id: z.coerce.number().int().positive() });
 const resolvePostPublicId = async (req: Request, res: Response, next: NextFunction, id: string) => {
@@ -77,7 +78,7 @@ export const postBodySchema = z.object({
   excerpt: z.string().max(500).nullable().optional(),
   type: z.enum(VALID_POST_TYPES),
   visibility: z.enum(["public", "followers", "private"]).optional(),
-  imageUrl: z.string().url().nullable().optional(),
+  imageUrl: mediaUrlSchema.nullable().optional(),
   externalUrl: z.string().url().nullable().optional(),
   tags: z.array(z.string().min(1).max(40)).max(12).optional(),
   isPublished: z.boolean().optional(),
@@ -85,7 +86,7 @@ export const postBodySchema = z.object({
   seriesId: z.number().int().positive().optional(),
   quotedPostId: z.number().int().positive().optional(),
   scheduledAt: z.string().optional(),
-  attachments: z.array(z.any()).max(20).optional(),
+  attachments: attachmentsSchema.optional(),
 });
 const updatePostBodySchema = postBodySchema.omit({ groupId: true }).partial().refine(value => Object.keys(value).length > 0, { message: "At least one field is required" });
 const commentBodySchema = z.object({ content: z.string().min(1).max(2_000) });
@@ -100,8 +101,8 @@ const draftBodySchema = z.object({
   type: z.string().max(50).optional(),
   visibility: z.enum(["public", "followers", "private"]).optional(),
   tags: z.array(z.string().min(1).max(40)).max(12).optional(),
-  imageUrl: z.string().url().optional(),
-  attachments: z.array(z.any()).max(20).optional(),
+  imageUrl: mediaUrlSchema.optional(),
+  attachments: attachmentsSchema.optional(),
 });
 
 export const postsRouter = Router();

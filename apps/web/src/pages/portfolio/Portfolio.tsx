@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Globe, Twitter, Linkedin, Instagram, Facebook, MapPin, Mail, Briefcase, ArrowRight } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
-import { getStoredToken, mediaUrl } from "@/lib/api";
+import { apiFetch, getStoredToken, mediaUrl } from "@/lib/api";
 import { ImageUploadField } from "@/components/media/ImageUploadField";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -132,9 +132,9 @@ export default function Portfolio() {
     if (!token) return;
     setSavingItem(true);
     try {
-      const response = await fetch("/api/gallery", {
+      const response = await apiFetch("/api/gallery", {
         method: "POST",
-        headers: { Authorization: ["Bearer", token].join(" "), "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(itemForm),
       });
       const result = await response.json().catch(() => ({}));

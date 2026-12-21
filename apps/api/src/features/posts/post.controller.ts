@@ -21,6 +21,7 @@ import { addReputationEvent } from "../trust/reputation.service";
 import { buildFeedCacheKey, calculateMeaningfulEngagementScore, calculateRankingScore, getFeedCandidateWindow, selectRankedPage } from "./ranking.service";
 import { logger } from "../../lib/logger";
 import { isFeatureEnabled } from "../../lib/featureFlags";
+import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { hasPermission } from "../../middleware/admin";
 import { assessGroupReputation, groupReputationDeniedMessage } from "../groups/groupReputation";
 
@@ -121,6 +122,12 @@ export const saveDraft = async (req: Request, res: Response) => {
   const { draftId, title, content, type, visibility, tags, imageUrl, attachments } = req.body as {
     draftId?: number; title?: string; content: string; type?: string; visibility?: "public" | "followers" | "private"; tags?: string[]; imageUrl?: string; attachments?: unknown[];
   };
+
+  const draftOwnership = await assertOwnedMediaUrls(viewerId, [
+    imageUrl,
+    ...(Array.isArray(attachments) ? attachments.map((a: any) => a?.url) : []),
+  ]);
+  if (!draftOwnership.ok) return res.status(draftOwnership.status).json({ error: draftOwnership.error });
 
   const VALID_TYPES = ["post", "article", "story", "poem", "novel", "artwork", "spark"];
   const resolvedType = type === "blog" || type === "note" ? "post" : type && VALID_TYPES.includes(type) ? type : "post";
@@ -500,6 +507,12 @@ export const createPost = async (req: Request, res: Response) => {
     return res.status(403).json({ error: "polls_disabled", message: "Polls are temporarily disabled." });
   }
 
+  const ownership = await assertOwnedMediaUrls(viewerId, [
+    imageUrl,
+    ...(Array.isArray(attachments) ? attachments.map((a: any) => a?.url) : []),
+  ]);
+  if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
+
   try {
     const post = await PostService.createPost(viewerId, { title, titleA, titleB, content, excerpt, type, visibility, imageUrl, externalUrl, attachments, tags, isPublished, groupId, seriesId, quotedPostId, scheduledAt });
     refreshTrustForUsers(viewerId);
@@ -548,6 +561,11 @@ export const updatePost = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   const id = parseInt(req.params.id);
+  const ownership = await assertOwnedMediaUrls(viewerId, [
+    req.body?.imageUrl,
+    ...(Array.isArray(req.body?.attachments) ? req.body.attachments.map((a: any) => a?.url) : []),
+  ]);
+  if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
   try {
     const post = await PostService.updatePost(id, viewerId, req.body);
     if (!post) return res.status(404).json({ error: "Post not found" });

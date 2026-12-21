@@ -11,3 +11,11 @@ services:
         value: production
       - key: PORT
         value: 10000
+      # Durable upload storage: set all three Cloudinary vars, or uploads
+      # fail with a 503 naming the missing ones (see DEPLOY.md).
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

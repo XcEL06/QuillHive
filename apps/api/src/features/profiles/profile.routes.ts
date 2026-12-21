@@ -7,6 +7,7 @@ import { validateBody } from "../../middleware/validate";
 import { rateLimit } from "../../middleware/rateLimit";
 import { requireAuth } from "../../middleware/admin";
 import { requireCreatorIncomeEnabled } from "../../middleware/creatorIncome";
+import { optionalMediaUrlSchema } from "../uploads/upload.logic";
 
 // Production: 60 login requests / 15 min, 30 registrations / hr.
 // Development/preview: 10× headroom (applied inside rateLimit middleware).
@@ -48,8 +49,8 @@ const profileSchema = z.object({
   }, "Enter a valid date of birth that is not in the future").nullable().optional(),
   bio: z.string().max(1000).nullable().optional(),
   headline: z.string().max(200).nullable().optional(),
-  avatarUrl: z.string().nullable().optional(),
-  coverUrl: z.string().nullable().optional(),
+  avatarUrl: optionalMediaUrlSchema,
+  coverUrl: optionalMediaUrlSchema,
   website: z.string().nullable().optional(),
   location: z.string().max(120).nullable().optional(),
   country: z.string().max(100).nullable().optional(),

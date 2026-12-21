@@ -295,10 +295,9 @@ export default function Profile() {
       toast({ title: `${type === 'avatar' ? 'Profile' : 'Cover'} photo updated` });
       void refetch();
     } catch (error) {
-      const unavailable = error instanceof Error && error.message === 'Upload service temporarily unavailable';
       toast({
-        title: unavailable ? 'Upload service temporarily unavailable' : 'Upload failed',
-        ...(!unavailable ? { description: 'Please try again.' } : {}),
+        title: 'Upload failed',
+        description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
       });
     } finally {

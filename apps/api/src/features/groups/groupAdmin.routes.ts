@@ -27,6 +27,8 @@ import {
   type GroupRole,
 } from "./groupPermissions";
 import { assessGroupReputation } from "./groupReputation";
+import { isValidMediaUrl } from "../uploads/upload.logic";
+import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { requiresManualJoinReview } from "./groupPermissions";
 
 interface AuthedRequest extends Request {
@@ -228,7 +230,7 @@ groupAdminRouter.patch("/:id/settings", requireAuth, async (req, res: Response) 
   const actorRole = await getActorRole(groupId, actorId);
   if (!canManageGroupSettings(actorRole)) return res.status(403).json({ error: "Only group admins can update settings" });
   const {
-    name, description, privacy, type, rules, coverUrl, coverImage, avatarUrl, iconImage,
+    name, description, privacy, type, rules, coverUrl, coverImage, avatarUrl, iconImage, iconUrl,
     category, tags, isAnnouncementOnly, requireApprovalFirstThree, requireApprovalAll,
     announcementPolicy, minJoinReputation, minPostReputation, minReviewBypassReputation,
   } = req.body ?? {};
@@ -263,10 +265,23 @@ groupAdminRouter.patch("/:id/settings", requireAuth, async (req, res: Response) 
     updates.coverUrl = coverUrl ?? coverImage ?? null;
     updates.coverImage = coverImage ?? coverUrl ?? null;
   }
-  if (avatarUrl !== undefined || iconImage !== undefined) {
-    updates.avatarUrl = avatarUrl ?? iconImage ?? null;
-    updates.iconImage = iconImage ?? avatarUrl ?? null;
+  // The web settings form sends the uploaded icon as iconUrl; without this
+  // alias the upload succeeded but the icon was silently never saved.
+  const resolvedIcon = iconImage ?? iconUrl ?? avatarUrl;
+  if (resolvedIcon !== undefined) {
+    updates.avatarUrl = resolvedIcon || null;
+    updates.iconImage = resolvedIcon || null;
   }
+  for (const value of [updates.coverUrl, updates.avatarUrl]) {
+    if (typeof value === "string" && value && !isValidMediaUrl(value)) {
+      return res.status(400).json({ error: "Group images must be uploaded file URLs or http(s) URLs" });
+    }
+  }
+  const mediaOwnership = await assertOwnedMediaUrls(actorId, [
+    typeof updates.coverUrl === "string" ? updates.coverUrl : null,
+    typeof updates.avatarUrl === "string" ? updates.avatarUrl : null,
+  ]);
+  if (!mediaOwnership.ok) return res.status(mediaOwnership.status).json({ error: mediaOwnership.error });
   if (category !== undefined) updates.category = String(category).trim().slice(0, 80) || "general";
   if (tags !== undefined) {
     if (!Array.isArray(tags)) return res.status(400).json({ error: "Tags must be a list" });

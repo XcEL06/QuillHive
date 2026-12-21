@@ -59,8 +59,8 @@ Recommended for production:
 - `RESEND_API_KEY` - email delivery (magic links, verification, digests)
 - `EMAIL_PREFERENCE_SECRET` - signing secret for one-click digest unsubscribe links
 - `BULLMQ_REDIS_URL` - Redis connection for weekly emails, notifications, and scheduled jobs
-- `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` - durable image/video storage (recommended)
-- `UPLOADS_DIR` - path on a persistent mounted volume for local file storage; production uploads fail clearly if neither this nor Cloudinary is configured
+- `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` - durable storage for ALL uploads (images, video, audio, documents). **Required in production** unless `UPLOADS_DIR` is set; all three must be set together (partial config fails uploads with a 503 naming the missing variables). No upload preset is needed - uploads are signed server-side. Verify with `GET /api/health/cdn` (200 = configured, 503 lists missing vars)
+- `UPLOADS_DIR` - alternative to Cloudinary: path on a persistent mounted volume for local file storage. On ephemeral hosts (Render/Railway free tiers) without Cloudinary or this, every upload fails with a clear 503 instead of pretending to succeed
 - `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` - GitHub OAuth
 - `API_URL` - public API origin used for provider callback URLs; set the GitHub OAuth App callback URL to `${API_URL}/api/auth/oauth/github/callback`. `APP_URL` should remain the frontend origin for the post-login redirect.
 

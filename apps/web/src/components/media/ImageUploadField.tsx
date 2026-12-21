@@ -49,7 +49,7 @@ export function ImageUploadField({ value, onChange, category, label, previewClas
 
   return (
     <div className="space-y-2">
-      <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={handleChange} />
+      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif,image/bmp" className="hidden" onChange={handleChange} />
       <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} disabled={uploading} className="rounded-xl gap-2">
         {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
         {label}

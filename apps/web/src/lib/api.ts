@@ -50,7 +50,6 @@ export async function getApiErrorMessage(
   response: Response,
   fallback = "Something went wrong. Please try again.",
 ): Promise<string> {
-  if (response.status >= 500) return fallback;
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("json")) return fallback;
   try {
@@ -72,25 +71,51 @@ export async function getApiErrorMessage(
 export const TOKEN_KEY = "qh_token";
 export const REFRESH_TOKEN_KEY = "qh_refresh_token";
 
+// Storage can throw (private mode, disabled storage, quota). A throw here
+// must never crash auth bootstrap or be mistaken for a logged-out session.
+function storageGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function storageSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Session simply will not persist across reloads.
+  }
+}
+
+function storageRemove(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Nothing else we can do; in-memory state is cleared by callers.
+  }
+}
+
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return storageGet(TOKEN_KEY);
 }
 
 export function setStoredToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
+  storageSet(TOKEN_KEY, token);
 }
 
 export function getStoredRefreshToken(): string | null {
-  return localStorage.getItem(REFRESH_TOKEN_KEY);
+  return storageGet(REFRESH_TOKEN_KEY);
 }
 
 export function setStoredRefreshToken(token: string): void {
-  localStorage.setItem(REFRESH_TOKEN_KEY, token);
+  storageSet(REFRESH_TOKEN_KEY, token);
 }
 
 export function clearStoredToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
+  storageRemove(TOKEN_KEY);
+  storageRemove(REFRESH_TOKEN_KEY);
 }
 
 setAuthTokenGetter(getStoredToken);
@@ -99,13 +124,27 @@ setAuthTokenGetter(getStoredToken);
 // after that window fails with 401 while the UI still looks signed in
 // (the reported "Settings saving is not working" bug). Refresh once
 // (single-flight) and retry the original request with the new token.
-let refreshInFlight: Promise<string | null> | null = null;
+//
+// The backend rotates refresh tokens: a successful refresh deletes the old
+// session row, so presenting the same refresh token twice yields one success
+// and one 401. Every refresh path (apiFetch, customFetch via the unauthorized
+// handler, and auth bootstrap) must therefore share this single flight, and
+// a 401 must only clear storage if the stored refresh token is still the one
+// that was rejected — another tab may have won the rotation and already
+// stored a fresh pair, which the loser must not wipe.
+export type RefreshOutcome =
+  | { status: "refreshed"; token: string }
+  | { status: "no-session" }
+  | { status: "invalid" }
+  | { status: "transient"; httpStatus?: number };
 
-export function refreshAccessToken(): Promise<string | null> {
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+
+export function refreshSession(): Promise<RefreshOutcome> {
   if (refreshInFlight) return refreshInFlight;
-  refreshInFlight = (async () => {
+  const flight = (async (): Promise<RefreshOutcome> => {
     const refreshToken = getStoredRefreshToken();
-    if (!refreshToken) return null;
+    if (!refreshToken) return { status: "no-session" };
     try {
       const res = await fetch(apiUrl("/api/auth/refresh"), {
         method: "POST",
@@ -114,21 +153,53 @@ export function refreshAccessToken(): Promise<string | null> {
         credentials: "include",
       });
       if (!res.ok) {
-        if (res.status === 401) clearStoredToken();
-        return null;
+        // 401/403: token invalid, expired, revoked, or already rotated.
+        // 400: stored value fails endpoint validation (e.g. truncated) and
+        // can never succeed. Everything else (429, 5xx, ...) is transient
+        // and must not destroy the stored session.
+        if (res.status === 401 || res.status === 403 || res.status === 400) {
+          if (getStoredRefreshToken() === refreshToken) {
+            clearStoredToken();
+            return { status: "invalid" };
+          }
+          // Storage changed while we were in flight: another tab rotated
+          // (or the user signed in/out). Adopt whatever is stored now
+          // instead of clearing it.
+          const currentToken = getStoredToken();
+          return currentToken && getStoredRefreshToken()
+            ? { status: "refreshed", token: currentToken }
+            : { status: "no-session" };
+        }
+        return { status: "transient", httpStatus: res.status };
       }
-      const data = await res.json() as { token?: string; refreshToken?: string };
-      if (!data.token) return null;
+      const data = await res.json().catch(() => null) as { token?: string; refreshToken?: string } | null;
+      if (!data?.token) return { status: "transient", httpStatus: res.status };
+      if (getStoredRefreshToken() !== refreshToken) {
+        // Signed out or signed in as someone else while refreshing; do not
+        // overwrite the newer stored session with this older one.
+        const currentToken = getStoredToken();
+        return currentToken && getStoredRefreshToken()
+          ? { status: "refreshed", token: currentToken }
+          : { status: "no-session" };
+      }
       setStoredToken(data.token);
       if (data.refreshToken) setStoredRefreshToken(data.refreshToken);
-      return data.token;
+      return { status: "refreshed", token: data.token };
     } catch {
-      return null;
-    } finally {
-      refreshInFlight = null;
+      // Network failure / timeout / abort: transient, keep the session.
+      return { status: "transient" };
     }
   })();
-  return refreshInFlight;
+  refreshInFlight = flight;
+  void flight.finally(() => {
+    if (refreshInFlight === flight) refreshInFlight = null;
+  });
+  return flight;
+}
+
+export async function refreshAccessToken(): Promise<string | null> {
+  const outcome = await refreshSession();
+  return outcome.status === "refreshed" ? outcome.token : null;
 }
 
 setUnauthorizedHandler(refreshAccessToken);
@@ -137,16 +208,27 @@ function isAuthEndpoint(path: string): boolean {
   return /\/api\/auth\/(refresh|login|register|signup)/.test(path);
 }
 
-export async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
+export type ApiFetchOptions = RequestInit & {
+  /**
+   * Do not refresh-and-retry on 401. Auth bootstrap uses this so it can
+   * distinguish a genuinely invalid session from a transient refresh
+   * failure (429/5xx/network) via refreshSession() instead of guessing
+   * from a bare 401. Default behaviour for all other callers is unchanged.
+   */
+  skipAuthRefresh?: boolean;
+};
+
+export async function apiFetch(path: string, options: ApiFetchOptions = {}): Promise<Response> {
+  const { skipAuthRefresh, ...requestOptions } = options;
   const attempt = (token: string | null) => {
-    const headers = new Headers(options.headers);
+    const headers = new Headers(requestOptions.headers);
     // Always send the freshest stored token: callers that captured a token
     // at render time would otherwise keep sending a stale/expired one.
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    return fetch(apiUrl(path), { ...options, headers, credentials: options.credentials ?? "include" });
+    return fetch(apiUrl(path), { ...requestOptions, headers, credentials: requestOptions.credentials ?? "include" });
   };
   const response = await attempt(getStoredToken());
-  if (response.status !== 401 || isAuthEndpoint(path) || !getStoredRefreshToken()) {
+  if (skipAuthRefresh || response.status !== 401 || isAuthEndpoint(path) || !getStoredRefreshToken()) {
     return response;
   }
   const newToken = await refreshAccessToken();

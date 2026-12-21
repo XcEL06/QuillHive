@@ -55,6 +55,87 @@ describe("apiFetch token refresh", () => {
     expect(saveCalls[1].auth).toBe("Bearer fresh-token");
   });
 
+  it("single-flights concurrent refreshes so the rotating refresh token is presented once", async () => {
+    let refreshCalls = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).includes("/api/auth/refresh")) {
+        refreshCalls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return new Response(JSON.stringify({ token: "fresh-token", refreshToken: "refresh-2" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(null, { status: 401 });
+    }));
+
+    const { refreshAccessToken, refreshSession } = await import("@/lib/api");
+    const [a, b, c] = await Promise.all([refreshAccessToken(), refreshAccessToken(), refreshSession()]);
+
+    expect(refreshCalls).toBe(1);
+    expect(a).toBe("fresh-token");
+    expect(b).toBe("fresh-token");
+    expect(c).toEqual({ status: "refreshed", token: "fresh-token" });
+    expect(store.get("qh_refresh_token")).toBe("refresh-2");
+  });
+
+  it.each([429, 500, 503])("keeps stored tokens when refresh fails transiently with HTTP %i", async (status) => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status })));
+    const { refreshSession } = await import("@/lib/api");
+
+    await expect(refreshSession()).resolves.toEqual({ status: "transient", httpStatus: status });
+    expect(store.get("qh_token")).toBe("expired-token");
+    expect(store.get("qh_refresh_token")).toBe("refresh-token");
+  });
+
+  it("keeps stored tokens when refresh fails with a network error", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Network unavailable"); }));
+    const { refreshSession } = await import("@/lib/api");
+
+    await expect(refreshSession()).resolves.toEqual({ status: "transient" });
+    expect(store.get("qh_refresh_token")).toBe("refresh-token");
+  });
+
+  it("clears stored tokens when refresh is genuinely rejected with 401", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+    const { refreshSession } = await import("@/lib/api");
+
+    await expect(refreshSession()).resolves.toEqual({ status: "invalid" });
+    expect(store.has("qh_token")).toBe(false);
+    expect(store.has("qh_refresh_token")).toBe(false);
+  });
+
+  it("does not wipe a fresher session stored by another tab when this tab loses the rotation race", async () => {
+    // Backend rotation: the other tab presented the same refresh token
+    // first and stored the new pair; this tab's attempt then gets 401.
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      store.set("qh_token", "other-tab-token");
+      store.set("qh_refresh_token", "other-tab-refresh");
+      return new Response(null, { status: 401 });
+    }));
+    const { refreshSession } = await import("@/lib/api");
+
+    await expect(refreshSession()).resolves.toEqual({ status: "refreshed", token: "other-tab-token" });
+    expect(store.get("qh_token")).toBe("other-tab-token");
+    expect(store.get("qh_refresh_token")).toBe("other-tab-refresh");
+  });
+
+  it("does not overwrite a sign-out that happened while refresh was in flight", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      store.delete("qh_token");
+      store.delete("qh_refresh_token");
+      return new Response(JSON.stringify({ token: "fresh-token", refreshToken: "refresh-2" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }));
+    const { refreshSession } = await import("@/lib/api");
+
+    await expect(refreshSession()).resolves.toEqual({ status: "no-session" });
+    expect(store.has("qh_token")).toBe(false);
+    expect(store.has("qh_refresh_token")).toBe(false);
+  });
+
   it("does not loop refreshing auth endpoints", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 401 }));
     vi.stubGlobal("fetch", fetchMock);

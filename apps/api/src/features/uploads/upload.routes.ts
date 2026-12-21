@@ -1,7 +1,7 @@
-import { mkdir, readFile, writeFile, access } from "fs/promises";
+import { mkdir, readFile, writeFile, access, unlink } from "fs/promises";
 import path from "path";
 import { randomBytes } from "crypto";
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
 import sharp from "sharp";
@@ -12,37 +12,49 @@ import { eq } from "drizzle-orm";
 import { requireAuth } from "../../middleware/admin";
 import { validateBody, validateParams, validateQuery } from "../../middleware/validate";
 import { logger } from "../../lib/logger";
+import {
+  MAX_UPLOAD_SIZE,
+  PRIVATE_UPLOAD_CATEGORIES,
+  UPLOAD_CATEGORIES,
+  cloudinaryResourceType,
+  extensionForMimeType,
+  normalizeCategory,
+  resolveStorageConfig,
+  validateUpload,
+  type UploadCategory,
+} from "./upload.logic";
 
-// ─── Cloudinary (optional, used when env vars are present) ────────────────────
-function isCloudinaryConfigured(): boolean {
-  return !!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
-}
-
-if (isCloudinaryConfigured()) {
-  cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
-  });
-}
-
+// Cloudinary is configured per upload from the current env (not once at
+// import time), so a missing/rotated variable is reported accurately
+// instead of the SDK silently using stale or empty credentials.
 async function uploadToCloudinary(
+  config: { cloudName: string; apiKey: string; apiSecret: string },
   buffer: Buffer,
   mimeType: string,
   category: string,
-): Promise<{ url: string; publicId: string; variants?: Record<number, string> }> {
-  const resourceType: "image" | "video" | "raw" = mimeType.startsWith("video/") || mimeType.startsWith("audio/")
-    ? "video"
-    : mimeType.startsWith("image/")
-      ? "image"
-      : "raw";
+): Promise<{ url: string; publicId: string; resourceType: string; variants?: Record<number, string> }> {
+  cloudinary.config({
+    cloud_name: config.cloudName,
+    api_key: config.apiKey,
+    api_secret: config.apiSecret,
+    secure: true,
+  });
+  const resourceType = cloudinaryResourceType(mimeType);
 
   const result = await new Promise<{ secure_url: string; public_id: string }>((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { resource_type: resourceType, folder: `quillhive/${category}`, use_filename: false, unique_filename: true, quality: "auto", fetch_format: "auto" },
+      {
+        resource_type: resourceType,
+        folder: `quillhive/${category}`,
+        use_filename: false,
+        unique_filename: true,
+        // quality/fetch_format are image/video transformations; passing them
+        // for raw documents makes Cloudinary reject the upload.
+        ...(resourceType === "raw" ? {} : { quality: "auto", fetch_format: "auto" }),
+      },
       (err, res) => {
         if (err) return reject(err);
-        if (!res) return reject(new Error("no cloudinary result"));
+        if (!res?.secure_url) return reject(new Error("Cloudinary returned no file URL"));
         resolve(res as { secure_url: string; public_id: string });
       },
     );
@@ -58,10 +70,20 @@ async function uploadToCloudinary(
       }
     : undefined;
 
-  return { url: result.secure_url, publicId: result.public_id, variants };
+  return { url: result.secure_url, publicId: result.public_id, resourceType, variants };
 }
 
-// ─── Local fallback helpers ───────────────────────────────────────────────────
+async function deleteFromCloudinary(publicId: string, resourceType: string): Promise<void> {
+  try {
+    await cloudinary.uploader.destroy(publicId, {
+      resource_type: resourceType as "image" | "video" | "raw",
+    });
+  } catch (err) {
+    logger.warn({ err, publicId }, "cloudinary_orphan_cleanup_failed");
+  }
+}
+
+// ─── Local storage helpers ────────────────────────────────────────────────────
 const IMAGE_VARIANT_WIDTHS = [400, 800, 1600] as const;
 type VariantWidth = (typeof IMAGE_VARIANT_WIDTHS)[number];
 
@@ -91,47 +113,38 @@ async function generateImageVariants(originalPath: string, mimeType: string): Pr
   }
 }
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-const MAX_FILE_SIZE = 50 * 1024 * 1024;
-const allowedDocumentMimeTypes = new Set([
-  "image/jpeg", "image/png", "image/gif", "image/webp",
-  "application/pdf", "text/plain", "text/csv", "text/markdown",
-  "application/json", "application/xml", "text/xml",
-  "application/rtf", "text/rtf", "application/epub+zip", "application/zip",
-  "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.spreadsheet",
-  "application/vnd.oasis.opendocument.presentation",
-]);
-
-function isAllowedUploadMimeType(mimeType: string): boolean {
-  return mimeType.startsWith("image/") || mimeType.startsWith("video/") || mimeType.startsWith("audio/") || allowedDocumentMimeTypes.has(mimeType);
+async function removeLocalFile(storagePath: string): Promise<void> {
+  await Promise.allSettled([
+    unlink(storagePath),
+    ...IMAGE_VARIANT_WIDTHS.map((w) => unlink(variantPath(storagePath, w))),
+  ]);
 }
+
+// ─── Upload processing ────────────────────────────────────────────────────────
 
 const uploadSchema = z.object({
   filename: z.string().min(1).max(180),
   mimeType: z.string().min(3).max(180),
   dataBase64: z.string().min(1),
-  category: z.enum(["general", "post", "support", "profile", "moderation", "gallery", "library", "group"]).optional(),
+  category: z.enum(UPLOAD_CATEGORIES).optional(),
 });
 
 const uploadMemory = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_FILE_SIZE, files: 1 },
+  limits: { fileSize: MAX_UPLOAD_SIZE, files: 1, fields: 4 },
 });
 
-const allowedCategories = ["general", "post", "support", "profile", "moderation", "gallery", "library", "group"] as const;
-
-function normalizeCategory(value: unknown): typeof allowedCategories[number] {
-  return allowedCategories.includes(String(value) as typeof allowedCategories[number])
-    ? (String(value) as typeof allowedCategories[number])
-    : "general";
+interface StoredUpload {
+  url: string;
+  variants?: Record<number, string>;
+  provider: "cloudinary" | "local";
+  storagePath: string;
+  cleanup: () => Promise<void>;
 }
 
 async function processUpload({
   fileName,
-  mimeType,
+  mimeType: declaredMimeType,
   buffer,
   category,
   userId,
@@ -140,126 +153,217 @@ async function processUpload({
   fileName: string;
   mimeType: string;
   buffer: Buffer;
-  category: typeof allowedCategories[number];
+  category: UploadCategory;
   userId: number;
-  res: any;
+  res: Response;
 }) {
-  if (!isAllowedUploadMimeType(mimeType)) return res.status(400).json({ error: "File type is not allowed." });
-  if (buffer.byteLength > MAX_FILE_SIZE) return res.status(413).json({ error: "File exceeds the 50MB limit." });
+  const validation = validateUpload({
+    mimeType: declaredMimeType,
+    byteLength: buffer.byteLength,
+    buffer,
+  });
+  if (!validation.ok) {
+    return res.status(validation.status).json({ error: validation.error });
+  }
+  const mimeType = validation.mimeType;
 
-  const moderationStatus = mimeType.startsWith("image/") || mimeType.startsWith("text/") || mimeType === "application/pdf"
-    ? "approved"
-    : "pending_review";
+  const storage = resolveStorageConfig();
+  if (storage.kind === "unconfigured") {
+    // Fail loudly with the exact missing variables; never save a record
+    // pointing at a file that was not stored durably.
+    logger.error({ missing: storage.missing }, "upload_storage_unconfigured");
+    return res.status(503).json({ error: storage.error, missing: storage.missing });
+  }
 
-  if (isCloudinaryConfigured() && (mimeType.startsWith("image/") || mimeType.startsWith("video/"))) {
-    try {
-      const { url, variants } = await uploadToCloudinary(buffer, mimeType, category);
-      const [file] = await db.insert(uploadedFilesTable).values({
+  const moderationStatus =
+    mimeType.startsWith("image/") || mimeType.startsWith("text/") || mimeType === "application/pdf"
+      ? "approved"
+      : "pending_review";
+
+  let stored: StoredUpload;
+  try {
+    if (storage.kind === "cloudinary") {
+      // Every allowed type goes to Cloudinary (documents/audio included).
+      // Previously only image/video did, so attachments 503'd in production
+      // even with Cloudinary configured, and a Cloudinary failure silently
+      // fell back to ephemeral local disk.
+      const uploaded = await uploadToCloudinary(storage, buffer, mimeType, category);
+      stored = {
+        url: uploaded.url,
+        variants: uploaded.variants,
+        provider: "cloudinary",
+        storagePath: uploaded.url,
+        cleanup: () => deleteFromCloudinary(uploaded.publicId, uploaded.resourceType),
+      };
+    } else {
+      const dir = path.resolve(storage.uploadsDir || path.join(process.cwd(), "uploads"));
+      await mkdir(dir, { recursive: true });
+      const storedName = `${Date.now()}-${randomBytes(8).toString("hex")}${extensionForMimeType(mimeType)}`;
+      const storagePath = path.join(dir, storedName);
+      await writeFile(storagePath, buffer);
+      await generateImageVariants(storagePath, mimeType);
+      stored = {
+        url: "",
+        provider: "local",
+        storagePath,
+        cleanup: () => removeLocalFile(storagePath),
+      };
+    }
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "unknown storage error";
+    logger.error({ err, provider: storage.kind }, "upload_storage_failed");
+    return res.status(502).json({
+      error: `File storage failed (${storage.kind}): ${reason}. Please try again; if this persists, check the storage configuration.`,
+    });
+  }
+
+  let file: typeof uploadedFilesTable.$inferSelect;
+  try {
+    [file] = await db
+      .insert(uploadedFilesTable)
+      .values({
         ownerId: userId,
-        originalName: fileName,
-        storagePath: url,
+        originalName: fileName.slice(0, 180),
+        storagePath: stored.storagePath,
         mimeType,
         sizeBytes: buffer.byteLength,
         category,
         moderationStatus,
-      }).returning();
-      return res.status(201).json({ ...file, url, variants, provider: "cloudinary" });
-    } catch (err) {
-      logger.warn({ err }, "cloudinary_upload_failed_falling_back_to_local");
-    }
+      })
+      .returning();
+    if (!file) throw new Error("upload record was not created");
+  } catch (err) {
+    // No orphan bytes without a record, and no record without bytes.
+    await stored.cleanup();
+    logger.error({ err }, "upload_record_insert_failed");
+    return res.status(500).json({ error: "The file was stored but could not be recorded. Please upload it again." });
   }
 
-  if (isEphemeralProduction() && !process.env.UPLOADS_DIR?.trim()) {
-    return res.status(503).json({
-      error: "Durable file storage is not configured. Configure Cloudinary or set UPLOADS_DIR to a persistent volume before uploading.",
-    });
-  }
-
-  await mkdir(uploadsDir(), { recursive: true });
-  const storedName = `${Date.now()}-${randomBytes(8).toString("hex")}${safeExtension(fileName)}`;
-  const storagePath = path.join(uploadsDir(), storedName);
-  await writeFile(storagePath, buffer);
-  await generateImageVariants(storagePath, mimeType);
-
-  const [file] = await db.insert(uploadedFilesTable).values({
-    ownerId: userId,
-    originalName: fileName,
-    storagePath,
-    mimeType,
-    sizeBytes: buffer.byteLength,
-    category,
-    moderationStatus,
-  }).returning();
-
+  const url = stored.provider === "local" ? `/api/file/${file.id}` : stored.url;
   const isImage = mimeType.startsWith("image/") && mimeType !== "image/gif";
-  const variants = isImage
-    ? Object.fromEntries(IMAGE_VARIANT_WIDTHS.map((w) => [w, `/api/file/${file.id}?w=${w}`]))
-    : undefined;
+  const variants =
+    stored.variants ??
+    (stored.provider === "local" && isImage
+      ? Object.fromEntries(IMAGE_VARIANT_WIDTHS.map((w) => [w, `/api/file/${file.id}?w=${w}`]))
+      : undefined);
 
-  return res.status(201).json({ ...file, url: `/api/file/${file.id}`, variants, provider: "local" });
-}
-
-function uploadsDir() {
-  return path.resolve(process.env.UPLOADS_DIR?.trim() || path.join(process.cwd(), "uploads"));
-}
-
-function isEphemeralProduction() {
-  return process.env.NODE_ENV === "production" || Boolean(process.env.RENDER) || Boolean(process.env.RAILWAY_ENVIRONMENT_NAME);
-}
-
-function safeExtension(filename: string) {
-  return path.extname(filename).toLowerCase().replace(/[^a-z0-9.]/g, "") || ".bin";
+  // Explicit response shape: never leak the server filesystem path.
+  return res.status(201).json({
+    id: file.id,
+    ownerId: file.ownerId,
+    originalName: file.originalName,
+    mimeType: file.mimeType,
+    sizeBytes: file.sizeBytes,
+    category: file.category,
+    moderationStatus: file.moderationStatus,
+    createdAt: file.createdAt,
+    url,
+    variants,
+    provider: stored.provider,
+  });
 }
 
 export const uploadRouter = Router();
 
-uploadRouter.post("/", requireAuth, async (req: any, res, next) => {
+uploadRouter.post("/", requireAuth, async (req: any, res: Response) => {
   const contentType = String(req.headers["content-type"] ?? "");
 
   if (contentType.includes("multipart/form-data")) {
     return uploadMemory.single("file")(req, res, async (multerError: any) => {
-      if (multerError) {
-        return res.status(400).json({ error: multerError.message || "Upload failed." });
+      try {
+        if (multerError) {
+          if (multerError.code === "LIMIT_FILE_SIZE") {
+            return res.status(413).json({ error: "File exceeds the 50MB limit." });
+          }
+          if (multerError.code === "LIMIT_UNEXPECTED_FILE") {
+            return res.status(400).json({
+              error: `Unexpected file field "${multerError.field ?? ""}". Send the file in the "file" field.`,
+            });
+          }
+          return res.status(400).json({ error: multerError.message || "Upload failed." });
+        }
+
+        const file = req.file as Express.Multer.File | undefined;
+        if (!file) {
+          return res.status(400).json({ error: 'No file uploaded. Send the file in the "file" field.' });
+        }
+
+        return await processUpload({
+          fileName: file.originalname || "upload.bin",
+          mimeType: file.mimetype || "application/octet-stream",
+          buffer: file.buffer,
+          category: normalizeCategory(req.body?.category),
+          userId: req.currentUser.id,
+          res,
+        });
+      } catch (err) {
+        logger.error({ err }, "upload_multipart_failed");
+        if (!res.headersSent) {
+          return res.status(500).json({ error: "Upload failed unexpectedly. Please try again." });
+        }
       }
-
-      const file = req.file as Express.Multer.File | undefined;
-      if (!file) return res.status(400).json({ error: "No file uploaded." });
-
-      return processUpload({
-        fileName: file.originalname || "upload.bin",
-        mimeType: file.mimetype || "application/octet-stream",
-        buffer: file.buffer,
-        category: normalizeCategory(req.body?.category),
-        userId: req.currentUser.id,
-        res,
-      });
     });
   }
 
   return validateBody(uploadSchema)(req, res, async () => {
-    const { filename, mimeType, dataBase64, category = "general" } = req.body;
-    const buffer = Buffer.from(dataBase64, "base64");
-    return processUpload({
-      fileName: filename,
-      mimeType,
-      buffer,
-      category: normalizeCategory(category),
-      userId: req.currentUser.id,
-      res,
-    });
+    try {
+      const { filename, mimeType, dataBase64, category = "general" } = req.body;
+      const cleaned = String(dataBase64).replace(/\s/g, "");
+      if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned) || cleaned.length % 4 === 1) {
+        return res.status(400).json({ error: "dataBase64 is not valid base64." });
+      }
+      const buffer = Buffer.from(cleaned, "base64");
+      return await processUpload({
+        fileName: filename,
+        mimeType,
+        buffer,
+        category: normalizeCategory(category),
+        userId: req.currentUser.id,
+        res,
+      });
+    } catch (err) {
+      logger.error({ err }, "upload_base64_failed");
+      if (!res.headersSent) {
+        return res.status(500).json({ error: "Upload failed unexpectedly. Please try again." });
+      }
+    }
   });
 });
+
+const INLINE_MIME_PREFIXES = ["image/", "video/", "audio/"];
 
 uploadRouter.get(
   "/:id",
   validateParams(z.object({ id: z.coerce.number().int().positive() })),
   validateQuery(z.object({ w: z.coerce.number().int().optional() })),
-  async (req, res) => {
-    const [file] = await db.select().from(uploadedFilesTable).where(eq(uploadedFilesTable.id, Number(req.params.id)));
+  async (req: Request, res: Response) => {
+    const [file] = await db
+      .select()
+      .from(uploadedFilesTable)
+      .where(eq(uploadedFilesTable.id, Number(req.params.id)));
     if (!file) return res.status(404).json({ error: "File not found" });
 
-    // Cloudinary-hosted: redirect
-    if (file.storagePath.startsWith("https://")) {
+    // Support/moderation uploads are not public: ids are sequential, so an
+    // unauthenticated GET would let anyone enumerate private attachments.
+    if (PRIVATE_UPLOAD_CATEGORIES.has(file.category)) {
+      let authorized = false;
+      await new Promise<void>((resolve) => {
+        void requireAuth(req, res, () => {
+          authorized = true;
+          resolve();
+        }).then(() => resolve());
+      });
+      if (!authorized || res.headersSent) return;
+      const currentUser = (req as any).currentUser;
+      const isAdmin = ["moderator", "admin", "super_admin"].includes(currentUser?.role);
+      if (file.ownerId !== currentUser?.id && !isAdmin) {
+        return res.status(403).json({ error: "You do not have access to this file." });
+      }
+    }
+
+    res.setHeader("X-Content-Type-Options", "nosniff");
+
+    if (/^https:\/\//i.test(file.storagePath)) {
       return res.redirect(302, file.storagePath);
     }
 
@@ -278,18 +382,35 @@ uploadRouter.get(
         res.setHeader("Content-Type", "image/webp");
         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         return res.send(data);
-      } catch { /* fall through */ }
+      } catch {
+        /* fall through to the original */
+      }
     }
 
     try {
       const data = await readFile(file.storagePath);
+      const inline =
+        INLINE_MIME_PREFIXES.some((prefix) => file.mimeType.startsWith(prefix)) ||
+        file.mimeType === "application/pdf" ||
+        file.mimeType.startsWith("text/");
       res.setHeader("Content-Type", file.mimeType);
-      res.setHeader("Content-Disposition", `inline; filename="${file.originalName.replace(/"/g, "")}"`);
+      res.setHeader(
+        "Content-Disposition",
+        `${inline ? "inline" : "attachment"}; filename="${file.originalName.replace(/["\r\n]/g, "")}"`,
+      );
+      res.setHeader(
+        "Cache-Control",
+        PRIVATE_UPLOAD_CATEGORIES.has(file.category)
+          ? "private, no-store"
+          : "public, max-age=31536000, immutable",
+      );
       return res.send(data);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         logger.warn({ fileId: file.id }, "uploaded_file_bytes_missing");
-        return res.status(410).json({ error: "This file is no longer available. Please upload it again." });
+        return res
+          .status(410)
+          .json({ error: "This file is no longer available. Please upload it again." });
       }
       throw error;
     }

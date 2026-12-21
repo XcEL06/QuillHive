@@ -40,7 +40,7 @@ export default function Gallery() {
         setUploadOpen(false);
         setForm({ title: '', description: '', imageUrl: '', externalLink: '' });
       },
-      onError: () => toast({ title: 'Upload failed', variant: 'destructive' })
+      onError: (error: Error) => toast({ title: 'Upload failed', description: error?.message || 'Please try again.', variant: 'destructive' })
     }
   });
 
@@ -60,7 +60,9 @@ export default function Gallery() {
         excerpt: form.description || null,
         type: typeFilter as any,
         imageUrl: form.imageUrl,
-        externalUrl: form.externalLink.trim() || null,
+        externalUrl: form.externalLink.trim()
+          ? (/^https?:\/\//i.test(form.externalLink.trim()) ? form.externalLink.trim() : `https://${form.externalLink.trim()}`)
+          : null,
         tags: ['gallery'],
         isPublished: true,
       }

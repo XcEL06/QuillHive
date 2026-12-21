@@ -44,6 +44,7 @@ import { getAccountBanStatus, temporaryRestrictionResponse } from "../../lib/acc
 import { canViewProfile } from "./profileAccess.service";
 import { getUserAchievements } from "../achievements/achievement.service";
 import { getPortfolioItems } from "../gallery/gallery.service";
+import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 
 function getViewerId(req: Request): number | null {
   const auth = req.headers.authorization;
@@ -1052,6 +1053,9 @@ export const updateMyProfile = async (req: Request, res: Response) => {
     }
     req.body.username = username;
   }
+
+  const mediaOwnership = await assertOwnedMediaUrls(viewerId, [req.body.avatarUrl, req.body.coverUrl]);
+  if (!mediaOwnership.ok) return res.status(mediaOwnership.status).json({ error: mediaOwnership.error });
 
   const fields = [
     "username", "displayName", "bio", "headline", "avatarUrl", "coverUrl", "website", "location",

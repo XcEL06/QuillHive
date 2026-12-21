@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { apiRequest } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
+import { ImageUploadField } from "@/components/media/ImageUploadField";
 
 type Gateway = "flutterwave" | "stripe";
 type Audience = "everyone" | "followers" | "non_followers";
@@ -85,6 +86,7 @@ export default function CreateAd() {
   const [gateway, setGateway] = useState<Gateway>("flutterwave");
   const [gateways, setGateways] = useState({ flutterwave: true, stripe: false });
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
   const [campaigns, setCampaigns] = useState<AdCampaign[]>([]);
 
   const loadCampaigns = useCallback(async () => {
@@ -162,7 +164,7 @@ export default function CreateAd() {
   };
 
   const submit = async () => {
-    if (submitting) return;
+    if (submitting || uploadingMedia) return;
     setSubmitting(true);
     try {
       const createRes = await apiRequest("POST", "/api/ads", {
@@ -258,9 +260,18 @@ export default function CreateAd() {
             </div>
           </div>
           <div>
-            <label className={labelClass} htmlFor="ad-media">Image URL (optional)</label>
+            <span className={labelClass}>Ad image (optional)</span>
+            <ImageUploadField
+              value={mediaUrl}
+              onChange={setMediaUrl}
+              onUploadingChange={setUploadingMedia}
+              category="ad"
+              label="Upload ad image"
+              previewClassName="aspect-video"
+            />
+            <label className={`${labelClass} mt-2`} htmlFor="ad-media">…or paste an image URL</label>
             <input id="ad-media" className={inputClass} value={mediaUrl}
-              onChange={(e) => setMediaUrl(e.target.value)} placeholder="https://… or /uploads/…" />
+              onChange={(e) => setMediaUrl(e.target.value)} placeholder="https://…" />
           </div>
 
           <fieldset>
@@ -332,7 +343,7 @@ export default function CreateAd() {
             </div>
           </fieldset>
 
-          <Button type="submit" disabled={submitting || (!gateways.flutterwave && !gateways.stripe)} className="w-full gap-2 rounded-xl">
+          <Button type="submit" disabled={submitting || uploadingMedia || (!gateways.flutterwave && !gateways.stripe)} className="w-full gap-2 rounded-xl">
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             Pay ${budgetUsd} and run ad
           </Button>

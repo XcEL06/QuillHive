@@ -6,7 +6,7 @@ import { Progress } from "@/components/ui/progress";
 import { Upload, FileCheck2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useT } from "@/lib/i18n";
-import { uploadFile as uploadFileToServer } from "@/lib/uploadFile";
+import { uploadWithProgress } from "@/lib/uploadWithProgress";
 
 export default function UploadCenter() {
   const [file, setFile] = useState<File | null>(null);
@@ -20,9 +20,9 @@ export default function UploadCenter() {
       toast.error(t('upload.fileExceedsLimit'));
       return;
     }
-    setProgress(20);
+    setProgress(0);
     try {
-      const data = await uploadFileToServer(file);
+      const data = await uploadWithProgress(file, 'general', setProgress);
       setProgress(100);
       setUploaded({ url: data.url, moderationStatus: typeof data.moderationStatus === "string" ? data.moderationStatus : undefined });
       toast.success(t('upload.uploadComplete'));

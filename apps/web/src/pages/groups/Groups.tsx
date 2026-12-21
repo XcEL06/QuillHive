@@ -636,6 +636,7 @@ function GroupDetail({ id }: { id: number }) {
       rules: settings.rules.split('\n').map(rule => rule.trim()).filter(Boolean).slice(0, 5),
       coverUrl: settings.coverUrl,
       iconUrl: settings.iconUrl,
+      iconImage: settings.iconUrl,
       isAnnouncementOnly: settings.isAnnouncementOnly,
       requireApprovalFirstThree: settings.requireApprovalFirstThree,
       requireApprovalAll: settings.requireApprovalAll,
@@ -645,7 +646,10 @@ function GroupDetail({ id }: { id: number }) {
       ...(myRole === 'owner' ? { privacy: settings.privacy, announcementPolicy: settings.announcementPolicy } : {}),
     };
     const res = await apiFetch(`/api/groups/${id}/settings`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    if (!res.ok) return toast({ title: 'Could not update group settings', variant: 'destructive' });
+    if (!res.ok) {
+      const result = await res.json().catch(() => null) as { error?: string } | null;
+      return toast({ title: 'Could not update group settings', description: result?.error ?? 'Please try again.', variant: 'destructive' });
+    }
     toast({ title: 'Group settings updated' });
     void refetch();
   };
@@ -1236,8 +1240,8 @@ function GroupsList() {
     try {
       const uploadedUrl = await uploadGroupCover(file);
       setForm(current => ({ ...current, coverUrl: uploadedUrl }));
-    } catch {
-      toast({ title: 'Could not upload cover photo', variant: 'destructive' });
+    } catch (error) {
+      toast({ title: 'Could not upload cover photo', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
     } finally {
       setIsUploadingCover(false);
       event.target.value = '';
