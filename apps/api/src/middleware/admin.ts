@@ -5,7 +5,13 @@ import { eq } from "drizzle-orm";
 import { getSessionAuthVersion, getSessionUserId, isSessionActive, isTokenBlacklisted } from "../lib/auth";
 import { getAccountBanStatus, temporaryRestrictionResponse } from "../lib/accountRestriction";
 
-export const ADMIN_ROLES = ["moderator", "admin", "super_admin"] as const;
+// requireAdmin is admin-only. Moderators previously passed it, giving
+// them admin-wide reach on every route guarded by requireAdmin alone and
+// bypassing the permission matrix below. Moderation surfaces that
+// moderators legitimately use must opt in via requireModeratorOrAdmin
+// and/or requirePermission.
+export const ADMIN_ROLES = ["admin", "super_admin"] as const;
+export const MODERATOR_OR_ADMIN_ROLES = ["moderator", "admin", "super_admin"] as const;
 const SUPER_ADMIN_ROLES = ["super_admin"];
 
 const ROLE_PERMISSIONS: Record<string, string[]> = {
@@ -130,8 +136,33 @@ export async function validateBearerTokenState(req: Request, res: Response, next
       next();
       return;
     }
-    const [user] = await db.select({ authVersion: usersTable.authVersion, isDeleted: usersTable.isDeleted }).from(usersTable).where(eq(usersTable.id, userId));
-    if (!user || user.isDeleted || getSessionAuthVersion(token) !== user.authVersion) delete req.headers.authorization;
+    const [user] = await db.select({
+      authVersion: usersTable.authVersion,
+      isDeleted: usersTable.isDeleted,
+      isBanned: usersTable.isBanned,
+      bannedUntil: usersTable.bannedUntil,
+      banReason: usersTable.banReason,
+    }).from(usersTable).where(eq(usersTable.id, userId));
+    if (!user || user.isDeleted || getSessionAuthVersion(token) !== user.authVersion) {
+      delete req.headers.authorization;
+      next();
+      return;
+    }
+    // Central banned-user enforcement: dozens of mutating handlers rely
+    // on getViewerId alone, so the ban is enforced here for every
+    // state-changing /api request. Reads still work (the account can see
+    // why it was restricted); logout stays available.
+    const banStatus = getAccountBanStatus(user.isBanned, user.bannedUntil, user.banReason);
+    const isWrite = !["GET", "HEAD", "OPTIONS"].includes(req.method ?? "GET");
+    const isLogout = req.method === "POST" && /\/auth\/logout\/?$/.test(req.path ?? "");
+    if (isWrite && !isLogout && banStatus.kind === "temporary") {
+      res.status(403).json(temporaryRestrictionResponse(banStatus.until, user.banReason));
+      return;
+    }
+    if (isWrite && !isLogout && banStatus.kind === "permanent") {
+      res.status(403).json({ error: "Account banned", reason: user.banReason });
+      return;
+    }
     next();
   } catch {
     res.status(503).json({ error: "Authentication state is temporarily unavailable" });
@@ -148,8 +179,15 @@ export async function optionalAuth(req: Request, _res: Response, next: NextFunct
     const token = auth.slice(7);
     const userId = getSessionUserId(token);
     if (userId && !(await isTokenBlacklisted(token)) && (await isSessionActive(token, userId))) {
-      const [user] = await db.select({ authVersion: usersTable.authVersion, isDeleted: usersTable.isDeleted }).from(usersTable).where(eq(usersTable.id, userId));
-      if (!user || user.isDeleted || getSessionAuthVersion(token) !== user.authVersion) {
+      const [user] = await db.select({
+        authVersion: usersTable.authVersion,
+        isDeleted: usersTable.isDeleted,
+        isBanned: usersTable.isBanned,
+        bannedUntil: usersTable.bannedUntil,
+      }).from(usersTable).where(eq(usersTable.id, userId));
+      const banStatus = user ? getAccountBanStatus(user.isBanned, user.bannedUntil) : null;
+      if (!user || user.isDeleted || getSessionAuthVersion(token) !== user.authVersion
+        || banStatus?.kind === "temporary" || banStatus?.kind === "permanent") {
         next();
         return;
       }
@@ -176,6 +214,22 @@ export async function requireSuperAdmin(req: Request, res: Response, next: NextF
   const user = (req as any).currentUser;
   if (!SUPER_ADMIN_ROLES.includes(user.role)) {
     res.status(403).json({ error: "Super admin access required" });
+    return;
+  }
+  next();
+}
+
+/**
+ * Moderation surfaces (reports, trust review, admin shell routes that
+ * then check requirePermission per-route). Admin-only actions must use
+ * requireAdmin / requireSuperAdmin / requirePermission instead.
+ */
+export async function requireModeratorOrAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const ok = await resolveUser(req, res);
+  if (!ok) return;
+  const user = (req as any).currentUser;
+  if (!(MODERATOR_OR_ADMIN_ROLES as readonly string[]).includes(user.role)) {
+    res.status(403).json({ error: "Moderator access required" });
     return;
   }
   next();

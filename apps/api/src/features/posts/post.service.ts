@@ -13,7 +13,6 @@ import {
   repostsTable,
   savedPostsTable,
   postViewsTable,
-  collectionPostsTable,
   creatorTipsTable,
   paidPostAccessTable,
   writingActivityTable,
@@ -32,7 +31,7 @@ import { notify } from "../notifications/notification.service";
 import { calculateRankingScore } from "./ranking.service";
 import { logger } from "../../lib/logger";
 import { SPARK_LIFETIME_MS, visiblePostExpiryCondition } from "./postExpiry";
-import { postVisibilityCondition, type SparkVisibility } from "./postVisibility";
+import { accessiblePostCondition, postVisibilityCondition, type SparkVisibility } from "./postVisibility";
 import {
   isReactionType,
   nextReactionAction,
@@ -191,7 +190,11 @@ export async function listPosts(
   viewerId: number | null,
   options: { type?: string; feed?: string; page: number; limit: number }
 ) {
-  const { type, feed, page, limit } = options;
+  const { type, feed } = options;
+  // Defensive pagination bounds: negative/huge values previously reached
+  // LIMIT/OFFSET and 500'd or dumped unbounded candidate sets.
+  const page = Number.isFinite(options.page) ? Math.min(10_000, Math.max(1, Math.floor(options.page))) : 1;
+  const limit = Number.isFinite(options.limit) ? Math.min(50, Math.max(1, Math.floor(options.limit))) : 20;
 
   let followingIds: number[] = [];
   let memberGroupIds: number[] = [];
@@ -554,13 +557,26 @@ export async function createPost(
 
   let quotedPost: { id: number; authorId: number } | undefined;
   if (data.quotedPostId) {
+    // A quote embeds the quoted post's content for the quoter's whole
+    // audience, so the quoted post must be published and visible to the
+    // quoter. Drafts, private/followers Sparks, private-group and
+    // private-profile posts cannot be quoted into public view.
     const [quotedPostRow] = await db
       .select({ id: postsTable.id, authorId: postsTable.authorId })
       .from(postsTable)
-      .where(and(eq(postsTable.id, data.quotedPostId), eq(postsTable.isDeleted, false)))
+      .where(and(
+        eq(postsTable.id, data.quotedPostId),
+        eq(postsTable.isPublished, true),
+        accessiblePostCondition(authorId),
+      ))
       .limit(1);
     quotedPost = quotedPostRow;
-    if (!quotedPost) throw new Error("Quoted post not found");
+    if (!quotedPost) {
+      const error = new Error("Quoted post not found") as Error & { code?: string; status?: number };
+      error.code = "QUOTED_POST_NOT_FOUND";
+      error.status = 404;
+      throw error;
+    }
   }
 
   const [post] = await db
@@ -763,7 +779,6 @@ async function removePostRows(executor: PostDeleteExecutor, postIds: number[]) {
   await executor.delete(repostsTable).where(inArray(repostsTable.postId, postIds));
   await executor.delete(savedPostsTable).where(inArray(savedPostsTable.postId, postIds));
   await executor.delete(postTopicsTable).where(inArray(postTopicsTable.postId, postIds));
-  await executor.delete(collectionPostsTable).where(inArray(collectionPostsTable.postId, postIds));
   await executor.delete(postViewsTable).where(inArray(postViewsTable.postId, postIds));
   await executor.delete(postTrustScoresTable).where(inArray(postTrustScoresTable.postId, postIds));
   await executor.delete(paidPostAccessTable).where(inArray(paidPostAccessTable.postId, postIds));

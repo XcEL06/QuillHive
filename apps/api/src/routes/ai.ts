@@ -116,9 +116,10 @@ export async function callAnthropic(
   const config = getAnthropicConfig();
   if (!config) throw new Error("AI service not configured");
 
+  const timeoutSignal = AbortSignal.timeout(30_000);
   const response = await fetch(`${config.baseUrl}/v1/messages`, {
     method: "POST",
-    signal,
+    signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
     headers: {
       "x-api-key": config.apiKey,
       "anthropic-version": "2023-06-01",
@@ -142,8 +143,14 @@ export async function callAnthropic(
 router.post("/caption", async (req, res) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-  const { topic, tone, platform } = req.body;
-  if (!topic) return res.status(400).json({ error: "Topic is required" });
+  const { topic, tone, platform } = req.body ?? {};
+  if (typeof topic !== "string" || !topic.trim() || topic.length > 500) {
+    return res.status(400).json({ error: "Topic is required (max 500 characters)" });
+  }
+  if ((tone !== undefined && (typeof tone !== "string" || tone.length > 100))
+    || (platform !== undefined && (typeof platform !== "string" || platform.length > 100))) {
+    return res.status(400).json({ error: "Invalid tone/platform" });
+  }
   if (!getAnthropicConfig()) return res.status(503).json({ error: "AI service not configured" });
   try {
     const suggestion = await callAnthropic(
@@ -161,8 +168,10 @@ router.post("/caption", async (req, res) => {
 router.post("/improve", async (req, res) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-  const { content, focus } = req.body;
-  if (!content) return res.status(400).json({ error: "Content is required" });
+  const { content, focus } = req.body ?? {};
+  if (typeof content !== "string" || !content.trim() || content.length > 8000) {
+    return res.status(400).json({ error: "Content is required (max 8000 characters)" });
+  }
   if (!getAnthropicConfig()) return res.status(503).json({ error: "AI service not configured" });
   const focusMap: Record<string, string> = {
     clarity: "Improve clarity and readability. Remove jargon, simplify sentences.",
@@ -186,8 +195,14 @@ router.post("/improve", async (req, res) => {
 router.post("/ideas", async (req, res) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-  const { theme, genre, mood } = req.body;
-  if (!theme) return res.status(400).json({ error: "Theme is required" });
+  const { theme, genre, mood } = req.body ?? {};
+  if (typeof theme !== "string" || !theme.trim() || theme.length > 500) {
+    return res.status(400).json({ error: "Theme is required (max 500 characters)" });
+  }
+  if ((genre !== undefined && (typeof genre !== "string" || genre.length > 100))
+    || (mood !== undefined && (typeof mood !== "string" || mood.length > 100))) {
+    return res.status(400).json({ error: "Invalid genre/mood" });
+  }
   if (!getAnthropicConfig()) return res.status(503).json({ error: "AI service not configured" });
   try {
     const suggestion = await callAnthropic(
@@ -206,8 +221,12 @@ router.post("/assist", async (req, res) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
 
-  const { prompt, context, mode } = req.body;
-  if (!prompt || !mode) return res.status(400).json({ error: "Prompt and mode are required" });
+  const { prompt, context, mode } = req.body ?? {};
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000
+    || (context !== undefined && (typeof context !== "string" || context.length > 8000))
+    || typeof mode !== "string") {
+    return res.status(400).json({ error: "Prompt (max 4000 characters), optional context (max 8000), and mode are required" });
+  }
 
   const config = getAnthropicConfig();
   if (!config) {
@@ -226,33 +245,10 @@ router.post("/assist", async (req, res) => {
     ? `Here is the current text:\n\n${context}\n\nUser request: ${prompt}`
     : prompt;
 
+  void config;
   try {
-    const response = await fetch(`${config.baseUrl}/v1/messages`, {
-      method: "POST",
-      headers: {
-        "x-api-key": config.apiKey,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "claude-haiku-4-5",
-        max_tokens: 1024,
-        system: systemPrompt,
-        messages: [{ role: "user", content: userPrompt }],
-      }),
-    });
-
-    if (!response.ok) {
-      const error = await response.text();
-      req.log.error({ error }, "Anthropic API error");
-      return res.status(500).json({ error: "AI service error" });
-    }
-
-    const data = await response.json() as any;
-    const suggestion = data.content?.[0]?.text ?? "";
-    const tokens = (data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0);
-
-    return res.json({ suggestion, tokens });
+    const suggestion = await callAnthropic(systemPrompt, userPrompt, 1024);
+    return res.json({ suggestion });
   } catch (err) {
     req.log.error({ err }, "AI assist failed");
     return res.status(500).json({ error: "AI service unavailable" });
@@ -354,8 +350,8 @@ router.post("/titles", async (req, res) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   if (!getAnthropicConfig()) return res.status(503).json({ error: "AI service unavailable" });
-  const { content, type } = req.body;
-  if (!content || typeof content !== "string") return res.status(400).json({ error: "content required" });
+  const { content, type } = req.body ?? {};
+  if (!content || typeof content !== "string" || content.length > 8000) return res.status(400).json({ error: "content required (max 8000 characters)" });
   const snippet = content.slice(0, 1500);
   try {
     const raw = await callAnthropic(
@@ -380,8 +376,11 @@ router.post("/hashtags", async (req, res) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   if (!getAnthropicConfig()) return res.status(503).json({ error: "AI service unavailable" });
-  const { content, title } = req.body;
-  if (!content || typeof content !== "string") return res.status(400).json({ error: "content required" });
+  const { content, title } = req.body ?? {};
+  if (!content || typeof content !== "string" || content.length > 8000
+    || (title !== undefined && (typeof title !== "string" || title.length > 300))) {
+    return res.status(400).json({ error: "content required (max 8000 characters)" });
+  }
   const snippet = content.slice(0, 1200);
   try {
     const raw = await callAnthropic(

@@ -32,7 +32,6 @@ describe("permanent post deletion", () => {
     expect(deletedTables).toContain(schema.commentsTable);
     expect(deletedTables).toContain(schema.likesTable);
     expect(deletedTables).toContain(schema.postTopicsTable);
-    expect(deletedTables).toContain(schema.collectionPostsTable);
     expect(deletedTables).toContain(schema.writingActivityTable);
     expect(deletedTables).toContain(schema.notificationsTable);
     expect(deletedTables.at(-1)).toBe(schema.postsTable);

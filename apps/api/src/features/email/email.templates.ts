@@ -1,6 +1,9 @@
+import { appUrl as getAppUrl } from "../../lib/appUrl";
+import { escapeHtmlAttr, escapeHtmlText } from "../../lib/htmlEscape";
+
 const brand = process.env.BRAND_NAME || "QuillHive";
 const domain = process.env.MAIL_DOMAIN || "quillhive.app";
-const appUrl = process.env.PUBLIC_APP_URL || `https://${domain}`;
+const appUrl = getAppUrl();
 
 function baseLayout(title: string, previewText: string, body: string, unsubscribeUrl?: string): string {
   return `<!DOCTYPE html>
@@ -8,10 +11,10 @@ function baseLayout(title: string, previewText: string, body: string, unsubscrib
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>${title}</title>
+<title>${escapeHtmlText(title)}</title>
 </head>
 <body style="margin:0;padding:0;background:#0f0f0f;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#e4e4e7;">
-<div style="display:none;max-height:0;overflow:hidden;">${previewText}</div>
+<div style="display:none;max-height:0;overflow:hidden;">${escapeHtmlText(previewText)}</div>
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#0f0f0f;padding:40px 20px;">
   <tr><td align="center">
     <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
@@ -28,7 +31,7 @@ function baseLayout(title: string, previewText: string, body: string, unsubscrib
       <!-- Footer -->
       <tr><td style="padding:24px 0;text-align:center;">
         <p style="margin:0;font-size:12px;color:#71717a;">
-          © ${new Date().getFullYear()} ${brand}${unsubscribeUrl ? ` · <a href="${unsubscribeUrl}" style="color:#71717a;">Unsubscribe from these emails</a>` : ""}
+          © ${new Date().getFullYear()} ${brand}${unsubscribeUrl ? ` · <a href="${escapeHtmlAttr(unsubscribeUrl)}" style="color:#71717a;">Unsubscribe from these emails</a>` : ""}
         </p>
       </td></tr>
     </table>
@@ -39,11 +42,11 @@ function baseLayout(title: string, previewText: string, body: string, unsubscrib
 }
 
 function primaryButton(href: string, label: string): string {
-  return `<a href="${href}" style="display:inline-block;margin-top:24px;padding:14px 32px;background:linear-gradient(135deg,#f97316,#ec4899);color:#fff;font-weight:700;font-size:15px;text-decoration:none;border-radius:12px;">${label}</a>`;
+  return `<a href="${escapeHtmlAttr(href)}" style="display:inline-block;margin-top:24px;padding:14px 32px;background:linear-gradient(135deg,#f97316,#ec4899);color:#fff;font-weight:700;font-size:15px;text-decoration:none;border-radius:12px;">${escapeHtmlText(label)}</a>`;
 }
 
 export function magicLinkEmailHtml(opts: { link: string; displayName?: string }): string {
-  const name = opts.displayName ? `, ${opts.displayName}` : "";
+  const name = opts.displayName ? `, ${escapeHtmlText(opts.displayName)}` : "";
   const body = `
     <h1 style="margin:0 0 8px;font-size:26px;font-weight:800;color:#fafafa;">Your magic link 🔮</h1>
     <p style="margin:0 0 20px;color:#a1a1aa;font-size:15px;line-height:1.6;">Hey${name}! Click below to sign in to ${brand}. This link expires in <strong style="color:#f97316;">15 minutes</strong> and can only be used once.</p>
@@ -63,24 +66,24 @@ export function streakMilestoneEmailHtml(opts: { displayName: string; days: numb
   const body = `
     <div style="text-align:center;margin-bottom:24px;font-size:56px;">${emoji}</div>
     <h1 style="margin:0 0 8px;font-size:26px;font-weight:800;color:#fafafa;text-align:center;">${opts.days}-Day Streak!</h1>
-    <p style="margin:0 0 4px;font-size:15px;color:#f97316;font-weight:700;text-align:center;">${opts.milestoneName} unlocked</p>
+    <p style="margin:0 0 4px;font-size:15px;color:#f97316;font-weight:700;text-align:center;">${escapeHtmlText(opts.milestoneName)} unlocked</p>
     <p style="margin:16px 0 0;color:#a1a1aa;font-size:15px;line-height:1.6;text-align:center;">
-      Incredible, ${opts.displayName}! You've written on ${brand} for <strong style="color:#fafafa;">${opts.days} days in a row</strong>. That kind of consistency is rare - and it compounds.
+      Incredible, ${escapeHtmlText(opts.displayName)}! You've written on ${brand} for <strong style="color:#fafafa;">${opts.days} days in a row</strong>. That kind of consistency is rare - and it compounds.
     </p>
     <div style="text-align:center;">${primaryButton(opts.profileUrl, "See your profile")}</div>
   `;
-  return baseLayout(`${opts.days}-day streak! ${opts.milestoneName} unlocked`, `You just hit a ${opts.days}-day writing streak on ${brand}!`, body);
+  return baseLayout(`${opts.days}-day streak! ${escapeHtmlText(opts.milestoneName)} unlocked`, `You just hit a ${opts.days}-day writing streak on ${brand}!`, body);
 }
 
 export function newFollowerEmailHtml(opts: { recipientName: string; followerDisplayName: string; followerUsername: string; followerAvatarUrl?: string; profileUrl: string }): string {
   const body = `
     <h1 style="margin:0 0 16px;font-size:26px;font-weight:800;color:#fafafa;">Someone found you ✨</h1>
     <p style="margin:0 0 20px;color:#a1a1aa;font-size:15px;line-height:1.6;">
-      <strong style="color:#fafafa;">${opts.followerDisplayName}</strong> (@${opts.followerUsername}) just followed you on ${brand}. Keep creating - your audience is growing.
+      <strong style="color:#fafafa;">${escapeHtmlText(opts.followerDisplayName)}</strong> (@${escapeHtmlText(opts.followerUsername)}) just followed you on ${brand}. Keep creating - your audience is growing.
     </p>
     ${primaryButton(opts.profileUrl, "Visit your profile")}
   `;
-  return baseLayout(`${opts.followerDisplayName} followed you on ${brand}`, `${opts.followerDisplayName} is now following your work on ${brand}`, body);
+  return baseLayout(`${escapeHtmlText(opts.followerDisplayName)} followed you on ${brand}`, `${escapeHtmlText(opts.followerDisplayName)} is now following your work on ${brand}`, body);
 }
 
 export function tipReceivedEmailHtml(opts: { recipientName: string; tipper: string; amountCents: number; message?: string; dashboardUrl: string }): string {
@@ -90,11 +93,11 @@ export function tipReceivedEmailHtml(opts: { recipientName: string; tipper: stri
     <h1 style="margin:0 0 8px;font-size:26px;font-weight:800;color:#fafafa;text-align:center;">You received a tip!</h1>
     <p style="margin:0;font-size:36px;font-weight:900;color:#f97316;text-align:center;">${amount}</p>
     <p style="margin:16px 0 0;color:#a1a1aa;font-size:15px;line-height:1.6;text-align:center;">
-      <strong style="color:#fafafa;">${opts.tipper}</strong> just sent you a tip${opts.message ? ` with a note: <em style="color:#fafafa;">"${opts.message}"</em>` : ""}.
+      <strong style="color:#fafafa;">${escapeHtmlText(opts.tipper)}</strong> just sent you a tip${opts.message ? ` with a note: <em style="color:#fafafa;">"${escapeHtmlText(opts.message)}"</em>` : ""}.
     </p>
     <div style="text-align:center;">${primaryButton(opts.dashboardUrl, "View income dashboard")}</div>
   `;
-  return baseLayout(`You received a ${amount} tip!`, `${opts.tipper} sent you ${amount} on ${brand}`, body);
+  return baseLayout(`You received a ${amount} tip!`, `${escapeHtmlText(opts.tipper)} sent you ${amount} on ${brand}`, body);
 }
 
 export function weeklyDigestEmailHtml(opts: {
@@ -110,7 +113,7 @@ export function weeklyDigestEmailHtml(opts: {
       (p) => `
       <tr>
         <td style="padding:12px 0;border-bottom:1px solid #27272a;">
-          <a href="${p.url}" style="font-size:14px;font-weight:600;color:#fafafa;text-decoration:none;">${p.title}</a>
+          <a href="${escapeHtmlAttr(p.url)}" style="font-size:14px;font-weight:600;color:#fafafa;text-decoration:none;">${escapeHtmlText(p.title)}</a>
           <p style="margin:4px 0 0;font-size:12px;color:#71717a;">❤ ${p.appreciationsCount} · 👁 ${p.viewsCount} views</p>
         </td>
       </tr>`
@@ -158,7 +161,7 @@ export function weeklyCreatorDigestEmailHtml(opts: {
     ${opts.topPost ? `<h2 style="margin:0 0 8px;font-size:15px;font-weight:700;color:#fafafa;">Your standout post</h2><p style="margin:0 0 20px;color:#a1a1aa;font-size:14px;line-height:1.6;"><strong style="color:#fafafa;">${topPostTitle}</strong><br />${opts.topPost.views.toLocaleString()} views this week</p>` : ""}
     <div style="text-align:center;">${primaryButton(`${opts.appUrl}/dashboard`, "View your creator dashboard")}</div>
     <p style="margin:24px 0 0;color:#a1a1aa;font-size:14px;line-height:1.7;">Keep sharing your voice; your hive is growing.<br /><strong style="color:#fafafa;">The ${brand} team</strong></p>
-    <p style="margin:20px 0 0;color:#71717a;font-size:12px;text-align:center;"><a href="${opts.appUrl}/settings" style="color:#a1a1aa;">Manage email settings</a> · <a href="${opts.unsubscribeUrl}" style="color:#a1a1aa;">Unsubscribe</a></p>
+    <p style="margin:20px 0 0;color:#71717a;font-size:12px;text-align:center;"><a href="${escapeHtmlAttr(`${opts.appUrl}/settings`)}" style="color:#a1a1aa;">Manage email settings</a> · <a href="${escapeHtmlAttr(opts.unsubscribeUrl)}" style="color:#a1a1aa;">Unsubscribe</a></p>
   `;
   return baseLayout("Your weekly creator recap", "A clear look at your QuillHive growth this week.", body, opts.unsubscribeUrl);
 }
@@ -167,7 +170,7 @@ export function welcomeEmailHtml(opts: { displayName: string; username: string; 
   const url = opts.appUrl || appUrl;
   const body = `
     <div style="text-align:center;margin-bottom:28px;font-size:52px;">🎉</div>
-    <h1 style="margin:0 0 8px;font-size:28px;font-weight:800;color:#fafafa;text-align:center;">Welcome to ${brand}, ${opts.displayName}!</h1>
+    <h1 style="margin:0 0 8px;font-size:28px;font-weight:800;color:#fafafa;text-align:center;">Welcome to ${brand}, ${escapeHtmlText(opts.displayName)}!</h1>
     <p style="margin:0 0 24px;color:#a1a1aa;font-size:15px;line-height:1.7;text-align:center;">
       Your quill is your voice. Your hive is where it grows. Grow, get discovered, and find real opportunities - for everyone.
       Here's how to make the most of your first 48 hours.
@@ -200,7 +203,7 @@ export function welcomeEmailHtml(opts: { displayName: string; username: string; 
     </table>
     <div style="text-align:center;margin-top:28px;">${primaryButton(opts.verificationUrl || `${url}/write`, opts.verificationUrl ? "Verify your email" : "Write your first post →")}</div>
     <p style="margin:20px 0 0;font-size:12px;color:#52525b;text-align:center;">
-      Your profile: <a href="${url}/profile/${opts.username}" style="color:#a1a1aa;">@${opts.username}</a>
+      Your profile: <a href="${url}/profile/${escapeHtmlText(opts.username)}" style="color:#a1a1aa;">@${escapeHtmlText(opts.username)}</a>
     </p>
   `;
   return baseLayout(`Welcome to ${brand} - let's get you growing`, `You're in. Here's how to make your first 48 hours count.`, body);
@@ -214,7 +217,7 @@ export function welcomeEmailText(opts: { displayName: string; username: string; 
 export function day3NurtureHtml(opts: { displayName: string; username: string; appUrl?: string; unsubscribeUrl?: string }): string {
   const url = opts.appUrl || appUrl;
   const body = `
-    <h1 style="margin:0 0 8px;font-size:26px;font-weight:800;color:#fafafa;">Day 3 check-in, ${opts.displayName} 👋</h1>
+    <h1 style="margin:0 0 8px;font-size:26px;font-weight:800;color:#fafafa;">Day 3 check-in, ${escapeHtmlText(opts.displayName)} 👋</h1>
     <p style="margin:0 0 20px;color:#a1a1aa;font-size:15px;line-height:1.7;">
       You've been on ${brand} for 3 days. Creators who post in their first week are <strong style="color:#f97316;">3× more likely</strong> to build a following that sticks.
     </p>
@@ -225,9 +228,9 @@ export function day3NurtureHtml(opts: { displayName: string; username: string; a
       <li>A question you've been thinking about</li>
     </ul>
     <div style="text-align:center;">${primaryButton(`${url}/write`, "Write something today")}</div>
-    <p style="margin:20px 0 0;color:#71717a;font-size:12px;text-align:center;"><a href="${url}/settings" style="color:#a1a1aa;">Manage email settings</a></p>
+    <p style="margin:20px 0 0;color:#71717a;font-size:12px;text-align:center;"><a href="${escapeHtmlAttr(`${url}/settings`)}" style="color:#a1a1aa;">Manage email settings</a></p>
   `;
-  return baseLayout(`Day 3: ${opts.displayName}, don't miss this window`, `Creators who post in week 1 grow 3× faster.`, body, opts.unsubscribeUrl);
+  return baseLayout(`Day 3: ${escapeHtmlText(opts.displayName)}, don't miss this window`, `Creators who post in week 1 grow 3× faster.`, body, opts.unsubscribeUrl);
 }
 
 export function day7NurtureHtml(opts: { displayName: string; postCount: number; followerCount: number; appUrl?: string; unsubscribeUrl?: string }): string {
@@ -248,7 +251,7 @@ export function day7NurtureHtml(opts: { displayName: string; postCount: number; 
     </p>
     `}
     <div style="text-align:center;">${primaryButton(`${url}/dashboard`, "View your Growth Score")}</div>
-    <p style="margin:20px 0 0;color:#71717a;font-size:12px;text-align:center;"><a href="${url}/settings" style="color:#a1a1aa;">Manage email settings</a></p>
+    <p style="margin:20px 0 0;color:#71717a;font-size:12px;text-align:center;"><a href="${escapeHtmlAttr(`${url}/settings`)}" style="color:#a1a1aa;">Manage email settings</a></p>
   `;
   return baseLayout(`Week 1 wrap-up - how are you doing?`, `Your first week on ${brand} - let's see your progress.`, body, opts.unsubscribeUrl);
 }

@@ -342,6 +342,7 @@ async function createNotification(
     if (actorId !== null && !actor) return;
 
     let notif: NotificationRow | undefined;
+    let aggregatedLike = false;
     if (inAppEnabled) {
       // Aggregate unread likes on the same post into one row.
       if (opts.type === "like" && opts.postId) {
@@ -377,6 +378,7 @@ async function createNotification(
             })
             .where(eq(notificationsTable.id, existing.id))
             .returning();
+          aggregatedLike = !!notif;
         }
       }
 
@@ -416,7 +418,11 @@ async function createNotification(
     await deliverChannels({
       userId: opts.userId,
       type: opts.type,
-      prefs: { ...prefs, inApp: inAppEnabled },
+      // Aggregated likes update the existing in-app row only; pushing and
+      // emailing for every like defeated the aggregation.
+      prefs: aggregatedLike
+        ? { ...prefs, inApp: inAppEnabled, push: false, email: false }
+        : { ...prefs, inApp: inAppEnabled },
       recipientEmail: recipient.email,
       notif: notif ?? null,
       actor,

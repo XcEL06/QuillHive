@@ -4,6 +4,9 @@ import { webhooksTable, webhookDeliveriesTable } from "@workspace/db/schema";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { generateWebhookSecret } from "./webhooks.service";
+import { requireAuth } from "../../middleware/admin";
+import { assertPublicHttpUrl, SsrfBlockedError } from "../../lib/ssrf";
+import { rateLimit } from "../../middleware/rateLimit";
 
 const ALLOWED_EVENTS = ["post.published", "post.updated", "user.followed", "comment.created"] as const;
 
@@ -19,12 +22,27 @@ const updateWebhookSchema = z.object({
 });
 
 function getOwnerUserId(req: Request): number | null {
-  const reqWithUser = req as Request & { user?: { id?: number } };
-  const v = reqWithUser.user?.id;
+  const reqWithUser = req as Request & { currentUser?: { id?: number } };
+  const v = reqWithUser.currentUser?.id;
   return typeof v === "number" ? v : null;
 }
 
+async function assertWebhookUrlAllowed(url: string, res: Response): Promise<boolean> {
+  try {
+    await assertPublicHttpUrl(url);
+    return true;
+  } catch (err) {
+    if (err instanceof SsrfBlockedError) {
+      res.status(400).json({ error: "invalid_webhook_url", message: err.message });
+      return false;
+    }
+    throw err;
+  }
+}
+
 export const webhooksRouter: IRouter = Router();
+webhooksRouter.use(requireAuth);
+webhooksRouter.use(rateLimit({ windowMs: 60_000, max: 60, prefix: "webhooks-crud" }));
 
 webhooksRouter.get("/", async (req: Request, res: Response) => {
   const userId = getOwnerUserId(req);
@@ -60,6 +78,7 @@ webhooksRouter.post("/", async (req: Request, res: Response) => {
     res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() });
     return;
   }
+  if (!(await assertWebhookUrlAllowed(parsed.data.url, res))) return;
   const secret = generateWebhookSecret();
   const [row] = await db
     .insert(webhooksTable)
@@ -89,6 +108,7 @@ webhooksRouter.patch("/:id", async (req: Request, res: Response) => {
     res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() });
     return;
   }
+  if (parsed.data.url !== undefined && !(await assertWebhookUrlAllowed(parsed.data.url, res))) return;
   const updates: Record<string, unknown> = {};
   if (parsed.data.url !== undefined) updates["url"] = parsed.data.url;
   if (parsed.data.events !== undefined) updates["events"] = JSON.stringify(parsed.data.events);

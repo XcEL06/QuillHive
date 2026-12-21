@@ -182,14 +182,22 @@ export async function createRoom(userId: number, input: { requestId: number; tit
   return room ? { kind: existing ? "exists" as const : "created" as const, room } : { kind: "missing" as const };
 }
 
-export async function updateRoom(userId: number, roomId: number, input: { title?: string; brief?: string; splitSuggestion?: Record<string, number> }) {
+export async function updateRoom(userId: number, roomId: number, input: { title?: string; brief?: string; splitSuggestion?: Record<string, number>; status?: "active" | "completed" | "cancelled" }) {
   const [room] = await db.select().from(collaborationRoomsTable).where(eq(collaborationRoomsTable.id, roomId));
-  if (!room || room.status === "cancelled") return { kind: "missing" as const };
+  if (!room) return { kind: "missing" as const };
+  // Closed rooms are read-only; completing/closing an active room is the
+  // only status change, and a completed room cannot be reopened silently.
+  if (room.status !== "active" && (input.title !== undefined || input.brief !== undefined || input.splitSuggestion !== undefined)) {
+    return { kind: "conflict" as const };
+  }
+  if (input.status && room.status !== "active") return { kind: "conflict" as const };
+  let otherUserId: number | null = null;
   if (room.requestId !== null) {
     const [request] = await db.select().from(collaborationRequestsTable)
       .where(and(eq(collaborationRequestsTable.id, room.requestId), eq(collaborationRequestsTable.status, "accepted")));
     if (!request) return { kind: "missing" as const };
     if (!canAccessRoom(request, userId)) return { kind: "forbidden" as const };
+    otherUserId = request.senderId === userId ? request.receiverId : request.senderId;
   } else if (room.opportunityApplicationId !== null) {
     const [application] = await db.select({
       applicantId: opportunityApplicationsTable.applicantId,
@@ -202,6 +210,7 @@ export async function updateRoom(userId: number, roomId: number, input: { title?
         inArray(opportunityApplicationsTable.status, ["accepted", "completed"]),
       ));
     if (!application) return { kind: "missing" as const };
+    otherUserId = application.authorId === userId ? application.applicantId : application.authorId;
     if (!canAccessOpportunityWorkspace(application.status, application.authorId === userId, application.applicantId === userId)) {
       return application.applicantId === userId || application.authorId === userId
         ? { kind: "missing" as const }
@@ -212,5 +221,20 @@ export async function updateRoom(userId: number, roomId: number, input: { title?
   }
 
   const [updated] = await db.update(collaborationRoomsTable).set({ ...input, updatedAt: new Date() }).where(eq(collaborationRoomsTable.id, roomId)).returning();
+  if (otherUserId && otherUserId !== userId) {
+    const { notify } = await import("../notifications/notification.service");
+    await notify({
+      userId: otherUserId,
+      actorId: userId,
+      type: "collaboration_accepted",
+      title: "Workspace update",
+      message: input.status === "completed"
+        ? `marked the workspace "${room.title}" complete`
+        : input.status === "cancelled"
+          ? `closed the workspace "${room.title}"`
+          : `updated the workspace "${room.title}"`,
+      url: "/workspace?tab=collaborate",
+    }).catch(() => {});
+  }
   return { kind: "updated" as const, room: updated };
 }

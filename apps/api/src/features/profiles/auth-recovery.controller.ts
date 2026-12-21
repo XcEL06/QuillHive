@@ -51,23 +51,15 @@ export const forgotPassword = async (req: Request, res: Response) => {
         text: `Reset your ${brand} password: ${resetUrl}\nExpires in 1 hour.`,
       });
       if (!result.ok) {
+        // Log only: a 503 here (only for existing accounts) would be an
+        // account-enumeration oracle.
         logger.warn({ userId: user.id, reason: result.error }, "Password reset email unavailable");
-        if (process.env.NODE_ENV === "production") {
-          return res.status(503).json({
-            error: result.error || "Email delivery is temporarily unavailable. Please try again later.",
-          });
-        }
       } else {
         logger.info({ userId: user.id, email }, "Password reset email sent successfully");
       }
     } catch (err) {
-      logger.error({ err, userId: user.id, email }, "Failed to send password reset email");
-      if (process.env.NODE_ENV === "production") {
-        return res.status(500).json({
-          error: "Failed to send reset email. Please try again later or contact support.",
-        });
-      }
-      // In dev: fall through and expose the link
+      logger.error({ err, userId: user.id }, "Failed to send password reset email");
+      // Fall through with the same response as for unknown emails.
     }
 
     if (process.env.NODE_ENV !== "production") {
@@ -86,18 +78,20 @@ export const resetPassword = async (req: Request, res: Response) => {
     return res.status(400).json({ error: "Invalid token or password too short" });
   }
   const tokenHash = hashToken(token);
-  const [user] = await db
-    .select()
-    .from(usersTable)
-    .where(and(eq(usersTable.passwordResetTokenHash, tokenHash), gt(usersTable.passwordResetExpires, new Date()), eq(usersTable.isDeleted, false)));
-  if (!user) return res.status(400).json({ error: "Invalid or expired token" });
-
-  await db.update(usersTable).set({
+  // Atomic consume: the UPDATE only matches while the token is still
+  // valid, so concurrent requests with the same token cannot both
+  // reset the password (previously select-then-update raced).
+  const [user] = await db.update(usersTable).set({
     passwordHash: hashPassword(password),
     authVersion: sql`${usersTable.authVersion} + 1`,
     passwordResetTokenHash: null,
     passwordResetExpires: null,
-  }).where(eq(usersTable.id, user.id));
+  }).where(and(
+    eq(usersTable.passwordResetTokenHash, tokenHash),
+    gt(usersTable.passwordResetExpires, new Date()),
+    eq(usersTable.isDeleted, false),
+  )).returning({ id: usersTable.id });
+  if (!user) return res.status(400).json({ error: "Invalid or expired token" });
   await db.delete(sessionsTable).where(eq(sessionsTable.userId, user.id));
   disconnectUserSockets(user.id);
   return res.json({ success: true });
@@ -136,8 +130,10 @@ export const resendVerification = async (req: Request, res: Response) => {
       html: `<p>Please verify your QuillHive email address.</p><p><a href="${verificationUrl}">Verify your email</a></p><p>This link expires in 24 hours.</p>`,
       text: `Verify your QuillHive email: ${verificationUrl}\nThis link expires in 24 hours.`,
     });
-    if (!result.ok && process.env.NODE_ENV === "production") {
-      return res.status(503).json({ error: result.error || "Email delivery is unavailable. Please try again later." });
+    if (!result.ok) {
+      // Log only; surfacing failure only for existing unverified
+      // accounts would enumerate them.
+      logger.warn({ userId: user.id, reason: result.error }, "Verification email unavailable");
     }
     if (process.env.NODE_ENV !== "production") {
       return res.json({ success: true, emailSent: result.ok, devVerificationToken: verificationToken, devVerificationUrl: verificationUrl, message: result.ok ? "Verification email sent." : result.error });

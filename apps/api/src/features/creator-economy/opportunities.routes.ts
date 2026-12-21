@@ -30,6 +30,7 @@ const listQuerySchema = z.object({
   skill: z.string().max(60).optional(),
   availableFor: z.string().max(80).optional(),
   maxRate: z.coerce.number().positive().max(10000).optional(),
+  maxRateCurrency: z.string().length(3).default("USD"),
   minEndorsements: z.coerce.number().int().min(0).max(500).default(0),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   offset: z.coerce.number().int().min(0).default(0),
@@ -47,7 +48,7 @@ opportunitiesRouter.get(
   optionalAuth,
   validateQuery(listQuerySchema),
   async (req, res) => {
-    const { skill, availableFor, maxRate, minEndorsements, limit, offset } =
+    const { skill, availableFor, maxRate, maxRateCurrency, minEndorsements, limit, offset } =
       req.query as unknown as z.infer<typeof listQuerySchema>;
 
     const viewerId: number | null = (req as any).userId ?? null;
@@ -72,8 +73,12 @@ opportunitiesRouter.get(
             eq(creatorAvailabilityTable.status, "available"),
             eq(creatorAvailabilityTable.status, "open_to_opportunities"),
           ),
+          // Private availability never appears in talent search.
+          eq(creatorAvailabilityTable.isPublic, true),
           maxRate != null
-            ? sql`${creatorAvailabilityTable.ratePerHour} <= ${maxRate}`
+            // Same-currency comparison only: a rate in another currency is
+            // not comparable to the budget and must not match by accident.
+            ? sql`upper(${creatorAvailabilityTable.currency}) = ${maxRateCurrency.toUpperCase()} AND ${creatorAvailabilityTable.ratePerHour} <= ${maxRate}`
             : sql`1=1`,
           availableFor
             ? sql`${creatorAvailabilityTable.availableFor} like ${"%" + availableFor + "%"}`
@@ -222,9 +227,24 @@ opportunitiesRouter.get(
           .sort((a, b) => b[1] - a[1])
           .map(([sk, count]) => ({ skill: sk, endorsements: count }));
 
-        // Filter by skill if requested
-        if (skill && !skills.some((s) => s.skill.toLowerCase().includes(skill.toLowerCase()))) {
-          return null;
+        // Filter by skill: endorsements, service-listing skills, or
+        // available-for categories all count (endorsements alone hid most
+        // creators who had simply never been endorsed).
+        if (skill) {
+          const needle = skill.toLowerCase();
+          const creatorListingsForSkill = listingMap.get(u.id) ?? [];
+          const matches =
+            skills.some((s) => s.skill.toLowerCase().includes(needle)) ||
+            creatorListingsForSkill.some((l) => {
+              try {
+                const parsed = JSON.parse(l.skills) as unknown;
+                return Array.isArray(parsed) && parsed.some(
+                  (sk) => typeof sk === "string" && sk.toLowerCase().includes(needle),
+                );
+              } catch { return false; }
+            }) ||
+            parseAvailableFor(avail.availableFor).some((a) => a.toLowerCase().includes(needle));
+          if (!matches) return null;
         }
 
         // Filter by minimum endorsements

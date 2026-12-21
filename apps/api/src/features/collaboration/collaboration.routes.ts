@@ -24,3 +24,8 @@ collaborationRouter.patch("/requests/:requestId", CollaborationController.update
 collaborationRouter.get("/rooms", CollaborationController.getRooms);
 collaborationRouter.post("/rooms", CollaborationController.createRoom);
 collaborationRouter.patch("/rooms/:roomId", CollaborationController.updateRoom);
+
+collaborationRouter.get("/project-drafts", CollaborationController.listProjectDrafts);
+collaborationRouter.post("/project-drafts", CollaborationController.createProjectDraft);
+collaborationRouter.patch("/project-drafts/:draftId", CollaborationController.updateProjectDraft);
+collaborationRouter.delete("/project-drafts/:draftId", CollaborationController.deleteProjectDraft);

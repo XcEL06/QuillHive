@@ -1,9 +1,11 @@
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
+import { appUrl as getAppUrl } from "./lib/appUrl";
 import compression from "compression";
+import cookieParser from "cookie-parser";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import path from "path";
-import { existsSync, readFileSync, mkdirSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { rateLimit } from "./middleware/rateLimit";
@@ -18,14 +20,22 @@ import { emitEvent, recordRequest } from "./lib/events";
 import { recordError, recordRequestForAnomaly } from "./lib/alertEngine";
 import { getApiErrorMessage } from "./lib/api-errors";
 import { validateBearerTokenState } from "./middleware/admin";
+import { isAllowedOrigin } from "./lib/corsOrigins";
+import { escapeHtmlAttr, escapeHtmlText, jsonForScript, safeHttpUrl } from "./lib/htmlEscape";
+import { publicPostCondition } from "./features/posts/postVisibility";
+import { maintenanceModeGate } from "./middleware/featureFlag";
 import { captureError } from "./lib/sentry";
 
 const app: Express = express();
 app.disable('x-powered-by');
 
-// Trust proxy for rate limiting to work correctly behind reverse proxy/load balancer
+// Trust exactly one proxy hop in production so req.ip is the real client
+// behind Render/Railway/Fly without trusting spoofable x-forwarded-for
+// entries beyond that hop. Override with TRUST_PROXY_HOPS if the
+// deployment topology changes.
 if (process.env.NODE_ENV === "production") {
-  app.set("trust proxy", 1); // Trust 1 proxy (e.g., load balancer)
+  const hops = Number.parseInt(process.env.TRUST_PROXY_HOPS ?? "1", 10);
+  app.set("trust proxy", Number.isFinite(hops) && hops >= 0 ? hops : 1);
 }
 
 app.use(
@@ -57,43 +67,44 @@ app.use(
     },
   }),
 );
+// Credentialed CORS only for configured app origins (see lib/corsOrigins).
+// Preview subdomains are NOT trusted by default.
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin) { callback(null, true); return; }
-    const appUrl = process.env.APP_URL ?? "";
-    const allowed =
-      (appUrl && origin === appUrl) ||
-      /^https:\/\/(?:[^/]+\.)?quillhive\.pages\.dev$/.test(origin ?? "") ||
-      (process.env.NODE_ENV !== "production" && (
-        /^https?:\/\/[^/]*\.replit\.dev$/.test(origin ?? "") ||
-        /^https?:\/\/[^/]*\.repl\.co$/.test(origin ?? "") ||
-        /^https?:\/\/localhost(:\d+)?$/.test(origin ?? "")
-      ));
-    if (allowed) callback(null, true);
+    if (isAllowedOrigin(origin)) callback(null, true);
     else callback(new Error("Not allowed by CORS"));
   },
   credentials: true,
 }));
-app.use(rateLimit({ windowMs: 60_000, max: 300 }));
-app.use(
-  // Profile/post media is uploaded as base64 JSON by the existing clients.
-  // Keep the request bounded, but large enough for the documented 50 MB file
-  // limit after base64 expansion.
-  express.json({
-    limit: "70mb",
-    verify: (req: express.Request & { rawBody?: Buffer }, _res, buf) => {
-      if (req.url?.includes("/boost/webhook") || req.url?.includes("/boost/stripe/webhook") || req.url?.includes("/ads/stripe/webhook")) {
-        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
-      }
-    },
-  })
-);
-app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
+app.use(rateLimit({ windowMs: 60_000, max: 300, prefix: "global" }));
 
-// Serve local file uploads (fallback when Cloudinary is not configured)
-const localUploadsDir = path.resolve(process.cwd(), "../../features/quillhive/uploads");
-if (!existsSync(localUploadsDir)) mkdirSync(localUploadsDir, { recursive: true });
-app.use("/uploads", express.static(localUploadsDir, { maxAge: "7d", immutable: false }));
+// Body-size limits per route class: a small default JSON limit, with the
+// large limit only on the upload endpoints (base64 media up to the 50 MB
+// file cap). Previously every route accepted 70 MB pre-auth.
+const jsonVerify = (req: express.Request & { rawBody?: Buffer }, _res: Response, buf: Buffer) => {
+  if (req.url?.includes("/boost/webhook") || req.url?.includes("/boost/stripe/webhook") || req.url?.includes("/ads/stripe/webhook")) {
+    (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+  }
+};
+const defaultJsonParser = express.json({ limit: "1mb", verify: jsonVerify });
+const uploadJsonParser = express.json({ limit: "70mb", verify: jsonVerify });
+app.use((req, res, next) => {
+  const isUploadPath = req.path === "/api/upload" || req.path === "/api/file";
+  if (isUploadPath && req.method === "POST") {
+    // Do not buffer tens of MB for unauthenticated callers.
+    if (!req.headers.authorization?.startsWith("Bearer ")) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    return uploadJsonParser(req, res, next);
+  }
+  return defaultJsonParser(req, res, next);
+});
+app.use(express.urlencoded({ extended: true, limit: "100kb" }));
+
+// Local uploads are served only through GET /api/file/:id, which enforces
+// private-category and pending-review access checks. The previous
+// unauthenticated /uploads static mount bypassed those checks entirely.
 
 // Request + anomaly counters (must run before routes)
 app.use((req, _res, next) => {
@@ -118,7 +129,6 @@ app.get("/api/features", async (_req, res) => {
       "highlights_enabled",
       "gallery_enabled",
       "embed_enabled",
-      "collections_enabled",
       "creator_income_enabled",
       "magic_link_enabled",
       "passkey_enabled",
@@ -149,7 +159,11 @@ app.get("/api/features", async (_req, res) => {
 });
 
 app.use("/api", validateBearerTokenState);
+app.use(maintenanceModeGate);
 app.use("/api", router);
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
 
 // Capture API errors → owner intelligence (after routes, before SPA)
 app.use((err: Error & { statusCode?: number }, req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -204,18 +218,18 @@ function injectOgMeta(html: string, meta: {
   image: string;
   url: string;
 }): string {
-  const fallbackImage = `${process.env.APP_URL || ""}/opengraph.jpg`;
-  const img = meta.image || fallbackImage;
+  const fallbackImage = `${getAppUrl()}/opengraph.jpg`;
+  const img = safeHttpUrl(meta.image, fallbackImage);
   const inject = `
-    <meta property="og:title" content="${meta.title.replace(/"/g, "&quot;")}" />
-    <meta property="og:description" content="${meta.description.replace(/"/g, "&quot;")}" />
-    <meta property="og:image" content="${img}" />
-    <meta property="og:url" content="${meta.url}" />
+    <meta property="og:title" content="${escapeHtmlAttr(meta.title)}" />
+    <meta property="og:description" content="${escapeHtmlAttr(meta.description)}" />
+    <meta property="og:image" content="${escapeHtmlAttr(img)}" />
+    <meta property="og:url" content="${escapeHtmlAttr(meta.url)}" />
     <meta property="og:type" content="article" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="${meta.title.replace(/"/g, "&quot;")}" />
-    <meta name="twitter:description" content="${meta.description.replace(/"/g, "&quot;")}" />
-    <meta name="twitter:image" content="${img}" />`;
+    <meta name="twitter:title" content="${escapeHtmlAttr(meta.title)}" />
+    <meta name="twitter:description" content="${escapeHtmlAttr(meta.description)}" />
+    <meta name="twitter:image" content="${escapeHtmlAttr(img)}" />`;
   return html.replace("</head>", inject + "\n  </head>");
 }
 
@@ -236,16 +250,15 @@ app.get("/post/:id", async (req, res, next) => {
       .innerJoin(usersTable, eq(postsTable.authorId, usersTable.id))
       .where(and(
         eq(postsTable.id, Number(req.params.id)),
-        eq(postsTable.isPublished, true),
-        eq(postsTable.isDeleted, false),
+        publicPostCondition(),
       ));
     if (!post) return next();
-    const origin = process.env.APP_URL || `https://${req.hostname}`;
+    const origin = getAppUrl();
     res.send(injectOgMeta(html, {
       title: post.title || "A post on QuillHive",
       description: (post.excerpt || (post.content ?? "").replace(/<[^>]+>/g, "").slice(0, 160)).trim(),
       image: post.imageUrl || "",
-      url: `${origin}/post/${req.params.id}`,
+      url: `${origin}/post/${Number(req.params.id)}`,
     }));
   } catch {
     next();
@@ -264,14 +277,19 @@ app.get("/profile/:username", async (req, res, next) => {
         avatarUrl: usersTable.avatarUrl,
       })
       .from(usersTable)
-      .where(eq(usersTable.username, req.params.username));
+      .where(and(
+        eq(usersTable.username, req.params.username),
+        eq(usersTable.profileVisibility, "public"),
+        eq(usersTable.isBanned, false),
+        eq(usersTable.isDeleted, false),
+      ));
     if (!user) return next();
-    const origin = process.env.APP_URL || `https://${req.hostname}`;
+    const origin = getAppUrl();
     res.send(injectOgMeta(html, {
       title: `${user.displayName || req.params.username} on QuillHive`,
       description: (user.bio || `Discover ${user.displayName || req.params.username}'s work on QuillHive - where everyone grows, gets discovered, and finds real opportunities.`).slice(0, 160),
       image: user.avatarUrl || "",
-      url: `${origin}/profile/${req.params.username}`,
+      url: `${origin}/profile/${encodeURIComponent(req.params.username)}`,
     }));
   } catch {
     next();
@@ -312,11 +330,11 @@ app.get("/library/:slug", async (req, res, next) => {
       )
       .limit(1);
     if (!entry) return next();
-    const origin = process.env.APP_URL || `https://${req.hostname}`;
-    const pageUrl = `${origin}/library/${entry.slug}`;
-    const imageUrl = entry.thumbnailUrl || `${origin}/opengraph.jpg`;
+    const origin = getAppUrl();
+    const pageUrl = `${origin}/library/${encodeURIComponent(entry.slug)}`;
+    const imageUrl = safeHttpUrl(entry.thumbnailUrl, `${origin}/opengraph.jpg`);
     const tags = Array.isArray(entry.tags) ? (entry.tags as string[]).join(", ") : "";
-    const schemaOrg = JSON.stringify({
+    const schemaOrg = jsonForScript({
       "@context": "https://schema.org",
       "@type": entry.schemaType ?? "Article",
       headline: entry.title,
@@ -330,7 +348,7 @@ app.get("/library/:slug", async (req, res, next) => {
         "@type": "Person",
         name: entry.authorName,
         url: `${origin}/u/${entry.authorUsername}`,
-        image: entry.authorAvatarUrl ?? undefined,
+        image: safeHttpUrl(entry.authorAvatarUrl) || undefined,
       },
       publisher: {
         "@type": "Organization",
@@ -340,22 +358,22 @@ app.get("/library/:slug", async (req, res, next) => {
       },
     });
     const inject = `
-    <title>${entry.title.replace(/</g, "&lt;")} - QuillHive Library</title>
-    <meta name="description" content="${entry.summary.replace(/"/g, "&quot;")}" />
-    <meta name="keywords" content="${tags.replace(/"/g, "&quot;")}" />
-    <meta name="author" content="${entry.authorName?.replace(/"/g, "&quot;") ?? ""}" />
+    <title>${escapeHtmlText(entry.title)} - QuillHive Library</title>
+    <meta name="description" content="${escapeHtmlAttr(entry.summary)}" />
+    <meta name="keywords" content="${escapeHtmlAttr(tags)}" />
+    <meta name="author" content="${escapeHtmlAttr(entry.authorName ?? "")}" />
     <meta name="robots" content="index, follow" />
-    <link rel="canonical" href="${pageUrl}" />
-    <meta property="og:title" content="${entry.title.replace(/"/g, "&quot;")}" />
-    <meta property="og:description" content="${entry.summary.replace(/"/g, "&quot;")}" />
-    <meta property="og:image" content="${imageUrl}" />
-    <meta property="og:url" content="${pageUrl}" />
+    <link rel="canonical" href="${escapeHtmlAttr(pageUrl)}" />
+    <meta property="og:title" content="${escapeHtmlAttr(entry.title)}" />
+    <meta property="og:description" content="${escapeHtmlAttr(entry.summary)}" />
+    <meta property="og:image" content="${escapeHtmlAttr(imageUrl)}" />
+    <meta property="og:url" content="${escapeHtmlAttr(pageUrl)}" />
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="QuillHive Library" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="${entry.title.replace(/"/g, "&quot;")}" />
-    <meta name="twitter:description" content="${entry.summary.replace(/"/g, "&quot;")}" />
-    <meta name="twitter:image" content="${imageUrl}" />
+    <meta name="twitter:title" content="${escapeHtmlAttr(entry.title)}" />
+    <meta name="twitter:description" content="${escapeHtmlAttr(entry.summary)}" />
+    <meta name="twitter:image" content="${escapeHtmlAttr(imageUrl)}" />
     <script type="application/ld+json">${schemaOrg}</script>`;
     return res.send(html.replace("</head>", inject + "\n  </head>"));
   } catch {
@@ -380,43 +398,48 @@ app.get("/u/:username", async (req, res, next) => {
         website: usersTable.website,
       })
       .from(usersTable)
-      .where(eq(usersTable.username, req.params.username))
+      .where(and(
+        eq(usersTable.username, req.params.username),
+        eq(usersTable.profileVisibility, "public"),
+        eq(usersTable.isBanned, false),
+        eq(usersTable.isDeleted, false),
+      ))
       .limit(1);
     if (!user) return next();
-    const origin = process.env.APP_URL || `https://${req.hostname}`;
-    const profileUrl = `${origin}/u/${user.username}`;
+    const origin = getAppUrl();
+    const profileUrl = `${origin}/u/${encodeURIComponent(user.username)}`;
     const description = (
       user.bio ? user.bio.slice(0, 160) :
       user.headline ? user.headline :
       `${user.displayName}'s creative profile on QuillHive.`
     );
-    const image = user.avatarUrl || `${origin}/opengraph.jpg`;
-    const personSchema = JSON.stringify({
+    const image = safeHttpUrl(user.avatarUrl, `${origin}/opengraph.jpg`);
+    const personSchema = jsonForScript({
       "@context": "https://schema.org",
       "@type": "Person",
       name: user.displayName,
       url: profileUrl,
       image,
       description,
-      ...(user.website ? { sameAs: [user.website] } : {}),
+      ...(safeHttpUrl(user.website) ? { sameAs: [safeHttpUrl(user.website)] } : {}),
       ...(user.location ? { homeLocation: { "@type": "Place", name: user.location } } : {}),
       worksFor: { "@type": "Organization", name: "QuillHive", url: origin },
     });
     const inject = `
-    <title>${(user.displayName ?? "").replace(/</g, "&lt;")} (@${user.username}) - QuillHive</title>
-    <meta name="description" content="${description.replace(/"/g, "&quot;")}" />
+    <title>${escapeHtmlText(user.displayName ?? "")} (@${escapeHtmlText(user.username)}) - QuillHive</title>
+    <meta name="description" content="${escapeHtmlAttr(description)}" />
     <meta name="robots" content="index, follow" />
-    <link rel="canonical" href="${profileUrl}" />
-    <meta property="og:title" content="${(user.displayName ?? "").replace(/"/g, "&quot;")} on QuillHive" />
-    <meta property="og:description" content="${description.replace(/"/g, "&quot;")}" />
-    <meta property="og:image" content="${image}" />
-    <meta property="og:url" content="${profileUrl}" />
+    <link rel="canonical" href="${escapeHtmlAttr(profileUrl)}" />
+    <meta property="og:title" content="${escapeHtmlAttr(`${user.displayName ?? ""} on QuillHive`)}" />
+    <meta property="og:description" content="${escapeHtmlAttr(description)}" />
+    <meta property="og:image" content="${escapeHtmlAttr(image)}" />
+    <meta property="og:url" content="${escapeHtmlAttr(profileUrl)}" />
     <meta property="og:type" content="profile" />
     <meta property="og:site_name" content="QuillHive" />
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="${(user.displayName ?? "").replace(/"/g, "&quot;")} (@${user.username})" />
-    <meta name="twitter:description" content="${description.replace(/"/g, "&quot;")}" />
-    <meta name="twitter:image" content="${image}" />
+    <meta name="twitter:title" content="${escapeHtmlAttr(`${user.displayName ?? ""} (@${user.username})`)}" />
+    <meta name="twitter:description" content="${escapeHtmlAttr(description)}" />
+    <meta name="twitter:image" content="${escapeHtmlAttr(image)}" />
     <script type="application/ld+json">${personSchema}</script>`;
     return res.send(html.replace("</head>", inject + "\n  </head>"));
   } catch {
@@ -437,11 +460,21 @@ if (existsSync(webDist)) {
 }
 
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {
-  logger.error({ err, path: req.path, method: req.method }, "Unhandled request error");
   if (res.headersSent) return next(err);
+  // Body-parser failures get stable client-facing shapes.
+  if (err?.type === "entity.too.large") {
+    return res.status(413).json({ error: "Request body too large" });
+  }
+  if (err instanceof SyntaxError && "body" in err) {
+    return res.status(400).json({ error: "Invalid JSON body" });
+  }
+  if (err?.message === "Not allowed by CORS") {
+    return res.status(403).json({ error: "Origin not allowed" });
+  }
+  logger.error({ err, path: req.path, method: req.method }, "Unhandled request error");
   const status = err.status || err.statusCode || 500;
-  res.status(status).json({
-    error: status === 500
+  return res.status(status).json({
+    error: status >= 500
       ? "Something went wrong on our end. Please try again."
       : (err.message || "Request failed"),
   });

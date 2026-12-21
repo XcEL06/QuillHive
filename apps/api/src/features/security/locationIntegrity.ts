@@ -4,11 +4,10 @@ import { db } from "@workspace/db";
 import { loginEventsTable, usersTable } from "@workspace/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { logger } from "../../lib/logger";
+import { getClientIp } from "../../lib/clientIp";
 
 function readClientIP(req: Request): string {
-  const forwarded = req.headers["x-forwarded-for"];
-  const forwardedValue = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-  return (forwardedValue?.split(",")[0]?.trim() || req.ip || req.socket.remoteAddress || "unknown").slice(0, 128);
+  return getClientIp(req).slice(0, 128);
 }
 
 export function hashIP(req: Request): string {

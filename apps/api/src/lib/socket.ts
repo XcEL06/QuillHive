@@ -5,6 +5,9 @@ import { getSessionAuthVersion, getSessionUserId, isSessionActive, isTokenBlackl
 import { db } from "@workspace/db";
 import { conversationsTable, conversationParticipantsTable, postsTable, supportTicketsTable, usersTable, groupMembersTable } from "@workspace/db/schema";
 import { and, eq } from "drizzle-orm";
+import { isAllowedOrigin } from "./corsOrigins";
+import { getAccountBanStatus } from "./accountRestriction";
+import { accessiblePostCondition } from "../features/posts/postVisibility";
 
 let io: SocketServer | null = null;
 
@@ -40,11 +43,11 @@ async function canJoinSupportTicket(ticketId: number, userId: number): Promise<b
   return user?.role === "admin" || user?.role === "super_admin";
 }
 
-async function canJoinPost(postId: number): Promise<boolean> {
+async function canJoinPost(postId: number, userId: number): Promise<boolean> {
   const [post] = await db
     .select({ id: postsTable.id })
     .from(postsTable)
-    .where(and(eq(postsTable.id, postId), eq(postsTable.isDeleted, false)))
+    .where(and(eq(postsTable.id, postId), accessiblePostCondition(userId)))
     .limit(1);
   return Boolean(post);
 }
@@ -60,19 +63,11 @@ async function publishGroupPresence(groupId: number): Promise<void> {
 export function setupSocket(httpServer: HttpServer): SocketServer {
   const appUrl = process.env.APP_URL ?? "";
   
+  void appUrl;
   io = new SocketServer(httpServer, {
     cors: {
       origin: (origin, callback) => {
-        if (!origin) { callback(null, true); return; }
-        const allowed =
-          (appUrl && origin === appUrl) ||
-          /^https:\/\/[^/]*\.quillhive\.pages\.dev$/.test(origin ?? "") ||
-          (process.env.NODE_ENV !== "production" && (
-            /^https?:\/\/[^/]*\.replit\.dev$/.test(origin ?? "") ||
-            /^https?:\/\/[^/]*\.repl\.co$/.test(origin ?? "") ||
-            /^https?:\/\/localhost(:\d+)?$/.test(origin ?? "")
-          ));
-        if (allowed) callback(null, true);
+        if (isAllowedOrigin(origin)) callback(null, true);
         else callback(new Error("Not allowed by CORS"));
       },
       credentials: true,
@@ -94,8 +89,15 @@ export function setupSocket(httpServer: HttpServer): SocketServer {
       next(new Error("Unauthorized"));
       return;
     }
-    const [user] = await db.select({ authVersion: usersTable.authVersion }).from(usersTable).where(eq(usersTable.id, userId));
-    if (!user || getSessionAuthVersion(token!) !== user.authVersion) {
+    const [user] = await db.select({
+      authVersion: usersTable.authVersion,
+      isDeleted: usersTable.isDeleted,
+      isBanned: usersTable.isBanned,
+      bannedUntil: usersTable.bannedUntil,
+    }).from(usersTable).where(eq(usersTable.id, userId));
+    const banStatus = user ? getAccountBanStatus(user.isBanned, user.bannedUntil) : null;
+    if (!user || user.isDeleted || getSessionAuthVersion(token!) !== user.authVersion
+      || banStatus?.kind === "temporary" || banStatus?.kind === "permanent") {
       next(new Error("Unauthorized"));
       return;
     }
@@ -117,8 +119,17 @@ export function setupSocket(httpServer: HttpServer): SocketServer {
       const userId = getSessionUserId(token);
       try {
         if (!userId || await isTokenBlacklisted(token) || !(await isSessionActive(token, userId))) throw new Error("Unauthorized");
-        const [user] = await db.select({ authVersion: usersTable.authVersion }).from(usersTable).where(eq(usersTable.id, userId));
-        if (!user || getSessionAuthVersion(token) !== user.authVersion) throw new Error("Unauthorized");
+        const [user] = await db.select({
+          authVersion: usersTable.authVersion,
+          isDeleted: usersTable.isDeleted,
+          isBanned: usersTable.isBanned,
+          bannedUntil: usersTable.bannedUntil,
+        }).from(usersTable).where(eq(usersTable.id, userId));
+        const banStatus = user ? getAccountBanStatus(user.isBanned, user.bannedUntil) : null;
+        if (!user || user.isDeleted || getSessionAuthVersion(token) !== user.authVersion
+          || banStatus?.kind === "temporary" || banStatus?.kind === "permanent") {
+          throw new Error("Unauthorized");
+        }
         next();
       } catch {
         socket.disconnect(true);
@@ -183,7 +194,7 @@ export function setupSocket(httpServer: HttpServer): SocketServer {
     });
 
     socket.on("join:post", async (postId: number) => {
-      if (!Number.isInteger(postId) || !(await canJoinPost(postId))) return;
+      if (!Number.isInteger(postId) || !(await canJoinPost(postId, socket.data.userId))) return;
       socket.join(`post:${postId}`);
       // Count simultaneous readers in this post room
       try {

@@ -1,12 +1,14 @@
 import { Router, type IRouter, type Request, type Response } from "express";
+import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { db } from "@workspace/db";
 import { postsTable, usersTable, libraryEntriesTable } from "@workspace/db/schema";
 import { and, desc, eq } from "drizzle-orm";
+import { publicPostCondition } from "../posts/postVisibility";
 
 const SITEMAP_LIMIT = 5000;
 
 function originFor(req: Request): string {
-  return process.env["APP_URL"] || `${req.protocol}://${req.get("host")}`;
+  return getAppUrl();
 }
 
 function escapeXml(value: string): string {
@@ -37,20 +39,36 @@ sitemapRouter.get("/robots.txt", (req: Request, res: Response) => {
   res.send(body);
 });
 
+// Sitemap generation scans up to 3x SITEMAP_LIMIT rows; cache the rendered
+// XML in memory so crawler hits do not repeat those queries every time.
+const sitemapCache = new Map<string, { at: number; xml: string }>();
+const SITEMAP_CACHE_MS = 30 * 60_000;
+
 sitemapRouter.get("/sitemap.xml", async (req: Request, res: Response) => {
   const origin = originFor(req);
+  const cached = sitemapCache.get(origin);
+  if (cached && Date.now() - cached.at < SITEMAP_CACHE_MS) {
+    res.set("Content-Type", "application/xml; charset=utf-8");
+    res.set("Cache-Control", "public, max-age=1800");
+    return res.send(cached.xml);
+  }
   try {
     const posts = await db
       .select({ id: postsTable.id, updatedAt: postsTable.updatedAt })
       .from(postsTable)
-      .where(and(eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false)))
+      .where(publicPostCondition())
       .orderBy(desc(postsTable.updatedAt))
       .limit(SITEMAP_LIMIT);
 
     const users = await db
       .select({ username: usersTable.username, updatedAt: usersTable.id })
       .from(usersTable)
-      .where(and(eq(usersTable.isBanned, false), eq(usersTable.isDeleted, false)))
+      .where(and(
+        eq(usersTable.isBanned, false),
+        eq(usersTable.isDeleted, false),
+        eq(usersTable.profileVisibility, "public"),
+        eq(usersTable.showInSearch, true),
+      ))
       .limit(SITEMAP_LIMIT);
 
     const staticPaths = ["/", "/explore", "/trending", "/topics", "/about", "/contact", "/privacy", "/terms"];
@@ -81,7 +99,7 @@ sitemapRouter.get("/sitemap.xml", async (req: Request, res: Response) => {
       .from(libraryEntriesTable)
       .where(and(eq(libraryEntriesTable.isPublic, true), eq(libraryEntriesTable.isApproved, true)))
       .orderBy(desc(libraryEntriesTable.publishedAt))
-      .limit(10000);
+      .limit(SITEMAP_LIMIT);
 
     // Static library index
     urls.push(`<url><loc>${escapeXml(`${origin}/library`)}</loc><changefreq>daily</changefreq><priority>0.9</priority></url>`);
@@ -97,6 +115,7 @@ sitemapRouter.get("/sitemap.xml", async (req: Request, res: Response) => {
     }
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>`;
+    sitemapCache.set(origin, { at: Date.now(), xml });
     res.set("Content-Type", "application/xml; charset=utf-8");
     res.set("Cache-Control", "public, max-age=1800");
     res.send(xml);

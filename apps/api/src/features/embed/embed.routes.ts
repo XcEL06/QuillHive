@@ -1,39 +1,20 @@
 import { Router } from "express";
+import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { z } from "zod";
-import { lookup } from "node:dns/promises";
 import { db } from "@workspace/db";
 import { postsTable, usersTable } from "@workspace/db/schema";
 import { eq, and } from "drizzle-orm";
 import { validateParams } from "../../middleware/validate";
 import { requireAuth } from "../../middleware/admin";
+import { publicPostCondition } from "../posts/postVisibility";
+import { escapeHtmlAttr, escapeHtmlText, safeHttpUrl } from "../../lib/htmlEscape";
+import { assertPublicHttpUrl } from "../../lib/ssrf";
+import { rateLimit } from "../../middleware/rateLimit";
 
 export const embedRouter = Router();
 
 const linkPreviewQuery = z.object({ url: z.string().url().max(2048) });
 const MAX_HTML_BYTES = 1_000_000;
-
-function isPrivateAddress(address: string): boolean {
-  const normalized = address.toLowerCase();
-  if (normalized === "::1" || normalized.startsWith("fc") || normalized.startsWith("fd") || normalized.startsWith("fe80:")) return true;
-  const octets = normalized.split(".").map(Number);
-  if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) return true;
-  return octets[0] === 10
-    || octets[0] === 127
-    || (octets[0] === 169 && octets[1] === 254)
-    || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31)
-    || (octets[0] === 192 && octets[1] === 168)
-    || octets[0] === 0;
-}
-
-async function assertSafeUrl(rawUrl: string): Promise<URL> {
-  const url = new URL(rawUrl);
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || (url.port && !['80', '443'].includes(url.port))) {
-    throw new Error('Unsupported URL');
-  }
-  const addresses = await lookup(url.hostname, { all: true });
-  if (!addresses.length || addresses.some(({ address }) => isPrivateAddress(address))) throw new Error('Blocked URL');
-  return url;
-}
 
 function decodeHtml(value: string): string {
   return value
@@ -54,7 +35,7 @@ function readMeta(html: string, property: string): string | null {
 }
 
 async function fetchLinkPreview(rawUrl: string) {
-  let url = await assertSafeUrl(rawUrl);
+  let url = await assertPublicHttpUrl(rawUrl);
   let response: Response | null = null;
   for (let redirect = 0; redirect <= 3; redirect += 1) {
     response = await fetch(url, {
@@ -65,7 +46,7 @@ async function fetchLinkPreview(rawUrl: string) {
     if (response.status < 300 || response.status >= 400) break;
     const location = response.headers.get('location');
     if (!location) break;
-    url = await assertSafeUrl(new URL(location, url).toString());
+    url = await assertPublicHttpUrl(new URL(location, url).toString());
   }
   if (!response?.ok || !response.headers.get('content-type')?.includes('text/html')) throw new Error('Unsupported page');
   const contentLength = Number(response.headers.get('content-length') || 0);
@@ -84,7 +65,7 @@ async function fetchLinkPreview(rawUrl: string) {
   };
 }
 
-embedRouter.get('/link-preview', requireAuth, async (req, res) => {
+embedRouter.get('/link-preview', requireAuth, rateLimit({ windowMs: 60_000, max: 30, prefix: "link-preview" }), async (req, res) => {
   const parsed = linkPreviewQuery.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: 'A valid URL is required.' });
   try {
@@ -112,17 +93,20 @@ embedRouter.get("/:id", validateParams(idParams), async (req, res) => {
     })
     .from(postsTable)
     .innerJoin(usersTable, eq(postsTable.authorId, usersTable.id))
-    .where(and(eq(postsTable.id, Number(req.params.id)), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false)));
+    .where(and(eq(postsTable.id, Number(req.params.id)), publicPostCondition()));
 
   if (!post) return res.status(404).send("<p>Post not found</p>");
 
-  const origin = process.env.APP_URL || `https://${req.hostname}`;
-  const postUrl = `${origin}/post/${post.id}`;
-  const image = post.imageUrl || "";
-  const excerpt = post.excerpt || post.content?.slice(0, 200) || "";
-  const safeTitle = (post.title || "QuillHive Post").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const safeExcerpt = excerpt.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const safeAuthor = (post.authorName || post.authorUsername).replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const origin = getAppUrl();
+  const postUrl = `${origin.replace(/\/+$/, "")}/post/${post.id}`;
+  // Only http(s) media URLs may reach attributes; anything else
+  // (javascript:, data:text/html, quote-breakout payloads) is dropped.
+  const image = safeHttpUrl(post.imageUrl);
+  const avatar = safeHttpUrl(post.authorAvatar);
+  const excerpt = post.excerpt || post.content?.replace(/<[^>]+>/g, "").slice(0, 200) || "";
+  const safeTitle = escapeHtmlText(post.title || "QuillHive Post");
+  const safeExcerpt = escapeHtmlText(excerpt);
+  const safeAuthor = escapeHtmlText(post.authorName || post.authorUsername);
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -147,16 +131,16 @@ body{font-family:system-ui,sans-serif;background:#0f0f11;color:#e2e2e6;min-heigh
 </head>
 <body>
 <div class="card">
-${image ? `<img class="img" src="${image}" alt=""/>` : ""}
+${image ? `<img class="img" src="${escapeHtmlAttr(image)}" alt=""/>` : ""}
 <div class="body">
 <div class="title">${safeTitle}</div>
 <div class="excerpt">${safeExcerpt}</div>
 <div class="footer">
 <div class="author">
-${post.authorAvatar ? `<img class="avatar" src="${post.authorAvatar}" alt=""/>` : `<div class="avatar"></div>`}
+${avatar ? `<img class="avatar" src="${escapeHtmlAttr(avatar)}" alt=""/>` : `<div class="avatar"></div>`}
 <span>${safeAuthor}</span>
 </div>
-<a class="btn" href="${postUrl}" target="_blank" rel="noopener">Read on <span class="quillhive">QuillHive</span></a>
+<a class="btn" href="${escapeHtmlAttr(postUrl)}" target="_blank" rel="noopener noreferrer">Read on <span class="quillhive">QuillHive</span></a>
 </div>
 </div>
 </div>
@@ -165,7 +149,7 @@ ${post.authorAvatar ? `<img class="avatar" src="${post.authorAvatar}" alt=""/>` 
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("X-Frame-Options", "ALLOWALL");
-  res.setHeader("Content-Security-Policy", "frame-ancestors *");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; frame-ancestors *; base-uri 'none'");
   return res.send(html);
 });
 
@@ -173,11 +157,12 @@ embedRouter.get("/:id/meta", validateParams(idParams), async (req, res) => {
   const [post] = await db
     .select({ id: postsTable.id, title: postsTable.title })
     .from(postsTable)
-    .where(and(eq(postsTable.id, Number(req.params.id)), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false)));
+    .where(and(eq(postsTable.id, Number(req.params.id)), publicPostCondition()));
   if (!post) return res.status(404).json({ error: "Not found" });
-  const origin = process.env.APP_URL || `https://${req.hostname}`;
+  const origin = (getAppUrl()).replace(/\/+$/, "");
+  const embedUrl = `${origin}/embed/${post.id}`;
   return res.json({
-    iframe: `<iframe src="${origin}/embed/${post.id}" width="500" height="280" frameborder="0" scrolling="no" style="border-radius:12px;border:1px solid #27272a;overflow:hidden" allowfullscreen></iframe>`,
-    url: `${origin}/embed/${post.id}`,
+    iframe: `<iframe src="${escapeHtmlAttr(embedUrl)}" width="500" height="280" frameborder="0" scrolling="no" style="border-radius:12px;border:1px solid #27272a;overflow:hidden" allowfullscreen></iframe>`,
+    url: embedUrl,
   });
 });

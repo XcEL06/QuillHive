@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import { getSessionUserId } from "../../lib/auth";
 import * as PostService from "./post.service";
 import { activeSparkCondition, SPARK_LIFETIME_MS, visiblePostExpiryCondition } from "./postExpiry";
-import { postVisibilityCondition } from "./postVisibility";
+import { postVisibilityCondition, publicPostCondition } from "./postVisibility";
 import { db } from "@workspace/db";
 import {
   postsTable, likesTable, commentsTable, followsTable,
@@ -525,6 +525,9 @@ export const createPost = async (req: Request, res: Response) => {
     return res.status(201).json(post);
   } catch (e) {
     const err = e as { code?: string; status?: number; message?: string; similarPostIds?: number[]; topSimilarity?: number };
+    if (err?.code === "QUOTED_POST_NOT_FOUND") {
+      return res.status(404).json({ error: "Quoted post not found" });
+    }
     if (err?.code === "DUPLICATE_CONTENT") {
       return res.status(err.status ?? 409).json({
         error: "DUPLICATE_CONTENT",
@@ -548,7 +551,7 @@ export const trackAbClick = async (req: Request, res: Response) => {
   await db
     .update(postsTable)
     .set({ [variant === "a" ? "titleAClicks" : "titleBClicks"]: sql`${col} + 1` })
-    .where(eq(postsTable.id, id));
+    .where(and(eq(postsTable.id, id), publicPostCondition()));
   return res.json({ ok: true });
 };
 
@@ -1007,13 +1010,17 @@ export const trackShareClick = async (req: Request, res: Response) => {
   const sourceRaw = String(req.body?.source ?? "direct").slice(0, 40);
   const source = sourceRaw.replace(/[^a-z0-9_-]/gi, "").toLowerCase() || "direct";
   try {
-    await db
+    const updated = await db
       .update(postsTable)
       .set({ shareClickCount: sql`${postsTable.shareClickCount} + 1` })
-      .where(eq(postsTable.id, id));
-    await db.insert(postSharesTable).values({ postId: id, userId: null, source, clickCount: 1 });
-  } catch {
-    // never throw - fire-and-forget
+      .where(and(eq(postsTable.id, id), publicPostCondition()))
+      .returning({ id: postsTable.id });
+    if (updated.length > 0) {
+      await db.insert(postSharesTable).values({ postId: id, userId: null, source, clickCount: 1 });
+    }
+  } catch (err) {
+    // Fire-and-forget for the client, but not silent server-side.
+    logger.warn({ err, postId: id }, "share_click_tracking_failed");
   }
   return res.json({ ok: true });
 };

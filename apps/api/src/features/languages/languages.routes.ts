@@ -38,6 +38,6 @@ userLanguageRouter.put("/language", requireAuth, validateBody(z.object({ lang: z
     .where(eq(usersTable.id, req.currentUser.id))
     .returning();
   await invalidateUserCache(req.currentUser.id);
-  const { passwordHash: _, twoFactorSecret: _tfa, ...safeUser } = user as any;
-  return res.json(safeUser);
+  const { sanitizeUserForViewer } = await import("../profiles/profile.service");
+  return res.json(sanitizeUserForViewer(user as unknown as Record<string, unknown>, req.currentUser.id));
 });

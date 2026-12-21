@@ -298,6 +298,9 @@ analyticsRouter.get("/creator/spending", requireCreatorIncomeEnabled, requireAut
       currencyMap.set("USD", (currencyMap.get("USD") ?? 0) + totalSpendCents);
     }
     for (const t of transactions) {
+      // Legacy boost/ad rows are platform revenue already counted in
+      // totalSpendCents; adding them again double-counted spend.
+      if (t.source === "boost" || t.source === "ad_campaign") continue;
       const amtCents = Math.round(t.amount * 100);
       currencyMap.set(t.currency, (currencyMap.get(t.currency) ?? 0) + amtCents);
     }

@@ -8,10 +8,12 @@ import sharp from "sharp";
 import { v2 as cloudinary } from "cloudinary";
 import { db } from "@workspace/db";
 import { uploadedFilesTable } from "@workspace/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { requireAuth } from "../../middleware/admin";
 import { validateBody, validateParams, validateQuery } from "../../middleware/validate";
 import { logger } from "../../lib/logger";
+import { rateLimit } from "../../middleware/rateLimit";
+import { isFeatureEnabled } from "../../lib/featureFlags";
 import {
   MAX_UPLOAD_SIZE,
   PRIVATE_UPLOAD_CATEGORIES,
@@ -167,6 +169,31 @@ async function processUpload({
   }
   const mimeType = validation.mimeType;
 
+  // Motion (video) uploads are feature-flagged server-side, not just
+  // hidden in the UI.
+  if (mimeType.startsWith("video/") && !(await isFeatureEnabled("motion_enabled"))) {
+    return res.status(403).json({ error: "feature_disabled", feature: "motion_enabled" });
+  }
+
+  // Per-user daily quota (files + bytes) so one account cannot exhaust
+  // storage/bandwidth. Counts come from the upload records table.
+  const maxFiles = Number.parseInt(process.env.UPLOAD_DAILY_MAX_FILES ?? "100", 10);
+  const maxBytes = Number.parseInt(process.env.UPLOAD_DAILY_MAX_BYTES ?? String(500 * 1024 * 1024), 10);
+  const since = new Date(Date.now() - 24 * 60 * 60_000);
+  const [usage] = await db
+    .select({
+      count: sql<number>`count(*)::int`,
+      bytes: sql<number>`coalesce(sum(${uploadedFilesTable.sizeBytes}), 0)::bigint`,
+    })
+    .from(uploadedFilesTable)
+    .where(and(eq(uploadedFilesTable.ownerId, userId), gte(uploadedFilesTable.createdAt, since)));
+  if ((usage?.count ?? 0) >= maxFiles || Number(usage?.bytes ?? 0) + buffer.byteLength > maxBytes) {
+    return res.status(429).json({
+      error: "Daily upload quota reached. Please try again tomorrow.",
+      code: "upload_quota_exceeded",
+    });
+  }
+
   const storage = resolveStorageConfig();
   if (storage.kind === "unconfigured") {
     // Fail loudly with the exact missing variables; never save a record
@@ -239,7 +266,8 @@ async function processUpload({
     return res.status(500).json({ error: "The file was stored but could not be recorded. Please upload it again." });
   }
 
-  const url = stored.provider === "local" ? `/api/file/${file.id}` : stored.url;
+  const isPrivateFile = PRIVATE_UPLOAD_CATEGORIES.has(category) || moderationStatus !== "approved";
+  const url = stored.provider === "local" || isPrivateFile ? `/api/file/${file.id}` : stored.url;
   const isImage = mimeType.startsWith("image/") && mimeType !== "image/gif";
   const variants =
     stored.variants ??
@@ -265,7 +293,7 @@ async function processUpload({
 
 export const uploadRouter = Router();
 
-uploadRouter.post("/", requireAuth, async (req: any, res: Response) => {
+uploadRouter.post("/", requireAuth, rateLimit({ windowMs: 60_000, max: 60, prefix: "upload" }), async (req: any, res: Response) => {
   const contentType = String(req.headers["content-type"] ?? "");
 
   if (contentType.includes("multipart/form-data")) {
@@ -343,9 +371,11 @@ uploadRouter.get(
       .where(eq(uploadedFilesTable.id, Number(req.params.id)));
     if (!file) return res.status(404).json({ error: "File not found" });
 
-    // Support/moderation uploads are not public: ids are sequential, so an
-    // unauthenticated GET would let anyone enumerate private attachments.
-    if (PRIVATE_UPLOAD_CATEGORIES.has(file.category)) {
+    // Support/moderation uploads and files still pending review are not
+    // public: ids are sequential, so an unauthenticated GET would let
+    // anyone enumerate private/unreviewed attachments.
+    const isPrivateFile = PRIVATE_UPLOAD_CATEGORIES.has(file.category) || file.moderationStatus !== "approved";
+    if (isPrivateFile) {
       let authorized = false;
       await new Promise<void>((resolve) => {
         void requireAuth(req, res, () => {
@@ -400,7 +430,7 @@ uploadRouter.get(
       );
       res.setHeader(
         "Cache-Control",
-        PRIVATE_UPLOAD_CATEGORIES.has(file.category)
+        isPrivateFile
           ? "private, no-store"
           : "public, max-age=31536000, immutable",
       );

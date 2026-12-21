@@ -1,4 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
+import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { db } from "@workspace/db";
 import { inviteCodesTable, usersTable } from "@workspace/db/schema";
 import { eq, and, gt, isNull, or, count } from "drizzle-orm";
@@ -20,7 +21,7 @@ invitesRouter.post("/generate", requireAuth, async (req: Request, res: Response)
   }
 
   const invite = await getOrCreateReferralCode(userId);
-  const origin = (process.env["APP_URL"] || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
+  const origin = (getAppUrl()).replace(/\/+$/, "");
 
   res.json({ invite, shareUrl: `${origin}/signup?invite=${encodeURIComponent(invite.code)}` });
 });

@@ -5,11 +5,11 @@ import {
   reportsTable, moderationStrikesTable, adminLogsTable, systemSettingsTable, followsTable,
   userTrustScoresTable, topicsTable, moderationRulesTable, adminNotesTable,
   behaviorEventsTable, reputationEventsTable, blockedEmailAttemptsTable, translationCacheTable,
-  boostRequestsTable, challengesTable,
+  boostRequestsTable,
   inviteCodesTable, workHistoryTable, educationHistoryTable,
 } from "@workspace/db/schema";
 import { eq, desc, asc, and, count, ne, lt, sql, inArray, or, gt, gte, isNotNull, ilike } from "drizzle-orm";
-import { requireAdmin, requireSuperAdmin, requirePermission } from "../middleware/admin";
+import { requireAdmin, requireModeratorOrAdmin, requireSuperAdmin, requirePermission } from "../middleware/admin";
 import { getAllFeatureFlags, FEATURE_FLAG_KEYS, reloadFeatureFlags, type FeatureFlagKey, isFeatureEnabled } from "../lib/featureFlags";
 import { sendEmail } from "../features/email/email.service";
 import { notify, notifyOfficialNotice } from "../features/notifications/notification.service";
@@ -27,7 +27,7 @@ import { calculateCoinBalance } from "../features/rewards/rewards.service";
 import { collectCommentThreadIds } from "../features/posts/commentModeration.service";
 
 const router = Router();
-router.use(requireAdmin);
+router.use(requireModeratorOrAdmin);
 
 const DEFAULT_SETTINGS: Record<string, string> = {
   post_creation_enabled: "true",
@@ -76,11 +76,15 @@ router.get("/stats", requirePermission("view_analytics"), async (req, res) => {
   const [postCount] = await db.select({ count: count() }).from(postsTable).where(eq(postsTable.isDeleted, false));
   const [reportCount] = await db.select({ count: count() }).from(reportsTable).where(eq(reportsTable.status, "pending"));
   const [bannedCount] = await db.select({ count: count() }).from(usersTable).where(and(eq(usersTable.isBanned, true), eq(usersTable.isDeleted, false)));
-  const [pendingBoostCount] = await db.select({ count: count() }).from(boostRequestsTable).where(eq(boostRequestsTable.status, "pending"));
+  const [pendingBoostCount] = await db.select({ count: count() }).from(boostRequestsTable).where(inArray(boostRequestsTable.status, ["pending", "pending_payment"]));
   const [activeBoostCount] = await db.select({ count: count() }).from(boostRequestsTable).where(and(eq(boostRequestsTable.status, "approved"), gt(boostRequestsTable.boostEndsAt, new Date())));
-  const [challengeCount] = await db.select({ count: count() }).from(challengesTable).where(and(eq(challengesTable.isActive, true), gte(challengesTable.endsAt, new Date())));
   const [officialAccountCount] = await db.select({ count: count() }).from(usersTable).where(eq(usersTable.isOfficialAccount, true));
-  const [boostRevenue] = await db.select({ total: sql<number>`COALESCE(SUM(paid_amount_cents), 0)` }).from(boostRequestsTable).where(eq(boostRequestsTable.status, "approved"));
+  // Revenue is every paid boost (active or expired), net of refund credits
+  // owed. Counting only currently-approved rows made revenue drop to zero
+  // as boosts expired.
+  const [boostRevenue] = await db.select({ total: sql<number>`COALESCE(SUM(paid_amount_cents - refund_credit_cents), 0)` })
+    .from(boostRequestsTable)
+    .where(sql`paid_amount_cents IS NOT NULL`);
   const trustDistribution = await db.select({ level: trustLevel, count: count() })
     .from(usersTable)
     .leftJoin(userTrustScoresTable, eq(userTrustScoresTable.userId, usersTable.id))
@@ -93,7 +97,6 @@ router.get("/stats", requirePermission("view_analytics"), async (req, res) => {
     bannedUsers: bannedCount?.count ?? 0,
     pendingBoosts: pendingBoostCount?.count ?? 0,
     activeBoosts: activeBoostCount?.count ?? 0,
-    activeChallenges: challengeCount?.count ?? 0,
     officialAccounts: officialAccountCount?.count ?? 0,
     totalBoostRevenueCents: boostRevenue?.total ?? 0,
     trustDistribution,
@@ -177,7 +180,7 @@ router.get("/users", requirePermission("view_users"), async (req, res) => {
   });
 });
 
-router.get("/referrals", async (_req, res) => {
+router.get("/referrals", requirePermission("view_analytics"), async (_req, res) => {
   const { isFeatureEnabled } = await import("../lib/featureFlags");
   const rewardsEnabled = await isFeatureEnabled("referral_rewards_enabled");
   const referrers = await db.execute(sql`
@@ -791,7 +794,7 @@ router.post("/users/:id/revive", requireSuperAdmin, async (req: any, res) => {
   return res.json({ success: true, id, username: target.username });
 });
 
-router.get("/posts", async (req, res) => {
+router.get("/posts", requirePermission("view_posts"), async (req, res) => {
   const page = Math.max(1, Number.parseInt(req.query.page as string) || 1);
   const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit as string) || 50));
   const includeDeleted = req.query.includeDeleted === "true";
@@ -821,7 +824,7 @@ router.get("/posts", async (req, res) => {
   return res.json({ posts, total: total?.count ?? 0, page, limit });
 });
 
-router.get("/posts/:id", async (req, res) => {
+router.get("/posts/:id", requirePermission("view_posts"), async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid post id" });
   const [post] = await db
@@ -1238,7 +1241,7 @@ router.get("/reports", requirePermission("view_reports"), async (req, res) => {
   return res.json({ reports: enriched, total: total?.count ?? 0, page, limit });
 });
 
-router.post("/reports", async (req: any, res) => {
+router.post("/reports", requirePermission("view_reports"), async (req: any, res) => {
   const { targetType, targetId, reason } = req.body;
   if (!targetType || !targetId || !reason) return res.status(400).json({ error: "targetType, targetId, and reason are required" });
   const [report] = await db.insert(reportsTable).values({ reporterId: req.currentUser.id, targetType, targetId, reason, status: "pending" }).returning();
@@ -1297,7 +1300,7 @@ router.get("/users/:id/strikes", requirePermission("view_users"), async (req, re
   return res.json({ strikes });
 });
 
-router.get("/logs", async (req, res) => {
+router.get("/logs", requirePermission("view_logs"), async (req, res) => {
   const page = parseInt(req.query.page as string) || 1;
   const limit = parseInt(req.query.limit as string) || 50;
   const logs = await db
@@ -1390,7 +1393,7 @@ router.patch("/users/:id/reach", requirePermission("shadowban_user"), async (req
   return res.json(updated);
 });
 
-router.get("/settings", async (req, res) => {
+router.get("/settings", requirePermission("manage_settings"), async (req, res) => {
   const rows = await db.select().from(systemSettingsTable);
   const settings: Record<string, string> = { ...DEFAULT_SETTINGS };
   for (const row of rows) {
@@ -1591,7 +1594,7 @@ router.post("/posts/:id/flag", requirePermission("delete_post"), async (req: any
 // FEATURE FLAGS
 // ============================================================================
 
-router.get("/settings/features", async (_req, res) => {
+router.get("/settings/features", requirePermission("manage_settings"), async (_req, res) => {
   const flags = await getAllFeatureFlags();
   return res.json(flags);
 });
@@ -1668,7 +1671,7 @@ router.get("/rewards", requireSuperAdmin, async (_req, res) => {
 // MODERATION RULES
 // ============================================================================
 
-router.get("/rules", async (_req, res) => {
+router.get("/rules", requirePermission("manage_rules"), async (_req, res) => {
   const rules = await db.select().from(moderationRulesTable).orderBy(desc(moderationRulesTable.createdAt));
   return res.json({ rules });
 });
@@ -1722,7 +1725,7 @@ router.delete("/rules/:id", requireSuperAdmin, async (req: any, res) => {
 // ADMIN INTERNAL NOTES
 // ============================================================================
 
-router.get("/notes/:targetType/:targetId", async (req, res) => {
+router.get("/notes/:targetType/:targetId", requirePermission("view_users"), async (req, res) => {
   const targetType = String(req.params.targetType);
   const targetId = parseInt(req.params.targetId);
   if (Number.isNaN(targetId)) return res.status(400).json({ error: "Invalid targetId" });
@@ -1745,7 +1748,7 @@ router.get("/notes/:targetType/:targetId", async (req, res) => {
   return res.json({ notes });
 });
 
-router.post("/notes", async (req: any, res) => {
+router.post("/notes", requirePermission("view_users"), async (req: any, res) => {
   const { targetType, targetId, note } = req.body ?? {};
   if (!targetType || !targetId || !note) return res.status(400).json({ error: "targetType, targetId, and note are required" });
   const [created] = await db.insert(adminNotesTable).values({
@@ -1758,7 +1761,7 @@ router.post("/notes", async (req: any, res) => {
   return res.status(201).json(created);
 });
 
-router.delete("/notes/:id", async (req: any, res) => {
+router.delete("/notes/:id", requirePermission("manage_moderation"), async (req: any, res) => {
   const id = parseInt(req.params.id);
   const [note] = await db.select().from(adminNotesTable).where(eq(adminNotesTable.id, id));
   if (!note) return res.status(404).json({ error: "Note not found" });
@@ -1774,7 +1777,7 @@ router.delete("/notes/:id", async (req: any, res) => {
 // SYSTEM HEALTH
 // ============================================================================
 
-router.get("/health", async (_req, res) => {
+router.get("/health", requirePermission("view_analytics"), async (_req, res) => {
   let database: "ok" | "error" = "ok";
   try {
     await db.execute(sql`SELECT 1`);
@@ -1871,7 +1874,7 @@ router.get("/reputation-events", requirePermission("view_reports"), async (req, 
   return res.json({ rows, total, limit, offset });
 });
 
-router.get("/blocked-emails", async (req, res) => {
+router.get("/blocked-emails", requirePermission("view_users"), async (req, res) => {
   const { limit, offset } = parsePaging(req);
   const [{ count: total } = { count: 0 }] = await db
     .select({ count: sql<number>`count(*)::int` })
@@ -1906,7 +1909,7 @@ router.get("/country-stats", requireSuperAdmin, async (_req, res) => {
   return res.json({ stats, total });
 });
 
-router.get("/translation-cache", async (req, res) => {
+router.get("/translation-cache", requirePermission("manage_settings"), async (req, res) => {
   const { limit, offset } = parsePaging(req);
   const [{ count: total } = { count: 0 }] = await db
     .select({ count: sql<number>`count(*)::int` })

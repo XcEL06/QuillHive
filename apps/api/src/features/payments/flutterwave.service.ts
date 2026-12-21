@@ -1,4 +1,5 @@
-import { createHmac } from "crypto";
+import { flutterwaveWebhookHashFromEnv, verifyFlutterwaveWebhookHash } from "./money.logic";
+import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { logger } from "../../lib/logger";
 
 // Support both naming conventions - FLW_ (short) and FLUTTERWAVE_ (full)
@@ -62,9 +63,7 @@ export async function initiatePayment(opts: InitiatePaymentOpts): Promise<{ link
     customizations: {
       title: "QuillHive",
       description: opts.description ?? "QuillHive Creator Platform",
-      logo: process.env["PUBLIC_APP_URL"]
-        ? `${process.env["PUBLIC_APP_URL"]}/quillhive-icon.png`
-        : undefined,
+      logo: `${getAppUrl()}/quillhive-icon.png`,
     },
   };
 
@@ -116,8 +115,12 @@ export async function verifyTransaction(transactionId: string): Promise<VerifyRe
   };
 }
 
-export function verifyWebhookSignature(payload: string, signature: string): boolean {
-  if (!FLW_SECRET) return false;
-  const hash = createHmac("sha256", FLW_SECRET).update(payload).digest("hex");
-  return hash === signature;
+/**
+ * Flutterwave's `verif-hash` header is the secret hash configured in the
+ * Flutterwave dashboard, sent verbatim — it is not an HMAC of the body.
+ * (The previous HMAC check could never pass, so webhooks never fulfilled.)
+ * Set FLUTTERWAVE_WEBHOOK_HASH (or FLW_WEBHOOK_SECRET) to that hash.
+ */
+export function verifyWebhookSignature(_payload: string, signature: string): boolean {
+  return verifyFlutterwaveWebhookHash(signature, flutterwaveWebhookHashFromEnv());
 }

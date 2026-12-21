@@ -4,6 +4,8 @@ import { HealthCheckResponse } from "@workspace/api-zod";
 import { pool } from "@workspace/db";
 import { getRedis } from "../lib/redis";
 import { getAnthropicConfig } from "./ai";
+import { requireAdmin } from "../middleware/admin";
+import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
@@ -32,16 +34,16 @@ router.get(["/healthz", "/api/healthz"], async (_req, res) => {
   }
 
   const allOk = checks.database === "ok";
+  // Public probe: status only. Version/uptime/internals are admin-only
+  // (see the /health/* detail endpoints below).
   return res.status(allOk ? 200 : 503).json({
     status: allOk ? "ok" : "degraded",
     checks,
-    version: process.env.npm_package_version ?? "unknown",
-    uptime: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),
   });
 });
 
-router.get("/health/db", async (_req, res) => {
+router.get("/health/db", requireAdmin, async (_req, res) => {
   const start = Date.now();
   try {
     const { rows } = await pool.query<{
@@ -75,22 +77,23 @@ router.get("/health/db", async (_req, res) => {
     });
   } catch (err) {
     const latencyMs = Date.now() - start;
+    logger.error({ err }, "health_db_check_failed");
     res.status(503).json({
       status: "error",
       latency_ms: latencyMs,
-      error: err instanceof Error ? err.message : "Database unreachable",
+      error: "Database unreachable",
       checked_at: new Date().toISOString(),
     });
   }
 });
 
-router.get("/health/cache", async (_req, res) => {
+router.get("/health/cache", requireAdmin, async (_req, res) => {
   const start = Date.now();
   const redis = getRedis();
   if (!redis) {
     return res.status(503).json({
       status: "unconfigured",
-      message: "Redis (Upstash) credentials not set - set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN",
+      message: "Redis is not configured",
       checked_at: new Date().toISOString(),
     });
   }
@@ -108,16 +111,17 @@ router.get("/health/cache", async (_req, res) => {
 
     return res.json({ status: "ok", provider: "upstash", latency_ms: latencyMs, checked_at: new Date().toISOString() });
   } catch (err) {
+    logger.error({ err }, "health_cache_check_failed");
     return res.status(503).json({
       status: "error",
       latency_ms: Date.now() - start,
-      error: err instanceof Error ? err.message : "Redis unreachable",
+      error: "Redis unreachable",
       checked_at: new Date().toISOString(),
     });
   }
 });
 
-router.get("/health/email", async (_req, res) => {
+router.get("/health/email", requireAdmin, async (_req, res) => {
   const hasResend = !!process.env.RESEND_API_KEY;
   const hasSMTP = !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
   const configured = hasResend || hasSMTP;
@@ -130,7 +134,7 @@ router.get("/health/email", async (_req, res) => {
   });
 });
 
-router.get("/health/ai", async (_req, res) => {
+router.get("/health/ai", requireAdmin, async (_req, res) => {
   const directKeyConfigured = Boolean(process.env.ANTHROPIC_API_KEY);
   const integrationConfigured = Boolean(
     process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY && process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL,
@@ -145,7 +149,7 @@ router.get("/health/ai", async (_req, res) => {
   });
 });
 
-router.get("/health/cdn", async (_req, res) => {
+router.get("/health/cdn", requireAdmin, async (_req, res) => {
   const storage = resolveStorageConfig();
   if (storage.kind === "unconfigured") {
     return res.status(503).json({
@@ -164,7 +168,7 @@ router.get("/health/cdn", async (_req, res) => {
   });
 });
 
-router.get("/health/payments", async (_req, res) => {
+router.get("/health/payments", requireAdmin, async (_req, res) => {
   const configured = !!(process.env.FLW_PUBLIC_KEY && process.env.FLW_SECRET_KEY);
   return res.json({
     status: configured ? "ok" : "unconfigured",

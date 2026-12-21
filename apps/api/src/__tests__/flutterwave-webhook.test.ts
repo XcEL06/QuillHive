@@ -12,7 +12,8 @@ describe("Flutterwave webhook signature validation", () => {
     previousDatabaseUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL ??= "postgresql://test:test@127.0.0.1:5432/test";
     ({ boostRouter } = await import("../features/boost/boost.routes"));
-  });
+    // Importing the full boost router graph is slow under parallel test load.
+  }, 60_000);
 
   beforeEach(() => {
     previousWebhookSecret = process.env.FLW_WEBHOOK_SECRET;

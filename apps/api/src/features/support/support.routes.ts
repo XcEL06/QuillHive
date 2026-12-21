@@ -1,8 +1,9 @@
 import { Router } from "express";
+import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { z } from "zod";
 import { db } from "@workspace/db";
 import { reportsTable, safetyPreferencesTable, supportMessagesTable, supportTicketsTable, usersTable } from "@workspace/db/schema";
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { requireAuth, requirePermission } from "../../middleware/admin";
 import { preventSpam } from "../../middleware/abuseProtection";
 import { validateBody, validateParams } from "../../middleware/validate";
@@ -11,6 +12,7 @@ import { logger } from "../../lib/logger";
 import { notify } from "../notifications/notification.service";
 import { sendEmail } from "../email/email.service";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
+import { escapeHtmlAttr, escapeHtmlText } from "../../lib/htmlEscape";
 
 export const supportRouter = Router();
 supportRouter.use(requireAuth);
@@ -122,7 +124,16 @@ supportRouter.post("/tickets", preventSpam("support-tickets", { max: 5, windowMs
     if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
   }
   const [supportOwner] = await db.select({ id: usersTable.id }).from(usersTable)
-    .where(and(eq(usersTable.role, "super_admin"), eq(usersTable.isDeleted, false))).limit(1);
+    .where(and(
+      eq(usersTable.role, "super_admin"),
+      eq(usersTable.isDeleted, false),
+      eq(usersTable.isBanned, false),
+      // The official system account is also super_admin; tickets must
+      // notify a human, not the bot.
+      eq(usersTable.isOfficialAccount, false),
+    ))
+    .orderBy(asc(usersTable.id))
+    .limit(1);
   if (!supportOwner) return res.status(503).json({ error: "Support is temporarily unavailable. Please try again later." });
 
   const { ticket, message } = await db.transaction(async (tx) => {
@@ -153,9 +164,10 @@ supportRouter.post("/tickets", preventSpam("support-tickets", { max: 5, windowMs
       to: ownerEmail,
       subject: `New QuillHive support message: ${req.body.subject ?? "No subject"}`,
       html: `
-        <p><strong>From:</strong> ${req.currentUser.email ?? "Anonymous"}</p>
+        <p><strong>From:</strong> ${escapeHtmlText(req.currentUser.email ?? "Anonymous")}</p>
+        <p><strong>Subject:</strong> ${escapeHtmlText(req.body.subject ?? "")}</p>
         <p><strong>Message:</strong></p>
-        <p>${req.body.message}</p>
+        <p>${escapeHtmlText(req.body.message)}</p>
       `,
     }).catch(() => {});
   }
@@ -201,7 +213,15 @@ supportRouter.post("/tickets/:id/message", validateParams(z.object({ id: z.coerc
     senderLabel: req.currentUser.displayName || req.currentUser.username || `User #${req.currentUser.id}`,
   };
   await db.update(supportTicketsTable).set({ updatedAt: new Date() }).where(eq(supportTicketsTable.id, ticket.id));
-  const [supportOwner] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.role, "super_admin")).limit(1);
+  const [supportOwner] = await db.select({ id: usersTable.id }).from(usersTable)
+    .where(and(
+      eq(usersTable.role, "super_admin"),
+      eq(usersTable.isDeleted, false),
+      eq(usersTable.isBanned, false),
+      eq(usersTable.isOfficialAccount, false),
+    ))
+    .orderBy(asc(usersTable.id))
+    .limit(1);
   if (supportOwner && supportOwner.id !== req.currentUser.id) {
     void notify({ userId: supportOwner.id, actorId: req.currentUser.id, type: "system", title: "Support ticket updated", message: `${req.currentUser.displayName ?? req.currentUser.username ?? "A member"} replied to ${ticket.subject}`, url: "/admin" }).catch(() => {});
   }
@@ -241,7 +261,7 @@ supportRouter.post("/report", preventSpam("reports", { max: 8, windowMs: 60_000,
     const admins = await db
       .select({ id: usersTable.id })
       .from(usersTable)
-      .where(inArray(usersTable.role, ["admin", "super_admin"]));
+      .where(and(inArray(usersTable.role, ["admin", "super_admin"]), eq(usersTable.isOfficialAccount, false), eq(usersTable.isDeleted, false)));
     await Promise.all(admins.map((admin) => notify({
       userId: admin.id,
       actorId: 0,
@@ -254,7 +274,7 @@ supportRouter.post("/report", preventSpam("reports", { max: 8, windowMs: 60_000,
       await sendEmail({
         to: process.env.OWNER_EMAIL,
         subject: "🚨 Scam report on QuillHive — needs review",
-        html: `<p>A user reported ${req.body.targetType} #${req.body.targetId} for scam/fraud.</p><p>Details: ${details || "No additional details provided."}</p><p><a href="${process.env.APP_URL ?? ""}/admin">Review now →</a></p>`,
+        html: `<p>A user reported ${escapeHtmlText(req.body.targetType)} #${escapeHtmlText(req.body.targetId)} for scam/fraud.</p><p>Details: ${escapeHtmlText(details || "No additional details provided.")}</p><p><a href="${escapeHtmlAttr(`${getAppUrl()}/admin`)}">Review now →</a></p>`,
         text: `A user reported ${req.body.targetType} #${req.body.targetId} for scam/fraud. Details: ${details || "No additional details provided."}`,
       });
     }

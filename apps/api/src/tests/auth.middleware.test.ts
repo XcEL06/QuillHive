@@ -129,7 +129,7 @@ describe("requireAdmin middleware", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it.each(["moderator", "admin", "super_admin"])("allows %s", async (role) => {
+  it.each(["admin", "super_admin"])("allows %s", async (role) => {
     dbMocks.user.role = role;
     const { requireAdmin } = await import("../middleware/admin");
     const req = { headers: { authorization: "Bearer valid-token" } } as unknown as Request;
@@ -245,6 +245,34 @@ describe("validateBearerTokenState middleware", () => {
     expect(next).toHaveBeenCalledOnce();
   });
 
+  it("blocks banned users from writes but allows reads and logout", async () => {
+    dbMocks.user.isBanned = true;
+    dbMocks.user.bannedUntil = null;
+    dbMocks.user.banReason = "Spam";
+    const { validateBearerTokenState } = await import("../middleware/admin");
+
+    const writeReq = { method: "POST", path: "/posts", headers: { authorization: "Bearer <redacted>" } } as unknown as Request;
+    const writeRes = { status: vi.fn().mockReturnThis(), json: vi.fn().mockReturnThis() } as unknown as Response;
+    const writeNext = vi.fn() as NextFunction;
+    await validateBearerTokenState(writeReq, writeRes, writeNext);
+    expect(writeRes.status).toHaveBeenCalledWith(403);
+    expect(writeNext).not.toHaveBeenCalled();
+
+    const readReq = { method: "GET", path: "/posts", headers: { authorization: "Bearer <redacted>" } } as unknown as Request;
+    const readRes = { status: vi.fn().mockReturnThis(), json: vi.fn().mockReturnThis() } as unknown as Response;
+    const readNext = vi.fn() as NextFunction;
+    await validateBearerTokenState(readReq, readRes, readNext);
+    expect(readNext).toHaveBeenCalledOnce();
+
+    const logoutReq = { method: "POST", path: "/auth/logout", headers: { authorization: "Bearer <redacted>" } } as unknown as Request;
+    const logoutRes = { status: vi.fn().mockReturnThis(), json: vi.fn().mockReturnThis() } as unknown as Response;
+    const logoutNext = vi.fn() as NextFunction;
+    await validateBearerTokenState(logoutReq, logoutRes, logoutNext);
+    expect(logoutNext).toHaveBeenCalledOnce();
+    dbMocks.user.isBanned = false;
+    dbMocks.user.banReason = null;
+  });
+
   it("strips access tokens belonging to revoked device sessions before direct-token handlers", async () => {
     authMocks.isSessionActive.mockResolvedValue(false);
     const { validateBearerTokenState } = await import("../middleware/admin");
@@ -255,5 +283,34 @@ describe("validateBearerTokenState middleware", () => {
     await validateBearerTokenState(req, res, next);
     expect(req.headers.authorization).toBeUndefined();
     expect(next).toHaveBeenCalledOnce();
+  });
+});
+
+describe("moderator vs admin separation", () => {
+  beforeEach(() => {
+    authMocks.getSessionUserId.mockReturnValue(1);
+    authMocks.getSessionAuthVersion.mockReturnValue(0);
+    authMocks.isSessionActive.mockResolvedValue(true);
+    authMocks.isTokenBlacklisted.mockResolvedValue(false);
+    dbMocks.user.isBanned = false;
+    dbMocks.user.bannedUntil = null;
+    dbMocks.user.banReason = null;
+    dbMocks.user.authVersion = 0;
+  });
+
+  it("moderators do not pass requireAdmin but pass requireModeratorOrAdmin", async () => {
+    dbMocks.user.role = "moderator";
+    const { requireAdmin, requireModeratorOrAdmin } = await import("../middleware/admin");
+    const req = { headers: { authorization: "Bearer <redacted>" } } as unknown as Request;
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn().mockReturnThis() } as unknown as Response;
+    const next = vi.fn() as NextFunction;
+    await requireAdmin(req, res, next);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+
+    const res2 = { status: vi.fn().mockReturnThis(), json: vi.fn().mockReturnThis() } as unknown as Response;
+    const next2 = vi.fn() as NextFunction;
+    await requireModeratorOrAdmin(req, res2, next2);
+    expect(next2).toHaveBeenCalledOnce();
   });
 });

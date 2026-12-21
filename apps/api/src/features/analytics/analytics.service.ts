@@ -4,15 +4,14 @@ import { db } from "@workspace/db";
 import { commentsTable, followsTable, likesTable, postViewsTable, postsTable, readingProgressTable, usersTable } from "@workspace/db/schema";
 import { and, count, eq, gte, inArray, sql, desc } from "drizzle-orm";
 import { emitToPost } from "../../lib/socket";
+import { getClientIp } from "../../lib/clientIp";
 
 function hashIp(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
 function getIp(req: Request): string {
-  const forwarded = req.headers["x-forwarded-for"];
-  if (typeof forwarded === "string" && forwarded.length > 0) return forwarded.split(",")[0].trim();
-  return req.ip || req.socket.remoteAddress || "unknown";
+  return getClientIp(req);
 }
 
 function numberValue(value: unknown): number {

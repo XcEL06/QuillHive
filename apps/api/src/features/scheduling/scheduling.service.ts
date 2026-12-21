@@ -1,5 +1,6 @@
 import { db } from "@workspace/db";
-import { postsTable, usersTable, boostRequestsTable, jobsTable } from "@workspace/db/schema";
+import { appUrl as getAppUrl } from "../../lib/appUrl";
+import { postsTable, usersTable, boostRequestsTable, jobsTable, systemSettingsTable, adCampaignsTable, creatorPaymentTransactionsTable, commissionRequestsTable, opportunityApplicationsTable } from "@workspace/db/schema";
 import { and, eq, lte, isNotNull, lt, isNull, or, inArray, sql } from "drizzle-orm";
 import { logger } from "../../lib/logger";
 import { runScheduledJob } from "./scheduledJobRunner";
@@ -8,6 +9,156 @@ import { expireHighlights } from "../highlights/highlights.routes";
 import { SPARK_LIFETIME_MS } from "../posts/postExpiry";
 import { getWeeklyDigestIntervalMs } from "../email/emailSendGuard";
 import { DEFAULT_OPPORTUNITY_LIFETIME_MS } from "../creator-economy/opportunityWorkflow";
+
+/**
+ * Persisted last-run claim for interval jobs. In-memory timestamps meant
+ * every restart re-ran daily/weekly jobs (duplicate emails/notifications).
+ * The claim is atomic: an advisory lock serializes claimants, and the
+ * last-run time lives in system_settings so it survives restarts and is
+ * shared across instances.
+ */
+export async function claimScheduledRun(
+  jobName: string,
+  intervalMs: number,
+  now = new Date(),
+): Promise<boolean> {
+  const key = `cron:last:${jobName}`;
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key}))`);
+    const [row] = await tx.select().from(systemSettingsTable)
+      .where(eq(systemSettingsTable.key, key));
+    const lastRun = row ? new Date(row.value) : null;
+    if (lastRun && !Number.isNaN(lastRun.getTime()) && now.getTime() - lastRun.getTime() < intervalMs) {
+      return false;
+    }
+    await tx.insert(systemSettingsTable)
+      .values({ key, value: now.toISOString(), updatedAt: now })
+      .onConflictDoUpdate({
+        target: systemSettingsTable.key,
+        set: { value: now.toISOString(), updatedAt: now },
+      });
+    return true;
+  });
+}
+
+async function runIfDue(jobName: string, intervalMs: number, job: () => Promise<unknown>): Promise<void> {
+  try {
+    if (await claimScheduledRun(jobName, intervalMs)) {
+      await runScheduledJob(jobName, job);
+    }
+  } catch (err) {
+    logger.warn({ err, jobName }, "interval job claim/run failed");
+  }
+}
+
+/**
+ * Cleanup: expired ad campaigns, stale pending payments, stale pending
+ * applications/commissions. Paid-but-unfinished items are never deleted.
+ */
+export async function cleanupStaleMoneyAndWorkspace(now = new Date()): Promise<void> {
+  const { notify } = await import("../notifications/notification.service");
+
+  // Ads past their end date complete (paused ads keep their shifted end).
+  const expiredAds = await db.update(adCampaignsTable)
+    .set({ status: "completed", updatedAt: now })
+    .where(and(
+      eq(adCampaignsTable.status, "active"),
+      lt(adCampaignsTable.endsAt, now),
+    ))
+    .returning({ id: adCampaignsTable.id, advertiserId: adCampaignsTable.advertiserId, headline: adCampaignsTable.headline });
+  for (const ad of expiredAds) {
+    await notify({
+      userId: ad.advertiserId,
+      type: "system",
+      title: "Your ad finished",
+      message: `"${ad.headline}" reached its end date and has completed.`,
+      url: "/ads",
+    }).catch(() => {});
+  }
+
+  // Unpaid ad/boost checkouts older than 30 days expire.
+  const staleCheckoutCutoff = new Date(now.getTime() - 30 * 24 * 60 * 60_000);
+  await db.update(adCampaignsTable)
+    .set({ status: "expired", updatedAt: now })
+    .where(and(eq(adCampaignsTable.status, "pending_payment"), lt(adCampaignsTable.createdAt, staleCheckoutCutoff)));
+  await db.update(boostRequestsTable)
+    .set({ status: "expired" })
+    .where(and(eq(boostRequestsTable.status, "pending_payment"), lt(boostRequestsTable.createdAt, staleCheckoutCutoff)));
+
+  // Service payments pending for over 7 days fail; their commission can be
+  // re-initiated from the listing.
+  const stalePaymentCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60_000);
+  const stalePayments = await db.update(creatorPaymentTransactionsTable)
+    .set({ status: "failed" })
+    .where(and(
+      eq(creatorPaymentTransactionsTable.status, "pending"),
+      lt(creatorPaymentTransactionsTable.createdAt, stalePaymentCutoff),
+    ))
+    .returning({ commissionRequestId: creatorPaymentTransactionsTable.commissionRequestId });
+  for (const payment of stalePayments) {
+    if (!payment.commissionRequestId) continue;
+    // Only fail the commission if no other reference is still payable/paid.
+    const siblings = await db.select({ status: creatorPaymentTransactionsTable.status })
+      .from(creatorPaymentTransactionsTable)
+      .where(eq(creatorPaymentTransactionsTable.commissionRequestId, payment.commissionRequestId));
+    if (siblings.every((row) => row.status === "failed")) {
+      await db.update(commissionRequestsTable)
+        .set({ status: "payment_failed", updatedAt: now })
+        .where(and(
+          eq(commissionRequestsTable.id, payment.commissionRequestId),
+          eq(commissionRequestsTable.status, "payment_pending"),
+        ));
+    }
+  }
+
+  // Commissions past their deadline expire.
+  const expiredCommissions = await db.update(commissionRequestsTable)
+    .set({ status: "expired", updatedAt: now })
+    .where(and(
+      inArray(commissionRequestsTable.status, ["pending", "counter_offered"]),
+      lt(commissionRequestsTable.deadline, now),
+    ))
+    .returning({ id: commissionRequestsTable.id, fromUserId: commissionRequestsTable.fromUserId, toCreatorId: commissionRequestsTable.toCreatorId, title: commissionRequestsTable.title });
+  for (const commission of expiredCommissions) {
+    for (const userId of [commission.fromUserId, commission.toCreatorId]) {
+      await notify({
+        userId,
+        type: "system",
+        title: "Commission expired",
+        message: `Commission "${commission.title.slice(0, 60)}" expired without a response.`,
+        url: "/workspace?tab=collaborate",
+      }).catch(() => {});
+    }
+  }
+
+  // Applications pending for over 30 days are cancelled so applicants are
+  // not left waiting forever (they may re-apply).
+  const staleApplications = await db.update(opportunityApplicationsTable)
+    .set({ status: "cancelled", updatedAt: now })
+    .where(and(
+      eq(opportunityApplicationsTable.status, "pending"),
+      lt(opportunityApplicationsTable.createdAt, staleCheckoutCutoff),
+    ))
+    .returning({ id: opportunityApplicationsTable.id, applicantId: opportunityApplicationsTable.applicantId });
+  for (const application of staleApplications) {
+    await notify({
+      userId: application.applicantId,
+      type: "system",
+      title: "Application closed",
+      message: "An application you sent received no response for 30 days and was closed. You can apply again if the opportunity is still open.",
+      url: "/workspace",
+    }).catch(() => {});
+  }
+
+  if (expiredAds.length || stalePayments.length || expiredCommissions.length || staleApplications.length) {
+    logger.info({
+      expiredAds: expiredAds.length,
+      stalePayments: stalePayments.length,
+      expiredCommissions: expiredCommissions.length,
+      staleApplications: staleApplications.length,
+    }, "money/workspace cleanup complete");
+  }
+}
 
 export async function publishDuePosts(): Promise<void> {
   try {
@@ -247,14 +398,6 @@ let schedulingTimer: ReturnType<typeof setInterval> | null = null;
 let digestTimer: ReturnType<typeof setInterval> | null = null;
 let highlightTimer: ReturnType<typeof setInterval> | null = null;
 let draftReminderTimer: ReturnType<typeof setInterval> | null = null;
-let lastDraftReminder = 0;
-let lastAffinityUpdate = 0;
-let lastWeeklyDigest = 0;
-let lastDormantNudge = 0;
-let lastChallengeReminder = 0;
-let lastProfileViewNotif = 0;
-let lastSparkExpiry = 0;
-let lastBirthdayRunHour = -1;
 
 export async function sendDraftReminders(): Promise<void> {
   try {
@@ -570,7 +713,7 @@ async function sendNurtureEmails(): Promise<void> {
   const { getEmailUnsubscribeUrl } = await import("../email/email.service");
   const { sendEmailOncePerPeriod } = await import("../email/emailSendGuard");
 
-  const appUrl = (process.env.PUBLIC_APP_URL || process.env.APP_URL || "http://localhost:5173").replace(/\/$/, "");
+  const appUrl = getAppUrl();
   let sent = 0;
 
   // Day 3 nurture - created 3 days ago (±30 min window)
@@ -824,89 +967,6 @@ async function sendProfileViewNotifications(): Promise<void> {
   }
 }
 
-async function sendChallengeDeadlineReminders(): Promise<void> {
-  try {
-    const { challengesTable, challengeSubmissionsTable, usersTable: _usersTable } =
-      await import("@workspace/db/schema");
-    const { notificationsTable: notifs } = await import("@workspace/db/schema");
-    const { and: _and, eq: _eq, gt: _gt, lt: _lt } = await import("drizzle-orm");
-    const { notify } = await import("../notifications/notification.service");
-
-    const in24h = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    const in25h = new Date(Date.now() + 25 * 60 * 60 * 1000);
-
-    const closingChallenges = await db
-      .select({ id: challengesTable.id, title: challengesTable.title })
-      .from(challengesTable)
-      .where(_and(
-        _eq(challengesTable.isActive, true),
-        _gt(challengesTable.endsAt, in24h),
-        _lt(challengesTable.endsAt, in25h)
-      ));
-
-    for (const challenge of closingChallenges) {
-      const eligibleUsers = await db
-        .select({ id: _usersTable.id })
-        .from(_usersTable)
-        .where(_and(_eq(_usersTable.isDeleted, false), _eq(_usersTable.isBanned, false)))
-        .limit(500);
-
-      for (const u of eligibleUsers) {
-        const checkedAt = new Date();
-        const currentIn24h = new Date(checkedAt.getTime() + 24 * 60 * 60 * 1000);
-        const currentIn25h = new Date(checkedAt.getTime() + 25 * 60 * 60 * 1000);
-        const [eligible] = await db
-          .select({ id: _usersTable.id, title: challengesTable.title })
-          .from(_usersTable)
-          .innerJoin(challengesTable, _eq(challengesTable.id, challenge.id))
-          .where(_and(
-            _eq(_usersTable.id, u.id),
-            _eq(_usersTable.isDeleted, false),
-            _eq(_usersTable.isBanned, false),
-            _eq(challengesTable.isActive, true),
-            _gt(challengesTable.endsAt, currentIn24h),
-            _lt(challengesTable.endsAt, currentIn25h),
-          ))
-          .limit(1);
-        if (!eligible) continue;
-
-        const [submission] = await db
-          .select({ userId: challengeSubmissionsTable.userId })
-          .from(challengeSubmissionsTable)
-          .where(_and(
-            _eq(challengeSubmissionsTable.challengeId, challenge.id),
-            _eq(challengeSubmissionsTable.userId, u.id),
-          ))
-          .limit(1);
-        if (submission) continue;
-
-        const url = `/challenges/${challenge.id}`;
-        const [existingNotification] = await db
-          .select({ id: notifs.id })
-          .from(notifs)
-          .where(_and(
-            _eq(notifs.userId, u.id),
-            _eq(notifs.type, "system"),
-            _eq(notifs.url, url),
-          ))
-          .limit(1);
-        if (existingNotification) continue;
-
-        await notify({
-          userId: u.id,
-          type: "system",
-          title: `⏰ Last 24 hours - "${eligible.title}"`,
-          message: `The ${eligible.title} challenge closes tomorrow. Submit your entry before it ends.`,
-          url,
-        });
-      }
-      logger.info({ challengeId: challenge.id, title: challenge.title }, "Challenge deadline reminders sent");
-    }
-  } catch (err) {
-    logger.warn({ err }, "sendChallengeDeadlineReminders attempt failed");
-    throw err;
-  }
-}
 
 export async function runScheduledModerationRules(): Promise<void> {
   try {
@@ -958,60 +1018,40 @@ export function startScheduling(): void {
       fetch(`${process.env.API_URL}/api/healthz`).catch(() => {});
     }, 4 * 60 * 1000);
   }
+  const HOUR = 60 * 60_000;
+  const DAY = 24 * HOUR;
   schedulingTimer = setInterval(() => {
     scheduleJob("publishDuePosts", publishDuePosts);
     scheduleJob("expireBoostCampaigns", expireBoostCampaigns);
     scheduleJob("expireOpportunities", expireOpportunities);
-    const now = Date.now();
-    if (now - lastSparkExpiry > 60 * 60 * 1000) {
-      lastSparkExpiry = now;
-    }
-    if (now - lastDraftReminder > 12 * 60 * 60 * 1000) {
-      lastDraftReminder = now;
-      scheduleJob("sendDraftReminders", sendDraftReminders);
-    }
-    if (now - lastAffinityUpdate > 24 * 60 * 60 * 1000) {
-      lastAffinityUpdate = now;
-      scheduleJob("updateUserTopicAffinity", updateUserTopicAffinity);
-    }
-    if (now - lastWeeklyDigest > weeklyDigestIntervalMs) {
-      lastWeeklyDigest = now;
-      scheduleJob("sendWeeklyCreatorDigests", sendWeeklyCreatorDigests);
-    }
-    if (now - lastDormantNudge > 24 * 60 * 60 * 1000) {
-      lastDormantNudge = now;
-      scheduleJob("notifyDormantUsers", notifyDormantUsers);
-      scheduleJob("sendNurtureEmails", sendNurtureEmails);
-      scheduleJob("sendOpportunityNotifications", sendOpportunityNotifications);
-      scheduleJob("runScheduledModerationRules", runScheduledModerationRules);
-    }
-    // Challenge deadline reminders - checked hourly (24-25h window prevents duplicates)
-    if (now - lastChallengeReminder > 60 * 60 * 1000) {
-      lastChallengeReminder = now;
-      scheduleJob("sendChallengeDeadlineReminders", sendChallengeDeadlineReminders);
-    }
-    // Profile view notifications - weekly (7-day guard)
-    if (now - lastProfileViewNotif > 7 * 24 * 60 * 60 * 1000) {
-      lastProfileViewNotif = now;
-      scheduleJob("sendProfileViewNotifications", sendProfileViewNotifications);
-    }
-    const birthdayRunHour = Math.floor(now / (60 * 60 * 1000));
-    if (birthdayRunHour !== lastBirthdayRunHour) {
-      lastBirthdayRunHour = birthdayRunHour;
-      scheduleJob("sendBirthdayNotifications", sendBirthdayNotifications);
-    }
+    // Spark expiry was previously only timestamped, never run.
+    void runIfDue("expireOldSparks", HOUR, expireOldSparks);
+    void runIfDue("cleanupStaleMoneyAndWorkspace", HOUR, () => cleanupStaleMoneyAndWorkspace());
+    void runIfDue("sendDraftReminders", 12 * HOUR, sendDraftReminders);
+    void runIfDue("updateUserTopicAffinity", DAY, updateUserTopicAffinity);
+    void runIfDue("sendWeeklyCreatorDigests", weeklyDigestIntervalMs, sendWeeklyCreatorDigests);
+    void runIfDue("notifyDormantUsers", DAY, notifyDormantUsers);
+    void runIfDue("sendNurtureEmails", DAY, sendNurtureEmails);
+    void runIfDue("sendOpportunityNotifications", DAY, sendOpportunityNotifications);
+    void runIfDue("runScheduledModerationRules", DAY, runScheduledModerationRules);
+    void runIfDue("sendProfileViewNotifications", 7 * DAY, sendProfileViewNotifications);
+    void runIfDue("sendBirthdayNotifications", HOUR, () => sendBirthdayNotifications());
   }, 60_000);
   scheduleJob("publishDuePosts", publishDuePosts);
   scheduleJob("expireOpportunities", expireOpportunities);
+  void runIfDue("expireOldSparks", HOUR, expireOldSparks);
+  void runIfDue("cleanupStaleMoneyAndWorkspace", HOUR, () => cleanupStaleMoneyAndWorkspace());
 
-  const WEEK_MS = weeklyDigestIntervalMs;
-  digestTimer = setInterval(() => { scheduleJob("sendWeeklyDigests", sendWeeklyDigests); }, WEEK_MS);
+  // Weekly digest queueing shares the persisted claim so restarts and the
+  // in-loop weekly job cannot double-send.
+  digestTimer = setInterval(() => {
+    void runIfDue("sendWeeklyDigests", weeklyDigestIntervalMs, sendWeeklyDigests);
+  }, Math.min(weeklyDigestIntervalMs, DAY));
 
-  // Highlight cleanup every 5 minutes
   highlightTimer = setInterval(() => { scheduleJob("expireHighlights", async () => { await expireHighlights(); }); }, 5 * 60_000);
   scheduleJob("expireHighlights", async () => { await expireHighlights(); });
 
-  logger.info("Scheduling service started (60s poll, 5m highlights, weekly digest, draft reminders, streak nudges)");
+  logger.info("Scheduling service started (60s poll, persisted daily/weekly claims, spark expiry, money cleanup)");
 }
 
 export function stopScheduling(): void {

@@ -30,7 +30,7 @@ export async function loadCurrentUser(req: Request): Promise<User | null> {
   if (await isTokenBlacklisted(token)) return null;
   if (!(await isSessionActive(token, userId))) return null;
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
-  if (!user || getSessionAuthVersion(token) !== user.authVersion) return null;
+  if (!user || user.isDeleted || getSessionAuthVersion(token) !== user.authVersion) return null;
   (req as Partial<AuthenticatedRequest>).currentUser = user;
   return user;
 }

@@ -10,6 +10,7 @@ import {
 } from "@workspace/db/schema";
 import { eq, desc, and, sql, gt, isNull, lte, or, inArray } from "drizzle-orm";
 import { getSessionUserId } from "../../lib/auth";
+import { parseLimit } from "../../lib/pagination";
 import { enrichPost } from "../posts/post.service";
 import { calculateRankingScore } from "../posts/ranking.service";
 import { visiblePostExpiryCondition } from "../posts/postExpiry";
@@ -41,7 +42,7 @@ topicsRouter.get("/", async (req, res) => {
 });
 
 topicsRouter.get("/trending", async (req, res) => {
-  const limit = parseInt(req.query.limit as string) || 15;
+  const limit = parseLimit(req.query.limit, { defaultLimit: 15, maxLimit: 50 });
   const topics = await db
     .select()
     .from(topicsTable)

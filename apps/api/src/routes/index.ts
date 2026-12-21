@@ -31,7 +31,6 @@ import { seriesRouter } from "../features/series/series.routes";
 import { seriesNavRouter } from "../features/series/seriesNav.routes";
 import { strikesRouter } from "../features/strikes/strikes.routes";
 import { groupAdminRouter } from "../features/groups/groupAdmin.routes";
-import { collectionsRouter } from "../features/collections/collections.routes";
 import { incomeRouter } from "../features/income/income.routes";
 import { embedRouter } from "../features/embed/embed.routes";
 import { twofaRouter } from "../features/twofa/twofa.routes";
@@ -54,7 +53,6 @@ import { passkeyRouter } from "../features/auth/passkey.routes";
 import { oauthRouter } from "../features/auth/oauth.routes";
 import { privacyRouter } from "../features/profiles/privacy.routes";
 import { originalityRouter } from "../features/safety/originality.routes";
-import { challengesRouter } from "../features/challenges/challenges.routes";
 import { boostRouter } from "../features/boost/boost.routes";
 import { adsRouter } from "../features/ads/ad.routes";
 import { libraryRouter } from "../features/library/library.routes";
@@ -112,7 +110,7 @@ router.use("/series", requireFeatureFlag("series_enabled"), seriesRouter);
 router.use("/posts", requireFeatureFlag("series_enabled"), seriesNavRouter);
 router.use("/strikes", strikesRouter);
 router.use("/groups", groupAdminRouter);
-router.use("/collections", requireFeatureFlag("collections_enabled"), collectionsRouter);
+// Challenges/Collections were removed as product surfaces (routes + tables dropped).
 router.use("/income", incomeRouter);
 router.use("/embed", requireFeatureFlag("embed_enabled"), embedRouter);
 router.use("/auth/2fa", twofaRouter);
@@ -169,9 +167,6 @@ router.use("/users/me/privacy", privacyRouter);
 
 // Plagiarism / originality (author-only)
 router.use(originalityRouter);
-
-// Writing challenges / prompts
-router.use("/challenges", challengesRouter);
 
 // Post boost requests
 router.use("/boost", boostRouter);

@@ -1,5 +1,6 @@
-import { and, eq, ne, or, sql } from "drizzle-orm";
+import { and, eq, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { postsTable } from "@workspace/db/schema";
+import { visiblePostExpiryCondition } from "./postExpiry";
 
 export type SparkVisibility = "public" | "followers" | "private";
 
@@ -78,4 +79,48 @@ export function postVisibilityCondition(viewerId: number | null, isSuperAdmin = 
       )`;
   const audienceVisibility = or(sql`${postsTable.groupId} IS NOT NULL`, authorAudienceVisibility)!;
   return and(postTypeVisibility, groupVisibility, audienceVisibility)!;
+}
+/**
+ * The full main-read-path condition for a viewer: published (or own
+ * draft), not deleted/archived, not expired, and audience-visible.
+ * Quote rendering and any surface embedding another post must use this
+ * so non-visible content never leaks through a visible wrapper post.
+ */
+export function accessiblePostCondition(viewerId: number | null) {
+  return and(
+    eq(postsTable.isDeleted, false),
+    eq(postsTable.isArchived, false),
+    or(
+      eq(postsTable.isPublished, true),
+      viewerId != null ? eq(postsTable.authorId, viewerId) : sql`false`,
+    ),
+    visiblePostExpiryCondition(),
+    postVisibilityCondition(viewerId),
+  )!;
+}
+
+/**
+ * Public-only condition for unauthenticated distribution surfaces (RSS,
+ * sitemap, embed/OG, public API, discovery rails). Stricter than the
+ * main read path: no drafts, followers/private Sparks, private-group or
+ * private-profile posts, distribution-limited or moderation-hidden
+ * posts, future-scheduled posts, or posts by banned/deleted authors.
+ */
+export function publicPostCondition() {
+  return and(
+    eq(postsTable.isPublished, true),
+    eq(postsTable.isDeleted, false),
+    eq(postsTable.isArchived, false),
+    eq(postsTable.distributionLimited, false),
+    isNull(postsTable.moderationHiddenAt),
+    or(isNull(postsTable.scheduledAt), lte(postsTable.scheduledAt, new Date())),
+    visiblePostExpiryCondition(),
+    postVisibilityCondition(null),
+    sql`EXISTS (
+      SELECT 1 FROM users public_author
+      WHERE public_author.id = ${postsTable.authorId}
+        AND public_author.is_banned = false
+        AND public_author.is_deleted = false
+    )`,
+  )!;
 }

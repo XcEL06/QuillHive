@@ -9,12 +9,13 @@ import {
 import { detectAnomalies, alertCooldownStatus, sendDailyDigest } from "../../lib/alertEngine";
 import { isEmailConfigured, ADMIN_EMAIL, sendAlertEmail } from "../../lib/emailAlerts";
 import { getCacheMetrics } from "../../lib/cache";
+import { parseLimit } from "../../lib/pagination";
 
 export const monitoringRouter: IRouter = Router();
 monitoringRouter.use(requireAdmin);
 
 monitoringRouter.get("/events", (req: Request, res: Response) => {
-  const limit = Math.min(Number(req.query["limit"]) || 100, 500);
+  const limit = parseLimit(req.query["limit"], { defaultLimit: 100, maxLimit: 500 });
   const type = (req.query["type"] as SystemEventType | undefined) || undefined;
   res.json({ events: getRecentEvents(limit, type) });
 });

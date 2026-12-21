@@ -8,11 +8,15 @@ import { getPublicAppUrl, sendEmail } from "../email/email.service";
 import { magicLinkEmailHtml, magicLinkEmailText } from "../email/email.templates";
 import { rateLimit } from "../../middleware/rateLimit";
 import { getUserAccountBanStatus, temporaryRestrictionResponse } from "../../lib/accountRestriction";
+import { getClientIp } from "../../lib/clientIp";
+import { logger } from "../../lib/logger";
+import { twoFactorChallengeBody, twoFactorRequired } from "../twofa/loginChallenge";
 
 export const magicLinkRouter = Router();
 
 // Rate limit magic link requests: max 5 per hour per IP to prevent spam
-const magicLinkLimit = rateLimit({ windowMs: 60 * 60_000, max: 5 });
+const magicLinkLimit = rateLimit({ windowMs: 60 * 60_000, max: 5, prefix: "magic-link-request" });
+const magicLinkConsumeLimit = rateLimit({ windowMs: 15 * 60_000, max: 30, prefix: "magic-link-consume" });
 
 const TOKEN_TTL_MS = 15 * 60 * 1000;
 
@@ -21,10 +25,7 @@ function hashToken(token: string): string {
 }
 
 function ipHash(req: Request): string | null {
-  const fwd = req.headers["x-forwarded-for"];
-  const ip = typeof fwd === "string" ? fwd.split(",")[0].trim() : req.ip || null;
-  if (!ip) return null;
-  return createHash("sha256").update(ip).digest("hex");
+  return createHash("sha256").update(getClientIp(req)).digest("hex");
 }
 
 magicLinkRouter.post("/request", magicLinkLimit, async (req, res: Response) => {
@@ -50,7 +51,7 @@ magicLinkRouter.post("/request", magicLinkLimit, async (req, res: Response) => {
       userAgent: (req.headers["user-agent"] || "").slice(0, 200),
     });
 
-    const url = `${getPublicAppUrl()}/auth/magic?token=${encodeURIComponent(token)}`;
+    const url = `${getPublicAppUrl()}/auth/magic?token=${token}`;
     const brand = process.env.BRAND_NAME || "QuillHive";
 
     const result = await sendEmail({
@@ -59,13 +60,14 @@ magicLinkRouter.post("/request", magicLinkLimit, async (req, res: Response) => {
       html: magicLinkEmailHtml({ link: url }),
       text: magicLinkEmailText({ link: url }),
     });
-    if (!result.ok && process.env.NODE_ENV === "production") {
-      return res.status(503).json({ error: result.error || "Email delivery is unavailable. Please try again later." });
+    if (!result.ok) {
+      // Never surface delivery failure to the caller: a 503 only for
+      // existing accounts is an account-enumeration oracle.
+      logger.warn({ reason: result.error }, "magic_link_email_unavailable");
     }
 
     if (process.env.NODE_ENV !== "production") {
-      // eslint-disable-next-line no-console
-      console.warn(`[magicLink] DEV ONLY - devLink generated for ${email}: ${url}`);
+      logger.warn(`[magicLink] DEV ONLY - devLink generated for ${email}: ${url}`);
       return res.json({ ok: true, devLink: url });
     }
   }
@@ -73,36 +75,40 @@ magicLinkRouter.post("/request", magicLinkLimit, async (req, res: Response) => {
   return res.json({ ok: true });
 });
 
-magicLinkRouter.post("/consume", async (req, res: Response) => {
+magicLinkRouter.post("/consume", magicLinkConsumeLimit, async (req, res: Response) => {
   const token = String(req.body?.token ?? "").trim();
   if (!token) return res.status(400).json({ error: "Token required" });
   const tokenHash = hashToken(token);
 
-  const [row] = await db.select()
-    .from(magicLinkTokensTable)
+  // Atomic single-use consume: the UPDATE only matches an unused,
+  // unexpired row, so two concurrent requests with the same token
+  // cannot both succeed (previously select-then-update raced).
+  const [row] = await db.update(magicLinkTokensTable)
+    .set({ usedAt: new Date() })
     .where(and(
       eq(magicLinkTokensTable.tokenHash, tokenHash),
       isNull(magicLinkTokensTable.usedAt),
       gt(magicLinkTokensTable.expiresAt, new Date()),
     ))
-    .limit(1);
+    .returning();
 
   if (!row) return res.status(400).json({ error: "Invalid or expired link" });
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.email, row.email)).limit(1);
-  if (!user) return res.status(400).json({ error: "Account not found" });
+  if (!user || user.isDeleted) return res.status(400).json({ error: "Invalid or expired link" });
   if (!user.emailVerified) return res.status(403).json({ error: "Please verify your email before using a magic link." });
   const banStatus = await getUserAccountBanStatus(user.id);
   if (banStatus?.kind === "temporary") return res.status(403).json(temporaryRestrictionResponse(banStatus.until, banStatus.reason));
   if (banStatus?.kind === "permanent") return res.status(403).json({ error: "Account banned", reason: banStatus.reason });
 
-  await db.update(magicLinkTokensTable)
-    .set({ usedAt: new Date() })
-    .where(eq(magicLinkTokensTable.id, row.id));
+  if (twoFactorRequired(user)) {
+    return res.status(202).json(twoFactorChallengeBody(user));
+  }
 
   const ua = (req.headers["user-agent"] || "").slice(0, 200);
   const tokens = await createAuthTokens(user.id, { userAgent: ua, ipHash: ipHash(req) ?? undefined });
 
-  const { passwordHash: _ph, twoFactorSecret: _tfa, ...safe } = user as any;
-  return res.json({ user: safe, ...tokens });
+  const { getUserWithCounts } = await import("../profiles/profile.service");
+  const safeUser = await getUserWithCounts(user.id, user.id);
+  return res.json({ user: safeUser, ...tokens });
 });

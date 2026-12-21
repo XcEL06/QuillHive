@@ -5,7 +5,12 @@ import {
   usersTable,
   notificationsTable,
   adminLogsTable,
+  behaviorEventsTable,
 } from "@workspace/db/schema";
+import { publicPostCondition } from "../posts/postVisibility";
+import { rateLimit } from "../../middleware/rateLimit";
+import { logger } from "../../lib/logger";
+import { getViewerId } from "../../lib/auth-types";
 import { eq, desc, and, inArray, sql, or } from "drizzle-orm";
 import { requireAuth, requireAdmin } from "../../middleware/admin";
 import { z } from "zod";
@@ -490,30 +495,34 @@ officialPostsRouter.get("/official-posts/analytics", requireAdmin, async (_req: 
 });
 
 // POST /posts/:id/cta-click - track CTA button clicks (public, no auth required)
-officialPublicRouter.post("/posts/:id/cta-click", async (req: Request, res: Response) => {
+officialPublicRouter.post("/posts/:id/cta-click", rateLimit({ windowMs: 60_000, max: 30, prefix: "official-cta-click" }), async (req: Request, res: Response) => {
   const id = Number(req.params["id"]);
   const ctaLabel = typeof req.body?.label === "string" ? req.body.label.slice(0, 80) : "unknown";
 
   if (!id) return res.status(400).json({ error: "Invalid id" });
 
-  // Best-effort: record as a share-click (re-using existing shareClickCount as proxy)
-  await db
+  // Only count clicks on publicly visible official posts.
+  const updated = await db
     .update(postsTable)
     .set({ shareClickCount: sql`${postsTable.shareClickCount} + 1` })
-    .where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true)))
-    .catch(() => {});
+    .where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true), publicPostCondition()))
+    .returning({ id: postsTable.id })
+    .catch((err) => {
+      logger.warn({ err, postId: id }, "official_cta_click_tracking_failed");
+      return [] as Array<{ id: number }>;
+    });
 
-  // Non-blocking behaviour event for audit trail
-  import("@workspace/db").then(({ db: _db }) =>
-    import("@workspace/db/schema").then(({ behaviorEventsTable }) =>
-      _db.insert(behaviorEventsTable).values({
-        userId: 0,
-        eventType: `official_cta_click:${ctaLabel}`,
-        severity: 0,
-        details: JSON.stringify({ postId: id, ctaLabel }),
-      }).catch(() => {}),
-    ),
-  ).catch(() => {});
+  // Behaviour event only for signed-in viewers: behavior_events.user_id
+  // is a FK to users, so the previous userId 0 insert always failed.
+  const viewerId = getViewerId(req);
+  if (updated.length > 0 && viewerId) {
+    void db.insert(behaviorEventsTable).values({
+      userId: viewerId,
+      eventType: `official_cta_click:${ctaLabel}`,
+      severity: 0,
+      details: JSON.stringify({ postId: id, ctaLabel }),
+    }).catch((err) => logger.warn({ err, postId: id }, "official_cta_behavior_event_failed"));
+  }
 
   return res.json({ ok: true });
 });
@@ -528,13 +537,7 @@ officialPublicRouter.get("/official/feed", async (req: Request, res: Response) =
     .where(
       and(
         eq(postsTable.isOfficialPost, true),
-        eq(postsTable.isPublished, true),
-        eq(postsTable.isDeleted, false),
-        eq(postsTable.distributionLimited, false),
-        or(
-          sql`${postsTable.scheduledAt} is null`,
-          sql`${postsTable.scheduledAt} <= now()`,
-        ),
+        publicPostCondition(),
       ),
     )
     .orderBy(desc(postsTable.officialPostPriority), desc(postsTable.createdAt))

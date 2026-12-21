@@ -6,6 +6,8 @@ import * as PostController from "./post.controller";
 import { preventSpam } from "../../middleware/abuseProtection";
 import { validateBody, validateParams, validateQuery } from "../../middleware/validate";
 import { optionalAuth, requireAuth } from "../../middleware/admin";
+import { requireFeatureFlag } from "../../middleware/featureFlag";
+import { rateLimit } from "../../middleware/rateLimit";
 import { db } from "@workspace/db";
 import { postsTable, usersTable, userTrustScoresTable } from "@workspace/db/schema";
 import { getSessionUserId } from "../../lib/auth";
@@ -134,7 +136,7 @@ postsRouter.post("/:id/comments", validateParams(idParamsSchema), preventSpam("c
 postsRouter.post("/:id/like", validateParams(idParamsSchema), PostController.likePost);
 postsRouter.get("/:id/curators", validateParams(idParamsSchema), PostController.getCurators);
 postsRouter.post("/:id/share", validateParams(idParamsSchema), PostController.sharePost);
-postsRouter.post("/:id/track-share", validateParams(idParamsSchema), PostController.trackShareClick);
+postsRouter.post("/:id/track-share", rateLimit({ windowMs: 60_000, max: 30, prefix: "track-share" }), validateParams(idParamsSchema), PostController.trackShareClick);
 postsRouter.post("/:id/repost", validateParams(idParamsSchema), PostController.repostPost);
 postsRouter.get("/:id/reposts", validateParams(idParamsSchema), PostController.getReposts);
 postsRouter.post("/:id/save", validateParams(idParamsSchema), PostController.savePost);
@@ -149,7 +151,7 @@ const abClickParamsSchema = z.object({
   id: z.coerce.number().int().positive(),
   variant: z.enum(["a", "b"]),
 });
-postsRouter.post("/:id/ab-click/:variant", validateParams(abClickParamsSchema), PostController.trackAbClick);
+postsRouter.post("/:id/ab-click/:variant", rateLimit({ windowMs: 60_000, max: 30, prefix: "ab-click" }), validateParams(abClickParamsSchema), PostController.trackAbClick);
 
 export const commentsRouter = Router();
 commentsRouter.get("/:id/replies", validateParams(commentIdParamsSchema), PostController.getCommentReplies);
@@ -166,4 +168,4 @@ const motionQuerySchema = z.object({
 export const feedRouter = Router();
 feedRouter.get("/feed", validateQuery(feedQuerySchema), PostController.getFeed);
 feedRouter.get("/feed/trending", validateQuery(trendingQuerySchema), PostController.getTrending);
-feedRouter.get("/feed/motion", validateQuery(motionQuerySchema), PostController.getMotion);
+feedRouter.get("/feed/motion", requireFeatureFlag("motion_enabled"), validateQuery(motionQuerySchema), PostController.getMotion);

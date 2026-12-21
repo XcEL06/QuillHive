@@ -12,13 +12,13 @@ import {
 } from "@workspace/db/schema";
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { getSessionUserId } from "../../lib/auth";
-import { requireAdmin, requirePermission } from "../../middleware/admin";
+import { requireModeratorOrAdmin, requirePermission } from "../../middleware/admin";
 import { updateUserTrustScore, getUserTrustScore } from "./trust.service";
 import { getUserReputationTimeline } from "./reputation.service";
 
 export const trustRouter = Router();
 export const adminTrustRouter = Router();
-adminTrustRouter.use(requireAdmin);
+adminTrustRouter.use(requireModeratorOrAdmin);
 
 function getViewerId(req: any): number | null {
   const auth = req.headers.authorization;
@@ -72,6 +72,13 @@ trustRouter.get("/timeline/:userId", async (req, res) => {
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   const targetId = parseInt(req.params.userId);
   if (isNaN(targetId)) return res.status(400).json({ error: "Invalid user id" });
+  // Reputation history is private: only the owner or staff may read it.
+  if (viewerId !== targetId) {
+    const [viewer] = await db.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, viewerId));
+    if (!viewer || !["moderator", "admin", "super_admin"].includes(viewer.role)) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+  }
   const timeline = await getUserReputationTimeline(targetId);
   return res.json(timeline);
 });
@@ -80,9 +87,18 @@ trustRouter.get("/:userId", async (req, res) => {
   const targetId = parseInt(req.params.userId);
   if (isNaN(targetId)) return res.status(400).json({ error: "Invalid user id" });
 
+  const viewerId = getViewerId(req);
   const score = await getUserTrustScore(targetId);
-  if (!score) return res.json({ tier: "restricted", userId: targetId, uti: 0, cvs: 0, bcs: 0, cts: 0, avgCis: 0, creatorLevel: "new_voice", visibilityMultiplier: 0.3 });
-
+  if (!score) {
+    return res.json(viewerId === targetId
+      ? { tier: "restricted", userId: targetId, uti: 0, cvs: 0, bcs: 0, cts: 0, avgCis: 0, creatorLevel: "new_voice", visibilityMultiplier: 0.3 }
+      : { tier: "restricted", userId: targetId, uti: 0, creatorLevel: "new_voice" });
+  }
+  if (viewerId !== targetId) {
+    // Public badge summary only; component scores and the visibility
+    // multiplier are the owner's business.
+    return res.json({ tier: score.tier, userId: targetId, uti: Math.round(score.uti), creatorLevel: score.creatorLevel ?? "new_voice" });
+  }
   return res.json({ tier: score.tier, userId: targetId, uti: Math.round(score.uti), cvs: score.cvs, bcs: score.bcs, cts: score.cts, avgCis: score.avgCis, creatorLevel: score.creatorLevel ?? "new_voice", visibilityMultiplier: score.visibilityMultiplier });
 });
 

@@ -2,13 +2,18 @@ import { Router } from "express";
 import { z } from "zod";
 import { db } from "@workspace/db";
 import { incomeLogsTable } from "@workspace/db/schema";
-import { eq, and, desc, gte, lte, sum, sql } from "drizzle-orm";
+import { eq, and, desc, gte, lte, sql, notInArray } from "drizzle-orm";
 import { requireAuth } from "../../middleware/admin";
 import { validateBody, validateParams, validateQuery } from "../../middleware/validate";
 import { requireCreatorIncomeEnabled } from "../../middleware/creatorIncome";
 
 export const incomeRouter = Router();
 incomeRouter.use(requireCreatorIncomeEnabled);
+
+// Legacy rows where platform revenue (boost/ad purchases by this user) was
+// logged as the user's income. They are spend, not income, and are excluded
+// from every income total.
+const PLATFORM_REVENUE_SOURCES = ["boost", "ad_campaign"];
 
 const createIncomeSchema = z.object({
   amount: z.number().positive(),
@@ -28,7 +33,10 @@ incomeRouter.get("/", requireAuth, validateQuery(z.object({
 })), async (req: any, res) => {
   const { year, month, limit, offset } = req.query;
 
-  const conditions = [eq(incomeLogsTable.userId, req.currentUser.id)];
+  const conditions: any[] = [
+    eq(incomeLogsTable.userId, req.currentUser.id),
+    notInArray(incomeLogsTable.source, PLATFORM_REVENUE_SOURCES),
+  ];
   if (year) {
     const start = new Date(year, (month ? month - 1 : 0), 1);
     const end = month ? new Date(year, month, 0, 23, 59, 59) : new Date(year, 11, 31, 23, 59, 59);
@@ -36,12 +44,26 @@ incomeRouter.get("/", requireAuth, validateQuery(z.object({
     conditions.push(lte(incomeLogsTable.date, end));
   }
 
-  const [rows, totalRow] = await Promise.all([
+  const [rows, totalRows] = await Promise.all([
     db.select().from(incomeLogsTable).where(and(...conditions)).orderBy(desc(incomeLogsTable.date)).limit(limit).offset(offset),
-    db.select({ total: sql<number>`COALESCE(SUM(${incomeLogsTable.amount}), 0)::numeric` }).from(incomeLogsTable).where(and(...conditions)),
+    // Per-currency totals: never sum different currencies into one number.
+    db.select({
+      currency: incomeLogsTable.currency,
+      totalCents: sql<number>`COALESCE(SUM(round(${incomeLogsTable.amount}::numeric * 100)), 0)::bigint`,
+    }).from(incomeLogsTable).where(and(...conditions)).groupBy(incomeLogsTable.currency),
   ]);
 
-  return res.json({ logs: rows, total: Number(totalRow[0]?.total ?? 0) });
+  const totalsByCurrency = totalRows.map((r) => ({
+    currency: r.currency.toUpperCase(),
+    totalCents: Number(r.totalCents),
+    total: Number(r.totalCents) / 100,
+  }));
+  return res.json({
+    logs: rows,
+    totalsByCurrency,
+    // Back-compat single total only when there is exactly one currency.
+    total: totalsByCurrency.length === 1 ? totalsByCurrency[0].total : 0,
+  });
 });
 
 incomeRouter.post("/", requireAuth, validateBody(createIncomeSchema), async (req: any, res) => {
@@ -65,24 +87,46 @@ incomeRouter.delete("/:id", requireAuth, validateParams(idParams), async (req: a
 
 incomeRouter.get("/summary", requireAuth, async (req: any, res) => {
   const currentYear = new Date().getFullYear();
+  const base = and(
+    eq(incomeLogsTable.userId, req.currentUser.id),
+    notInArray(incomeLogsTable.source, PLATFORM_REVENUE_SOURCES),
+    gte(incomeLogsTable.date, new Date(currentYear, 0, 1)),
+  );
   const monthlyRows = await db
     .select({
       month: sql<string>`to_char(${incomeLogsTable.date}, 'YYYY-MM')`,
-      total: sql<number>`COALESCE(SUM(${incomeLogsTable.amount}), 0)::numeric`,
+      currency: incomeLogsTable.currency,
+      totalCents: sql<number>`COALESCE(SUM(round(${incomeLogsTable.amount}::numeric * 100)), 0)::bigint`,
       count: sql<number>`COUNT(*)::int`,
     })
     .from(incomeLogsTable)
-    .where(and(eq(incomeLogsTable.userId, req.currentUser.id), gte(incomeLogsTable.date, new Date(currentYear, 0, 1))))
-    .groupBy(sql`to_char(${incomeLogsTable.date}, 'YYYY-MM')`)
+    .where(base)
+    .groupBy(sql`to_char(${incomeLogsTable.date}, 'YYYY-MM')`, incomeLogsTable.currency)
     .orderBy(sql`to_char(${incomeLogsTable.date}, 'YYYY-MM')`);
 
-  const [yearTotal] = await db
-    .select({ total: sql<number>`COALESCE(SUM(${incomeLogsTable.amount}), 0)::numeric` })
+  const yearRows = await db
+    .select({
+      currency: incomeLogsTable.currency,
+      totalCents: sql<number>`COALESCE(SUM(round(${incomeLogsTable.amount}::numeric * 100)), 0)::bigint`,
+    })
     .from(incomeLogsTable)
-    .where(and(eq(incomeLogsTable.userId, req.currentUser.id), gte(incomeLogsTable.date, new Date(currentYear, 0, 1))));
+    .where(base)
+    .groupBy(incomeLogsTable.currency);
 
+  const yearTotalsByCurrency = yearRows.map((r) => ({
+    currency: r.currency.toUpperCase(),
+    totalCents: Number(r.totalCents),
+    total: Number(r.totalCents) / 100,
+  }));
   return res.json({
-    yearTotal: Number(yearTotal?.total ?? 0),
-    monthly: monthlyRows.map(r => ({ month: r.month, total: Number(r.total), count: r.count })),
+    yearTotalsByCurrency,
+    yearTotal: yearTotalsByCurrency.length === 1 ? yearTotalsByCurrency[0].total : 0,
+    monthly: monthlyRows.map(r => ({
+      month: r.month,
+      currency: r.currency.toUpperCase(),
+      totalCents: Number(r.totalCents),
+      total: Number(r.totalCents) / 100,
+      count: r.count,
+    })),
   });
 });

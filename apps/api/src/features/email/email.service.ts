@@ -1,8 +1,10 @@
+import { getClientIp } from "../../lib/clientIp";
+import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import type { Request } from "express";
 import { db } from "@workspace/db";
 import { blockedEmailAttemptsTable, emailVerificationTokensTable, usersTable } from "@workspace/db/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 
 const disposableDomains = new Set([
   "10minutemail.com",
@@ -53,9 +55,7 @@ function normalizeEmail(email: string): string {
 }
 
 function getIpHash(req: Request): string {
-  const forwarded = req.headers["x-forwarded-for"];
-  const ip = typeof forwarded === "string" ? forwarded.split(",")[0].trim() : req.ip || req.socket.remoteAddress || "unknown";
-  return createHash("sha256").update(ip).digest("hex");
+  return createHash("sha256").update(getClientIp(req)).digest("hex");
 }
 
 function whitelistAllows(domain: string): boolean {
@@ -145,12 +145,17 @@ export async function createEmailVerification(userId: number) {
 }
 
 export async function verifyEmailToken(token: string) {
+  // Atomic single-use consume (select-then-update raced).
   const [row] = await db
-    .select()
-    .from(emailVerificationTokensTable)
-    .where(and(eq(emailVerificationTokensTable.tokenHash, hashToken(token)), isNull(emailVerificationTokensTable.usedAt)));
-  if (!row || row.expiresAt < new Date()) return null;
-  await db.update(emailVerificationTokensTable).set({ usedAt: new Date() }).where(eq(emailVerificationTokensTable.id, row.id));
+    .update(emailVerificationTokensTable)
+    .set({ usedAt: new Date() })
+    .where(and(
+      eq(emailVerificationTokensTable.tokenHash, hashToken(token)),
+      isNull(emailVerificationTokensTable.usedAt),
+      gt(emailVerificationTokensTable.expiresAt, new Date()),
+    ))
+    .returning();
+  if (!row) return null;
   const [user] = await db
     .update(usersTable)
     .set({ emailVerified: true, updatedAt: new Date() })
@@ -169,7 +174,7 @@ export interface SendEmailOptions {
 }
 
 export function getPublicAppUrl(): string {
-  return (process.env.PUBLIC_APP_URL || process.env.APP_URL || "http://localhost:5173").replace(/\/$/, "");
+  return getAppUrl();
 }
 
 /**

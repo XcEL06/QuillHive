@@ -19,12 +19,12 @@ export const adminExtensionsRouter: IRouter = Router();
 adminExtensionsRouter.use(requireAdmin);
 
 // Admin lists (include pending/inactive items so moderators can act on them)
-adminExtensionsRouter.get("/jobs", async (_req: Request, res: Response) => {
+adminExtensionsRouter.get("/jobs", requirePermission("manage_jobs"), async (_req: Request, res: Response) => {
   const rows = await db.select().from(jobsTable).orderBy(desc(jobsTable.createdAt)).limit(200);
   res.json({ jobs: rows });
 });
 
-adminExtensionsRouter.get("/groups", async (_req: Request, res: Response) => {
+adminExtensionsRouter.get("/groups", requirePermission("manage_groups"), async (_req: Request, res: Response) => {
   const rows = await db.select().from(groupsTable).orderBy(desc(groupsTable.createdAt)).limit(200);
   res.json({ groups: rows });
 });
@@ -33,9 +33,22 @@ adminExtensionsRouter.get("/groups", async (_req: Request, res: Response) => {
 adminExtensionsRouter.patch("/jobs/:id/approve", requirePermission("manage_jobs"), async (req: Request, res: Response) => {
   const adminId = (req as AuthedReq).currentUser.id;
   const id = Number(req.params["id"]);
-  await db.update(jobsTable).set({ isApproved: true, isActive: true, moderationStatus: "published" }).where(eq(jobsTable.id, id));
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const [job] = await db.update(jobsTable)
+    .set({ isApproved: true, isActive: true, moderationStatus: "published" })
+    .where(eq(jobsTable.id, id))
+    .returning({ authorId: jobsTable.authorId, title: jobsTable.title });
+  if (!job) return res.status(404).json({ error: "Job not found" });
   await audit(adminId, "job_approve", "job", id);
-  res.json({ ok: true });
+  const { notify } = await import("../notifications/notification.service");
+  await notify({
+    userId: job.authorId,
+    type: "system",
+    title: "Your listing is live",
+    message: `"${job.title.slice(0, 80)}" was approved and is now published in Workspace.`,
+    url: "/workspace",
+  }).catch(() => {});
+  return res.json({ ok: true });
 });
 
 adminExtensionsRouter.patch("/jobs/:id/feature", requirePermission("manage_jobs"), async (req: Request, res: Response) => {
@@ -50,9 +63,22 @@ adminExtensionsRouter.patch("/jobs/:id/feature", requirePermission("manage_jobs"
 adminExtensionsRouter.patch("/jobs/:id/reject", requirePermission("manage_jobs"), async (req: Request, res: Response) => {
   const adminId = (req as AuthedReq).currentUser.id;
   const id = Number(req.params["id"]);
-  await db.update(jobsTable).set({ isActive: false, isApproved: false, moderationStatus: "rejected" }).where(eq(jobsTable.id, id));
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const [job] = await db.update(jobsTable)
+    .set({ isActive: false, isApproved: false, moderationStatus: "rejected" })
+    .where(eq(jobsTable.id, id))
+    .returning({ authorId: jobsTable.authorId, title: jobsTable.title });
+  if (!job) return res.status(404).json({ error: "Job not found" });
   await audit(adminId, "job_reject", "job", id);
-  res.json({ ok: true });
+  const { notify } = await import("../notifications/notification.service");
+  await notify({
+    userId: job.authorId,
+    type: "system",
+    title: "Your listing was rejected",
+    message: `"${job.title.slice(0, 80)}" was rejected by an admin and is not published.`,
+    url: "/workspace",
+  }).catch(() => {});
+  return res.json({ ok: true });
 });
 
 // Posts - sponsor / unsponsor
@@ -123,7 +149,7 @@ adminExtensionsRouter.patch("/groups/:id/unpromote", requirePermission("manage_g
 });
 
 // Featured slots
-adminExtensionsRouter.get("/featured-slots", async (_req: Request, res: Response) => {
+adminExtensionsRouter.get("/featured-slots", requirePermission("manage_featured"), async (_req: Request, res: Response) => {
   const rows = await db.select().from(featuredSlotsTable).orderBy(desc(featuredSlotsTable.createdAt));
   res.json({ slots: rows });
 });

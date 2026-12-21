@@ -8,6 +8,7 @@ export interface FlwVerifyResult {
   currency: string;
   txRef: string;
   transactionId: number;
+  flwRef: string;
   meta: Record<string, string>;
 }
 
@@ -33,6 +34,7 @@ export async function verifyTransaction(transactionId: string | number): Promise
       amount: number;
       currency: string;
       tx_ref: string;
+      flw_ref?: string;
       meta?: Record<string, string>;
     };
   };
@@ -46,12 +48,18 @@ export async function verifyTransaction(transactionId: string | number): Promise
     currency: d.currency,
     txRef: d.tx_ref,
     transactionId: d.id,
+    flwRef: d.flw_ref ?? String(d.id),
     meta: d.meta ?? {},
   };
 }
 
-export function verifyWebhookSignature(rawBody: string, signature: string): boolean {
-  const secretHash = process.env.FLW_WEBHOOK_SECRET ?? process.env.FLW_ENCRYPTION_KEY;
+export function verifyWebhookSignature(_rawBody: string, signature: string): boolean {
+  // verif-hash is the dashboard secret hash verbatim, not an HMAC.
+  const secretHash =
+    process.env.FLUTTERWAVE_WEBHOOK_HASH ??
+    process.env.FLW_WEBHOOK_HASH ??
+    process.env.FLW_WEBHOOK_SECRET ??
+    process.env.FLUTTERWAVE_WEBHOOK_SECRET;
   if (!secretHash) return false;
   const signatureBuffer = Buffer.from(signature);
   const secretBuffer = Buffer.from(secretHash);
@@ -60,5 +68,6 @@ export function verifyWebhookSignature(rawBody: string, signature: string): bool
 }
 
 export function generateTxRef(prefix: string): string {
-  return `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
+  // 128 bits of entropy (was 32-bit + timestamp: collision/guess prone).
+  return `${prefix}-${crypto.randomBytes(16).toString("hex")}`;
 }

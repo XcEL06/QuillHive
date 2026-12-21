@@ -40,7 +40,7 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   }
 }
 
-type TokenType = "access" | "refresh";
+type TokenType = "access" | "refresh" | "two_factor";
 
 type TokenPayload = {
   sub: number;
@@ -117,8 +117,16 @@ export function createSession(userId: number): string {
 }
 
 export async function createAuthTokens(userId: number, meta?: { userAgent?: string; ipHash?: string }) {
-  const [user] = await db.select({ authVersion: usersTable.authVersion }).from(usersTable).where(eq(usersTable.id, userId));
-  if (!user) throw new Error("Cannot create auth tokens for a missing user");
+  const [user] = await db.select({
+    authVersion: usersTable.authVersion,
+    isBanned: usersTable.isBanned,
+    bannedUntil: usersTable.bannedUntil,
+    isDeleted: usersTable.isDeleted,
+  }).from(usersTable).where(eq(usersTable.id, userId));
+  if (!user || user.isDeleted) throw new Error("Cannot create auth tokens for a missing user");
+  if (user.isBanned && (!user.bannedUntil || user.bannedUntil.getTime() > Date.now())) {
+    throw new Error("Cannot create auth tokens for a banned user");
+  }
   const refreshToken = createJwt(userId, "refresh", REFRESH_TOKEN_TTL_SECONDS, user.authVersion);
 
   const refreshPayload = verifyJwtSync(refreshToken, "refresh");
@@ -146,8 +154,14 @@ export async function refreshSession(refreshToken: string, meta?: { userAgent?: 
   const payload = verifyJwtSync(refreshToken, "refresh");
   if (!payload) return null;
 
-  const [user] = await db.select({ authVersion: usersTable.authVersion }).from(usersTable).where(eq(usersTable.id, payload.sub));
-  if (!user || (payload.ver ?? 0) !== user.authVersion) return null;
+  const [user] = await db.select({
+    authVersion: usersTable.authVersion,
+    isBanned: usersTable.isBanned,
+    bannedUntil: usersTable.bannedUntil,
+    isDeleted: usersTable.isDeleted,
+  }).from(usersTable).where(eq(usersTable.id, payload.sub));
+  if (!user || user.isDeleted || (payload.ver ?? 0) !== user.authVersion) return null;
+  if (user.isBanned && (!user.bannedUntil || user.bannedUntil.getTime() > Date.now())) return null;
 
   const tokenHash = hashJti(payload.jti);
   const [session] = await db.delete(sessionsTable)
@@ -163,10 +177,18 @@ export async function refreshSession(refreshToken: string, meta?: { userAgent?: 
 }
 
 export async function destroySession(token: string): Promise<void> {
+  // Accept either token type: a refresh token identifies its session by
+  // jti, an access token by its sid claim (the refresh jti it was bound
+  // to). Previously an access token silently destroyed nothing, so
+  // logout without a refresh token in the body left the session alive.
   const refreshPayload = verifyJwtSync(token, "refresh");
   if (refreshPayload) {
-    const tokenHash = hashJti(refreshPayload.jti);
-    await db.delete(sessionsTable).where(eq(sessionsTable.tokenHash, tokenHash));
+    await db.delete(sessionsTable).where(eq(sessionsTable.tokenHash, hashJti(refreshPayload.jti)));
+    return;
+  }
+  const accessPayload = verifyJwtSync(token, "access");
+  if (accessPayload?.sid) {
+    await db.delete(sessionsTable).where(eq(sessionsTable.tokenHash, hashJti(accessPayload.sid)));
   }
 }
 
@@ -224,4 +246,24 @@ export async function isTokenBlacklisted(token: string): Promise<boolean> {
   } catch {
     return true;
   }
+}
+
+// ─── Two-factor login challenge tokens ───────────────────────────────────────
+// Issued after primary authentication (password / magic link / OAuth /
+// passkey) when the account has TOTP 2FA enabled. A challenge token is NOT
+// an access token: it carries typ "two_factor", lives 5 minutes, and can
+// only be exchanged (with a valid TOTP code) at POST /api/auth/2fa/login-verify.
+
+export const TWO_FACTOR_CHALLENGE_TTL_SECONDS = 5 * 60;
+
+export function createTwoFactorChallengeToken(userId: number, authVersion: number): string {
+  return createJwt(userId, "two_factor", TWO_FACTOR_CHALLENGE_TTL_SECONDS, authVersion);
+}
+
+export function verifyTwoFactorChallengeToken(
+  token: string,
+): { userId: number; authVersion: number; jti: string } | null {
+  const payload = verifyJwtSync(token, "two_factor");
+  if (!payload) return null;
+  return { userId: payload.sub, authVersion: payload.ver ?? 0, jti: payload.jti };
 }

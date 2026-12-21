@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { db } from "@workspace/db";
 import { supportTicketsTable, supportMessagesTable, usersTable } from "@workspace/db/schema";
-import { eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { validateBody } from "../../middleware/validate";
 import { rateLimit } from "../../middleware/rateLimit";
 import { logger } from "../../lib/logger";
@@ -11,7 +11,15 @@ import { notify } from "../notifications/notification.service";
 export const publicSupportRouter = Router();
 
 async function getSupportOwnerId(): Promise<number | null> {
-  const [owner] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.role, "super_admin")).limit(1);
+  const [owner] = await db.select({ id: usersTable.id }).from(usersTable)
+    .where(and(
+      eq(usersTable.role, "super_admin"),
+      eq(usersTable.isDeleted, false),
+      eq(usersTable.isBanned, false),
+      eq(usersTable.isOfficialAccount, false),
+    ))
+    .orderBy(asc(usersTable.id))
+    .limit(1);
   return owner?.id ?? null;
 }
 

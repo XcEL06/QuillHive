@@ -85,8 +85,8 @@ authRouter.post("/change-password", requireAuth, authStrictLimit, validateBody(z
   currentPassword: z.string().min(1).max(128),
   newPassword: z.string().min(8).max(128),
 })), Recovery.changePassword);
-authRouter.post("/logout", ProfileController.logout);
-authRouter.post("/refresh", validateBody(refreshSchema), ProfileController.refresh);
+authRouter.post("/logout", authStrictLimit, ProfileController.logout);
+authRouter.post("/refresh", rateLimit({ windowMs: 15 * 60_000, max: 120, prefix: "auth-refresh" }), validateBody(refreshSchema), ProfileController.refresh);
 authRouter.post("/verify-email", validateBody(verifyEmailSchema), ProfileController.verifyEmail);
 authRouter.post("/resend-verification", authStrictLimit, validateBody(z.object({ email: z.string().email().max(254) })), Recovery.resendVerification);
 authRouter.post("/forgot-password", authStrictLimit, validateBody(z.object({ email: z.string().email().max(254) })), Recovery.forgotPassword);

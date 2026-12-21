@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from "express";
+import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { db } from "@workspace/db";
 import {
   commentsTable,
@@ -39,7 +40,7 @@ async function getActivityCounts(userIds: number[]): Promise<Map<number, number>
 }
 
 function shareUrl(req: Request, code: string): string {
-  const origin = (process.env.APP_URL || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
+  const origin = getAppUrl();
   return `${origin}/signup?invite=${encodeURIComponent(code)}`;
 }
 

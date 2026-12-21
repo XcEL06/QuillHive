@@ -45,6 +45,8 @@ import { canViewProfile } from "./profileAccess.service";
 import { getUserAchievements } from "../achievements/achievement.service";
 import { getPortfolioItems } from "../gallery/gallery.service";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
+import { twoFactorChallengeBody, twoFactorRequired } from "../twofa/loginChallenge";
+import { getClientIp } from "../../lib/clientIp";
 
 function getViewerId(req: Request): number | null {
   const auth = req.headers.authorization;
@@ -202,7 +204,7 @@ export const register = async (req: Request, res: Response) => {
       type: "signup",
       userId: user.id,
       username: user.username,
-      ipMasked: maskIp((req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.ip),
+      ipMasked: maskIp(getClientIp(req)),
       country: loginMeta.country,
       source: referralSource || undefined,
     },
@@ -254,7 +256,7 @@ function trackLoginFailure(ip: string, email: string): number {
 export const login = async (req: Request, res: Response) => {
   const { email, password } = req.body;
   if (!email || !password) return res.status(400).json({ error: "Email and password are required" });
-  const rawIp = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.ip || "unknown";
+  const rawIp = getClientIp(req);
   const normalizedEmail = String(email).trim().toLowerCase();
   const failKey = `${rawIp}:${normalizedEmail}`;
 
@@ -338,6 +340,10 @@ export const login = async (req: Request, res: Response) => {
     });
   }
 
+  if (twoFactorRequired(user)) {
+    return res.status(202).json(twoFactorChallengeBody(user));
+  }
+
   const authTokens = await createAuthTokens(user.id, { userAgent: loginIntegrity.userAgent, ipHash: loginIntegrity.ipHash });
   const userWithCounts = await getUserWithCounts(user.id, null);
   emitEvent({
@@ -373,6 +379,10 @@ export const verifyLoginEmailCode = async (req: Request, res: Response) => {
         banReason: null,
         updatedAt: new Date(),
       }).where(eq(usersTable.id, user.id));
+      user.isBanned = false;
+      user.bannedAt = null;
+      user.bannedUntil = null;
+      user.banReason = null;
     }
   }
   if (!user || !user.emailVerified || user.isDeleted || user.isBanned || user.authVersion !== challenge.authVersion) {
@@ -380,6 +390,9 @@ export const verifyLoginEmailCode = async (req: Request, res: Response) => {
   }
 
   await acceptLoginIntegrity(user.id, challenge);
+  if (twoFactorRequired(user)) {
+    return res.status(202).json(twoFactorChallengeBody(user));
+  }
   const authTokens = await createAuthTokens(user.id, { userAgent: challenge.userAgent ?? undefined, ipHash: challenge.ipHash });
   const userWithCounts = await getUserWithCounts(user.id, null);
   emitEvent({
@@ -414,6 +427,9 @@ export const verifyEmail = async (req: Request, res: Response) => {
   if (loginIntegrity.integrityStatus === "unknown") {
     return res.status(503).json({ error: "Sign-in security checks are temporarily unavailable. Please try again." });
   }
+  if (twoFactorRequired(user)) {
+    return res.status(202).json({ ...twoFactorChallengeBody(user), message: "Email verified. Enter your authenticator code to finish signing in." });
+  }
   const authTokens = await createAuthTokens(user.id, { userAgent: loginIntegrity.userAgent, ipHash: loginIntegrity.ipHash });
   const userWithCounts = await getUserWithCounts(user.id, null);
   return res.json({ ...authTokens, user: userWithCounts, message: "Email verified successfully.", loginIntegrity: { status: loginIntegrity.integrityStatus, riskScore: loginIntegrity.riskScore } });
@@ -434,7 +450,7 @@ export const me = async (req: Request, res: Response) => {
 export const listUsers = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   const search = req.query.search as string | undefined;
-  const page = parseInt(req.query.page as string) || 1;
+  const page = Math.min(10_000, Math.max(1, parseInt(req.query.page as string) || 1));
   const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 30, 1), 100);
 
   let query = db.select().from(usersTable).$dynamic();
@@ -1326,8 +1342,8 @@ export const requestVerification = async (req: Request, res: Response) => {
 export const getMySavedPosts = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-  const page = parseInt(req.query.page as string) || 1;
-  const limit = parseInt(req.query.limit as string) || 20;
+  const page = Math.min(10_000, Math.max(1, parseInt(req.query.page as string) || 1));
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
 
   const savedRows = await db
     .select({ postId: savedPostsTable.postId })

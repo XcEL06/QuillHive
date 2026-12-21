@@ -11,6 +11,7 @@ import { z } from "zod";
 import { requireAuth } from "../../middleware/admin";
 import { sanitizeRichText } from "../../lib/sanitize";
 import { logger } from "../../lib/logger";
+import { parsePagination } from "../../lib/pagination";
 import { mediaUrlSchema } from "../uploads/upload.logic";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 
@@ -144,9 +145,10 @@ libraryRouter.get("/", async (req: Request, res: Response) => {
     featured,
   } = req.query as Record<string, string | undefined>;
 
-  const pageNum = Math.max(1, parseInt(page ?? "1"));
-  const limitNum = Math.min(50, parseInt(limit ?? "20"));
-  const offset = (pageNum - 1) * limitNum;
+  const { limit: limitNum, offset, page: pageNum } = parsePagination(
+    { page, limit },
+    { defaultLimit: 20, maxLimit: 50 },
+  );
 
   const conditions = [
     eq(libraryEntriesTable.isPublic, true),

@@ -1,10 +1,12 @@
 import { Router, type IRouter, type Request, type Response } from "express";
+import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { and, eq } from "drizzle-orm";
+import { safeHttpUrl } from "../../lib/htmlEscape";
 
 function originFor(req: Request): string {
-  return process.env["APP_URL"] || `${req.protocol}://${req.get("host")}`;
+  return getAppUrl();
 }
 
 function hostOf(origin: string): string {
@@ -30,7 +32,7 @@ activityPubRouter.get("/.well-known/webfinger", async (req: Request, res: Respon
   const [user] = await db
     .select({ username: usersTable.username })
     .from(usersTable)
-    .where(and(eq(usersTable.username, username), eq(usersTable.isBanned, false), eq(usersTable.isDeleted, false)));
+    .where(and(eq(usersTable.username, username), eq(usersTable.isBanned, false), eq(usersTable.isDeleted, false), eq(usersTable.profileVisibility, "public")));
   if (!user) {
     res.status(404).json({ error: "user not found" });
     return;
@@ -56,7 +58,7 @@ activityPubRouter.get("/activitypub/users/:username", async (req: Request, res: 
       avatarUrl: usersTable.avatarUrl,
     })
     .from(usersTable)
-    .where(and(eq(usersTable.username, req.params.username as string), eq(usersTable.isBanned, false as boolean), eq(usersTable.isDeleted, false as boolean)));
+    .where(and(eq(usersTable.username, req.params.username as string), eq(usersTable.isBanned, false as boolean), eq(usersTable.isDeleted, false as boolean), eq(usersTable.profileVisibility, "public")));
   if (!user) {
     res.status(404).json({ error: "not found" });
     return;
@@ -70,7 +72,7 @@ activityPubRouter.get("/activitypub/users/:username", async (req: Request, res: 
     name: user.displayName || user.username,
     summary: user.bio || "",
     url: `${origin}/profile/${user.username}`,
-    icon: user.avatarUrl ? { type: "Image", url: user.avatarUrl } : undefined,
+    icon: safeHttpUrl(user.avatarUrl) ? { type: "Image", url: safeHttpUrl(user.avatarUrl) } : undefined,
     inbox: `${origin}/activitypub/users/${user.username}/inbox`,
     outbox: `${origin}/activitypub/users/${user.username}/outbox`,
   });

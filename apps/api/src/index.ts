@@ -4,11 +4,29 @@ import { setupSocket } from "./lib/socket";
 import { runSeed } from "./scripts/seed";
 import { startWorker } from "./lib/queue/worker";
 import { startScheduling } from "./features/scheduling/scheduling.service";
-import { initSentry } from "./lib/sentry";
+import { captureError, initSentry } from "./lib/sentry";
 import { startDailyDigest, startAnomalyMonitor } from "./lib/alertEngine";
 import { seedFeatureFlags } from "./lib/featureFlags";
-import { testConnection } from "@workspace/db";
+import { pool, testConnection } from "@workspace/db";
 import { logAiConfiguration } from "./routes/ai";
+
+// Idle-client pool errors (e.g. DB restart) must not crash the process.
+pool.on("error", (err) => {
+  logger.error({ err }, "Idle database pool client error");
+});
+
+process.on("unhandledRejection", (reason) => {
+  logger.error({ err: reason }, "Unhandled promise rejection");
+  captureError(reason instanceof Error ? reason : new Error(String(reason)), {
+    tags: { source: "unhandledRejection" },
+  });
+});
+
+process.on("uncaughtException", (err) => {
+  logger.fatal({ err }, "Uncaught exception - exiting for a clean restart");
+  captureError(err, { tags: { source: "uncaughtException" } });
+  process.exit(1);
+});
 
 const rawPort = process.env["PORT"];
 
@@ -65,6 +83,12 @@ try {
   const plugin = await import(`./plugins/${pluginName}.mjs`);
   await plugin.start?.({ httpServer });
 } catch (err) {
+  if (process.env.AI_NETWORK_ENABLED === "true") {
+    // Enabled but unloadable (e.g. missing from the prod bundle) must be
+    // loud, not a silent no-op: fail startup so the deploy is noticed.
+    logger.error({ err }, "AI_NETWORK_ENABLED=true but aiNetwork plugin failed to load - exiting");
+    process.exit(1);
+  }
   logger.warn({ err }, "optional plugin not loaded");
 }
 

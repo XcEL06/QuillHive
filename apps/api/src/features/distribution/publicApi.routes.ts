@@ -5,6 +5,7 @@ import { apiKeysTable, postsTable, usersTable } from "@workspace/db/schema";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { requireSuperAdmin } from "../../middleware/admin";
+import { publicPostCondition } from "../posts/postVisibility";
 
 function hashKey(raw: string): string {
   return createHash("sha256").update(raw).digest("hex");
@@ -13,7 +14,35 @@ function hashKey(raw: string): string {
 const rateBuckets = new Map<string, { count: number; reset: number }>();
 
 interface PublicApiRequest extends Request {
-  apiKey?: { id: number; userId: number; rateLimitPerMinute: number };
+  apiKey?: { id: number; userId: number; rateLimitPerMinute: number; scopes: string[] };
+}
+
+export const API_KEY_SCOPES = ["posts:read", "users:read"] as const;
+
+export function parseApiKeyScopes(raw: string | null | undefined): string[] {
+  try {
+    const parsed = JSON.parse(raw ?? "[]") as unknown;
+    return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Scope gate for public-API routes. Keys created before scopes were
+ * enforced have an empty scope list; those legacy keys keep read access
+ * (they were issued as read keys) but any key with explicit scopes must
+ * carry the route's scope (or "*").
+ */
+export function requireApiKeyScope(scope: (typeof API_KEY_SCOPES)[number]) {
+  return (req: PublicApiRequest, res: Response, next: NextFunction): void => {
+    const scopes = req.apiKey?.scopes ?? [];
+    if (scopes.length === 0 || scopes.includes("*") || scopes.includes(scope)) {
+      next();
+      return;
+    }
+    res.status(403).json({ error: "insufficient_scope", requiredScope: scope });
+  };
 }
 
 async function requireApiKey(req: PublicApiRequest, res: Response, next: NextFunction): Promise<void> {
@@ -43,15 +72,17 @@ async function requireApiKey(req: PublicApiRequest, res: Response, next: NextFun
     }
   }
   void db.update(apiKeysTable).set({ lastUsedAt: new Date() }).where(eq(apiKeysTable.id, row.id));
-  req.apiKey = { id: row.id, userId: row.userId, rateLimitPerMinute: row.rateLimitPerMinute };
+  req.apiKey = { id: row.id, userId: row.userId, rateLimitPerMinute: row.rateLimitPerMinute, scopes: parseApiKeyScopes(row.scopes) };
   next();
 }
 
 export const publicApiRouter: IRouter = Router();
 
-publicApiRouter.get("/posts", requireApiKey, async (req: Request, res: Response) => {
-  const limit = Math.min(Number(req.query["limit"] || 20), 50);
-  const offset = Math.max(Number(req.query["offset"] || 0), 0);
+publicApiRouter.get("/posts", requireApiKey, requireApiKeyScope("posts:read"), async (req: Request, res: Response) => {
+  const rawLimit = Number(req.query["limit"] || 20);
+  const rawOffset = Number(req.query["offset"] || 0);
+  const limit = Number.isFinite(rawLimit) ? Math.min(50, Math.max(1, Math.floor(rawLimit))) : 20;
+  const offset = Number.isFinite(rawOffset) ? Math.min(10_000, Math.max(0, Math.floor(rawOffset))) : 0;
   const rows = await db
     .select({
       id: postsTable.id,
@@ -64,14 +95,14 @@ publicApiRouter.get("/posts", requireApiKey, async (req: Request, res: Response)
     })
     .from(postsTable)
     .innerJoin(usersTable, eq(postsTable.authorId, usersTable.id))
-    .where(and(eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false)))
+    .where(publicPostCondition())
     .orderBy(desc(postsTable.createdAt))
     .limit(limit)
     .offset(offset);
   res.json({ data: rows, limit, offset });
 });
 
-publicApiRouter.get("/posts/:id", requireApiKey, async (req: Request, res: Response) => {
+publicApiRouter.get("/posts/:id", requireApiKey, requireApiKeyScope("posts:read"), async (req: Request, res: Response) => {
   const id = Number(req.params.id);
   if (!Number.isFinite(id)) {
     res.status(400).json({ error: "invalid_id" });
@@ -91,7 +122,7 @@ publicApiRouter.get("/posts/:id", requireApiKey, async (req: Request, res: Respo
     })
     .from(postsTable)
     .innerJoin(usersTable, eq(postsTable.authorId, usersTable.id))
-    .where(and(eq(postsTable.id, id), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false)));
+    .where(and(eq(postsTable.id, id), publicPostCondition()));
   if (!row) {
     res.status(404).json({ error: "not_found" });
     return;
@@ -99,7 +130,7 @@ publicApiRouter.get("/posts/:id", requireApiKey, async (req: Request, res: Respo
   res.json({ data: row });
 });
 
-publicApiRouter.get("/users/:username", requireApiKey, async (req: Request, res: Response) => {
+publicApiRouter.get("/users/:username", requireApiKey, requireApiKeyScope("users:read"), async (req: Request, res: Response) => {
   const [row] = await db
     .select({
       username: usersTable.username,
@@ -109,7 +140,7 @@ publicApiRouter.get("/users/:username", requireApiKey, async (req: Request, res:
       headline: usersTable.headline,
     })
     .from(usersTable)
-    .where(and(eq(usersTable.username, req.params.username as string), eq(usersTable.isBanned, false as boolean), eq(usersTable.isDeleted, false as boolean)));
+    .where(and(eq(usersTable.username, req.params.username as string), eq(usersTable.isBanned, false as boolean), eq(usersTable.isDeleted, false as boolean), eq(usersTable.profileVisibility, "public")));
   if (!row) {
     res.status(404).json({ error: "not_found" });
     return;
@@ -126,7 +157,7 @@ function getOwnerUserId(req: Request): number | null {
 
 const createKeySchema = z.object({
   name: z.string().min(1).max(80),
-  scopes: z.array(z.string()).default([]),
+  scopes: z.array(z.enum([...API_KEY_SCOPES, "*"])).max(4).default([]),
   rateLimitPerMinute: z.number().int().min(1).max(600).default(60),
 });
 

@@ -1,24 +1,16 @@
 import type { RequestHandler } from "express";
 import { getRedis } from "../lib/redis";
 import { logger } from "../lib/logger";
+import { getClientIp } from "../lib/clientIp";
 
 
 // In-memory fallback when Redis is unavailable
 const memBuckets = new Map<string, { count: number; resetAt: number }>();
 
-function getClientIp(req: Parameters<RequestHandler>[0]): string {
-  // app.ts sets Express "trust proxy" in production, so req.ip already
-  // resolves the real client behind Render/Railway/Fly. Keying on the
-  // socket address instead put every user in one shared bucket.
-  if (req.ip) return req.ip;
-  if (process.env.TRUST_PROXY === "1") {
-    const forwarded = req.headers["x-forwarded-for"];
-    if (typeof forwarded === "string" && forwarded.length > 0) {
-      return forwarded.split(",")[0].trim();
-    }
-  }
-  return req.socket.remoteAddress ?? "unknown";
-}
+// Client IP comes from getClientIp (Express req.ip with trust proxy = 1
+// in production). x-forwarded-for is never read directly: it is
+// attacker-controlled whenever the app is reached without exactly that
+// proxy hop, which made every IP-keyed limit spoofable.
 
 let limiterSeq = 0;
 
@@ -53,25 +45,20 @@ export function rateLimit(
     if (redis) {
       try {
         const key = `${prefix}:${ip}`;
-        const current = await redis.get(key);
-        const count = current ? parseInt(current, 10) : 0;
-
-        if (count >= max) {
+        // Atomic increment first (the previous get-then-incr raced under
+        // concurrency); set expiry only on the first request in the
+        // window so the window does not slide forever under load.
+        const count = await redis.incr(key);
+        if (count === 1) await redis.expire(key, windowSec);
+        res.setHeader("X-RateLimit-Limit", String(max));
+        res.setHeader("X-RateLimit-Remaining", String(Math.max(0, max - count)));
+        if (count > max) {
           res.setHeader("Retry-After", String(windowSec));
-          res.setHeader("X-RateLimit-Limit", String(max));
-          res.setHeader("X-RateLimit-Remaining", "0");
           return res.status(429).json({
             error: "Too many requests. Please slow down.",
             retryAfter: windowSec,
           });
         }
-
-        // Increment; set expiry only on first request in window so the
-        // window does not slide forever under load.
-        const nextCount = await redis.incr(key);
-        if (nextCount === 1) await redis.expire(key, windowSec);
-        res.setHeader("X-RateLimit-Limit", String(max));
-        res.setHeader("X-RateLimit-Remaining", String(max - count - 1));
         return next();
       } catch (err) {
         logger.warn({ err }, "Redis rate-limit error - falling back to memory");
@@ -80,6 +67,11 @@ export function rateLimit(
 
     // ── In-memory fallback ───────────────────────────────────────────────────
     const now = Date.now();
+    if (memBuckets.size > 10_000) {
+      for (const [bucketKey, bucket] of memBuckets) {
+        if (now > bucket.resetAt) memBuckets.delete(bucketKey);
+      }
+    }
     const key = `${prefix}:${ip}`;
     const bucket = memBuckets.get(key);
 

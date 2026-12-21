@@ -5,7 +5,8 @@ import { chainsTable, chainEntriesTable, postsTable, usersTable } from "@workspa
 import { and, eq, desc, sql, ne } from "drizzle-orm";
 import { requireAuth } from "../../middleware/admin";
 import { getViewerId } from "../../lib/auth-types";
-import { postVisibilityCondition } from "../posts/postVisibility";
+import { accessiblePostCondition, postVisibilityCondition, publicPostCondition } from "../posts/postVisibility";
+import { rateLimit } from "../../middleware/rateLimit";
 
 export const chainsRouter = Router();
 
@@ -64,7 +65,7 @@ async function getChainWithEntries(chainId: number, viewerId: number | null) {
     .from(chainEntriesTable)
     .leftJoin(postsTable, eq(chainEntriesTable.postId, postsTable.id))
     .leftJoin(usersTable, eq(chainEntriesTable.authorId, usersTable.id))
-    .where(and(eq(chainEntriesTable.chainId, chainId), eq(postsTable.isDeleted, false), eq(postsTable.isPublished, true), postVisibilityCondition(viewerId)))
+    .where(and(eq(chainEntriesTable.chainId, chainId), eq(postsTable.isPublished, true), accessiblePostCondition(viewerId)))
     .orderBy(chainEntriesTable.position, chainEntriesTable.id);
 
   const myEntryIds = viewerId
@@ -75,7 +76,7 @@ async function getChainWithEntries(chainId: number, viewerId: number | null) {
 }
 
 // E5: GET /api/chains - discover chains
-chainsRouter.get("/chains", async (req, res) => {
+chainsRouter.get("/", async (req, res) => {
   const limit = Math.min(Number(req.query.limit ?? 20), 50);
   const category = req.query.category as string | undefined;
   const tab = z.enum(["recent", "active", "complete"]).catch("recent").parse(req.query.tab);
@@ -112,7 +113,7 @@ chainsRouter.get("/chains", async (req, res) => {
 });
 
 // E6: GET /api/chains/mine - my chains (created + participated)
-chainsRouter.get("/chains/mine", requireAuth, async (req, res) => {
+chainsRouter.get("/mine", requireAuth, async (req, res) => {
   const viewerId = getViewerId(req)!;
 
   const created = await db
@@ -153,7 +154,7 @@ chainsRouter.get("/chains/mine", requireAuth, async (req, res) => {
 });
 
 // E3: GET /api/chains/:id - view chain + entries
-chainsRouter.get("/chains/:id", async (req, res) => {
+chainsRouter.get("/:id", rateLimit({ windowMs: 60_000, max: 60, prefix: "chain-view" }), async (req, res) => {
   const chainId = parseInt(req.params.id, 10);
   if (isNaN(chainId)) return res.status(400).json({ error: "Invalid chain ID" });
 
@@ -162,16 +163,18 @@ chainsRouter.get("/chains/:id", async (req, res) => {
   if (!chain) return res.status(404).json({ error: "Chain not found" });
   if (!chain.isPublic && chain.creatorId !== viewerId) return res.status(403).json({ error: "Private chain" });
 
-  await db
-    .update(chainsTable)
-    .set({ totalViews: sql`${chainsTable.totalViews} + 1` })
-    .where(eq(chainsTable.id, chainId));
+  if (chain.creatorId !== viewerId) {
+    await db
+      .update(chainsTable)
+      .set({ totalViews: sql`${chainsTable.totalViews} + 1` })
+      .where(eq(chainsTable.id, chainId));
+  }
 
   res.json(chain);
 });
 
 // E4: GET /api/chains/:id/analytics - chain analytics
-chainsRouter.get("/chains/:id/analytics", requireAuth, async (req, res) => {
+chainsRouter.get("/:id/analytics", requireAuth, async (req, res) => {
   const chainId = parseInt(req.params.id, 10);
   if (isNaN(chainId)) return res.status(400).json({ error: "Invalid chain ID" });
   const viewerId = getViewerId(req)!;
@@ -250,7 +253,7 @@ chainsRouter.get("/chains/:id/analytics", requireAuth, async (req, res) => {
 });
 
 // E1: POST /api/chains - create chain
-chainsRouter.post("/chains", requireAuth, async (req, res) => {
+chainsRouter.post("/", requireAuth, async (req, res) => {
   const viewerId = getViewerId(req)!;
   const body = createChainSchema.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid input", details: body.error });
@@ -274,7 +277,7 @@ chainsRouter.post("/chains", requireAuth, async (req, res) => {
 });
 
 // E2: POST /api/chains/:id/entries - add a post to the chain
-chainsRouter.post("/chains/:id/entries", requireAuth, async (req, res) => {
+chainsRouter.post("/:id/entries", requireAuth, async (req, res) => {
   const chainId = parseInt(req.params.id, 10);
   if (isNaN(chainId)) return res.status(400).json({ error: "Invalid chain ID" });
 
@@ -298,7 +301,13 @@ chainsRouter.post("/chains/:id/entries", requireAuth, async (req, res) => {
     return res.status(409).json({ error: "You have already added a link to this chain" });
   }
 
-  const [post] = await db.select({ id: postsTable.id, authorId: postsTable.authorId }).from(postsTable).where(eq(postsTable.id, body.data.postId));
+  const [post] = await db.select({ id: postsTable.id, authorId: postsTable.authorId }).from(postsTable)
+    .where(and(
+      eq(postsTable.id, body.data.postId),
+      eq(postsTable.isPublished, true),
+      // A public chain must not become a window into private content.
+      chain.isPublic ? publicPostCondition() : accessiblePostCondition(viewerId),
+    ));
   if (!post) return res.status(404).json({ error: "Post not found" });
   if (post.authorId !== viewerId) return res.status(403).json({ error: "You can only add your own posts to a chain" });
 
@@ -317,7 +326,7 @@ chainsRouter.post("/chains/:id/entries", requireAuth, async (req, res) => {
 });
 
 // INVITE: POST /api/chains/:id/invites - invite a user by username
-chainsRouter.post("/chains/:id/invites", requireAuth, async (req, res) => {
+chainsRouter.post("/:id/invites", requireAuth, async (req, res) => {
   const chainId = parseInt(req.params.id, 10);
   if (isNaN(chainId)) return res.status(400).json({ error: "Invalid chain ID" });
   const viewerId = getViewerId(req)!;
@@ -325,9 +334,10 @@ chainsRouter.post("/chains/:id/invites", requireAuth, async (req, res) => {
   const { username } = req.body as { username?: string };
   if (!username?.trim()) return res.status(400).json({ error: "Username required" });
 
-  const [chain] = await db.select({ id: chainsTable.id, title: chainsTable.title, creatorId: chainsTable.creatorId, isComplete: chainsTable.isComplete })
+  const [chain] = await db.select({ id: chainsTable.id, title: chainsTable.title, creatorId: chainsTable.creatorId, isComplete: chainsTable.isComplete, isPublic: chainsTable.isPublic })
     .from(chainsTable).where(eq(chainsTable.id, chainId));
   if (!chain) return res.status(404).json({ error: "Chain not found" });
+  if (!chain.isPublic && chain.creatorId !== viewerId) return res.status(403).json({ error: "Private chain" });
   if (chain.isComplete) return res.status(409).json({ error: "Chain is already complete" });
 
   const [target] = await db.select({ id: usersTable.id, displayName: usersTable.displayName })
@@ -352,7 +362,7 @@ chainsRouter.post("/chains/:id/invites", requireAuth, async (req, res) => {
 });
 
 // DELETE /api/chains/:id - delete chain (creator only)
-chainsRouter.delete("/chains/:id", requireAuth, async (req, res) => {
+chainsRouter.delete("/:id", requireAuth, async (req, res) => {
   const chainId = parseInt(req.params.id, 10);
   if (isNaN(chainId)) return res.status(400).json({ error: "Invalid chain ID" });
   const viewerId = getViewerId(req)!;

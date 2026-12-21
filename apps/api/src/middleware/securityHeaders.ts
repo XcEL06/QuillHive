@@ -2,15 +2,19 @@ import type { RequestHandler } from "express";
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.flutterwave.com",
+  // No 'unsafe-eval' / script 'unsafe-inline' (theme bootstrap is the
+  // external /theme-init.js). style-src keeps 'unsafe-inline' for
+  // runtime style attributes from the component library.
+  "script-src 'self' https://checkout.flutterwave.com https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https:",
-  "connect-src 'self' https: wss: https://api.flutterwave.com https://checkout.flutterwave.com",
+  "connect-src 'self' https: wss:",
   "media-src 'self' https: blob:",
   "worker-src 'self' blob:",
-  "frame-src 'self' https://checkout.flutterwave.com",
+  "frame-src 'self' https://checkout.flutterwave.com https://challenges.cloudflare.com",
   "frame-ancestors 'self'",
+  "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
 ].join("; ");

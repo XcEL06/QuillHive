@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import type { RequestHandler } from "express";
 import { getSessionUserId } from "../lib/auth";
+import { getClientIp } from "../lib/clientIp";
 
 type AbuseEntry = {
   count: number;
@@ -26,9 +27,7 @@ type SpamOptions = {
 const entries = new Map<string, AbuseEntry>();
 
 function getIp(req: Parameters<RequestHandler>[0]): string {
-  const forwarded = req.headers["x-forwarded-for"];
-  if (typeof forwarded === "string" && forwarded.length > 0) return forwarded.split(",")[0].trim();
-  return req.ip || req.socket.remoteAddress || "unknown";
+  return getClientIp(req);
 }
 
 function getActorKey(req: Parameters<RequestHandler>[0]): string {

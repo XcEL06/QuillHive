@@ -6,12 +6,11 @@
 import { db } from "@workspace/db";
 import {
   usersTable,
-  sessionsTable,
   topicsTable,
   achievementsTable,
 } from "@workspace/db/schema";
-import { and, eq, sql } from "drizzle-orm";
-import { hashPassword, verifyPassword } from "../lib/auth";
+import { and, eq } from "drizzle-orm";
+import { hashPassword } from "../lib/auth";
 import { logger } from "../lib/logger";
 import { ACHIEVEMENT_DEFS } from "../features/achievements/achievement.service";
 import { assertOfficialSystemAccount, OFFICIAL_SYSTEM_ACCOUNT } from "../lib/officialSystemAccount";
@@ -119,21 +118,15 @@ async function seedCareereviveAdmin(): Promise<void> {
       passwordHash: hashPassword(password),
     };
     if (existing) {
-      const passwordChanged = !verifyPassword(password, existing.passwordHash);
-      const roleChanged = existing.role !== "super_admin";
-      if (passwordChanged || roleChanged) {
-        const updates = {
-          ...(passwordChanged ? {
-            passwordHash: admin.passwordHash,
-            authVersion: sql`${usersTable.authVersion} + 1`,
-          } : {}),
-          ...(roleChanged ? { role: "super_admin" as const } : {}),
-        };
+      // The env password only seeds a NEW account. Resetting an existing
+      // admin's password from env on every boot silently reverted any
+      // password change made in the UI and kept a long-lived env secret
+      // as a permanent credential. Rotate via the app / password reset.
+      if (existing.role !== "super_admin") {
         await db
           .update(usersTable)
-          .set(updates)
+          .set({ role: "super_admin" as const })
           .where(eq(usersTable.id, existing.id));
-        if (passwordChanged) await db.delete(sessionsTable).where(eq(sessionsTable.userId, existing.id));
         logger.info("[Seed] Configured careerevive account promoted to super_admin");
       } else {
         logger.info("[Seed] Configured careerevive account already super_admin - skipping");

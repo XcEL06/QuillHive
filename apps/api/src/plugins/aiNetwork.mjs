@@ -988,6 +988,7 @@ var InProcessClient = class {
     const [existing] = await db.select({ id: s.usersTable.id, email: s.usersTable.email }).from(s.usersTable).where(orm.eq(s.usersTable.username, a.username)).limit(1);
     if (existing) {
       if (!String(existing.email).endsWith(`@${AI_EMAIL_DOMAIN}`)) throw new Error("username_belongs_to_a_real_account");
+      await db.update(s.usersTable).set({ isAi: true }).where(orm.eq(s.usersTable.id, existing.id));
       return { userId: existing.id };
     }
     const [row] = await db.insert(s.usersTable).values({
@@ -997,6 +998,7 @@ var InProcessClient = class {
       displayName: a.displayName,
       bio: a.bio,
       emailVerified: true,
+      isAi: true,
       onboardingComplete: true,
       allowMessagesFromAnyone: true
     }).returning({ id: s.usersTable.id });
@@ -4299,7 +4301,19 @@ function createHandler(d, adminToken, opts = {}) {
           return sendPage(502, `Could not connect: ${e.message}`);
         }
       }
-      if (!adminToken || !authorised(req, adminToken)) return send(res, 401, { error: "unauthorised" });
+      if (!adminToken || !authorised(req, adminToken)) {
+        // Rate-limit admin-token guessing: 10 failures per IP per 15 minutes.
+        const ip = req.socket?.remoteAddress ?? "unknown";
+        const nowMs = Date.now();
+        const rec = (globalThis.__aiAdminFails ??= new Map()).get(ip);
+        if (rec && nowMs - rec.first < 15 * 6e4 && rec.count >= 10) {
+          return send(res, 429, { error: "too_many_attempts" });
+        }
+        if (!rec || nowMs - rec.first >= 15 * 6e4) globalThis.__aiAdminFails.set(ip, { first: nowMs, count: 1 });
+        else rec.count++;
+        return send(res, 401, { error: "unauthorised" });
+      }
+      globalThis.__aiAdminFails?.delete(req.socket?.remoteAddress ?? "unknown");
       const parts = url.pathname.split("/").filter(Boolean);
       if (parts[0] !== "v1") return send(res, 404, { error: "not_found" });
       const [, a, b, c] = parts;
@@ -4648,16 +4662,33 @@ function dbPersist(qh) {
   const { db, orm } = qh;
   const sql = orm.sql;
   const rowsOf = (r) => Array.isArray(r) ? r : r?.rows ?? [];
+  // Optimistic concurrency: the whole state is one JSON blob, so a second
+  // instance (or a stale process) saving would silently overwrite newer
+  // state. Track the row version we loaded/last wrote and refuse to save
+  // over a version we did not see; the failure is logged by DbStore.flush
+  // instead of losing updates silently. Run exactly one API instance with
+  // AI_NETWORK_ENABLED=true.
+  let version = null;
   return {
     async init() {
       await db.execute(sql`CREATE TABLE IF NOT EXISTS ai_network_state (id integer PRIMARY KEY, data text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`);
+      await db.execute(sql`ALTER TABLE ai_network_state ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 0`);
     },
     async load() {
-      const r = rowsOf(await db.execute(sql`SELECT data FROM ai_network_state WHERE id = 1`));
+      const r = rowsOf(await db.execute(sql`SELECT data, version FROM ai_network_state WHERE id = 1`));
+      version = r[0] ? Number(r[0].version ?? 0) : null;
       return r[0]?.data ?? null;
     },
     async save(json) {
-      await db.execute(sql`INSERT INTO ai_network_state (id, data) VALUES (1, ${json}) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`);
+      if (version === null) {
+        const r = rowsOf(await db.execute(sql`INSERT INTO ai_network_state (id, data, version) VALUES (1, ${json}, 1) ON CONFLICT (id) DO NOTHING RETURNING version`));
+        if (!r[0]) throw new Error("ai_network_state already exists (another instance wrote first); refusing to overwrite");
+        version = 1;
+        return;
+      }
+      const r = rowsOf(await db.execute(sql`UPDATE ai_network_state SET data = ${json}, version = version + 1, updated_at = now() WHERE id = 1 AND version = ${version} RETURNING version`));
+      if (!r[0]) throw new Error(`ai_network_state version conflict (expected ${version}); another instance saved newer state - refusing to overwrite. Run one AI-network instance and restart this one.`);
+      version = Number(r[0].version);
     }
   };
 }

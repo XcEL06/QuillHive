@@ -5,7 +5,7 @@ import {
   creatorProfilesTable, creatorAvailabilityTable, userTrustScoresTable, postsTable,
   opportunityApplicationsTable, conversationsTable, conversationParticipantsTable, messagesTable, collaborationRoomsTable,
 } from "@workspace/db/schema";
-import { eq, desc, and, or, isNull, gt, sql, inArray, gte } from "drizzle-orm";
+import { eq, desc, and, or, isNull, gt, sql, inArray, gte, ilike, lte, count } from "drizzle-orm";
 import { z } from "zod";
 import { getSessionUserId } from "../lib/auth";
 import { getUserWithCounts } from "../features/profiles/profile.service";
@@ -17,6 +17,23 @@ import {
   isOpportunityExpired,
   resolveCompletionAction,
 } from "../features/creator-economy/opportunityWorkflow";
+import { canReapply, isPublicJob } from "../features/payments/money.logic";
+
+/** Display compensation derived from structured budget fields. */
+export function compensationDisplay(job: {
+  compensation?: string | null;
+  budgetMin?: number | null;
+  budgetMax?: number | null;
+  budgetCurrency?: string | null;
+  budgetPeriod?: string | null;
+  budget?: number | null;
+}): string | null {
+  const min = job.budgetMin ?? job.budget ?? null;
+  if (min == null) return job.compensation ?? null;
+  const currency = (job.budgetCurrency ?? "USD").toUpperCase();
+  const range = job.budgetMax != null && job.budgetMax !== min ? `${min}–${job.budgetMax}` : `${min}`;
+  return `${currency} ${range}${job.budgetPeriod === "hourly" ? "/hr" : " fixed"}`;
+}
 
 const SCAM_PATTERNS = [
   /registration\s*fee/i,
@@ -141,6 +158,7 @@ async function enrichJob(job: any, viewerId: number | null) {
   const effectiveExpiry = getOpportunityExpiry(job.expiresAt, new Date(job.createdAt));
   return {
     ...job,
+    compensation: compensationDisplay(job),
     expiresAt: effectiveExpiry,
     isActive: Boolean(job.isActive) && !isOpportunityExpired(job.expiresAt, new Date(job.createdAt)),
     skills: normalizeSkills(job.skills),
@@ -161,8 +179,12 @@ router.get("/", async (req, res) => {
   const viewerId = getViewerId(req);
   const type = req.query.type as string | undefined;
   const category = req.query.category as string | undefined;
-  const page = parseInt(req.query.page as string) || 1;
-  const limit = 20;
+  const q = (req.query.q as string | undefined)?.trim();
+  const remoteParam = req.query.remote as string | undefined;
+  const budgetMaxParam = Number(req.query.budgetMax);
+  const budgetCurrency = ((req.query.budgetCurrency as string | undefined) ?? "USD").toUpperCase();
+  const page = Math.max(1, parseInt(req.query.page as string) || 1);
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
   const now = new Date();
 
   const publicListing = and(
@@ -174,26 +196,51 @@ router.get("/", async (req, res) => {
       and(isNull(jobsTable.expiresAt), gt(jobsTable.createdAt, new Date(now.getTime() - DEFAULT_OPPORTUNITY_LIFETIME_MS))),
     ),
   );
-  const conds = viewerId
+  const conds: any[] = viewerId
     ? [or(publicListing, eq(jobsTable.authorId, viewerId))!]
     : [publicListing!];
   if (type) conds.push(eq(jobsTable.type, type));
   if (category) conds.push(eq(jobsTable.category, category));
+  if (remoteParam === "true") conds.push(eq(jobsTable.remote, true));
+  if (remoteParam === "false") conds.push(eq(jobsTable.remote, false));
+  if (q) {
+    const pattern = `%${q.replace(/[%_\\]/g, "\\$&")}%`;
+    conds.push(or(
+      ilike(jobsTable.title, pattern),
+      ilike(jobsTable.description, pattern),
+      ilike(jobsTable.category, pattern),
+      ilike(jobsTable.skills, pattern),
+      ilike(jobsTable.companyName, pattern),
+      ilike(jobsTable.location, pattern),
+    ));
+  }
+  if (Number.isFinite(budgetMaxParam) && budgetMaxParam > 0) {
+    // Budget filter compares structured fields in one currency only.
+    conds.push(and(
+      sql`upper(coalesce(${jobsTable.budgetCurrency}, 'USD')) = ${budgetCurrency}`,
+      or(lte(jobsTable.budgetMin, budgetMaxParam), lte(jobsTable.budget, budgetMaxParam)),
+    ));
+  }
 
-  const jobs = await db
-    .select()
-    .from(jobsTable)
-    .where(and(...conds))
-    .orderBy(
-      // Featured (and not expired) first
-      sql`(case when ${jobsTable.isFeatured} = true and (${jobsTable.featuredUntil} is null or ${jobsTable.featuredUntil} > now()) then 0 else 1 end)`,
-      desc(jobsTable.createdAt),
-    )
-    .limit(limit)
-    .offset((page - 1) * limit);
+  const [jobs, totalRows] = await Promise.all([
+    db.select().from(jobsTable)
+      .where(and(...conds))
+      .orderBy(
+        sql`(case when ${jobsTable.isFeatured} = true and (${jobsTable.featuredUntil} is null or ${jobsTable.featuredUntil} > now()) then 0 else 1 end)`,
+        desc(jobsTable.createdAt),
+      )
+      .limit(limit)
+      .offset((page - 1) * limit),
+    db.select({ total: count() }).from(jobsTable).where(and(...conds)),
+  ]);
 
-  const enriched = await Promise.all(jobs.map((j) => enrichJob(j, viewerId)));
-  return res.json({ jobs: enriched, total: enriched.length, page });
+  const enriched = await Promise.all(jobs.map(async (j) => {
+    const full = await enrichJob(j, viewerId);
+    // Contact/fee details are not list data for other people's listings.
+    if (j.authorId !== viewerId) return { ...full, applyEmail: null, feeDetails: null };
+    return full;
+  }));
+  return res.json({ jobs: enriched, total: totalRows[0]?.total ?? 0, page, limit });
 });
 
 const jobInputSchema = z.object({
@@ -208,6 +255,10 @@ const jobInputSchema = z.object({
   location: z.string().max(200).nullable().optional(),
   isPaid: z.boolean().optional(),
   budget: z.number().nonnegative().nullable().optional(),
+  budgetMin: z.number().nonnegative().nullable().optional(),
+  budgetMax: z.number().nonnegative().nullable().optional(),
+  budgetCurrency: z.string().length(3).nullable().optional(),
+  budgetPeriod: z.enum(["fixed", "hourly"]).nullable().optional(),
   companyName: z.string().max(200).nullable().optional(),
   applyUrl: z.string().url().nullable().optional(),
   applyEmail: z.string().email().nullable().optional(),
@@ -229,7 +280,11 @@ router.post("/", async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid opportunity" });
   const data = parsed.data;
   const { title, description, type, skills, compensation, remote, location,
-    feeDetails, expiresAt: requestedExpiry, isPaid, budget, companyName, applyUrl, applyEmail, category, isActive } = data;
+    feeDetails, expiresAt: requestedExpiry, isPaid, budget, budgetMin, budgetMax,
+    budgetCurrency, budgetPeriod, companyName, applyUrl, applyEmail, category, isActive } = data;
+  if (budgetMin != null && budgetMax != null && budgetMax < budgetMin) {
+    return res.status(400).json({ error: "budgetMax must be at least budgetMin" });
+  }
 
   const expiresAt = requestedExpiry
     ? new Date(requestedExpiry)
@@ -248,7 +303,11 @@ router.post("/", async (req, res) => {
     remote: remote ?? true,
     location: location || null,
     isPaid: isPaid ?? false,
-    budget: budget ?? null,
+    budget: budget ?? budgetMin ?? null,
+    budgetMin: budgetMin ?? budget ?? null,
+    budgetMax: budgetMax ?? null,
+    budgetCurrency: budgetCurrency?.toUpperCase() ?? null,
+    budgetPeriod: budgetPeriod ?? null,
     companyName: companyName || null,
     applyUrl: applyUrl || null,
     applyEmail: applyEmail || null,
@@ -324,7 +383,18 @@ router.patch("/:id", async (req, res) => {
   if (isSuspicious) {
     update.isApproved = false;
     update.moderationStatus = "under_review";
+  } else if (job.moderationStatus === "under_review") {
+    // Scam-flagged listing edited clean is restored. (An admin "rejected"
+    // listing stays rejected; only the automated flag auto-restores.)
+    update.isApproved = true;
+    update.moderationStatus = "published";
   }
+  const nextBudgetMin = data.budgetMin ?? job.budgetMin;
+  const nextBudgetMax = data.budgetMax ?? job.budgetMax;
+  if (nextBudgetMin != null && nextBudgetMax != null && nextBudgetMax < nextBudgetMin) {
+    return res.status(400).json({ error: "budgetMax must be at least budgetMin" });
+  }
+  if (data.budgetCurrency) update.budgetCurrency = data.budgetCurrency.toUpperCase();
 
   const [updated] = await db.update(jobsTable).set(update).where(eq(jobsTable.id, id)).returning();
   return res.json(await enrichJob(updated, viewerId));
@@ -381,10 +451,12 @@ router.post("/:id/apply", async (req, res) => {
   if (!job) return res.status(404).json({ error: "Opportunity not found" });
   if (job.authorId === viewerId) return res.status(400).json({ error: "You cannot apply to your own opportunity" });
 
-  const [existing] = await db.select({ id: opportunityApplicationsTable.id })
+  const [existing] = await db.select()
     .from(opportunityApplicationsTable)
     .where(and(eq(opportunityApplicationsTable.jobId, id), eq(opportunityApplicationsTable.applicantId, viewerId)));
-  if (existing) return res.status(409).json({ error: "You have already applied to this opportunity" });
+  if (existing && !canReapply(existing.status)) {
+    return res.status(409).json({ error: "You have already applied to this opportunity" });
+  }
 
   let conversationId: number | null = null;
   const result = await db.transaction(async (tx) => {
@@ -402,6 +474,21 @@ router.post("/:id/apply", async (req, res) => {
         deliveredAt: new Date(),
       });
     }
+    if (existing) {
+      // Re-apply after rejection/cancellation reopens the same row
+      // (unique job+applicant); accepted/completed can never re-apply.
+      const [application] = await tx.update(opportunityApplicationsTable).set({
+        status: "pending",
+        message: data.message?.trim() || null,
+        proposedBudget: data.proposedBudget ?? null,
+        proposedCurrency: data.proposedCurrency.toUpperCase(),
+        conversationId: conversationId ?? existing.conversationId,
+        completionRequestedById: null,
+        completedAt: null,
+        updatedAt: new Date(),
+      }).where(eq(opportunityApplicationsTable.id, existing.id)).returning();
+      return application;
+    }
     const [application] = await tx.insert(opportunityApplicationsTable).values({
       jobId: id,
       applicantId: viewerId,
@@ -413,7 +500,7 @@ router.post("/:id/apply", async (req, res) => {
     return application;
   });
 
-  await notify({ userId: job.authorId, actorId: viewerId, type: "system", title: "New opportunity application", message: `Someone applied to "${job.title.slice(0, 100)}".`, url: `/opportunities/${job.id}` });
+  await notify({ userId: job.authorId, actorId: viewerId, type: "system", title: "New opportunity application", message: `Someone applied to "${job.title.slice(0, 100)}".`, url: "/workspace" });
   return res.status(201).json({ application: result, conversationId });
 });
 
@@ -554,6 +641,34 @@ router.patch("/applications/:applicationId", async (req, res) => {
   if (result.kind === "forbidden") return res.status(403).json({ error: "Only the opportunity owner can accept or reject applications; either participant can cancel" });
   if (result.kind === "conflict") return res.status(409).json({ error: "This application can no longer be changed" });
   if (result.kind === "opportunity_closed") return res.status(409).json({ error: "This opportunity is no longer available" });
+  // Notify the other party of accept/reject/cancel decisions.
+  const application = result.application;
+  const recipientId = application.applicantId === viewerId
+    ? undefined
+    : application.applicantId;
+  if (recipientId) {
+    await notify({
+      userId: recipientId,
+      actorId: viewerId,
+      type: "system",
+      title: "Application update",
+      message: `Your application was ${application.status}.`,
+      url: "/workspace",
+    }).catch(() => {});
+  } else if (action === "cancelled") {
+    const [jobRow] = await db.select({ authorId: jobsTable.authorId, title: jobsTable.title })
+      .from(jobsTable).where(eq(jobsTable.id, application.jobId));
+    if (jobRow && jobRow.authorId !== viewerId) {
+      await notify({
+        userId: jobRow.authorId,
+        actorId: viewerId,
+        type: "system",
+        title: "Application withdrawn",
+        message: `An applicant withdrew from "${jobRow.title.slice(0, 80)}".`,
+        url: "/workspace",
+      }).catch(() => {});
+    }
+  }
   return res.json({ application: result.application, room: result.room });
 });
 
@@ -616,6 +731,25 @@ router.post("/applications/:applicationId/completion", async (req, res) => {
   if (result.kind === "conflict") return res.status(409).json({ error: "Only accepted applications can be marked complete" });
   if (result.kind === "confirmation_required") return res.status(409).json({ error: "The other participant must request completion before you confirm it" });
   if (result.kind === "already_requested") return res.status(409).json({ error: "Completion is awaiting confirmation from the other participant" });
+  if (result.kind === "completed" || result.kind === "requested") {
+    const [jobRow] = await db.select({ authorId: jobsTable.authorId }).from(jobsTable)
+      .where(eq(jobsTable.id, result.application.jobId));
+    const otherId = jobRow
+      ? (viewerId === jobRow.authorId ? result.application.applicantId : jobRow.authorId)
+      : null;
+    if (otherId && otherId !== viewerId) {
+      await notify({
+        userId: otherId,
+        actorId: viewerId,
+        type: "system",
+        title: result.kind === "completed" ? "Work completed" : "Completion requested",
+        message: result.kind === "completed"
+          ? "The opportunity work was marked complete."
+          : "The other participant requested completion confirmation.",
+        url: "/workspace?tab=collaborate",
+      }).catch(() => {});
+    }
+  }
   return res.json({ application: result.application, completed: result.kind === "completed" });
 });
 
@@ -694,8 +828,11 @@ router.get("/:id/creator-matches", async (req, res) => {
   const id = parseInt(req.params.id);
   if (Number.isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   const [job] = await db.select().from(jobsTable).where(eq(jobsTable.id, id));
   if (!job) return res.status(404).json({ error: "Not found" });
+  // Matches are for the listing owner; non-public listings do not leak.
+  if (job.authorId !== viewerId) return res.status(404).json({ error: "Not found" });
 
   const jobSkillsArr: string[] = JSON.parse(job.skills || "[]");
   const jobText = `${job.title} ${job.description} ${job.category ?? ""} ${jobSkillsArr.join(" ")}`.toLowerCase();
@@ -712,7 +849,10 @@ router.get("/:id/creator-matches", async (req, res) => {
       eq(usersTable.showInSearch, true),
       eq(usersTable.profileVisibility, "public"),
     ))
-    .where(or(eq(creatorAvailabilityTable.status, "available"), eq(creatorAvailabilityTable.status, "open_to_opportunities")))
+    .where(and(
+      eq(creatorAvailabilityTable.isPublic, true),
+      or(eq(creatorAvailabilityTable.status, "available"), eq(creatorAvailabilityTable.status, "open_to_opportunities")),
+    ))
     .limit(100);
 
   const now30 = new Date(Date.now() - 30 * 24 * 60 * 60_000);
@@ -758,16 +898,33 @@ router.get("/:id/creator-matches", async (req, res) => {
 
 router.get("/creators", async (req, res) => {
   const viewerId = getViewerId(req);
-  const limit = Math.min(parseInt(req.query.limit as string) || 12, 50);
-  const page = parseInt(req.query.page as string) || 1;
+  const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 12, 1), 50);
+  const page = Math.max(parseInt(req.query.page as string) || 1, 1);
+  const skill = (req.query.skill as string | undefined)?.trim();
 
-  const creators = await db
+  const conds: any[] = [
+    eq(creatorAvailabilityTable.isPublic, true),
+    or(eq(creatorAvailabilityTable.status, "available"), eq(creatorAvailabilityTable.status, "open_to_opportunities")),
+  ];
+  if (skill) {
+    const pattern = `%${skill.replace(/[%_\\]/g, "\\$&")}%`;
+    conds.push(or(
+      ilike(creatorAvailabilityTable.availableFor, pattern),
+      ilike(usersTable.bio, pattern),
+      ilike(usersTable.headline, pattern),
+    ));
+  }
+  const baseQuery = () => db
     .select({
       id: usersTable.id,
       username: usersTable.username,
       displayName: usersTable.displayName,
       avatarUrl: usersTable.avatarUrl,
       bio: usersTable.bio,
+      ratePerHour: creatorAvailabilityTable.ratePerHour,
+      currency: creatorAvailabilityTable.currency,
+      hoursPerWeek: creatorAvailabilityTable.hoursPerWeek,
+      status: creatorAvailabilityTable.status,
     })
     .from(creatorAvailabilityTable)
     .innerJoin(usersTable, and(
@@ -777,12 +934,25 @@ router.get("/creators", async (req, res) => {
       eq(usersTable.showInSearch, true),
       eq(usersTable.profileVisibility, "public"),
     ))
-    .where(or(eq(creatorAvailabilityTable.status, "available"), eq(creatorAvailabilityTable.status, "open_to_opportunities")))
-    .limit(limit)
-    .offset((page - 1) * limit);
+    .where(and(...conds));
+  const [creators, totalRows] = await Promise.all([
+    baseQuery().limit(limit).offset((page - 1) * limit),
+    db.select({ total: count() }).from(creatorAvailabilityTable)
+      .innerJoin(usersTable, and(
+        eq(usersTable.id, creatorAvailabilityTable.userId),
+        eq(usersTable.isDeleted, false),
+        eq(usersTable.isBanned, false),
+        eq(usersTable.showInSearch, true),
+        eq(usersTable.profileVisibility, "public"),
+      ))
+      .where(and(...conds)),
+  ]);
 
-  const enriched = await Promise.all(creators.map(c => getUserWithCounts(c.id, viewerId)));
-  return res.json({ creators: enriched.filter(Boolean), total: enriched.length, page });
+  const enriched = await Promise.all(creators.map(async (c) => {
+    const user = await getUserWithCounts(c.id, viewerId);
+    return user ? { ...user, availability: { status: c.status, ratePerHour: c.ratePerHour, currency: c.currency, hoursPerWeek: c.hoursPerWeek } } : null;
+  }));
+  return res.json({ creators: enriched.filter(Boolean), total: totalRows[0]?.total ?? 0, page, limit });
 });
 
 router.get("/:id", async (req, res) => {
@@ -791,8 +961,13 @@ router.get("/:id", async (req, res) => {
 
   const [job] = await db.select().from(jobsTable).where(eq(jobsTable.id, id));
   if (!job) return res.status(404).json({ error: "Job not found" });
+  // Non-public listings (inactive/unapproved/under review/expired) are
+  // owner-only, including applyEmail and feeDetails.
+  if (job.authorId !== viewerId && !isPublicJob(job)) {
+    return res.status(404).json({ error: "Job not found" });
+  }
 
-  if (job.authorId !== viewerId) {
+  if (viewerId && job.authorId !== viewerId) {
     // Fire-and-forget view increment (non-blocking, never crashes the request)
     void db
       .update(jobsTable)
@@ -806,12 +981,20 @@ router.get("/:id", async (req, res) => {
 });
 
 router.post("/:id/click", async (req, res) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   const id = parseInt(req.params.id);
   if (Number.isNaN(id)) return res.status(400).json({ error: "Invalid id" });
-  await db
-    .update(jobsTable)
-    .set({ clickCount: sql`${jobsTable.clickCount} + 1` })
-    .where(eq(jobsTable.id, id));
+  const [job] = await db.select().from(jobsTable).where(eq(jobsTable.id, id));
+  if (!job || (job.authorId !== viewerId && !isPublicJob(job))) {
+    return res.status(404).json({ error: "Job not found" });
+  }
+  if (job.authorId !== viewerId) {
+    await db
+      .update(jobsTable)
+      .set({ clickCount: sql`${jobsTable.clickCount} + 1` })
+      .where(eq(jobsTable.id, id));
+  }
   return res.json({ ok: true });
 });
 

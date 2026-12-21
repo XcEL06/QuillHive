@@ -8,6 +8,7 @@ import { search } from "./discovery.service";
 import { similarPosts, recommendedAuthors } from "./recommendations.service";
 import { recordRead, getStreak, getRecentActivity } from "./streaks.service";
 import { enrichPost } from "../profiles/profile.service";
+import { accessiblePostCondition, publicPostCondition } from "../posts/postVisibility";
 
 export const discoveryRouter: Router = Router();
 
@@ -62,7 +63,7 @@ discoveryRouter.get("/new-voices", async (req, res) => {
   const postCounts = await db
     .select({ authorId: postsTable.authorId, count: sql<number>`count(*)::int` })
     .from(postsTable)
-    .where(and(inArray(postsTable.authorId, newUserIds), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false), eq(postsTable.distributionLimited, false)))
+    .where(and(inArray(postsTable.authorId, newUserIds), publicPostCondition()))
     .groupBy(postsTable.authorId);
   const postCountMap = new Map<number, number>(postCounts.map(p => [p.authorId as number, Number(p.count)]));
 
@@ -90,7 +91,7 @@ discoveryRouter.get("/new-voices", async (req, res) => {
   const posts = await db
     .select()
     .from(postsTable)
-    .where(and(inArray(postsTable.authorId, eligibleIds), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false), eq(postsTable.distributionLimited, false)))
+    .where(and(inArray(postsTable.authorId, eligibleIds), accessiblePostCondition(viewerId), eq(postsTable.isPublished, true), eq(postsTable.distributionLimited, false)))
     .orderBy(desc(postsTable.createdAt))
     .limit(limit * 4);
 
@@ -113,7 +114,7 @@ discoveryRouter.get("/trending-topics", async (req, res) => {
     const rows = await db
       .select({ tag: sql<string>`unnest(${postsTable.tags})`.as("tag"), count: sql<number>`count(*)`.as("count") })
       .from(postsTable)
-      .where(and(eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false), eq(postsTable.distributionLimited, false), gte(postsTable.createdAt, new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))))
+      .where(and(publicPostCondition(), gte(postsTable.createdAt, new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))))
       .groupBy(sql`unnest(${postsTable.tags})`)
       .orderBy(desc(sql`count(*)`))
       .limit(limit);
@@ -183,9 +184,7 @@ discoveryRouter.get("/featured-posts", async (req, res) => {
       .leftJoin(usersTable, eq(postsTable.authorId, usersTable.id))
       .where(_and(
         _inArray(postsTable.id, postIds),
-        eq(postsTable.isPublished, true),
-        eq(postsTable.isDeleted, false),
-        eq(postsTable.distributionLimited, false)
+        publicPostCondition()
       ));
 
     return res.json({ posts: posts.map(p => ({ ...p, isFeatured: true })) });

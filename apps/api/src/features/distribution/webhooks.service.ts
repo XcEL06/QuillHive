@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { webhooksTable, webhookDeliveriesTable } from "@workspace/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { logger } from "../../lib/logger";
+import { assertPublicHttpUrl } from "../../lib/ssrf";
 
 export type WebhookEvent =
   | "post.published"
@@ -54,24 +55,28 @@ export async function dispatchWebhook({ userId, event, data }: DispatchOptions):
         let body = "";
         let succeeded = false;
         try {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 5000);
-          const r = await fetch(hook.url, {
+          // SSRF guard on every dispatch (the URL may have been stored
+          // before validation existed, or DNS may now resolve privately).
+          // Redirects are not followed, so a public URL cannot bounce
+          // the request into a private address.
+          const target = await assertPublicHttpUrl(hook.url);
+          const r = await fetch(target, {
             method: "POST",
+            redirect: "manual",
             headers: {
               "Content-Type": "application/json",
               "X-QuillHive-Event": event,
               "X-QuillHive-Signature": signature,
             },
             body: payload,
-            signal: controller.signal,
+            signal: AbortSignal.timeout(5000),
           });
-          clearTimeout(timer);
           status = r.status;
           body = (await r.text()).slice(0, 500);
           succeeded = r.ok;
         } catch (err) {
           body = err instanceof Error ? err.message.slice(0, 500) : "delivery_error";
+          logger.warn({ err, webhookId: hook.id }, "webhook_delivery_failed");
         }
 
         await db.insert(webhookDeliveriesTable).values({

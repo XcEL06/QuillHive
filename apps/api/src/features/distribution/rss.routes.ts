@@ -1,12 +1,15 @@
 import { Router, type IRouter, type Request, type Response } from "express";
+import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { db } from "@workspace/db";
 import { postsTable, usersTable } from "@workspace/db/schema";
 import { and, desc, eq } from "drizzle-orm";
+import { publicPostCondition } from "../posts/postVisibility";
+import { safeHttpUrl } from "../../lib/htmlEscape";
 
 const RSS_LIMIT = 50;
 
 function originFor(req: Request): string {
-  return process.env["APP_URL"] || `${req.protocol}://${req.get("host")}`;
+  return getAppUrl();
 }
 
 function escapeXml(value: string): string {
@@ -49,7 +52,7 @@ function renderRss(channelTitle: string, channelLink: string, channelDescription
         `<dc:creator>${cdata(item.authorName)}</dc:creator>`,
         `<description>${cdata(desc)}</description>`,
         `<content:encoded>${cdata(item.content)}</content:encoded>`,
-        item.imageUrl ? `<enclosure url="${escapeXml(item.imageUrl)}" type="image/jpeg"/>` : "",
+        safeHttpUrl(item.imageUrl) ? `<enclosure url="${escapeXml(safeHttpUrl(item.imageUrl))}" type="image/jpeg"/>` : "",
         "</item>",
       ].filter(Boolean).join("");
     })
@@ -87,7 +90,7 @@ rssRouter.get("/rss/posts", async (req: Request, res: Response) => {
       })
       .from(postsTable)
       .innerJoin(usersTable, eq(postsTable.authorId, usersTable.id))
-      .where(and(eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false)))
+      .where(publicPostCondition())
       .orderBy(desc(postsTable.createdAt))
       .limit(RSS_LIMIT);
 
@@ -127,8 +130,7 @@ rssRouter.get("/rss/users/:username", async (req: Request, res: Response) => {
       .innerJoin(usersTable, eq(postsTable.authorId, usersTable.id))
       .where(and(
         eq(postsTable.authorId, user.id),
-        eq(postsTable.isPublished, true),
-        eq(postsTable.isDeleted, false),
+        publicPostCondition(),
       ))
       .orderBy(desc(postsTable.createdAt))
       .limit(RSS_LIMIT);

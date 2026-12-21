@@ -15,6 +15,7 @@ import {
 import { eq, and, lte, isNull, or, sql } from "drizzle-orm";
 import { getCache, setCache, deleteCache } from "../../lib/cache";
 import { visiblePostExpiryCondition } from "../posts/postExpiry";
+import { accessiblePostCondition } from "../posts/postVisibility";
 import { getUserTrustScore } from "../trust/trust.service";
 import { isReactionType, summarizeReactionCounts } from "../posts/reactions";
 
@@ -52,6 +53,75 @@ function toPublicPostAuthor(user: any) {
   };
 }
 
+/**
+ * Strip account-internal fields before a user record leaves the API.
+ * Everyone: credential material, reset tokens, signup/last-known IP
+ * hashes. Other viewers additionally never see authVersion, ban state
+ * or reason, role, notification/email prefs, location risk scores,
+ * visibility/reach multipliers, 2FA state, or referral internals.
+ * Email is shown to others only when the owner enabled showEmail;
+ * website/location honour their show* toggles. The owner keeps
+ * everything else (Settings depends on it).
+ */
+export function sanitizeUserForViewer<T extends Record<string, unknown>>(
+  user: T,
+  viewerId: number | null,
+): T {
+  // Runtime deletes below remove fields the static type still lists;
+  // callers must not rely on stripped fields being present.
+  const isOwner = viewerId !== null && viewerId === user.id;
+  const safe: Record<string, unknown> = { ...user };
+  for (const field of [
+    "passwordHash",
+    "twoFactorSecret",
+    "passwordResetTokenHash",
+    "passwordResetExpires",
+    "signupIpHash",
+    "signupUserAgent",
+    "lastKnownIPHash",
+    "lastKnownCountry",
+    "lastKnownTimezone",
+  ]) {
+    delete safe[field];
+  }
+  if (!isOwner) {
+    for (const field of [
+      "authVersion",
+      "isBanned",
+      "bannedAt",
+      "bannedUntil",
+      "banReason",
+      "role",
+      "notificationPrefs",
+      "emailDigestEnabled",
+      "topicNotificationEnabled",
+      "locationIntegrityStatus",
+      "locationRiskScore",
+      "visibilityPenalty",
+      "reachMultiplier",
+      "twoFactorEnabled",
+      "emailVerified",
+      "onboardingGoals",
+      "referralSource",
+      "referredBy",
+      "lastUsernameChangeAt",
+      "lastWeeklyDigestAt",
+      "day3NurtureSentAt",
+      "day7NurtureSentAt",
+      "dateOfBirth",
+    ]) {
+      delete safe[field];
+    }
+    if (user.showEmail !== true) delete safe.email;
+    if (user.showWebsite !== true) safe.website = null;
+    if (user.showLocation !== true) {
+      safe.location = null;
+      safe.country = null;
+    }
+  }
+  return safe as T;
+}
+
 async function _getUserWithCounts(userId: number, viewerId: number | null) {
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
   if (!user || user.isDeleted) return null;
@@ -78,37 +148,9 @@ async function _getUserWithCounts(userId: number, viewerId: number | null) {
     isFollowing = follow.length > 0;
   }
 
-  const safeUser = { ...user };
-  for (const field of [
-    "passwordHash",
-    "twoFactorSecret",
-    "passwordResetTokenHash",
-    "passwordResetExpires",
-    "email",
-    "signupIpHash",
-    "signupUserAgent",
-    "lastKnownIPHash",
-    "lastKnownCountry",
-    "lastKnownTimezone",
-    "dateOfBirth",
-  ] as const) {
-    delete (safeUser as Partial<typeof user>)[field];
-  }
-  // Visibility hiding applies to other viewers only. Applying it to the
-  // owner made Settings load blank website/location/country and then wipe
-  // the stored values on the next profile save.
-  if (viewerId !== userId) {
-    if (!user.showWebsite) safeUser.website = null;
-    if (!user.showLocation) {
-      safeUser.location = null;
-      safeUser.country = null;
-    }
-  }
+  const safeUser = sanitizeUserForViewer(user, viewerId);
   return {
     ...safeUser,
-    // The owner needs their own email (Settings account section, resend
-    // verification) and date of birth; both stay hidden from everyone else.
-    ...(viewerId === userId ? { dateOfBirth: user.dateOfBirth, email: user.email } : {}),
     followersCount: followersResult?.count ?? 0,
     followingCount: followingResult?.count ?? 0,
     postsCount: postsResult?.count ?? 0,
@@ -117,158 +159,156 @@ async function _getUserWithCounts(userId: number, viewerId: number | null) {
 }
 
 export async function enrichPost(post: any, viewerId: number | null) {
-  const [poll] = await db
-    .select({ id: pollsTable.id })
-    .from(pollsTable)
-    .where(eq(pollsTable.postId, post.id))
-    .limit(1);
-  const reactionRows = await db
-    .select({ reactionType: likesTable.reactionType, count: sql<number>`count(*)::int` })
-    .from(likesTable)
-    .where(eq(likesTable.postId, post.id))
-    .groupBy(likesTable.reactionType);
-  const reactionCounts = summarizeReactionCounts(reactionRows);
-  const likesCount = Object.values(reactionCounts).reduce((sum, n) => sum + n, 0);
-  const [commentsResult] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(commentsTable)
-    .where(eq(commentsTable.postId, post.id));
-  const [sharesResult] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(postSharesTable)
-    .where(eq(postSharesTable.postId, post.id));
-  const [repostsResult] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(repostsTable)
-    .where(eq(repostsTable.postId, post.id));
+  // Independent lookups run concurrently instead of ~15 sequential
+  // round-trips per post (feed pages enrich 20 posts at a time).
+  const countFor = (table: any) =>
+    db.select({ count: sql<number>`count(*)::int` }).from(table).where(eq(table.postId, post.id));
 
-  let isLiked = false;
-  let viewerReaction: string | null = null;
-  let isReposted = false;
-  let isSaved = false;
-  if (viewerId) {
-    const [like] = await db
-      .select()
+  const [
+    [poll],
+    reactionRows,
+    [commentsResult],
+    [sharesResult],
+    [repostsResult],
+    viewerState,
+    authorWithCounts,
+    quotedPost,
+    trustScore,
+    boostInfo,
+    isTrending,
+    authorCreatorLevel,
+  ] = await Promise.all([
+    db.select({ id: pollsTable.id }).from(pollsTable).where(eq(pollsTable.postId, post.id)).limit(1),
+    db
+      .select({ reactionType: likesTable.reactionType, count: sql<number>`count(*)::int` })
       .from(likesTable)
-      .where(and(eq(likesTable.postId, post.id), eq(likesTable.userId, viewerId)));
-    isLiked = !!like;
-    viewerReaction = like ? (isReactionType(like.reactionType) ? like.reactionType : "like") : null;
-
-    const [repost] = await db
-      .select()
-      .from(repostsTable)
-      .where(and(eq(repostsTable.postId, post.id), eq(repostsTable.userId, viewerId)));
-    isReposted = !!repost;
-
-    const [saved] = await db
-      .select()
-      .from(savedPostsTable)
-      .where(and(eq(savedPostsTable.postId, post.id), eq(savedPostsTable.userId, viewerId)));
-    isSaved = !!saved;
-  }
-
-  const authorWithCounts = toPublicPostAuthor(await getUserWithCounts(post.authorId, viewerId));
-
-  let quotedPost: Record<string, unknown> | null = null;
-  if (post.quotedPostId) {
-    const [quoted] = await db
-      .select({
-        id: postsTable.id,
-        authorId: postsTable.authorId,
-        content: postsTable.content,
-        excerpt: postsTable.excerpt,
-        title: postsTable.title,
-        imageUrl: postsTable.imageUrl,
-      })
-      .from(postsTable)
-      .where(eq(postsTable.id, post.quotedPostId))
-      .limit(1);
-    if (quoted) {
-      quotedPost = {
+      .where(eq(likesTable.postId, post.id))
+      .groupBy(likesTable.reactionType),
+    countFor(commentsTable),
+    countFor(postSharesTable),
+    countFor(repostsTable),
+    (async () => {
+      if (!viewerId) return { isLiked: false, viewerReaction: null as string | null, isReposted: false, isSaved: false };
+      const [[like], [repost], [saved]] = await Promise.all([
+        db.select().from(likesTable).where(and(eq(likesTable.postId, post.id), eq(likesTable.userId, viewerId))),
+        db.select().from(repostsTable).where(and(eq(repostsTable.postId, post.id), eq(repostsTable.userId, viewerId))),
+        db.select().from(savedPostsTable).where(and(eq(savedPostsTable.postId, post.id), eq(savedPostsTable.userId, viewerId))),
+      ]);
+      return {
+        isLiked: !!like,
+        viewerReaction: like ? (isReactionType(like.reactionType) ? like.reactionType : "like") : null,
+        isReposted: !!repost,
+        isSaved: !!saved,
+      };
+    })(),
+    getUserWithCounts(post.authorId, viewerId).then(toPublicPostAuthor),
+    (async (): Promise<Record<string, unknown> | null> => {
+      if (!post.quotedPostId) return null;
+      const [quoted] = await db
+        .select({
+          id: postsTable.id,
+          authorId: postsTable.authorId,
+          content: postsTable.content,
+          excerpt: postsTable.excerpt,
+          title: postsTable.title,
+          imageUrl: postsTable.imageUrl,
+        })
+        .from(postsTable)
+        // Never embed a quoted post the viewer cannot see (it may have
+        // been made private, unpublished, archived, or expired since).
+        .where(and(
+          eq(postsTable.id, post.quotedPostId),
+          eq(postsTable.isPublished, true),
+          accessiblePostCondition(viewerId),
+        ))
+        .limit(1);
+      if (!quoted) return null;
+      return {
         ...quoted,
         author: toPublicPostAuthor(await getUserWithCounts(quoted.authorId, viewerId)),
       };
-    }
-  }
+    })(),
+    (async () => {
+      // Trust score (best-effort)
+      type TrustTier = "high" | "medium" | "low";
+      try {
+        const { postTrustScoresTable } = await import("@workspace/db/schema");
+        const [tRow] = await db
+          .select({ cis: postTrustScoresTable.cisScore, retention: postTrustScoresTable.retentionScore })
+          .from(postTrustScoresTable)
+          .where(eq(postTrustScoresTable.postId, post.id));
+        if (!tRow) return null;
+        const cis = Number(tRow.cis ?? 0);
+        const tier: TrustTier = cis >= 0.7 ? "high" : cis >= 0.4 ? "medium" : "low";
+        return { cis, retention: Number(tRow.retention ?? 0), tier };
+      } catch {
+        return null; /* non-fatal */
+      }
+    })(),
+    (async () => {
+      // Boost status (best-effort)
+      const fallback = { isBoosted: false, boostPlan: null as string | null, boostEndsAt: null as Date | null, boostReachMultiplier: 1, boostPlacementPriority: 0 };
+      try {
+        const { boostRequestsTable } = await import("@workspace/db/schema");
+        const now = new Date();
+        const [boost] = await db
+          .select({
+            id: boostRequestsTable.id,
+            plan: boostRequestsTable.plan,
+            boostEndsAt: boostRequestsTable.boostEndsAt,
+            reachMultiplier: boostRequestsTable.reachMultiplier,
+            placementPriority: boostRequestsTable.placementPriority,
+          })
+          .from(boostRequestsTable)
+          .where(
+            and(
+              eq(boostRequestsTable.postId, post.id),
+              eq(boostRequestsTable.status, "approved"),
+              or(isNull(boostRequestsTable.boostStartsAt), lte(boostRequestsTable.boostStartsAt, now)),
+              sql`${boostRequestsTable.boostEndsAt} > ${now}`,
+            ),
+          )
+          .limit(1);
+        return {
+          isBoosted: !!boost,
+          boostPlan: boost?.plan ?? null,
+          boostEndsAt: boost?.boostEndsAt ?? null,
+          boostReachMultiplier: Number(boost?.reachMultiplier ?? 1),
+          boostPlacementPriority: Number(boost?.placementPriority ?? 0),
+        };
+      } catch {
+        return fallback; /* non-fatal */
+      }
+    })(),
+    (async () => {
+      // Trending status: 50+ views in last 24h (best-effort)
+      try {
+        const { postViewsTable } = await import("@workspace/db/schema");
+        const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const [trendRow] = await db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(postViewsTable)
+          .where(
+            and(
+              eq(postViewsTable.postId, post.id),
+              sql`${postViewsTable.createdAt} > ${since}`,
+              sql`${postViewsTable.viewerId} IS DISTINCT FROM ${post.authorId}`,
+            ),
+          );
+        return (trendRow?.count ?? 0) >= 50;
+      } catch {
+        return false; /* non-fatal */
+      }
+    })(),
+    getUserTrustScore(post.authorId)
+      .then((t) => t?.creatorLevel ?? null)
+      .catch(() => null),
+  ]);
 
-  // Trust score (best-effort)
-  type TrustTier = "high" | "medium" | "low";
-  let trustScore: { cis: number; retention: number; tier: TrustTier } | null = null;
-  try {
-    const { postTrustScoresTable } = await import("@workspace/db/schema");
-    const [tRow] = await db
-      .select({
-        cis: postTrustScoresTable.cisScore,
-        retention: postTrustScoresTable.retentionScore,
-      })
-      .from(postTrustScoresTable)
-      .where(eq(postTrustScoresTable.postId, post.id));
-    if (tRow) {
-      const cis = Number(tRow.cis ?? 0);
-      const tier: TrustTier = cis >= 0.7 ? "high" : cis >= 0.4 ? "medium" : "low";
-      trustScore = { cis, retention: Number(tRow.retention ?? 0), tier };
-    }
-  } catch {
-    /* non-fatal */
-  }
-
-  // Boost status (best-effort)
-  let isBoosted = false;
-  let boostPlan: string | null = null;
-  let boostEndsAt: Date | null = null;
-  let boostReachMultiplier = 1;
-  let boostPlacementPriority = 0;
-  try {
-    const { boostRequestsTable } = await import("@workspace/db/schema");
-    const now = new Date();
-    const [boost] = await db
-      .select({
-        id: boostRequestsTable.id,
-        plan: boostRequestsTable.plan,
-        boostEndsAt: boostRequestsTable.boostEndsAt,
-        reachMultiplier: boostRequestsTable.reachMultiplier,
-        placementPriority: boostRequestsTable.placementPriority,
-      })
-      .from(boostRequestsTable)
-      .where(
-        and(
-          eq(boostRequestsTable.postId, post.id),
-          eq(boostRequestsTable.status, "approved"),
-          or(isNull(boostRequestsTable.boostStartsAt), lte(boostRequestsTable.boostStartsAt, now)),
-          sql`${boostRequestsTable.boostEndsAt} > ${now}`,
-        ),
-      )
-      .limit(1);
-    isBoosted = !!boost;
-    boostPlan = boost?.plan ?? null;
-    boostEndsAt = boost?.boostEndsAt ?? null;
-    boostReachMultiplier = Number(boost?.reachMultiplier ?? 1);
-    boostPlacementPriority = Number(boost?.placementPriority ?? 0);
-  } catch { /* non-fatal */ }
-
-  // Trending status: 50+ views in last 24h (best-effort)
-  let isTrending = false;
-  try {
-    const { postViewsTable } = await import("@workspace/db/schema");
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const [trendRow] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(postViewsTable)
-      .where(
-        and(
-          eq(postViewsTable.postId, post.id),
-          sql`${postViewsTable.createdAt} > ${since}`,
-          sql`${postViewsTable.viewerId} IS DISTINCT FROM ${post.authorId}`,
-        ),
-      );
-    isTrending = (trendRow?.count ?? 0) >= 50;
-  } catch { /* non-fatal */ }
-
-  let authorCreatorLevel: string | null = null;
-  try {
-    const trustScore = await getUserTrustScore(post.authorId);
-    authorCreatorLevel = trustScore?.creatorLevel ?? null;
-  } catch { /* non-fatal */ }
+  const reactionCounts = summarizeReactionCounts(reactionRows);
+  const likesCount = Object.values(reactionCounts).reduce((sum, n) => sum + n, 0);
+  const { isLiked, viewerReaction, isReposted, isSaved } = viewerState;
+  const { isBoosted, boostPlan, boostEndsAt, boostReachMultiplier, boostPlacementPriority } = boostInfo;
 
   // Parse CTA buttons (stored as JSONB)
   let ctaButtons: Array<{ label: string; url: string; style: string }> | null = null;

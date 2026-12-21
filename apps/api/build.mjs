@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
 import esbuildPluginPino from "esbuild-plugin-pino";
-import { rm } from "node:fs/promises";
+import { copyFile, mkdir, rm } from "node:fs/promises";
 
 // Plugins (e.g. 'esbuild-plugin-pino') may use `require` to resolve dependencies
 globalThis.require = createRequire(import.meta.url);
@@ -118,6 +118,14 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
     `,
     },
   });
+
+  // The AI-network plugin is loaded at runtime via a dynamic import of
+  // ./plugins/aiNetwork.mjs (relative to dist/index.mjs), so esbuild does
+  // not bundle it. Copy it explicitly or it is silently absent in prod.
+  const pluginSrc = path.resolve(artifactDir, "src/plugins/aiNetwork.mjs");
+  const pluginDestDir = path.join(distDir, "plugins");
+  await mkdir(pluginDestDir, { recursive: true });
+  await copyFile(pluginSrc, path.join(pluginDestDir, "aiNetwork.mjs"));
 }
 
 buildAll().catch((err) => {

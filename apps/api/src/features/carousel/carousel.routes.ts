@@ -4,10 +4,51 @@ import { validateBody, validateQuery } from "../../middleware/validate";
 import { rateLimit } from "../../middleware/rateLimit";
 import { getRedis } from "../../lib/redis";
 import { logger } from "../../lib/logger";
+import { requireAuth } from "../../middleware/admin";
 
 export const carouselRouter = Router();
 
-const carouselLimit = rateLimit({ windowMs: 60_000, max: 30 });
+const carouselLimit = rateLimit({ windowMs: 60_000, max: 10, prefix: "carousel" });
+
+// Per-user daily quota so one account cannot burn the shared
+// Unsplash/Pexels API quota. Redis when available, memory otherwise.
+const CAROUSEL_DAILY_LIMIT = Number.parseInt(process.env.CAROUSEL_DAILY_LIMIT ?? "30", 10);
+const carouselMemoryCounts = new Map<string, { count: number; resetAt: number }>();
+
+async function carouselDailyQuota(req: any, res: Response, next: () => void): Promise<void> {
+  const userId = req.currentUser?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const limit = Number.isFinite(CAROUSEL_DAILY_LIMIT) && CAROUSEL_DAILY_LIMIT > 0 ? CAROUSEL_DAILY_LIMIT : 30;
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `carousel:daily:${day}:user:${userId}`;
+  let count: number;
+  try {
+    const redis = getRedis();
+    if (!redis) throw new Error("Redis unavailable");
+    count = await redis.incr(key);
+    if (count === 1) await redis.expire(key, 24 * 60 * 60);
+  } catch {
+    const now = Date.now();
+    const bucket = carouselMemoryCounts.get(key);
+    if (!bucket || now >= bucket.resetAt) {
+      carouselMemoryCounts.set(key, { count: 1, resetAt: now + 24 * 60 * 60_000 });
+      count = 1;
+    } else {
+      bucket.count += 1;
+      count = bucket.count;
+    }
+  }
+  res.setHeader("X-RateLimit-Limit", String(limit));
+  res.setHeader("X-RateLimit-Remaining", String(Math.max(0, limit - count)));
+  if (count > limit) {
+    res.status(429).json({ error: "Daily carousel limit reached. Please try again tomorrow." });
+    return;
+  }
+  next();
+}
 
 const UNSPLASH_BASE = "https://api.unsplash.com";
 const PEXELS_BASE = "https://api.pexels.com/v1";
@@ -57,6 +98,7 @@ async function fetchUnsplash(
     url.searchParams.set("content_filter", "high");
     const r = await fetch(url.toString(), {
       headers: { Authorization: `Client-ID ${key}` },
+      signal: AbortSignal.timeout(8000),
     });
     if (!r.ok) {
       logger.warn({ status: r.status }, "unsplash_fetch_failed");
@@ -101,6 +143,7 @@ async function fetchPexels(
     url.searchParams.set("orientation", pxOrientation);
     const r = await fetch(url.toString(), {
       headers: { Authorization: key },
+      signal: AbortSignal.timeout(8000),
     });
     if (!r.ok) {
       logger.warn({ status: r.status }, "pexels_fetch_failed");
@@ -147,11 +190,13 @@ const generateSchema = z.object({
 
 carouselRouter.post(
   "/carousel/generate",
+  requireAuth,
   carouselLimit,
+  carouselDailyQuota,
   validateBody(generateSchema),
   async (req: any, res: Response) => {
     try {
-      const userId: number = req.currentUser?.id ?? 0;
+      const userId: number = req.currentUser.id;
       const { topic, slideCount, sources, orientation, style } = req.body as z.infer<typeof generateSchema>;
 
       const redis = getRedis();
