@@ -12,6 +12,7 @@ import {
 import { logger } from "../../lib/logger";
 import { db } from "@workspace/db";
 import {
+  adminLogsTable,
   usersTable,
   serviceListingsTable,
   commissionRequestsTable,
@@ -171,7 +172,11 @@ paymentRouter.get(
 
 const serviceVerifySchema = z.object({ transactionId: z.string().min(1), txRef: z.string().min(1) });
 
-paymentRouter.get("/service/verify", requireCreatorIncomeEnabled, requireAuth, async (req: Request, res: Response) => {
+// Not gated by creator_income_enabled: checkout initiation is blocked
+// while earnings are off, so a verifiable transaction here was already
+// paid for. Completing its fulfilment (like the webhook below) holds the
+// earnings pending instead of stranding a buyer who has already paid.
+paymentRouter.get("/service/verify", requireAuth, async (req: Request, res: Response) => {
   if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured" });
   const parsed = serviceVerifySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: "transactionId and txRef are required" });
@@ -330,11 +335,41 @@ paymentRouter.post("/earnings/withdraw", requireCreatorIncomeEnabled, requireAut
   return res.status(201).json({ ok: true, request: { ...result.request, payoutDetails: undefined } });
 });
 
-paymentRouter.get("/earnings/withdrawals/admin", requireCreatorIncomeEnabled, requireAdmin, async (_req: Request, res: Response) => {
-  const requests = await db.select().from(creatorWithdrawRequestsTable)
+// Admin withdrawal processing is deliberately NOT gated by
+// creator_income_enabled: turning the feature off must not strand
+// already-reserved funds that an admin still has to pay or reject.
+paymentRouter.get("/earnings/withdrawals/admin", requireAdmin, async (req: Request, res: Response) => {
+  const rawLimit = Number(req.query.limit);
+  const rawOffset = Number(req.query.offset);
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(200, rawLimit) : 100;
+  const offset = Number.isInteger(rawOffset) && rawOffset > 0 ? rawOffset : 0;
+  const status = typeof req.query.status === "string" ? req.query.status : undefined;
+  if (status && !["pending", "approved", "paid", "rejected"].includes(status)) {
+    return res.status(400).json({ error: "Invalid status" });
+  }
+  const requests = await db.select({
+    id: creatorWithdrawRequestsTable.id,
+    creatorId: creatorWithdrawRequestsTable.creatorId,
+    creatorUsername: usersTable.username,
+    creatorDisplayName: usersTable.displayName,
+    amount: creatorWithdrawRequestsTable.amount,
+    currency: creatorWithdrawRequestsTable.currency,
+    method: creatorWithdrawRequestsTable.method,
+    payoutDetails: creatorWithdrawRequestsTable.payoutDetails,
+    status: creatorWithdrawRequestsTable.status,
+    adminNote: creatorWithdrawRequestsTable.adminNote,
+    reviewedBy: creatorWithdrawRequestsTable.reviewedBy,
+    reviewedAt: creatorWithdrawRequestsTable.reviewedAt,
+    paidAt: creatorWithdrawRequestsTable.paidAt,
+    createdAt: creatorWithdrawRequestsTable.createdAt,
+    updatedAt: creatorWithdrawRequestsTable.updatedAt,
+  }).from(creatorWithdrawRequestsTable)
+    .leftJoin(usersTable, eq(usersTable.id, creatorWithdrawRequestsTable.creatorId))
+    .where(status ? eq(creatorWithdrawRequestsTable.status, status) : undefined)
     .orderBy(desc(creatorWithdrawRequestsTable.createdAt))
-    .limit(200);
-  return res.json({ requests });
+    .limit(limit)
+    .offset(offset);
+  return res.json({ requests, limit, offset });
 });
 
 const withdrawActionSchema = z.object({
@@ -344,7 +379,6 @@ const withdrawActionSchema = z.object({
 
 paymentRouter.patch(
   "/earnings/withdrawals/:id",
-  requireCreatorIncomeEnabled,
   requireAdmin,
   validateParams(z.object({ id: z.coerce.number().int().positive() })),
   validateBody(withdrawActionSchema),
@@ -359,17 +393,28 @@ paymentRouter.patch(
       return res.status(409).json({ error: `cannot_move_withdrawal_from_${existing.status}_to_${action}` });
     }
     const now = new Date();
-    const [updated] = await db.update(creatorWithdrawRequestsTable).set({
-      status: action,
-      adminNote: adminNote ?? existing.adminNote,
-      reviewedBy: adminId,
-      reviewedAt: now,
-      paidAt: action === "paid" ? now : existing.paidAt,
-      updatedAt: now,
-    }).where(and(
-      eq(creatorWithdrawRequestsTable.id, id),
-      eq(creatorWithdrawRequestsTable.status, existing.status),
-    )).returning();
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx.update(creatorWithdrawRequestsTable).set({
+        status: action,
+        adminNote: adminNote ?? existing.adminNote,
+        reviewedBy: adminId,
+        reviewedAt: now,
+        paidAt: action === "paid" ? now : existing.paidAt,
+        updatedAt: now,
+      }).where(and(
+        eq(creatorWithdrawRequestsTable.id, id),
+        eq(creatorWithdrawRequestsTable.status, existing.status),
+      )).returning();
+      if (!row) return null;
+      await tx.insert(adminLogsTable).values({
+        adminId, action: `withdrawal_${action}`, targetType: "withdraw_request", targetId: id,
+        details: JSON.stringify({
+          creatorId: existing.creatorId, amount: existing.amount, currency: existing.currency,
+          from: existing.status, adminNote: adminNote ?? null,
+        }),
+      });
+      return row;
+    });
     if (!updated) return res.status(409).json({ error: "withdrawal_already_processed" });
 
     const messages: Record<string, string> = {

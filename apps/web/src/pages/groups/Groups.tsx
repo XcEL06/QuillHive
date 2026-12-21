@@ -739,18 +739,6 @@ function GroupDetail({ id }: { id: number }) {
     }
   };
 
-  const toggleEvents = async (eventsEnabled: boolean) => {
-    if (!token) return;
-    const response = await apiFetch(`/api/groups/${id}/features`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ eventsEnabled }),
-    });
-    if (!response.ok) return toast({ title: 'Could not update group features', variant: 'destructive' });
-    toast({ title: eventsEnabled ? 'Group events enabled' : 'Group events disabled' });
-    void refetch();
-  };
-
   const inviteMember = async (userId: number) => {
     if (!token) return;
     setIsInviting(true);
@@ -1021,7 +1009,7 @@ function GroupDetail({ id }: { id: number }) {
                   <ImageUploadField value={settings.coverUrl} onChange={coverUrl => setSettings(s => ({ ...s, coverUrl }))} category="group" label="Change cover image" />
                   <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => void saveSettings()}>Save settings</Button><Button size="sm" variant="outline" onClick={() => setLifecycleAction('archive')}>Archive group</Button></div>
                 </div>}
-                {activeTab === 'settings' && user?.role === 'super_admin' && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={Boolean(groupView.features?.eventsEnabled)} onChange={e => void toggleEvents(e.target.checked)} />Enable group events</label>}
+                {activeTab === 'settings' && user?.role === 'super_admin' && <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={Boolean(groupView.features?.eventsEnabled)} disabled />Group events (not yet available)</label>}
               </section>}
 
               {activeTab === 'feed' && featuredAnnouncements.length > 0 && <section aria-label="Featured announcements" className="mb-5 border-y border-amber-500/40 bg-amber-500/5 py-3">

@@ -2069,6 +2069,7 @@ interface BoostHistoryRow {
   plan: string;
   postId: number | null;
   postTitle: string | null;
+  boostStartsAt?: string | null;
   boostEndsAt: string | null;
   createdAt: string;
   adminNote: string | null;
@@ -2119,7 +2120,7 @@ function BillingSection() {
 
   // Real boost statuses are approved/expired/rejected/pending_payment;
   // the old active/completed checks always counted zero.
-  const activeCount = boosts.filter(b => b.status === 'approved' && (!b.boostEndsAt || new Date(b.boostEndsAt) > new Date())).length;
+  const activeCount = boosts.filter(b => b.status === 'approved' && !!b.boostEndsAt && new Date(b.boostEndsAt) > new Date() && (!b.boostStartsAt || new Date(b.boostStartsAt) <= new Date())).length;
   const totalSpentCents = boosts
     .reduce((sum, b) => sum + Math.max(0, (b.paidAmountCents ?? 0) - (b.refundCreditCents ?? 0)), 0);
   const totalSpent = totalSpentCents / 100;
@@ -2128,7 +2129,7 @@ function BillingSection() {
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-semibold mb-1">Billing &amp; Boosts</h2>
-        <p className="text-sm text-muted-foreground">Your boost payment history via Flutterwave. Payments are processed securely.</p>
+        <p className="text-sm text-muted-foreground">Your boost payment history. Payments are processed securely via Flutterwave or Stripe.</p>
       </div>
       <Separator />
 

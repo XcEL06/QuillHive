@@ -6,7 +6,7 @@ export const requireCreatorIncomeEnabled: RequestHandler = async (_req, res, nex
     if (!(await isFeatureEnabled("creator_income_enabled"))) {
       return res.status(403).json({
         error: "creator_income_disabled",
-        message: "Creator income features are currently disabled.",
+        message: "Creator earnings are currently disabled. Paid services, income tracking, balances and withdrawals are unavailable until an admin enables them.",
       });
     }
     next();

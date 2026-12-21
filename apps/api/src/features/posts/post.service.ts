@@ -19,7 +19,6 @@ import {
   safetyPreferencesTable,
   mutedUsersTable,
   usersTable,
-  boostRequestsTable,
   userTrustScoresTable,
   postTrustScoresTable,
   topicFollowsTable,
@@ -29,6 +28,8 @@ import { getUserWithCounts, enrichPost } from "../profiles/profile.service";
 import { sanitizeRichText, sanitizePlain } from "../../lib/sanitize";
 import { notify } from "../notifications/notification.service";
 import { calculateRankingScore } from "./ranking.service";
+import { fetchActiveBoostMap, fetchBoostedPostIds } from "../boost/activeBoosts";
+import { mergeBoostedCandidates } from "../boost/boost.logic";
 import { logger } from "../../lib/logger";
 import { SPARK_LIFETIME_MS, visiblePostExpiryCondition } from "./postExpiry";
 import { accessiblePostCondition, postVisibilityCondition, type SparkVisibility } from "./postVisibility";
@@ -244,11 +245,29 @@ export async function listPosts(
   if (hiddenAuthorIds.length > 0) conds.push(notInArray(postsTable.authorId, hiddenAuthorIds));
 
   // Pull a wider candidate set for multi-signal re-ranking.
-  const candidates = await db.select(stablePostSelection).from(postsTable).where(and(
+  let candidates = await db.select(stablePostSelection).from(postsTable).where(and(
     ...conds,
     eq(postsTable.isDeleted, false),
   ))
     .orderBy(desc(postsTable.createdAt)).limit(limit * 6).offset((page - 1) * limit);
+
+  // A paid boost on an older post must still reach ranking on page 1
+  // (the following feed keeps its following-only semantics).
+  if (page === 1 && feed !== "following") {
+    const boostedIds = await optionalQuery(fetchBoostedPostIds(50), [] as number[]);
+    const missingIds = boostedIds.filter(id => !candidates.some(post => post.id === id));
+    if (missingIds.length > 0) {
+      const boostedPosts = await optionalQuery(
+        db.select(stablePostSelection).from(postsTable).where(and(
+          ...conds,
+          eq(postsTable.isDeleted, false),
+          inArray(postsTable.id, missingIds),
+        )),
+        [] as typeof candidates,
+      );
+      candidates = mergeBoostedCandidates(candidates, boostedPosts);
+    }
+  }
 
   let ranked = candidates;
   if (candidates.length > 0) {
@@ -277,11 +296,6 @@ export async function listPosts(
       deepEngagementRate: number | null;
       cisScore: number | null;
     };
-    type FeedBoostRow = {
-      postId: number;
-      reachMultiplier: number | null;
-      placementPriority: number | null;
-    };
     type FeedTopicRow = { topicId: number };
 
     const [authorRows, authorTrustRows, postTrustRows, activeBoosts, viewerTopics] = await Promise.all([
@@ -300,16 +314,7 @@ export async function listPosts(
           .from(postTrustScoresTable).where(inArray(postTrustScoresTable.postId, candidateIds)),
         [] as FeedPostTrustRow[],
       ),
-      optionalQuery(
-        db.select({ postId: boostRequestsTable.postId, reachMultiplier: boostRequestsTable.reachMultiplier, placementPriority: boostRequestsTable.placementPriority })
-          .from(boostRequestsTable).where(and(
-            inArray(boostRequestsTable.postId, candidateIds),
-            eq(boostRequestsTable.status, "approved"),
-            or(isNull(boostRequestsTable.boostStartsAt), lte(boostRequestsTable.boostStartsAt, now)),
-            gt(boostRequestsTable.boostEndsAt, now),
-          )),
-        [] as FeedBoostRow[],
-      ),
+      optionalQuery(fetchActiveBoostMap(candidateIds, now), new Map()),
       viewerId
         ? optionalQuery(
             db.select({ topicId: topicFollowsTable.topicId }).from(topicFollowsTable).where(eq(topicFollowsTable.userId, viewerId)),
@@ -328,10 +333,7 @@ export async function listPosts(
       logger.warn({ err }, "Optional post topic signals unavailable; continuing without topic affinity");
     }
 
-    const boostByPost = new Map(activeBoosts.map((b) => [b.postId, {
-      reachMultiplier: Math.max(1, Number(b.reachMultiplier ?? 1)),
-      placementPriority: Number(b.placementPriority ?? 0),
-    }]));
+    const boostByPost = activeBoosts;
     const authorById = new Map(authorRows.map((a) => [a.id as number, a]));
     const reachByAuthor = new Map<number, number>(authorRows.map((a) => [a.id as number, Number(a.reachMultiplier ?? 1)]));
     const penaltyByAuthor = new Map<number, number>(authorRows.map((a) => [a.id as number, Number(a.visibilityPenalty ?? 0)]));

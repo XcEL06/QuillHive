@@ -99,6 +99,7 @@ export function ServicesPanel() {
   const [payoutDetails, setPayoutDetails] = useState("");
 
   const load = useCallback(async () => {
+    if (!creatorIncomeEnabled) { setLoading(false); return; }
     setLoading(true);
     setError("");
     try {
@@ -122,7 +123,7 @@ export function ServicesPanel() {
     } finally {
       setLoading(false);
     }
-  }, [query, user, t]);
+  }, [query, user, t, creatorIncomeEnabled]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 250);

@@ -31,7 +31,9 @@ export const adCampaignsTable = pgTable("ad_campaigns", {
   impressionCap: integer("impression_cap").notNull(),
   impressions: integer("impressions").notNull().default(0),
   clicks: integer("clicks").notNull().default(0),
-  // draft | pending_payment | active | paused | completed | rejected
+  // draft | pending_payment | active | paused | suspended | completed |
+  // rejected | expired. "suspended" = paid but ads_enabled is off (or was
+  // off when payment verified); paid time does not burn while suspended.
   status: text("status").notNull().default("pending_payment"),
   paymentGateway: text("payment_gateway"),
   stripeSessionId: text("stripe_session_id"),
@@ -41,6 +43,7 @@ export const adCampaignsTable = pgTable("ad_campaigns", {
   startsAt: timestamp("starts_at"),
   endsAt: timestamp("ends_at"),
   pausedAt: timestamp("paused_at"),
+  suspendedAt: timestamp("suspended_at"),
   // Pro-rata credit owed when a paid campaign is rejected/revoked by admin.
   refundCreditCents: integer("refund_credit_cents").notNull().default(0),
   refundStatus: text("refund_status"), // null | credit_owed | refunded
@@ -52,6 +55,7 @@ export const adCampaignsTable = pgTable("ad_campaigns", {
 }, (t) => ({
   advertiserIdx: index("idx_ad_campaigns_advertiser").on(t.advertiserId),
   deliveryIdx: index("idx_ad_campaigns_delivery").on(t.status, t.endsAt),
+  deliveryOrderIdx: index("idx_ad_campaigns_delivery_order").on(t.status, t.impressions, t.createdAt),
   flwTxRefUnique: uniqueIndex("ad_campaigns_flw_tx_ref_unique").on(t.flwTxRef),
   stripeSessionUnique: uniqueIndex("ad_campaigns_stripe_session_unique").on(t.stripeSessionId),
 }));

@@ -115,46 +115,21 @@ app.use((req, _res, next) => {
   next();
 });
 
-// Public feature flags - read-only, no auth required
+// Public feature flags - read-only, no auth required. Every flag is
+// exposed so the web app never guesses a default the server disagrees
+// with. No HTTP caching: an admin toggle must reflect on the next reload.
 app.get("/api/features", async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   try {
     const { getAllFeatureFlags } = await import("./lib/featureFlags");
-    const all = await getAllFeatureFlags();
-
-    const PUBLIC_FLAGS = [
-      "polls_enabled",
-      "motion_enabled",
-      "chains_enabled",
-      "series_enabled",
-      "highlights_enabled",
-      "gallery_enabled",
-      "embed_enabled",
-      "creator_income_enabled",
-      "magic_link_enabled",
-      "passkey_enabled",
-      "ai_tools_enabled",
-      "quick_posts_enabled",
-      "registration_open",
-      "maintenance_mode",
-      "ads_enabled",
-      "referral_program_enabled",
-      "quillhive_coins_enabled",
-      "profile_cv_enabled",
-      "profile_cv_premium_only",
-    ] as const;
-
-    const result: Record<string, boolean> = {};
-    for (const k of PUBLIC_FLAGS) {
-      result[k] = (all as Record<string, boolean>)[k] ?? true;
-    }
-
-    res.setHeader("Cache-Control", "public, max-age=60, s-maxage=60");
-    return res.json(result);
+    return res.json(await getAllFeatureFlags());
   } catch {
     // Keep the public contract stable even when the settings table is
-    // temporarily unavailable. In particular, do not default maintenance
-    // mode to true and render a broken SPA.
-    return res.json({ maintenance_mode: false });
+    // temporarily unavailable: serve the code defaults (maintenance and
+    // creator earnings off, core creation on) rather than a partial map
+    // the client would fill with its own guesses.
+    const { DEFAULT_FEATURE_FLAGS } = await import("./lib/featureFlags");
+    return res.json({ ...DEFAULT_FEATURE_FLAGS });
   }
 });
 

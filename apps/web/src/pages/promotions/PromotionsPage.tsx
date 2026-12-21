@@ -9,6 +9,7 @@ import { BackButton } from "@/components/ui/BackButton";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useAuthStore } from "@/store/auth";
 import { getStoredToken, apiFetch } from "@/lib/api";
+import { useFeature } from "@/lib/features";
 
 type Range = "7d" | "30d" | "90d" | "all";
 type PlanKey = "starter" | "growth" | "spotlight";
@@ -19,7 +20,9 @@ interface CampaignRow {
   status: string;
   postId: number;
   postTitle: string | null;
+  boostStartsAt?: string | null;
   boostEndsAt: string | null;
+  impressions?: number;
   createdAt: string;
   paidAmountCents?: number;
   grantedByAdminId?: number | null;
@@ -67,9 +70,14 @@ const PLAN_COLORS: Record<string, string> = {
   spotlight: "bg-amber-500/20 text-amber-300",
 };
 
-/** Returns true if the campaign is currently live */
+/** Live means inside the paid window: a queued extension is not live yet. */
 function isLive(c: CampaignRow): boolean {
-  return c.status === "approved" && !!c.boostEndsAt && new Date(c.boostEndsAt) > new Date();
+  const now = new Date();
+  return c.status === "approved" && !!c.boostEndsAt && new Date(c.boostEndsAt) > now
+    && (!c.boostStartsAt || new Date(c.boostStartsAt) <= now);
+}
+function isQueued(c: CampaignRow): boolean {
+  return c.status === "approved" && !!c.boostStartsAt && new Date(c.boostStartsAt) > new Date();
 }
 
 /** Returns true if the campaign has definitively ended */
@@ -79,7 +87,21 @@ function isExpired(c: CampaignRow): boolean {
   return false;
 }
 
-function StatusBadge({ status, endsAt }: { status: string; endsAt: string | null }) {
+function StatusBadge({ status, endsAt, startsAt }: { status: string; endsAt: string | null; startsAt?: string | null }) {
+  if (status === "paused") {
+    return (
+      <span className="flex items-center gap-1 text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full text-xs font-medium">
+        <Clock className="w-3 h-3" /> Paused
+      </span>
+    );
+  }
+  if (status === "approved" && startsAt && new Date(startsAt) > new Date()) {
+    return (
+      <span className="flex items-center gap-1 text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded-full text-xs font-medium">
+        <Clock className="w-3 h-3" /> Queued
+      </span>
+    );
+  }
   const expired = status === "expired" || (status === "approved" && endsAt && new Date(endsAt) <= new Date());
 
   if (status === "approved" && !expired) {
@@ -111,9 +133,11 @@ function StatusBadge({ status, endsAt }: { status: string; endsAt: string | null
 }
 
 export default function PromotionsPage() {
+  const creatorIncomeEnabled = useFeature("creator_income_enabled");
   const { token } = useAuthStore();
   const storedToken = getStoredToken();
   const [range, setRange] = useState<Range>("30d");
+  const adsEnabled = useFeature('ads_enabled');
   const [campaigns, setCampaigns] = useState<CampaignRow[]>([]);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [trend, setTrend] = useState<SpendPoint[]>([]);
@@ -131,6 +155,8 @@ export default function PromotionsPage() {
     return () => document.removeEventListener("keydown", onKey);
   }, [showPostPicker]);
   const [highlightedId, setHighlightedId] = useState<number | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [actionError, setActionError] = useState<string | null>(null);
   const campaignRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   // Parse ?highlight=<id> from URL and auto-scroll + pulse that row
@@ -185,7 +211,7 @@ export default function PromotionsPage() {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [range, storedToken]);
+  }, [range, storedToken, refreshKey]);
 
   useEffect(() => {
     if (!token) return;
@@ -197,6 +223,23 @@ export default function PromotionsPage() {
       .then((d: { posts?: PostOption[] }) => setMyPosts(Array.isArray(d?.posts) ? d.posts : []))
       .catch(() => {});
   }, [token]);
+
+  const handleCampaignAction = useCallback(async (campaign: CampaignRow, action: "pause" | "resume" | "cancel") => {
+    setActionError(null);
+    try {
+      const res = await apiFetch(`/api/boost/${campaign.id}/${action}`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}) },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({})) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? `Could not ${action} boost`);
+      setRefreshKey(k => k + 1);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : `Could not ${action} boost`);
+    }
+  }, [storedToken]);
 
   const activeCampaigns = campaigns.filter(isLive);
   const pastCampaigns = campaigns.filter(c => !isLive(c));
@@ -245,6 +288,7 @@ export default function PromotionsPage() {
               </button>
             ))}
           </div>
+          {adsEnabled && (
           <a
             href="/ads/new"
             className="flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-4 py-2 rounded-xl transition-colors text-sm"
@@ -252,6 +296,7 @@ export default function PromotionsPage() {
             <Megaphone className="w-4 h-4" />
             Create Ad
           </a>
+          )}
           <button
             onClick={handleBoostPickerOpen}
             className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-black font-bold px-4 py-2 rounded-xl transition-colors text-sm"
@@ -262,6 +307,9 @@ export default function PromotionsPage() {
         </div>
       </div>
 
+      {actionError && (
+        <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{actionError}</div>
+      )}
       {loading ? (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           {[...Array(4)].map((_, i) => (
@@ -372,6 +420,7 @@ export default function PromotionsPage() {
                 campaign={c}
                 highlighted={highlightedId === c.id}
                 onBoost={(post, plan) => setBoostTarget({ ...post, plan })}
+                onAction={handleCampaignAction}
                 registerRef={el => registerRef(c.id, el)}
               />
             ))}
@@ -412,6 +461,7 @@ export default function PromotionsPage() {
                 campaign={c}
                 highlighted={highlightedId === c.id}
                 onBoost={(post, plan) => setBoostTarget({ ...post, plan })}
+                onAction={handleCampaignAction}
                 registerRef={el => registerRef(c.id, el)}
               />
             ))}
@@ -419,6 +469,7 @@ export default function PromotionsPage() {
         )}
       </div>
 
+      {creatorIncomeEnabled && (
       <section className="mt-8">
         <h2 className="text-foreground font-semibold mb-4">Income transactions</h2>
         {transactions.length === 0 ? (
@@ -452,6 +503,7 @@ export default function PromotionsPage() {
           </div>
         )}
       </section>
+      )}
 
       {showPostPicker && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setShowPostPicker(false)}>
@@ -516,11 +568,13 @@ function CampaignCard({
   campaign,
   highlighted,
   onBoost,
+  onAction,
   registerRef,
 }: {
   campaign: CampaignRow;
   highlighted: boolean;
   onBoost: (post: PostOption, plan: PlanKey) => void;
+  onAction: (campaign: CampaignRow, action: "pause" | "resume" | "cancel") => void;
   registerRef: (el: HTMLDivElement | null) => void;
 }) {
   const active = isLive(campaign);
@@ -546,7 +600,7 @@ function CampaignCard({
             {PLAN_LABELS[campaign.plan] ?? campaign.plan}
           </span>
           {campaign.grantedByAdminId ? <span className="flex items-center gap-1 rounded-full bg-cyan-500/15 px-2 py-0.5 text-xs font-medium text-cyan-300"><Zap className="h-3 w-3" /> Admin boosted</span> : null}
-          <StatusBadge status={campaign.status} endsAt={campaign.boostEndsAt} />
+          <StatusBadge status={campaign.status} endsAt={campaign.boostEndsAt} startsAt={campaign.boostStartsAt} />
         </div>
         <p className="text-foreground font-medium text-sm line-clamp-1 mt-1">
           {campaign.postTitle ?? `Post #${campaign.postId}`}
@@ -559,11 +613,25 @@ function CampaignCard({
             </span>
           )}
           <span className={`text-xs font-medium ${campaign.grantedByAdminId ? "text-cyan-300" : "text-amber-400"}`}>{campaign.grantedByAdminId ? "Free" : spent}</span>
+          {typeof campaign.impressions === "number" && campaign.boostStartsAt && (
+            <span className="text-xs text-muted-foreground">{formatNum(campaign.impressions)} views during boost</span>
+          )}
         </div>
       </div>
 
+      {(active || campaign.status === "paused" || isQueued(campaign)) && (
+        <div className="flex items-center gap-2">
+          {active && (
+            <button onClick={() => onAction(campaign, "pause")} className="text-xs px-3 py-1.5 rounded-lg bg-muted hover:bg-white/15 text-muted-foreground font-medium">Pause</button>
+          )}
+          {campaign.status === "paused" && (
+            <button onClick={() => onAction(campaign, "resume")} className="text-xs px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 font-medium">Resume</button>
+          )}
+          <button onClick={() => onAction(campaign, "cancel")} className="text-xs px-3 py-1.5 rounded-lg bg-muted hover:bg-red-500/20 text-muted-foreground hover:text-red-300 font-medium">Cancel</button>
+        </div>
+      )}
       {/* Show "Boost Again →" for any non-active campaign that has a known post */}
-      {!active && campaign.postTitle && (
+      {!active && campaign.status !== "paused" && !isQueued(campaign) && campaign.postTitle && (
         <button
           onClick={() => onBoost(
             { id: campaign.postId, title: campaign.postTitle! },

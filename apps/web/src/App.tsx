@@ -351,7 +351,7 @@ function Router() {
         <AuthGuard><Network /></AuthGuard>
       </Route>
       <Route path="/polls/new">
-        <AuthGuard><FeatureRoute flag="polls_enabled"><PollNew /></FeatureRoute></AuthGuard>
+        <AuthGuard><FeatureRoute flag="post_creation_enabled"><FeatureRoute flag="polls_enabled"><PollNew /></FeatureRoute></FeatureRoute></AuthGuard>
       </Route>
       <Route path="/chains/new">
         <AuthGuard><FeatureRoute flag="chains_enabled"><ChainNew /></FeatureRoute></AuthGuard>
@@ -407,7 +407,7 @@ function Router() {
       <Route path="/talent/:id"><Redirect to="/workspace?tab=talent" /></Route>
       <Route path="/talent"><Redirect to="/workspace?tab=talent" /></Route>
       <Route path="/motion/upload">
-        <AuthGuard><FeatureRoute flag="motion_enabled"><MotionUpload /></FeatureRoute></AuthGuard>
+        <AuthGuard><FeatureRoute flag="post_creation_enabled"><FeatureRoute flag="motion_enabled"><MotionUpload /></FeatureRoute></FeatureRoute></AuthGuard>
       </Route>
       <Route path="/motion">
         <AuthGuard><FeatureRoute flag="motion_enabled"><Motion /></FeatureRoute></AuthGuard>
@@ -437,7 +437,7 @@ function Router() {
         <AuthGuard><Trending /></AuthGuard>
       </Route>
       <Route path="/sparks/new">
-        <AuthGuard><FeatureRoute flag="quick_posts_enabled"><SparksNew /></FeatureRoute></AuthGuard>
+        <AuthGuard><FeatureRoute flag="post_creation_enabled"><FeatureRoute flag="quick_posts_enabled"><SparksNew /></FeatureRoute></FeatureRoute></AuthGuard>
       </Route>
       <Route path="/challenges/:id"><Redirect to="/explore" /></Route>
       <Route path="/challenges"><Redirect to="/explore" /></Route>
@@ -500,7 +500,7 @@ function Router() {
         }
       </Route>
       <Route path="/invite">
-        <AuthGuard><InvitePage /></AuthGuard>
+        <AuthGuard><FeatureRoute flag="referral_program_enabled"><InvitePage /></FeatureRoute></AuthGuard>
       </Route>
 
       <Route path="/opportunities/search"><Redirect to="/workspace?tab=talent" /></Route>

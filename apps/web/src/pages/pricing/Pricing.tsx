@@ -60,9 +60,9 @@ const VISIBILITY_PLANS: VisibilityPlan[] = [
     description: 'Sustained exposure across Discover and Trending sections to build real momentum.',
     perks: [
       'Everything in Starter',
-      'Featured in Discover section',
+      'Higher placement priority than Starter',
       '7-day elevated visibility',
-      'Creator profile highlight',
+      'Boost analytics in My Promotions',
     ],
   },
   {
@@ -73,12 +73,11 @@ const VISIBILITY_PLANS: VisibilityPlan[] = [
     duration: '15 days',
     emoji: '🌟',
     color: 'from-rose-500 to-pink-500',
-    description: 'Top placement across QuillHive with newsletter and social amplification for maximum impact.',
+    description: 'The longest boost with the highest placement priority in Discover and Trending.',
     perks: [
       'Everything in Growth',
-      'Homepage featured slot',
-      'Weekly newsletter mention',
-      'Social media amplification',
+      'Highest placement priority',
+      '15-day elevated visibility',
       'Instant activation after payment',
     ],
   },
@@ -338,7 +337,7 @@ export default function Pricing() {
             {([
               { icon: Rocket, color: 'text-violet-500 bg-violet-500/10', title: 'Choose a campaign', desc: 'Pick a post and boost type, then continue straight to checkout.' },
               { icon: Eye, color: 'text-blue-500 bg-blue-500/10', title: 'Verification', desc: 'Secure payment verification confirms your campaign and starts the boost immediately.' },
-              { icon: TrendingUp, color: 'text-emerald-500 bg-emerald-500/10', title: 'Boost activates', desc: 'Your post gets elevated placement in Discover, Trending, and Featured sections.' },
+              { icon: TrendingUp, color: 'text-emerald-500 bg-emerald-500/10', title: 'Boost activates', desc: 'Your post gets elevated placement in the Discover feed and Trending section.' },
               { icon: Users, color: 'text-orange-500 bg-orange-500/10', title: 'You grow', desc: 'More eyes on your work means more followers, feedback, and opportunities.' },
             ] as const).map(({ icon: Icon, color, title, desc }) => (
               <div key={title} className="rounded-2xl border border-border/60 bg-card p-5 space-y-3">
@@ -356,7 +355,7 @@ export default function Pricing() {
               <Sparkles className="w-4 h-4 text-primary" /> Where boosted posts appear
             </h3>
             <ul className="grid sm:grid-cols-3 gap-2">
-              {['Discover feed', 'Trending section', 'Featured placements', 'Creator Explore', 'Topic pages', 'Weekly digest'].map(place => (
+              {['Discover feed', 'Trending section', 'Explore feed', 'Topic pages', 'Search results', 'Similar-post recommendations'].map(place => (
                 <li key={place} className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> {place}
                 </li>

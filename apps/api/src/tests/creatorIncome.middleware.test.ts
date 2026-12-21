@@ -27,7 +27,7 @@ describe("requireCreatorIncomeEnabled", () => {
     expect(response.status).toHaveBeenCalledWith(403);
     expect(response.json).toHaveBeenCalledWith({
       error: "creator_income_disabled",
-      message: "Creator income features are currently disabled.",
+      message: "Creator earnings are currently disabled. Paid services, income tracking, balances and withdrawals are unavailable until an admin enables them.",
     });
     expect(next).not.toHaveBeenCalled();
   });

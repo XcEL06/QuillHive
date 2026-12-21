@@ -72,7 +72,7 @@ export function Terms() {
               {brand} does not operate an ad-revenue or view-based creator payout system. Creators do not earn directly from views, watch time, ad revenue, or platform revenue sharing.
             </p>
             <p className="leading-relaxed">
-              Creators earn through opportunities, commissions, collaborations, professional visibility, freelance contracts, and recruiter discovery facilitated through the platform. All paid features (Boosts, Spotlight, Featured Placement) are promotional tools, not income guarantee services.
+              Creator earnings features (paid services, commissions, balances and withdrawals) are available only when enabled by the platform; while they are disabled, creators do not earn through QuillHive. Creators may still find opportunities, collaborations, professional visibility, freelance contracts, and recruiter discovery facilitated through the platform. All paid features (Boosts, Spotlight, Featured Placement) are promotional tools, not income guarantee services.
             </p>
           </section>
 

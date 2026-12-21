@@ -9,6 +9,7 @@ import { CollaboratePanel } from "./CollaboratePanel";
 import { ServicesPanel } from "./ServicesPanel";
 import { BackButton } from "@/components/ui/BackButton";
 import { useT } from "@/lib/i18n";
+import { useFeature } from "@/lib/features";
 
 const WORKSPACE_SAFETY_DISMISSED_KEY = "quillhive_workspace_safety_dismissed";
 
@@ -22,6 +23,7 @@ function hasDismissedSafetyNotice() {
 
 export default function Workspace() {
   const t = useT();
+  const creatorIncomeEnabled = useFeature("creator_income_enabled");
   const search = useSearch();
   const [, setLocation] = useLocation();
   const params = new URLSearchParams(search);
@@ -30,9 +32,9 @@ export default function Workspace() {
 
   useEffect(() => {
     const requestedTab = new URLSearchParams(search).get("tab") ?? "work";
-    const validTab = ["work", "talent", "services", "collaborate"].includes(requestedTab);
+    const validTab = ["work", "talent", "collaborate", ...(creatorIncomeEnabled ? ["services"] : [])].includes(requestedTab);
     setTab(validTab ? requestedTab : "work");
-  }, [search]);
+  }, [search, creatorIncomeEnabled]);
 
   const handleTabChange = (nextTab: string) => {
     setTab(nextTab);
@@ -80,7 +82,7 @@ export default function Workspace() {
         )}
 
         <Tabs value={tab} onValueChange={handleTabChange}>
-          <TabsList className="w-full grid grid-cols-4 mb-6">
+          <TabsList className={`w-full grid ${creatorIncomeEnabled ? "grid-cols-4" : "grid-cols-3"} mb-6`}>
             <TabsTrigger value="work" className="gap-1.5">
               <Briefcase className="w-4 h-4" />
               <span className="hidden sm:inline">{t("workspace.tabOpportunities", "Opportunities")}</span>
@@ -91,11 +93,13 @@ export default function Workspace() {
               <span className="hidden sm:inline">{t("workspace.tabFindTalent", "Find Talent")}</span>
                 <span className="sm:hidden">{t("workspace.tabTalentShort", "Talent")}</span>
             </TabsTrigger>
-            <TabsTrigger value="services" className="gap-1.5">
-              <Store className="w-4 h-4" />
-              <span className="hidden sm:inline">{t("workspace.tabServices", "Services")}</span>
-              <span className="sm:hidden">{t("workspace.tabServicesShort", "Services")}</span>
-            </TabsTrigger>
+            {creatorIncomeEnabled && (
+              <TabsTrigger value="services" className="gap-1.5">
+                <Store className="w-4 h-4" />
+                <span className="hidden sm:inline">{t("workspace.tabServices", "Services")}</span>
+                <span className="sm:hidden">{t("workspace.tabServicesShort", "Services")}</span>
+              </TabsTrigger>
+            )}
             <TabsTrigger value="collaborate" className="gap-1.5">
               <Handshake className="w-4 h-4" />
               <span className="hidden sm:inline">{t("workspace.tabCollaborate", "Collaborate")}</span>
@@ -109,7 +113,7 @@ export default function Workspace() {
 
           <TabsContent value="talent"><TalentPanel /></TabsContent>
 
-          <TabsContent value="services"><ServicesPanel /></TabsContent>
+          {creatorIncomeEnabled && <TabsContent value="services"><ServicesPanel /></TabsContent>}
 
           <TabsContent value="collaborate">
             <CollaboratePanel />

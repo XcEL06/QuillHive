@@ -4454,15 +4454,19 @@ function createHandler(d, adminToken, opts = {}) {
       }
       if (m === "POST" && a === "approvals" && b === "approve-all") {
         let n = 0;
+        let failed = 0;
         for (const ap of d.store.listApprovals("pending").slice(0, 100)) {
           d.store.decide(ap.id, "approved");
-          await publishApproval(d, ap).catch((e) => {
+          try {
+            await publishApproval(d, ap);
+            n++;
+          } catch (e) {
             ap.status = "failed";
+            failed++;
             d.store.log("publish_failed", String(e), ap.agentId);
-          });
-          n++;
+          }
         }
-        return send(res, 200, { ok: true, approved: n });
+        return send(res, 200, { ok: failed === 0, approved: n, failed });
       }
       if (m === "POST" && a === "settings" && b === "review-all") {
         const body = await readJson(req);
@@ -4534,6 +4538,7 @@ function createHandler(d, adminToken, opts = {}) {
       if (m === "POST" && a === "sections" && b && (c === "on" || c === "off")) {
         let n = 0;
         const ids = new Set(COMMUNITIES.filter((x) => sectionId(x.section ?? "Other") === b).map((x) => x.id));
+        if (ids.size === 0) return send(res, 404, { error: "unknown section" });
         for (const ag of d.store.listAgents()) if (ids.has(ag.communityId) && ag.status !== "retired") {
           d.store.setStatus(ag.id, c === "on" ? "active" : "paused");
           n++;
@@ -4557,6 +4562,7 @@ function createHandler(d, adminToken, opts = {}) {
         return { id: x.id, name: x.name, total: ag.length, on: ag.filter((y) => y.status === "active").length };
       }) });
       if (m === "POST" && a === "communities" && b && (c === "on" || c === "off")) {
+        if (!COMMUNITIES.some((x) => x.id === b)) return send(res, 404, { error: "unknown community" });
         let n = 0;
         for (const ag of d.store.listAgents()) if (ag.communityId === b && ag.status !== "retired") {
           d.store.setStatus(ag.id, c === "on" ? "active" : "paused");

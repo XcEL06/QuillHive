@@ -17,7 +17,7 @@ export function requireFeatureFlag(key: FeatureFlagKey): RequestHandler {
   return async (_req, res, next) => {
     try {
       if (!(await isFeatureEnabled(key))) {
-        return res.status(403).json({ error: "feature_disabled", feature: key });
+        return res.status(403).json({ error: "feature_disabled", feature: key, message: "This feature is currently disabled." });
       }
       next();
     } catch (error) {
@@ -34,6 +34,12 @@ const MAINTENANCE_EXEMPT_PREFIXES = [
   "/api/auth/logout",
   "/api/auth/refresh",
   "/api/auth/2fa/login-verify",
+  // Login equivalents: an admin must still be able to sign in (and turn
+  // maintenance off) via magic link, passkey, or OAuth during maintenance.
+  // The web app still blocks non-admins while maintenance is on.
+  "/api/auth/magic-link/consume",
+  "/api/auth/passkey/authenticate",
+  "/api/auth/oauth",
   "/api/healthz",
 ];
 

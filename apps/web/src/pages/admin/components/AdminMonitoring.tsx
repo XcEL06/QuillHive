@@ -56,7 +56,21 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
   const fetchAdmin = useAdminFetch(token);
   const [health, setHealth] = useState<any>(null);
   const [events, setEvents] = useState<any[]>([]);
-  useEffect(() => { void Promise.all([fetchAdmin("/api/admin/monitoring/health"), fetchAdmin("/api/admin/monitoring/events")]).then(([h, e]) => { setHealth(h); setEvents(Array.isArray(e?.events) ? e.events : Array.isArray(e) ? e : []); }).catch((err) => toast({ title: "Could not load monitoring", description: err.message, variant: "destructive" })); }, [fetchAdmin, toast]);
+  const [logs, setLogs] = useState<any[]>([]);
+  const [logsTotal, setLogsTotal] = useState(0);
+  const [blocked, setBlocked] = useState<any[]>([]);
+  const [blockedTotal, setBlockedTotal] = useState(0);
+  useEffect(() => {
+    void Promise.all([fetchAdmin("/api/admin/monitoring/health"), fetchAdmin("/api/admin/monitoring/events")])
+      .then(([h, e]) => { setHealth(h); setEvents(Array.isArray(e?.events) ? e.events : Array.isArray(e) ? e : []); })
+      .catch((err) => toast({ title: "Could not load monitoring", description: err.message, variant: "destructive" }));
+    void fetchAdmin("/api/admin/logs?limit=50")
+      .then((data) => { setLogs(Array.isArray(data?.logs) ? data.logs : []); setLogsTotal(Number(data?.total) || 0); })
+      .catch((err) => toast({ title: "Could not load admin logs", description: err.message, variant: "destructive" }));
+    void fetchAdmin("/api/admin/blocked-emails?limit=50")
+      .then((data) => { setBlocked(Array.isArray(data?.rows) ? data.rows : []); setBlockedTotal(Number(data?.total) || 0); })
+      .catch((err) => toast({ title: "Could not load blocked emails", description: err.message, variant: "destructive" }));
+  }, [fetchAdmin, toast]);
   const metrics = health?.metrics ?? {};
   const totals = health?.totals ?? {};
   const statusLabel = health?.status === "healthy" ? "Healthy" : health?.status === "degraded" ? "Needs attention" : health?.status === "warning" ? "Warning" : "Loading";
@@ -120,6 +134,52 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
                     ))}
                   </dl>
                 )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
+          <div>
+            <h2 className="text-sm font-semibold">Admin action log</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Latest audited staff actions across moderation, money, settings, and support.</p>
+          </div>
+          <Badge variant="outline">{logsTotal.toLocaleString()} entries</Badge>
+        </div>
+        {logs.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No admin actions recorded yet.</p> : (
+          <div className="divide-y divide-border/60">
+            {logs.map((log) => (
+              <article key={log.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3 text-sm">
+                <span className="font-medium">{String(log.action).replace(/_/g, " ")}</span>
+                <span className="text-xs text-muted-foreground">
+                  {log.adminDisplayName || (log.adminUsername ? `@${log.adminUsername}` : "Staff")}
+                  {log.targetType ? ` · ${log.targetType}${log.targetId ? ` #${log.targetId}` : ""}` : ""}
+                </span>
+                <Timestamp value={log.createdAt} mode="datetime" className="ms-auto text-xs text-muted-foreground" />
+                {log.details && <p className="w-full truncate text-xs text-muted-foreground">{log.details}</p>}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
+          <div>
+            <h2 className="text-sm font-semibold">Blocked email attempts</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Disposable or low-reputation addresses refused at signup.</p>
+          </div>
+          <Badge variant="outline">{blockedTotal.toLocaleString()} attempts</Badge>
+        </div>
+        {blocked.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No blocked email attempts.</p> : (
+          <div className="divide-y divide-border/60">
+            {blocked.map((row) => (
+              <article key={row.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3 text-sm">
+                <span className="font-medium">{row.email}</span>
+                <span className="text-xs text-muted-foreground">{row.reason} · reputation {row.reputationScore}</span>
+                <Timestamp value={row.createdAt} mode="datetime" className="ms-auto text-xs text-muted-foreground" />
               </article>
             ))}
           </div>

@@ -29,6 +29,7 @@ import { ImageLightbox } from './ImageLightbox';
 import { formatPostTimestamp } from '@/lib/postTimestamp';
 import { InlineTranslateButton, useInlineTranslation } from './InlineTranslate';
 import { ReactionPicker } from './ReactionPicker';
+import { BoostModal } from '@/components/boost/BoostModal';
 import { isReactionType, optimisticReaction, reactionEmoji, topReactionEmojis, REACTIONS, type ReactionType } from './reactions';
 
 type CtaButton = { label: string; url: string; style: 'primary' | 'secondary' | 'outline' };
@@ -397,8 +398,6 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   const [reportOpen, setReportOpen] = useState(false);
   const [isFollowingAuthor, setIsFollowingAuthor] = useState(Boolean(initialPost.author.isFollowing));
   const [boostOpen, setBoostOpen] = useState(false);
-  const [boostPlan, setBoostPlan] = useState<'starter' | 'growth' | 'spotlight'>('starter');
-  const [isBoosting, setIsBoosting] = useState(false);
   const [boostTimeLeft, setBoostTimeLeft] = useState('');
   const [isBoostActive, setIsBoostActive] = useState(() => Boolean(
     post.isBoosted && post.boostEndsAt && new Date(post.boostEndsAt as string).getTime() > Date.now(),
@@ -683,82 +682,6 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
       });
     } finally {
       setIsSaving(false);
-    }
-  };
-
-  const handleBoost = async () => {
-    if (!currentUser || !token) { toast({ title: t('post.signInToBoost', 'Sign in to boost'), variant: 'destructive' }); return; }
-    setIsBoosting(true);
-    try {
-      const res = await apiFetch('/api/boost/init-payment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ postId: post.id, plan: boostPlan }),
-      });
-      const data = await res.json() as {
-        txRef?: string; amount?: number; currency?: string; publicKey?: string;
-        planLabel?: string; customerEmail?: string; customerName?: string; error?: string;
-      };
-      if (!res.ok) {
-        toast({ title: data.error ?? 'Failed to initialise boost payment', variant: 'destructive' });
-        setIsBoosting(false);
-        return;
-      }
-      if (!document.getElementById('flw-js')) {
-        await new Promise<void>((resolve, reject) => {
-          const s = document.createElement('script');
-          s.id = 'flw-js';
-          s.src = 'https://checkout.flutterwave.com/v3.js';
-          s.onload = () => resolve();
-          s.onerror = () => reject(new Error('Failed to load payment provider'));
-          document.head.appendChild(s);
-        });
-      }
-      type FlwResult = { status: string; transaction_id: string; tx_ref: string };
-      interface FlwConfig {
-        public_key: string; tx_ref: string; amount: number; currency: string;
-        payment_options: string;
-        customer: { email: string; name: string };
-        customizations: { title: string; description: string; logo?: string };
-        callback: (r: FlwResult) => void;
-        onclose: () => void;
-      }
-      const flwCheckout = (window as Window & { FlutterwaveCheckout?: (c: FlwConfig) => void }).FlutterwaveCheckout;
-      if (!flwCheckout) throw new Error('Payment provider not available - please refresh and try again');
-      flwCheckout({
-        public_key: data.publicKey ?? '',
-        tx_ref: data.txRef ?? '',
-        amount: data.amount ?? 0,
-        currency: data.currency ?? 'USD',
-        payment_options: 'card',
-        customer: { email: data.customerEmail ?? '', name: data.customerName ?? 'Creator' },
-        customizations: {
-          title: 'QuillHive Boost',
-          description: data.planLabel ?? 'Post Boost',
-          logo: `${window.location.origin}/images/logo-icon-192.png`,
-        },
-        callback: async (result) => {
-          if (result.status === 'successful') {
-            const vRes = await apiFetch(`/api/boost/verify-payment?tx_ref=${encodeURIComponent(result.tx_ref)}&transaction_id=${encodeURIComponent(result.transaction_id)}`,
-              { headers: { Authorization: `Bearer ${token}` } }
-            );
-            const vData = await vRes.json() as { ok?: boolean; message?: string; error?: string };
-            if (vRes.ok && vData.ok) {
-              toast({ title: t('post.boostActivated', '🚀 Boost activated!'), description: vData.message ?? t('post.boostActivatedDesc', 'Your post is now getting boosted reach.') });
-              setBoostOpen(false);
-            } else {
-              toast({ title: t('post.verificationFailed', 'Verification failed'), description: vData.error ?? t('post.contactSupport', 'Please contact support.'), variant: 'destructive' });
-            }
-          } else {
-            toast({ title: t('post.paymentIncomplete', 'Payment incomplete'), description: t('post.boostNotActivated', 'Your boost was not activated.'), variant: 'destructive' });
-          }
-          setIsBoosting(false);
-        },
-        onclose: () => setIsBoosting(false),
-      });
-    } catch (err) {
-      toast({ title: t('post.paymentError', 'Payment error'), description: err instanceof Error ? err.message : t('post.boostStartFailed', 'Failed to start payment'), variant: 'destructive' });
-      setIsBoosting(false);
     }
   };
 
@@ -1190,6 +1113,14 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               })}
             </div>
           )}
+          {isBoostActive && !hideBoost && (
+            <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-1">
+              <Sparkles className="h-3 w-3 text-violet-400" aria-hidden="true" />
+              <span className="text-[10px] font-medium text-violet-600 dark:text-violet-200">
+                {t('post.boosted', 'Boosted')}{boostTimeLeft ? ` · ${boostTimeLeft}` : ''}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Media block: cover image, attachments, poll, quoted post.
@@ -1447,54 +1378,18 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         hideTrigger
       />
 
-      {/* Boost Dialog */}
-      {!hideBoost && <Dialog open={boostOpen} onOpenChange={setBoostOpen}>
-        <DialogContent className="rounded-2xl border-border/50 sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Rocket className="w-5 h-5 text-orange-500" /> {t('post.boostThisPost', 'Boost this post')}
-            </DialogTitle>
-            <DialogDescription>
-              {t('post.boostDialogDesc', 'Pay once - your post gets boosted immediately upon payment. No review delay.')}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 py-2">
-            {([
-              { key: 'starter',   label: t('post.starterBoost', 'Starter Boost'), duration: t('post.durationDays', '{{count}} days', { count: 2 }),  perk: t('post.perkFeedRanking', 'Increased feed ranking'),   emoji: '⚡', price: '$5'  },
-              { key: 'growth',    label: t('post.growthBoost', 'Growth Boost'),  duration: t('post.durationDays', '{{count}} days', { count: 7 }),  perk: t('post.perkFeaturedExplore', 'Featured in Explore'),      emoji: '🚀', price: '$15' },
-              { key: 'spotlight', label: t('post.spotlight', 'Spotlight'),     duration: t('post.durationDays', '{{count}} days', { count: 15 }), perk: t('post.perkHomepageNewsletter', 'Homepage + newsletter'),    emoji: '🌟', price: '$30' },
-            ] as const).map(plan => (
-              <button
-                key={plan.key}
-                onClick={() => setBoostPlan(plan.key)}
-                className={`w-full text-start rounded-xl border p-4 transition-all ${
-                  boostPlan === plan.key
-                    ? 'border-orange-500 bg-orange-500/10'
-                    : 'border-border/60 bg-card hover:border-orange-500/50'
-                }`}
-                data-testid={`boost-plan-${plan.key}`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">{plan.emoji}</span>
-                  <div className="flex-1">
-                    <p className="font-semibold">{plan.label}</p>
-                    <p className="text-xs text-muted-foreground">{plan.duration} · {plan.perk}</p>
-                  </div>
-                  <span className={`text-base font-bold ${boostPlan === plan.key ? 'text-orange-500' : 'text-foreground'}`}>{plan.price}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-          <p className="text-[11px] text-muted-foreground text-center">{t('post.securePayment', 'Secure payment via Flutterwave · No subscription')}</p>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setBoostOpen(false)} className="rounded-xl">{t('common.cancel', 'Cancel')}</Button>
-            <Button onClick={handleBoost} disabled={isBoosting} className="rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 text-white border-0">
-              {isBoosting ? <Loader2 className="w-4 h-4 animate-spin me-2" /> : <Rocket className="w-4 h-4 me-2" />}
-              {t('post.payAndBoost', 'Pay & Boost')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>}
+      {/* Boost Dialog: shared modal so both Flutterwave and Stripe work here */}
+      {!hideBoost && boostOpen && (
+        <BoostModal
+          postId={post.id}
+          postTitle={post.title || 'Untitled post'}
+          onClose={() => setBoostOpen(false)}
+          onSuccess={() => {
+            setIsBoostActive(true);
+            void queryClient.invalidateQueries();
+          }}
+        />
+      )}
 
       {/* Why am I seeing this? Dialog */}
       <Dialog open={showWhyDialog} onOpenChange={setShowWhyDialog}>

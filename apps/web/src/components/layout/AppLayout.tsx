@@ -50,7 +50,9 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
   const motionEnabled = useFeature("motion_enabled");
   const chainsEnabled = useFeature("chains_enabled");
   const galleryEnabled = useFeature("gallery_enabled");
+  const adsEnabled = useFeature("ads_enabled");
   const seriesEnabled = useFeature("series_enabled");
+  const referralProgramEnabled = useFeature("referral_program_enabled");
   const search = useSearch();
   const [location, navigate] = useLocation();
   const { user, logout } = useAuthStore();
@@ -347,16 +349,20 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                       <Sparkles className="w-4 h-4" /> {t("nav.promotions", "Promotions")}
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/ads/new" className="cursor-pointer w-full flex items-center gap-2">
-                      <Megaphone className="w-4 h-4" /> {t("nav.createAd", "Create Ad")}
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/invite" className="cursor-pointer w-full flex items-center gap-2">
-                      <Users className="w-4 h-4" /> {t("nav.inviteCreators", "Invite Creators")}
-                    </Link>
-                  </DropdownMenuItem>
+                  {adsEnabled && (
+                    <DropdownMenuItem asChild>
+                      <Link href="/ads/new" className="cursor-pointer w-full flex items-center gap-2">
+                        <Megaphone className="w-4 h-4" /> {t("nav.createAd", "Create Ad")}
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
+                  {referralProgramEnabled && (
+                    <DropdownMenuItem asChild>
+                      <Link href="/invite" className="cursor-pointer w-full flex items-center gap-2">
+                        <Users className="w-4 h-4" /> {t("nav.inviteCreators", "Invite Creators")}
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem asChild>
                     <Link href="/support" className="cursor-pointer w-full flex items-center gap-2">
                       <LifeBuoy className="w-4 h-4" /> {t("nav.supportComplaints", "Support & complaints")}

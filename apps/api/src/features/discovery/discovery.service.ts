@@ -1,8 +1,9 @@
 import { db } from "@workspace/db";
-import { postsTable, usersTable, topicsTable, followsTable, boostRequestsTable, userTrustScoresTable } from "@workspace/db/schema";
+import { postsTable, usersTable, topicsTable, followsTable, userTrustScoresTable } from "@workspace/db/schema";
 import { and, desc, eq, gt, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { getMutualBlockSet } from "../safety/blocks.service";
 import { calculateRankingScore } from "../posts/ranking.service";
+import { fetchActiveBoostMap } from "../boost/activeBoosts";
 
 export interface SearchHit<T> {
   type: "post" | "user" | "topic";
@@ -97,18 +98,12 @@ export async function search(opts: SearchOptions) {
           .from(usersTable).where(inArray(usersTable.id, authorIds)),
         db.select({ userId: userTrustScoresTable.userId, uti: userTrustScoresTable.uti, visibilityMultiplier: userTrustScoresTable.visibilityMultiplier, tier: userTrustScoresTable.tier, creatorLevel: userTrustScoresTable.creatorLevel })
           .from(userTrustScoresTable).where(inArray(userTrustScoresTable.userId, authorIds)),
-        db.select({ postId: boostRequestsTable.postId, reachMultiplier: boostRequestsTable.reachMultiplier, placementPriority: boostRequestsTable.placementPriority })
-          .from(boostRequestsTable).where(and(
-            inArray(boostRequestsTable.postId, postIds),
-            eq(boostRequestsTable.status, "approved"),
-            or(isNull(boostRequestsTable.boostStartsAt), lte(boostRequestsTable.boostStartsAt, now)),
-            or(isNull(boostRequestsTable.boostEndsAt), gt(boostRequestsTable.boostEndsAt, now)),
-          )),
+        fetchActiveBoostMap(postIds, now),
       ])
-    : [[], [], []];
+    : [[], [], new Map()];
   const authorMap = new Map((authors as any[]).map((a) => [a.id, a]));
   const trustMap = new Map((trustScores as any[]).map((t) => [t.userId, t]));
-  const boostMap = new Map((activeBoosts as any[]).map((b) => [b.postId, b]));
+  const boostMap = activeBoosts as Map<number, any>;
   const posts = searchRows
     .map((p: any) => {
       const author = authorMap.get(Number(p.authorId));

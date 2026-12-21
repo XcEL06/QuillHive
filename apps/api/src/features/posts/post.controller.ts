@@ -7,7 +7,7 @@ import { db } from "@workspace/db";
 import {
   postsTable, likesTable, commentsTable, followsTable,
   postSharesTable, repostsTable, savedPostsTable,
-  commentLikesTable, userTrustScoresTable, usersTable, boostRequestsTable,
+  commentLikesTable, userTrustScoresTable, usersTable,
   groupPostDetailsTable, groupsTable, groupMembersTable,
   postTopicsTable, topicFollowsTable, topicsTable, creatorProfilesTable,
 } from "@workspace/db/schema";
@@ -24,6 +24,8 @@ import { isFeatureEnabled } from "../../lib/featureFlags";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { hasPermission } from "../../middleware/admin";
 import { assessGroupReputation, groupReputationDeniedMessage } from "../groups/groupReputation";
+import { fetchActiveBoostMap, fetchBoostedPostIds } from "../boost/activeBoosts";
+import { mergeBoostedCandidates } from "../boost/boost.logic";
 import { parseReactionType } from "./reactions";
 
 function refreshTrustForUsers(...userIds: Array<number | null | undefined>) {
@@ -45,23 +47,17 @@ async function getRankingContext(postIds: number[], authorIds: number[]) {
   if (postIds.length === 0) return { authors: new Map(), trust: new Map(), boosts: new Map() };
   const now = new Date();
   try {
-    const [authors, trustScores, boosts] = await Promise.all([
+    const [authors, trustScores, boostMap] = await Promise.all([
       db.select({ id: usersTable.id, isOfficialAccount: usersTable.isOfficialAccount, role: usersTable.role, reachMultiplier: usersTable.reachMultiplier })
         .from(usersTable).where(inArray(usersTable.id, [...new Set(authorIds)])),
       db.select({ userId: userTrustScoresTable.userId, uti: userTrustScoresTable.uti, visibilityMultiplier: userTrustScoresTable.visibilityMultiplier, tier: userTrustScoresTable.tier, creatorLevel: userTrustScoresTable.creatorLevel })
         .from(userTrustScoresTable).where(inArray(userTrustScoresTable.userId, [...new Set(authorIds)])),
-      db.select({ postId: boostRequestsTable.postId, reachMultiplier: boostRequestsTable.reachMultiplier, placementPriority: boostRequestsTable.placementPriority })
-        .from(boostRequestsTable).where(and(
-          inArray(boostRequestsTable.postId, postIds),
-          eq(boostRequestsTable.status, "approved"),
-          or(isNull(boostRequestsTable.boostStartsAt), lte(boostRequestsTable.boostStartsAt, now)),
-          or(isNull(boostRequestsTable.boostEndsAt), gt(boostRequestsTable.boostEndsAt, now)),
-        )),
+      fetchActiveBoostMap(postIds, now),
     ]);
     return {
       authors: new Map(authors.map(author => [author.id, author])),
       trust: new Map(trustScores.map(score => [score.userId, score])),
-      boosts: new Map(boosts.map(boost => [boost.postId, boost])),
+      boosts: boostMap,
     };
   } catch (err) {
     logger.warn({ err }, "Optional ranking context unavailable; continuing with base feed order");
@@ -510,6 +506,9 @@ export const createPost = async (req: Request, res: Response) => {
   if (type === "poll" && !(await isFeatureEnabled("polls_enabled"))) {
     return res.status(403).json({ error: "polls_disabled", message: "Polls are temporarily disabled." });
   }
+  if (seriesId !== undefined && seriesId !== null && !(await isFeatureEnabled("series_enabled"))) {
+    return res.status(403).json({ error: "series_disabled", message: "Series are temporarily disabled." });
+  }
 
   const ownership = await assertOwnedMediaUrls(viewerId, [
     imageUrl,
@@ -723,25 +722,45 @@ export const getFeed = async (req: Request, res: Response) => {
   if (cached) return res.json(cached);
 
   const candidateWindow = getFeedCandidateWindow(type, page, limit);
-  const posts = await db
+  const feedConds = [
+    ne(postsTable.type, "spark"),
+    eq(postsTable.isPublished, true),
+    eq(postsTable.isArchived, false),
+    eq(postsTable.isDeleted, false),
+    eq(postsTable.distributionLimited, false),
+    visiblePostExpiryCondition(),
+    postVisibilityCondition(viewerId),
+    ...([...new Set([...mutedIds, ...blockedIds])].length > 0
+      ? [notInArray(postsTable.authorId, [...new Set([...mutedIds, ...blockedIds])])]
+      : []),
+  ];
+  let posts = await db
     .select(PostService.stablePostSelection)
     .from(postsTable)
     .where(and(
-      ne(postsTable.type, "spark"),
-      eq(postsTable.isPublished, true),
-      eq(postsTable.isArchived, false),
-      eq(postsTable.isDeleted, false),
-      eq(postsTable.distributionLimited, false),
-      visiblePostExpiryCondition(),
-      postVisibilityCondition(viewerId),
-      ...([...new Set([...mutedIds, ...blockedIds])].length > 0
-        ? [notInArray(postsTable.authorId, [...new Set([...mutedIds, ...blockedIds])])]
-        : []),
+      ...feedConds,
       ...(hasSince ? [gt(postsTable.createdAt, since)] : []),
     ))
     .orderBy(desc(postsTable.createdAt))
     .limit(candidateWindow.limit)
     .offset(candidateWindow.offset);
+
+  // Paid boosts must reach ranking even when the post is older than the
+  // newest-first candidate window; otherwise the multiplier is never
+  // applied. Chronological and new-post polling keep their semantics.
+  if (type !== "chronological" && !hasSince) {
+    const boostedIds = await optionalRankingQuery(fetchBoostedPostIds(50), [] as number[], "boosted candidates");
+    const missingIds = boostedIds.filter(id => !posts.some(post => post.id === id));
+    if (missingIds.length > 0) {
+      const boostedPosts = await optionalRankingQuery(
+        db.select(PostService.stablePostSelection).from(postsTable)
+          .where(and(...feedConds, inArray(postsTable.id, missingIds))),
+        [] as typeof posts,
+        "boosted candidate posts",
+      );
+      posts = mergeBoostedCandidates(posts, boostedPosts);
+    }
+  }
 
   if (type === "chronological") {
     const enriched = await Promise.all(posts.slice(0, limit).map(p => enrichPost(p, viewerId)));
@@ -906,26 +925,9 @@ export const getFeed = async (req: Request, res: Response) => {
     : [];
   const authorProfileMap = new Map(authorProfiles.map(author => [author.id, author]));
 
-  const activeBoosts = postIds.length > 0
-    ? await (async () => {
-        try {
-          return await db.select({
-            postId: boostRequestsTable.postId,
-            reachMultiplier: boostRequestsTable.reachMultiplier,
-            placementPriority: boostRequestsTable.placementPriority,
-          }).from(boostRequestsTable).where(and(
-            inArray(boostRequestsTable.postId, postIds),
-            eq(boostRequestsTable.status, "approved"),
-            or(isNull(boostRequestsTable.boostStartsAt), lte(boostRequestsTable.boostStartsAt, new Date())),
-            or(isNull(boostRequestsTable.boostEndsAt), gt(boostRequestsTable.boostEndsAt, new Date())),
-          ));
-        } catch (err) {
-          logger.warn({ err }, "Optional boost ranking unavailable; continuing without boosts");
-          return [];
-        }
-      })()
-    : [];
-  const boostMap = new Map(activeBoosts.map(boost => [boost.postId, boost]));
+  const boostMap = postIds.length > 0
+    ? await optionalRankingQuery(fetchActiveBoostMap(postIds), new Map(), "boost ranking")
+    : new Map();
 
   const scored = posts.map(post => {
     const likes = Number(likeMap.get(post.id) ?? 0);
@@ -1371,18 +1373,32 @@ export const getTrending = async (req: Request, res: Response) => {
     return res.json(cached);
   }
 
-  const posts = await db
+  const trendingConds = [
+    eq(postsTable.isPublished, true),
+    eq(postsTable.isArchived, false),
+    eq(postsTable.isDeleted, false),
+    eq(postsTable.distributionLimited, false),
+    ne(postsTable.type, "spark"),
+    visiblePostExpiryCondition(),
+    postVisibilityCondition(null),
+  ];
+  let posts = await db
     .select()
     .from(postsTable)
-    .where(and(
-      eq(postsTable.isPublished, true),
-      eq(postsTable.isArchived, false),
-      eq(postsTable.isDeleted, false),
-      visiblePostExpiryCondition(),
-      postVisibilityCondition(null),
-    ))
+    .where(and(...trendingConds))
     .orderBy(desc(postsTable.createdAt))
     .limit(200);
+
+  const boostedIds = await optionalRankingQuery(fetchBoostedPostIds(50), [] as number[], "trending boosted candidates");
+  const missingIds = boostedIds.filter(id => !posts.some(post => post.id === id));
+  if (missingIds.length > 0) {
+    const boostedPosts = await optionalRankingQuery(
+      db.select().from(postsTable).where(and(...trendingConds, inArray(postsTable.id, missingIds))),
+      [] as typeof posts,
+      "trending boosted posts",
+    );
+    posts = mergeBoostedCandidates(posts, boostedPosts);
+  }
 
   if (posts.length === 0) return res.json({ posts: [], total: 0 });
 
@@ -1466,11 +1482,25 @@ export const getMotion = async (req: Request, res: Response) => {
     baseConds.push(inArray(postsTable.authorId, followingIds));
   }
 
-  const candidates = await db.select(PostService.stablePostSelection).from(postsTable)
+  let candidates = await db.select(PostService.stablePostSelection).from(postsTable)
     .where(and(...baseConds))
     .orderBy(desc(postsTable.createdAt))
     .limit(limit * 3)
     .offset((page - 1) * limit);
+
+  if (page === 1 && feed !== "following") {
+    const boostedIds = await optionalRankingQuery(fetchBoostedPostIds(50), [] as number[], "motion boosted candidates");
+    const missingIds = boostedIds.filter(id => !candidates.some(post => post.id === id));
+    if (missingIds.length > 0) {
+      const boostedPosts = await optionalRankingQuery(
+        db.select(PostService.stablePostSelection).from(postsTable)
+          .where(and(...baseConds, inArray(postsTable.id, missingIds))),
+        [] as typeof candidates,
+        "motion boosted posts",
+      );
+      candidates = mergeBoostedCandidates(candidates, boostedPosts);
+    }
+  }
 
   if (candidates.length === 0) return res.json({ posts: [], total: 0, page, limit });
 

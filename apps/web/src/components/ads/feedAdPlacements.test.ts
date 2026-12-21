@@ -33,3 +33,26 @@ describe("getFeedAdPlacementPostIds", () => {
     expect([...getFeedAdPlacementPostIds([...firstPage, ...nextPage])]).toEqual([7, 14]);
   });
 });
+
+import { getSponsoredAdPlacements } from "./feedAdPlacements";
+
+describe("getSponsoredAdPlacements", () => {
+  it("places sponsored ads after post 3 and every 6 posts after", () => {
+    const { afterPostIndex, trailingAdIndexes } = getSponsoredAdPlacements(20, 3);
+    expect([...afterPostIndex.entries()]).toEqual([[2, 0], [8, 1], [14, 2]]);
+    expect(trailingAdIndexes).toEqual([]);
+  });
+
+  it("trails ads that do not fit a short feed instead of dropping them", () => {
+    expect(getSponsoredAdPlacements(9, 3).trailingAdIndexes).toEqual([2]);
+    expect(getSponsoredAdPlacements(2, 3)).toEqual({
+      afterPostIndex: new Map(),
+      trailingAdIndexes: [0, 1, 2],
+    });
+  });
+
+  it("still delivers sponsored ads on an empty feed", () => {
+    expect(getSponsoredAdPlacements(0, 2).trailingAdIndexes).toEqual([0, 1]);
+    expect(getSponsoredAdPlacements(0, 0).trailingAdIndexes).toEqual([]);
+  });
+});

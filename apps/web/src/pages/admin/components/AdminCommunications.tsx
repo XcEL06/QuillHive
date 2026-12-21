@@ -131,7 +131,7 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
         body: JSON.stringify({
           mode: selectedMode,
           ...(!isMassCommunication ? { userId: selectedUser!.id } : {}),
-          ...(isMassCommunication ? { title: title.trim() } : {}),
+          ...(selectedMode !== "message" && title.trim() ? { title: title.trim() } : {}),
           content: content.trim(),
           ...(selectedMode === "announcement" ? interactions : {}),
         }),
@@ -335,7 +335,7 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
         </div>
       )}
 
-      {isMassCommunication && (
+      {mode !== "message" && (
         <div className="space-y-2">
           <Label htmlFor="communication-title">{isAnnouncement ? "Announcement title" : "Notification title (optional)"}</Label>
           <Input

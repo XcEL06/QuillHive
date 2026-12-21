@@ -20,6 +20,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useFeature } from '@/lib/features';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import {
@@ -114,6 +115,7 @@ export function PostOptionsMenu({
   className,
 }: PostOptionsMenuProps) {
   const isMobile = useIsMobile();
+  const embedEnabled = useFeature('embed_enabled');
   const { toast } = useToast();
   const [open, setOpen] = React.useState(false);
   const [confirmation, setConfirmation] = React.useState<'archive' | 'delete' | null>(null);
@@ -168,7 +170,7 @@ export function PostOptionsMenu({
         { label: 'Add to Library', action: 'add-to-library' as const, icon: BookOpen },
         ...(sharingEnabled ? [
           { label: 'Copy Link', action: 'copy-link' as const, icon: Link2 },
-          { label: 'Embed Post', action: 'embed' as const, icon: Code2 },
+          ...(embedEnabled ? [{ label: 'Embed Post', action: 'embed' as const, icon: Code2 }] : []),
           { label: 'Share via WhatsApp', action: 'share-whatsapp' as const, icon: Send },
           { label: 'Share via Twitter', action: 'share-twitter' as const, icon: Share2 },
         ] : []),
@@ -195,7 +197,7 @@ export function PostOptionsMenu({
         ...(post.type !== 'job' ? [{ label: 'Add to Library', action: 'add-to-library' as const, icon: BookOpen }] : []),
         ...(sharingEnabled ? [
           { label: 'Copy Link', action: 'copy-link' as const, icon: Link2 },
-          { label: 'Embed Post', action: 'embed' as const, icon: Code2 },
+          ...(embedEnabled ? [{ label: 'Embed Post', action: 'embed' as const, icon: Code2 }] : []),
           { label: 'Share via WhatsApp', action: 'share-whatsapp' as const, icon: Send },
           { label: 'Share via Twitter', action: 'share-twitter' as const, icon: Share2 },
         ] : []),

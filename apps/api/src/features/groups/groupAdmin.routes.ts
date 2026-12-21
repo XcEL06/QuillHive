@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { randomBytes } from "node:crypto";
 import { db } from "@workspace/db";
 import {
+  adminLogsTable,
   groupsTable,
   groupMembersTable,
   groupJoinRequestsTable,
@@ -372,10 +373,23 @@ groupAdminRouter.patch("/:id/features", requireSuperAdmin, async (req, res: Resp
   const groupId = Number(req.params.id);
   if (!Number.isInteger(groupId) || groupId <= 0) return res.status(400).json({ error: "Invalid id" });
   if (typeof req.body?.eventsEnabled !== "boolean") return res.status(400).json({ error: "eventsEnabled must be a boolean" });
-  const [updated] = await db.update(groupsTable)
-    .set({ features: { eventsEnabled: req.body.eventsEnabled } })
-    .where(eq(groupsTable.id, groupId))
-    .returning();
+  const updated = await db.transaction(async (tx) => {
+    const [group] = await tx.select({ features: groupsTable.features }).from(groupsTable)
+      .where(and(eq(groupsTable.id, groupId), eq(groupsTable.isDeleted, false))).for("update");
+    if (!group) return null;
+    // Merge instead of replacing so other per-group feature keys survive.
+    const features = { ...(group.features ?? {}), eventsEnabled: req.body.eventsEnabled };
+    const [row] = await tx.update(groupsTable)
+      .set({ features })
+      .where(eq(groupsTable.id, groupId))
+      .returning();
+    await tx.insert(adminLogsTable).values({
+      adminId: (req as any).currentUser.id, action: "group_features_changed",
+      targetType: "group", targetId: groupId,
+      details: JSON.stringify({ eventsEnabled: req.body.eventsEnabled }),
+    });
+    return row;
+  });
   return updated ? res.json({ features: updated.features }) : res.status(404).json({ error: "Group not found" });
 });
 

@@ -178,6 +178,16 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
       setPreviewLoading(false);
     }
   };
+  const reviewReport = async (report: any, action: "resolve" | "dismiss") => {
+    try {
+      await fetchAdmin(`/api/admin/reports/${report.id}/${action}`, { method: "PATCH", body: JSON.stringify({}) });
+      setReports((current) => current.map((item) => item.id === report.id
+        ? { ...item, status: action === "resolve" ? "resolved" : "dismissed" } : item));
+      toast({ title: action === "resolve" ? "Report resolved" : "Report dismissed" });
+    } catch (err) {
+      toast({ title: `Could not ${action} report`, description: err instanceof Error ? err.message : "Request failed", variant: "destructive" });
+    }
+  };
   const needle = search.trim().toLowerCase();
   const canGrantBoost = currentUser.role === "admin" || currentUser.role === "super_admin";
   const pendingReports = reports.filter((report) => report.status === "pending").length;
@@ -195,7 +205,7 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
           <Search className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input value={search} onChange={(event) => { setSearch(event.target.value); setPostPage(1); }} placeholder="Search post text, creator, type, or ID" className="ps-9" />
         </div>
-        <label className="flex items-center gap-2 text-sm"><Switch checked={showDeletedPosts} onCheckedChange={setShowDeletedPosts} /><span>Show deleted posts</span></label>
+        {canModerateContent && <label className="flex items-center gap-2 text-sm"><Switch checked={showDeletedPosts} onCheckedChange={setShowDeletedPosts} /><span>Show deleted posts</span></label>}
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-3">
@@ -208,7 +218,31 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
             </div>
           </div>
         </div>
-        <List title={`Reports (${reports.length})`} rows={reports.filter((report) => `${report.reason} ${report.status}`.toLowerCase().includes(needle))} label={(report) => report.reason || report.category || "Reported item"} />
+        <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
+          <h3 className="border-b border-border/70 px-5 py-4 text-sm font-semibold">Reports ({reports.length})</h3>
+          <div className="divide-y divide-border/60">
+            {reports.filter((report) => `${report.reason} ${report.status}`.toLowerCase().includes(needle)).map((report) => (
+              <div key={report.id} className="px-5 py-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="min-w-0 flex-1 truncate text-sm font-medium">{report.reason || report.category || "Reported item"}</p>
+                  <Badge variant={report.status === "pending" ? "destructive" : "secondary"} className="text-[10px] capitalize">{report.status}</Badge>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {report.targetType} #{report.targetId}
+                  {report.reporter ? ` · reported by @${report.reporter.username}` : ""}
+                  {report.priority ? ` · ${report.priority} priority` : ""}
+                </p>
+                {report.status === "pending" && (
+                  <div className="mt-2 flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => void reviewReport(report, "resolve")}>Resolve</Button>
+                    <Button size="sm" variant="ghost" onClick={() => void reviewReport(report, "dismiss")}>Dismiss</Button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {reports.length === 0 && <p className="p-8 text-center text-sm text-muted-foreground">No reports.</p>}
+          </div>
+        </section>
       </div>
     </div>
     <Dialog open={!!boostPost} onOpenChange={(open) => { if (!open) { setBoostPost(null); setReason(""); } }}>

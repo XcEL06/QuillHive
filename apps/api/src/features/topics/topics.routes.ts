@@ -5,7 +5,6 @@ import {
   topicFollowsTable,
   postTopicsTable,
   postsTable,
-  boostRequestsTable,
   DEFAULT_TOPICS,
 } from "@workspace/db/schema";
 import { eq, desc, and, sql, gt, isNull, lte, or, inArray } from "drizzle-orm";
@@ -16,6 +15,7 @@ import { calculateRankingScore } from "../posts/ranking.service";
 import { visiblePostExpiryCondition } from "../posts/postExpiry";
 import { postVisibilityCondition } from "../posts/postVisibility";
 import { usersTable, userTrustScoresTable } from "@workspace/db/schema";
+import { fetchActiveBoostMap } from "../boost/activeBoosts";
 
 export const topicsRouter = Router();
 export const topicFeedRouter = Router();
@@ -112,12 +112,11 @@ topicsRouter.get("/:slug", async (req, res) => {
         .from(usersTable).where(sql`${usersTable.id} = ANY(ARRAY[${sql.join(authorIds.map(id => sql`${id}`), sql`, `)}])`),
       db.select({ userId: userTrustScoresTable.userId, tier: userTrustScoresTable.tier, creatorLevel: userTrustScoresTable.creatorLevel })
         .from(userTrustScoresTable).where(sql`${userTrustScoresTable.userId} = ANY(ARRAY[${sql.join(authorIds.map(id => sql`${id}`), sql`, `)}])`),
-      db.select({ postId: boostRequestsTable.postId, reachMultiplier: boostRequestsTable.reachMultiplier, placementPriority: boostRequestsTable.placementPriority })
-        .from(boostRequestsTable).where(and(inArray(boostRequestsTable.postId, postIds), eq(boostRequestsTable.status, "approved"), or(isNull(boostRequestsTable.boostStartsAt), lte(boostRequestsTable.boostStartsAt, new Date())), gt(boostRequestsTable.boostEndsAt, new Date()))),
+      fetchActiveBoostMap(postIds),
     ]);
     const authorMap = new Map(authors.map(a => [a.id, a]));
     const trustMap = new Map(trustScores.map(t => [t.userId, t]));
-    const boostMap = new Map(activeBoosts.map(b => [b.postId, b]));
+    const boostMap = activeBoosts;
     const now = Date.now();
     rawPosts.sort((a, b) => {
       const rank = (post: typeof a) => {
@@ -237,12 +236,11 @@ topicFeedRouter.get("/feed/topic/:slug", async (req, res) => {
       .from(usersTable).where(sql`${usersTable.id} = ANY(ARRAY[${sql.join(authorIds.map(id => sql`${id}`), sql`, `)}])`),
     db.select({ userId: userTrustScoresTable.userId, tier: userTrustScoresTable.tier, creatorLevel: userTrustScoresTable.creatorLevel })
       .from(userTrustScoresTable).where(sql`${userTrustScoresTable.userId} = ANY(ARRAY[${sql.join(authorIds.map(id => sql`${id}`), sql`, `)}])`),
-    db.select({ postId: boostRequestsTable.postId, reachMultiplier: boostRequestsTable.reachMultiplier, placementPriority: boostRequestsTable.placementPriority })
-      .from(boostRequestsTable).where(and(inArray(boostRequestsTable.postId, postIdsForRanking), eq(boostRequestsTable.status, "approved"), or(isNull(boostRequestsTable.boostStartsAt), lte(boostRequestsTable.boostStartsAt, new Date())), gt(boostRequestsTable.boostEndsAt, new Date()))),
+    fetchActiveBoostMap(postIdsForRanking),
   ]);
   const authorMap = new Map(authors.map(a => [a.id, a]));
   const trustMap = new Map(trustScores.map(t => [t.userId, t]));
-  const boostMap = new Map(activeBoosts.map(b => [b.postId, b]));
+  const boostMap = activeBoosts;
   const now = Date.now();
   rawPosts.sort((a, b) => {
     const rank = (post: typeof a) => {

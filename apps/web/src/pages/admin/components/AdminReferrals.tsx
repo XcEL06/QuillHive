@@ -23,10 +23,11 @@ export default function AdminReferrals({ token, toast, currentUser }: AdminProps
   const fetchAdmin = useAdminFetch(token);
   const [data, setData] = useState<ReferralData | null>(null);
   const [rewardData, setRewardData] = useState<RewardAdminData | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
     void fetchAdmin("/api/admin/referrals")
       .then(setData)
-      .catch((err) => toast({ title: "Could not load referral metrics", description: err.message, variant: "destructive" }));
+      .catch((err) => { setLoadError(err.message); toast({ title: "Could not load referral metrics", description: err.message, variant: "destructive" }); });
     if (currentUser.role === "super_admin") {
       void fetchAdmin("/api/admin/rewards")
         .then(setRewardData)
@@ -34,13 +35,15 @@ export default function AdminReferrals({ token, toast, currentUser }: AdminProps
     }
   }, [fetchAdmin, toast, currentUser.role]);
 
-  if (!data) return <div className="h-48 animate-pulse rounded-xl bg-muted" />;
+  if (!data) return loadError
+    ? <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm text-destructive" role="alert">Could not load referral metrics: {loadError}</div>
+    : <div className="h-48 animate-pulse rounded-xl bg-muted" />;
   return <section className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Growth / Referrals</h2><p className="text-sm text-muted-foreground">Invite activity, referral sources, and credited users.</p></div><Badge variant={data.rewardsEnabled ? "default" : "outline"}>{data.rewardsEnabled ? "Rewards enabled" : "Rewards disabled"}</Badge></div>
     {!data.rewardsEnabled && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">Referral attribution remains visible, but trust-score rewards are disabled by the referral feature flag.</div>}
     <div className="grid gap-4 md:grid-cols-3">
-      <div className="rounded-xl border border-border/70 bg-background p-5"><Users className="h-5 w-5 text-primary" /><p className="mt-3 text-2xl font-semibold">{data.referrers.length}</p><p className="text-xs text-muted-foreground">Active referrers</p></div>
-      <div className="rounded-xl border border-border/70 bg-background p-5"><Link2 className="h-5 w-5 text-primary" /><p className="mt-3 text-2xl font-semibold">{data.inviteCodes.length}</p><p className="text-xs text-muted-foreground">Recent invite codes</p></div>
+      <div className="rounded-xl border border-border/70 bg-background p-5"><Users className="h-5 w-5 text-primary" /><p className="mt-3 text-2xl font-semibold">{data.referrers.length}</p><p className="text-xs text-muted-foreground">Top referrers returned (max 100)</p></div>
+      <div className="rounded-xl border border-border/70 bg-background p-5"><Link2 className="h-5 w-5 text-primary" /><p className="mt-3 text-2xl font-semibold">{data.inviteCodes.length}</p><p className="text-xs text-muted-foreground">Recent invite codes returned (max 200)</p></div>
       <div className="rounded-xl border border-border/70 bg-background p-5"><BarChart3 className="h-5 w-5 text-primary" /><p className="mt-3 text-2xl font-semibold">{data.referralSources.length}</p><p className="text-xs text-muted-foreground">Tracked source labels</p></div>
     </div>
     <div className="grid gap-5 lg:grid-cols-2">

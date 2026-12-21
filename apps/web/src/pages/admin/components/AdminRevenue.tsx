@@ -14,7 +14,11 @@ import { AdminOverviewStats } from "./AdminOverviewStats";
 export default function AdminRevenue({ token, toast }: AdminProps) {
   const fetchAdmin = useAdminFetch(token);
   const [boosts, setBoosts] = useState<any[]>([]);
+  const [ads, setAds] = useState<any[]>([]);
+  const [adTotals, setAdTotals] = useState<any>(null);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
+  const [withdrawalsError, setWithdrawalsError] = useState<string | null>(null);
+  const [adsError, setAdsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [previewPost, setPreviewPost] = useState<any | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -22,15 +26,31 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
     setLoading(true);
     try {
       const data = await fetchAdmin("/api/boost/admin"); setBoosts(Array.isArray(data?.requests) ? data.requests : []);
-      const withdrawData = await fetchAdmin("/api/payments/earnings/withdrawals/admin").catch(() => null);
-      setWithdrawals(Array.isArray(withdrawData?.requests) ? withdrawData.requests : []);
+      try {
+        const withdrawData = await fetchAdmin("/api/payments/earnings/withdrawals/admin");
+        setWithdrawals(Array.isArray(withdrawData?.requests) ? withdrawData.requests : []);
+        setWithdrawalsError(null);
+      } catch (err) {
+        setWithdrawals([]);
+        setWithdrawalsError(err instanceof Error ? err.message : "Could not load withdrawal requests");
+      }
+      try {
+        const adData = await fetchAdmin("/api/ads/admin");
+        setAds(Array.isArray(adData?.campaigns) ? adData.campaigns : []);
+        setAdTotals(adData?.totals ?? null);
+        setAdsError(null);
+      } catch (err) {
+        setAds([]);
+        setAdsError(err instanceof Error ? err.message : "Could not load ad campaigns");
+      }
     }
     catch (err) { toast({ title: "Could not load boost requests", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
     finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, [fetchAdmin]);
   const act = async (id: number, action: "approve" | "reject" | "revoke") => {
-    try { await fetchAdmin(`/api/boost/${id}/${action}`, { method: "POST", body: JSON.stringify({}) }); await load(); }
+    if (action !== "approve" && !window.confirm(`${action === "revoke" ? "Revoke" : "Reject"} boost #${id}? A pro-rata refund credit is recorded for paid boosts.`)) return;
+    try { await fetchAdmin(`/api/boost/${id}/${action}`, { method: "POST", body: JSON.stringify({}) }); toast({ title: `Boost ${action === "approve" ? "approved" : action === "revoke" ? "revoked" : "rejected"}` }); await load(); }
     catch (err) { toast({ title: `Could not ${action} boost`, description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
   };
   const openPostPreview = async (postId: number) => {
@@ -53,22 +73,40 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
     }
     return [];
   })();
+  const rejectAd = async (ad: any) => {
+    const note = window.prompt(`Reject ad #${ad.id} "${ad.headline}"? A pro-rata refund credit for the unused campaign will be recorded. Admin note (optional):`, "");
+    if (note === null) return;
+    try {
+      const result = await fetchAdmin(`/api/ads/${ad.id}/reject`, { method: "POST", body: JSON.stringify({ adminNote: note || undefined }) });
+      toast({ title: "Ad rejected", description: result?.refundCreditCents > 0 ? `Refund credit owed: $${(result.refundCreditCents / 100).toFixed(2)}` : "No refund credit owed." });
+      await load();
+    } catch (err) { toast({ title: "Could not reject ad", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
+  };
+  const markAdRefundPaid = async (ad: any) => {
+    if (!window.confirm(`Mark the $${(ad.refundCreditCents / 100).toFixed(2)} refund credit for ad #${ad.id} as paid out?`)) return;
+    try { await fetchAdmin(`/api/ads/${ad.id}/refund`, { method: "PATCH", body: JSON.stringify({}) }); await load(); }
+    catch (err) { toast({ title: "Could not mark refund paid", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
+  };
   const actWithdraw = async (id: number, action: "approved" | "paid" | "rejected") => {
+    if (!window.confirm(`Mark withdrawal #${id} as ${action}?`)) return;
     try {
       await fetchAdmin(`/api/payments/earnings/withdrawals/${id}`, { method: "PATCH", body: JSON.stringify({ action }) });
+      toast({ title: `Withdrawal ${action}` });
       await load();
     } catch (err) { toast({ title: `Could not ${action} withdrawal`, description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
   };
-  const pendingBoosts = boosts.filter(boost => boost.status === "pending").length;
-  const approvedBoosts = boosts.filter(boost => boost.status === "approved").length;
-  const paidCents = boosts.reduce((total, boost) => total + (Number(boost.paidAmountCents) || 0), 0);
+  const pendingBoosts = boosts.filter(boost => boost.status === "pending" || boost.status === "pending_payment").length;
+  const approvedBoosts = boosts.filter(boost => boost.status === "approved" && boost.boostEndsAt && new Date(boost.boostEndsAt) > new Date() && (!boost.boostStartsAt || new Date(boost.boostStartsAt) <= new Date())).length;
+  const paidCents = boosts.reduce((total, boost) => total + Math.max(0, (Number(boost.paidAmountCents) || 0) - (Number(boost.refundCreditCents) || 0)), 0);
 
   return <>
     <AdminOverviewStats items={[
       { label: "Boost requests", value: boosts.length, detail: "Returned promotion records" },
       { label: "Awaiting review", value: pendingBoosts },
-      { label: "Approved campaigns", value: approvedBoosts },
-      { label: "Recorded boost payments", value: `$${(paidCents / 100).toFixed(2)}`, detail: "Sum of returned paid amounts" },
+      { label: "Live campaigns", value: approvedBoosts },
+      { label: "Recorded boost payments", value: `$${(paidCents / 100).toFixed(2)}`, detail: "Returned paid amounts net of refund credits" },
+      { label: "Ad revenue (paid campaigns)", value: `$${(((adTotals?.paidCents) || 0) / 100).toFixed(2)}`, detail: `${adTotals?.activeCount ?? 0} active · ${adTotals?.suspendedCount ?? 0} suspended` },
+      { label: "Ad refund credits owed", value: `$${(((adTotals?.refundOwedCents) || 0) / 100).toFixed(2)}` },
     ]} />
     <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
     <div className="flex items-center justify-between border-b border-border/70 px-5 py-4"><h2 className="text-sm font-semibold">Boost requests</h2><button onClick={() => void load()} title="Refresh" className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><RefreshCw className="h-4 w-4" /></button></div>
@@ -78,19 +116,58 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
         {b.postId && <button type="button" onClick={() => void openPostPreview(b.postId)} title="Preview post" aria-label={`Preview post ${b.postId}`} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><Eye className="h-4 w-4" /></button>}
         {b.status === "pending" && <><button onClick={() => void act(b.id, "approve")} title="Approve" className="rounded-lg p-2 text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400"><Check className="h-4 w-4" /></button><button onClick={() => void act(b.id, "reject")} title="Reject" className="rounded-lg p-2 text-destructive hover:bg-destructive/10"><X className="h-4 w-4" /></button></>}
       </div>
-      {b.status === "approved" && <button onClick={() => void act(b.id, "revoke")} className="text-xs text-destructive hover:underline">Revoke</button>}</div>
+      {(b.status === "approved" || b.status === "paused") && <button onClick={() => void act(b.id, "revoke")} className="text-xs text-destructive hover:underline">Revoke</button>}</div>
     </div>)}</div>}
     </section>
     <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
+      <div className="flex items-center justify-between border-b border-border/70 px-5 py-4"><h2 className="text-sm font-semibold">Ad campaigns (Create Ad)</h2><button onClick={() => void load()} title="Refresh" className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><RefreshCw className="h-4 w-4" /></button></div>
+      {loading ? <p className="p-8 text-sm text-muted-foreground">Loading ad campaigns...</p> : ads.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No ad campaigns.</p> : <div className="divide-y divide-border/60">{ads.map((ad) => <div key={ad.id} className="px-5 py-4 text-sm">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2"><p className="font-medium">#{ad.id} · {ad.headline}</p><Badge variant={ad.status === "active" ? "default" : "secondary"} className="text-[10px] capitalize">{ad.status.replace("_", " ")}</Badge></div>
+            <p className="mt-1 truncate text-muted-foreground">{ad.body}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {ad.advertiserDisplayName ?? ad.advertiserUsername} · ${(ad.budgetCents / 100).toFixed(2)} budget
+              {ad.paidAmountCents != null ? ` · $${(ad.paidAmountCents / 100).toFixed(2)} paid via ${ad.paymentGateway ?? "gateway"}` : " · unpaid"}
+              {" "}· {ad.impressions.toLocaleString()}/{ad.impressionCap.toLocaleString()} impressions · {ad.clicks.toLocaleString()} clicks
+              {ad.endsAt ? ` · ends ${new Date(ad.endsAt).toLocaleDateString()}` : ""}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Targeting: {ad.targeting?.countries?.length ? ad.targeting.countries.join(", ").toUpperCase() : "all countries"}
+              {" "}· {ad.targeting?.topics?.length ? ad.targeting.topics.join(", ") : "all topics"}
+              {" "}· {ad.targeting?.audience ?? "everyone"}
+              {" "}· <a href={ad.destinationUrl} target="_blank" rel="noopener noreferrer" className="underline">{ad.destinationUrl}</a>
+            </p>
+            {ad.refundCreditCents > 0 && <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">Refund credit ${(ad.refundCreditCents / 100).toFixed(2)} — {ad.refundStatus === "refunded" ? "paid" : "owed"}</p>}
+          </div>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            {["pending_payment", "active", "paused", "suspended"].includes(ad.status) && <button onClick={() => void rejectAd(ad)} className="text-xs text-destructive hover:underline">Reject / revoke</button>}
+            {ad.refundStatus === "credit_owed" && ad.refundCreditCents > 0 && <button onClick={() => void markAdRefundPaid(ad)} className="text-xs text-emerald-600 hover:underline dark:text-emerald-400">Mark refund paid</button>}
+          </div>
+        </div>
+      </div>)}</div>}
+    </section>
+    <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
       <div className="border-b border-border/70 px-5 py-4"><h2 className="text-sm font-semibold">Creator withdrawal requests</h2><p className="text-xs text-muted-foreground">Manual payout: approve, pay out-of-band using the payout details, then mark paid.</p></div>
-      {withdrawals.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No withdrawal requests.</p> : <div className="divide-y divide-border/60">{withdrawals.map((w) => <div key={w.id} className="flex flex-wrap items-center gap-3 px-5 py-4 text-sm">
+      {withdrawalsError ? <p className="p-8 text-center text-sm text-destructive">Could not load withdrawal requests: {withdrawalsError}</p> : withdrawals.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No withdrawal requests.</p> : <div className="divide-y divide-border/60">{withdrawals.map((w) => <div key={w.id} className="flex flex-wrap items-center gap-3 px-5 py-4 text-sm">
         <div className="min-w-0 flex-1">
           <p className="font-medium">#{w.id} · {w.currency} {Number(w.amount).toFixed(2)} · {w.method}</p>
-          <p className="truncate text-xs text-muted-foreground">Creator #{w.creatorId} · {w.payoutDetails} · <Timestamp value={w.createdAt} mode="date" /></p>
+          <p className="truncate text-xs text-muted-foreground">{w.creatorDisplayName || (w.creatorUsername ? `@${w.creatorUsername}` : `Creator #${w.creatorId}`)} · {w.payoutDetails} · <Timestamp value={w.createdAt} mode="date" /></p>
         </div>
         <Badge variant="outline" className="text-[10px] capitalize">{w.status}</Badge>
         {w.status === "pending" && <><Button size="sm" variant="outline" onClick={() => void actWithdraw(w.id, "approved")}>Approve</Button><Button size="sm" variant="outline" onClick={() => void actWithdraw(w.id, "rejected")}>Reject</Button></>}
         {w.status === "approved" && <><Button size="sm" onClick={() => void actWithdraw(w.id, "paid")}>Mark paid</Button><Button size="sm" variant="outline" onClick={() => void actWithdraw(w.id, "rejected")}>Reject</Button></>}
+      </div>)}</div>}
+    </section>
+    <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
+      <div className="border-b border-border/70 px-5 py-4"><h2 className="text-sm font-semibold">Ad campaigns</h2><p className="text-xs text-muted-foreground">Paid Create Ad campaigns. Rejecting records a pro-rata refund credit.</p></div>
+      {adsError ? <p className="p-8 text-center text-sm text-destructive">Could not load ad campaigns: {adsError}</p> : ads.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No ad campaigns.</p> : <div className="divide-y divide-border/60">{ads.map((ad) => <div key={ad.id} className="flex flex-wrap items-center gap-3 px-5 py-4 text-sm">
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium">#{ad.id} · {ad.headline}</p>
+          <p className="truncate text-xs text-muted-foreground">{ad.advertiserDisplayName || (ad.advertiserUsername ? `@${ad.advertiserUsername}` : `Advertiser #${ad.advertiserId}`)} · {ad.paidAmountCents != null ? `$${(ad.paidAmountCents / 100).toFixed(2)} paid` : "Unpaid"} · {ad.impressions} impressions · {ad.clicks} clicks</p>
+        </div>
+        <Badge variant="outline" className="text-[10px] capitalize">{String(ad.status).replace(/_/g, " ")}</Badge>
+        {["pending_payment", "active", "paused"].includes(ad.status) && <Button size="sm" variant="destructive" onClick={() => void rejectAd(ad)}>Reject</Button>}
       </div>)}</div>}
     </section>
     <Dialog open={!!previewPost} onOpenChange={(open) => { if (!open) setPreviewPost(null); }}>

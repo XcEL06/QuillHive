@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import {
+  adminLogsTable,
   behaviorEventsTable,
   moderationStrikesTable,
   postsTable,
@@ -149,15 +150,24 @@ adminTrustRouter.patch("/users/:userId/dispute", requirePermission("manage_moder
   if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: "Invalid user id" });
   if (typeof req.body?.isDisputed !== "boolean") return res.status(400).json({ error: "isDisputed must be a boolean" });
   const disputeReason = typeof req.body.disputeReason === "string" ? req.body.disputeReason.trim().slice(0, 2000) : null;
-  const [updated] = await db.update(userTrustScoresTable)
-    .set({
-      isDisputed: req.body.isDisputed,
-      disputeReason: req.body.isDisputed ? disputeReason : null,
-      disputeReviewNote: req.body.isDisputed ? null : disputeReason,
-      disputedAt: req.body.isDisputed ? new Date() : null,
-    })
-    .where(eq(userTrustScoresTable.userId, userId))
-    .returning({ userId: userTrustScoresTable.userId, isDisputed: userTrustScoresTable.isDisputed });
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx.update(userTrustScoresTable)
+      .set({
+        isDisputed: req.body.isDisputed,
+        disputeReason: req.body.isDisputed ? disputeReason : null,
+        disputeReviewNote: req.body.isDisputed ? null : disputeReason,
+        disputedAt: req.body.isDisputed ? new Date() : null,
+      })
+      .where(eq(userTrustScoresTable.userId, userId))
+      .returning({ userId: userTrustScoresTable.userId, isDisputed: userTrustScoresTable.isDisputed });
+    if (!row) return null;
+    await tx.insert(adminLogsTable).values({
+      adminId: (req as any).currentUser.id,
+      action: req.body.isDisputed ? "trust_dispute_opened_by_admin" : "trust_dispute_resolved",
+      targetType: "user", targetId: userId, details: disputeReason,
+    });
+    return row;
+  });
   return updated ? res.json(updated) : res.status(404).json({ error: "Trust score not found" });
 });
 
@@ -169,13 +179,21 @@ adminTrustRouter.patch("/strikes/:strikeId/appeal", requirePermission("manage_mo
   if (!["upheld", "overturned"].includes(status) || note.length < 5 || note.length > 2000) {
     return res.status(400).json({ error: "A decision and review note between 5 and 2000 characters are required." });
   }
-  const [updated] = await db.update(moderationStrikesTable).set({
-    appealStatus: status,
-    appealReviewedBy: getViewerId(req),
-    appealReviewedAt: new Date(),
-    appealReviewNote: note,
-  }).where(and(eq(moderationStrikesTable.id, strikeId), eq(moderationStrikesTable.appealStatus, "pending")))
-    .returning({ id: moderationStrikesTable.id, appealStatus: moderationStrikesTable.appealStatus, appealReviewNote: moderationStrikesTable.appealReviewNote });
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx.update(moderationStrikesTable).set({
+      appealStatus: status,
+      appealReviewedBy: getViewerId(req),
+      appealReviewedAt: new Date(),
+      appealReviewNote: note,
+    }).where(and(eq(moderationStrikesTable.id, strikeId), eq(moderationStrikesTable.appealStatus, "pending")))
+      .returning({ id: moderationStrikesTable.id, userId: moderationStrikesTable.userId, appealStatus: moderationStrikesTable.appealStatus, appealReviewNote: moderationStrikesTable.appealReviewNote });
+    if (!row) return null;
+    await tx.insert(adminLogsTable).values({
+      adminId: (req as any).currentUser.id, action: `strike_appeal_${status}`,
+      targetType: "user", targetId: row.userId, details: `strike #${strikeId}: ${note}`,
+    });
+    return row;
+  });
   return updated ? res.json(updated) : res.status(404).json({ error: "Pending appeal not found" });
 });
 

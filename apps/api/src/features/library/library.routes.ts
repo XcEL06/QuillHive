@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { db } from "@workspace/db";
 import { notify } from "../notifications/notification.service";
 import {
+  adminLogsTable,
   libraryEntriesTable,
   librarySavesTable,
   usersTable,
@@ -376,17 +377,34 @@ libraryRouter.patch("/:id/admin", requireAuth, async (req: Request, res: Respons
   if (!["admin", "super_admin"].includes(role)) {
     return res.status(403).json({ error: "Forbidden" });
   }
-  const entryId = parseInt(req.params.id);
-  const { isFeatured, isApproved } = req.body as {
+  const entryId = Number(req.params.id);
+  if (!Number.isInteger(entryId) || entryId <= 0) return res.status(400).json({ error: "Invalid id" });
+  const { isFeatured, isApproved } = (req.body ?? {}) as {
     isFeatured?: boolean;
     isApproved?: boolean;
   };
-  await db
-    .update(libraryEntriesTable)
-    .set({
-      ...(isFeatured !== undefined ? { isFeatured } : {}),
-      ...(isApproved !== undefined ? { isApproved } : {}),
-    })
-    .where(eq(libraryEntriesTable.id, entryId));
-  return res.json({ ok: true });
+  if ((isFeatured !== undefined && typeof isFeatured !== "boolean")
+    || (isApproved !== undefined && typeof isApproved !== "boolean")
+    || (isFeatured === undefined && isApproved === undefined)) {
+    return res.status(400).json({ error: "Provide isFeatured and/or isApproved as booleans" });
+  }
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(libraryEntriesTable)
+      .set({
+        ...(isFeatured !== undefined ? { isFeatured } : {}),
+        ...(isApproved !== undefined ? { isApproved } : {}),
+      })
+      .where(eq(libraryEntriesTable.id, entryId))
+      .returning({ id: libraryEntriesTable.id, isFeatured: libraryEntriesTable.isFeatured, isApproved: libraryEntriesTable.isApproved });
+    if (!row) return null;
+    await tx.insert(adminLogsTable).values({
+      adminId: (req as AuthedReq).currentUser.id, action: "library_entry_moderated",
+      targetType: "library_entry", targetId: entryId,
+      details: JSON.stringify({ isFeatured, isApproved }),
+    });
+    return row;
+  });
+  if (!updated) return res.status(404).json({ error: "Library entry not found" });
+  return res.json({ ok: true, entry: updated });
 });

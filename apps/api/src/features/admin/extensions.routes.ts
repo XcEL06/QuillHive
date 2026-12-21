@@ -54,8 +54,11 @@ adminExtensionsRouter.patch("/jobs/:id/approve", requirePermission("manage_jobs"
 adminExtensionsRouter.patch("/jobs/:id/feature", requirePermission("manage_jobs"), async (req: Request, res: Response) => {
   const adminId = (req as AuthedReq).currentUser.id;
   const id = Number(req.params["id"]);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
   const featuredUntil = new Date(Date.now() + 30 * 24 * 60 * 60_000);
-  await db.update(jobsTable).set({ isFeatured: true, featuredUntil }).where(eq(jobsTable.id, id));
+  const [job] = await db.update(jobsTable).set({ isFeatured: true, featuredUntil }).where(eq(jobsTable.id, id))
+    .returning({ id: jobsTable.id });
+  if (!job) return res.status(404).json({ error: "Job not found" });
   await audit(adminId, "job_feature", "job", id);
   res.json({ ok: true, featuredUntil });
 });
@@ -92,10 +95,16 @@ adminExtensionsRouter.patch("/posts/:id/sponsor", requirePermission("manage_cont
     res.status(400).json({ error: "sponsorName is required" });
     return;
   }
-  await db
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  for (const url of [sponsorLogoUrl, sponsorUrl]) {
+    if (url !== null && !/^https:\/\//i.test(url)) return res.status(400).json({ error: "Sponsor URLs must use https" });
+  }
+  const [post] = await db
     .update(postsTable)
     .set({ isSponsored: true, sponsorName, sponsorLogoUrl, sponsorUrl })
-    .where(eq(postsTable.id, id));
+    .where(and(eq(postsTable.id, id), eq(postsTable.isDeleted, false)))
+    .returning({ id: postsTable.id });
+  if (!post) return res.status(404).json({ error: "Post not found" });
   await audit(adminId, "post_sponsored", "post", id, sponsorName);
   res.json({ ok: true });
 });
@@ -103,10 +112,13 @@ adminExtensionsRouter.patch("/posts/:id/sponsor", requirePermission("manage_cont
 adminExtensionsRouter.patch("/posts/:id/unsponsor", requirePermission("manage_content"), async (req: Request, res: Response) => {
   const adminId = (req as AuthedReq).currentUser.id;
   const id = Number(req.params["id"]);
-  await db
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const [post] = await db
     .update(postsTable)
     .set({ isSponsored: false, sponsorName: null, sponsorLogoUrl: null, sponsorUrl: null })
-    .where(eq(postsTable.id, id));
+    .where(eq(postsTable.id, id))
+    .returning({ id: postsTable.id });
+  if (!post) return res.status(404).json({ error: "Post not found" });
   await audit(adminId, "post_unsponsored", "post", id);
   res.json({ ok: true });
 });
@@ -115,16 +127,25 @@ adminExtensionsRouter.patch("/posts/:id/unsponsor", requirePermission("manage_co
 adminExtensionsRouter.patch("/groups/:id/verify", requirePermission("manage_groups"), async (req: Request, res: Response) => {
   const adminId = (req as AuthedReq).currentUser.id;
   const id = Number(req.params["id"]);
-  await db.update(groupsTable).set({ isVerified: true }).where(eq(groupsTable.id, id));
-  await audit(adminId, "group_verify", "group", id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const verified = req.body?.isVerified !== false;
+  const [group] = await db.update(groupsTable).set({ isVerified: verified })
+    .where(and(eq(groupsTable.id, id), eq(groupsTable.isDeleted, false)))
+    .returning({ id: groupsTable.id, isVerified: groupsTable.isVerified });
+  if (!group) return res.status(404).json({ error: "Group not found" });
+  await audit(adminId, verified ? "group_verify" : "group_unverify", "group", id);
   res.json({ ok: true });
 });
 
 adminExtensionsRouter.patch("/groups/:id/promote", requirePermission("manage_groups"), async (req: Request, res: Response) => {
   const adminId = (req as AuthedReq).currentUser.id;
   const id = Number(req.params["id"]);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
   const promotedUntil = new Date(Date.now() + 30 * 24 * 60 * 60_000);
-  await db.update(groupsTable).set({ isPromoted: true, promotedUntil }).where(eq(groupsTable.id, id));
+  const [promoted] = await db.update(groupsTable).set({ isPromoted: true, promotedUntil })
+    .where(and(eq(groupsTable.id, id), eq(groupsTable.isDeleted, false)))
+    .returning({ id: groupsTable.id });
+  if (!promoted) return res.status(404).json({ error: "Group not found" });
   await audit(adminId, "group_promote", "group", id);
   try {
     const [grp] = await db.select({ ownerId: groupsTable.creatorId, name: groupsTable.name }).from(groupsTable).where(eq(groupsTable.id, id));
@@ -143,7 +164,10 @@ adminExtensionsRouter.patch("/groups/:id/promote", requirePermission("manage_gro
 adminExtensionsRouter.patch("/groups/:id/unpromote", requirePermission("manage_groups"), async (req: Request, res: Response) => {
   const adminId = (req as AuthedReq).currentUser.id;
   const id = Number(req.params["id"]);
-  await db.update(groupsTable).set({ isPromoted: false, promotedUntil: null }).where(eq(groupsTable.id, id));
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const [group] = await db.update(groupsTable).set({ isPromoted: false, promotedUntil: null }).where(eq(groupsTable.id, id))
+    .returning({ id: groupsTable.id });
+  if (!group) return res.status(404).json({ error: "Group not found" });
   await audit(adminId, "group_unpromote", "group", id);
   res.json({ ok: true });
 });
@@ -161,7 +185,16 @@ adminExtensionsRouter.post("/featured-slots", requireSuperAdmin, async (req: Req
     res.status(400).json({ error: "slotKey, targetType, and targetId are required" });
     return;
   }
+  if (!["post", "user", "group"].includes(targetType) || !Number.isInteger(Number(targetId)) || Number(targetId) <= 0
+    || typeof slotKey !== "string" || slotKey.length > 100) {
+    res.status(400).json({ error: "targetType must be post, user, or group and targetId a positive integer" });
+    return;
+  }
   const endsAtDate = endsAt ? new Date(endsAt) : null;
+  if (endsAtDate && Number.isNaN(endsAtDate.getTime())) {
+    res.status(400).json({ error: "endsAt must be a valid date" });
+    return;
+  }
   const existing = await db.select().from(featuredSlotsTable).where(eq(featuredSlotsTable.slotKey, slotKey));
   let row;
   if (existing[0]) {
@@ -218,7 +251,10 @@ adminExtensionsRouter.post("/featured-slots", requireSuperAdmin, async (req: Req
 adminExtensionsRouter.delete("/featured-slots/:id", requireSuperAdmin, async (req: Request, res: Response) => {
   const adminId = (req as AuthedReq).currentUser.id;
   const id = Number(req.params["id"]);
-  await db.delete(featuredSlotsTable).where(eq(featuredSlotsTable.id, id));
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const [deleted] = await db.delete(featuredSlotsTable).where(eq(featuredSlotsTable.id, id))
+    .returning({ id: featuredSlotsTable.id });
+  if (!deleted) return res.status(404).json({ error: "Featured slot not found" });
   await audit(adminId, "featured_slot_delete", "featured_slot", id);
   res.json({ ok: true });
 });

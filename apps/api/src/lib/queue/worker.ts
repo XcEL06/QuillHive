@@ -490,6 +490,10 @@ async function processJob(job: Job): Promise<void> {
             .set({ status: "expired" } as Record<string, unknown>)
             .where(inArray(boostRequestsTable.id, ids));
           logger.info({ count: expired.length }, "Expired boost campaigns marked");
+          const { deleteCachePattern } = await import("../cache");
+          const { memDeletePattern } = await import("../memCache");
+          await Promise.all([deleteCachePattern("feed:*"), deleteCachePattern("trending:*")]);
+          memDeletePattern("trending:");
 
           // Notify each affected user
           const { notify } = await import("../../features/notifications/notification.service");

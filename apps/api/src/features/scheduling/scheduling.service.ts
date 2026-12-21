@@ -9,6 +9,7 @@ import { expireHighlights } from "../highlights/highlights.routes";
 import { SPARK_LIFETIME_MS } from "../posts/postExpiry";
 import { getWeeklyDigestIntervalMs } from "../email/emailSendGuard";
 import { DEFAULT_OPPORTUNITY_LIFETIME_MS } from "../creator-economy/opportunityWorkflow";
+import { completeExpiredAds } from "../ads/ad.lifecycle";
 
 /**
  * Persisted last-run claim for interval jobs. In-memory timestamps meant
@@ -58,23 +59,9 @@ async function runIfDue(jobName: string, intervalMs: number, job: () => Promise<
 export async function cleanupStaleMoneyAndWorkspace(now = new Date()): Promise<void> {
   const { notify } = await import("../notifications/notification.service");
 
-  // Ads past their end date complete (paused ads keep their shifted end).
-  const expiredAds = await db.update(adCampaignsTable)
-    .set({ status: "completed", updatedAt: now })
-    .where(and(
-      eq(adCampaignsTable.status, "active"),
-      lt(adCampaignsTable.endsAt, now),
-    ))
-    .returning({ id: adCampaignsTable.id, advertiserId: adCampaignsTable.advertiserId, headline: adCampaignsTable.headline });
-  for (const ad of expiredAds) {
-    await notify({
-      userId: ad.advertiserId,
-      type: "system",
-      title: "Your ad finished",
-      message: `"${ad.headline}" reached its end date and has completed.`,
-      url: "/ads",
-    }).catch(() => {});
-  }
+  // Ads past their end date or at their impression cap complete (paused
+  // and suspended ads keep their preserved paid window).
+  const expiredAdCount = await completeExpiredAds(now);
 
   // Unpaid ad/boost checkouts older than 30 days expire.
   const staleCheckoutCutoff = new Date(now.getTime() - 30 * 24 * 60 * 60_000);
@@ -150,9 +137,9 @@ export async function cleanupStaleMoneyAndWorkspace(now = new Date()): Promise<v
     }).catch(() => {});
   }
 
-  if (expiredAds.length || stalePayments.length || expiredCommissions.length || staleApplications.length) {
+  if (expiredAdCount || stalePayments.length || expiredCommissions.length || staleApplications.length) {
     logger.info({
-      expiredAds: expiredAds.length,
+      expiredAds: expiredAdCount,
       stalePayments: stalePayments.length,
       expiredCommissions: expiredCommissions.length,
       staleApplications: staleApplications.length,
@@ -215,6 +202,10 @@ export async function expireBoostCampaigns(): Promise<void> {
       .where(inArray(boostRequestsTable.id, expired.map(r => r.id)));
 
     logger.info({ count: expired.length }, "Boost campaigns expired");
+    const { deleteCachePattern } = await import("../../lib/cache");
+    const { memDeletePattern } = await import("../../lib/memCache");
+    await Promise.all([deleteCachePattern("feed:*"), deleteCachePattern("trending:*")]);
+    memDeletePattern("trending:");
 
     // Notify each member and prompt them to boost again
     const { notify } = await import("../notifications/notification.service");

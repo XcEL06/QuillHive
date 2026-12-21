@@ -34,6 +34,7 @@ export default function Auth() {
   const registrationOpen = useFeature("registration_open");
   const magicLinkEnabled = useFeature("magic_link_enabled");
   const passkeyEnabled = useFeature("passkey_enabled");
+  const creatorIncomeEnabled = useFeature("creator_income_enabled");
   const [isLogin, setIsLogin] = useState(() => {
     if (typeof window === "undefined") return true;
     const mode = new URLSearchParams(window.location.search).get("mode");
@@ -568,7 +569,9 @@ export default function Auth() {
             <p className="text-muted-foreground mb-8">
               {isLogin
                 ? t("auth.signInTagline", "Sign in to your creator growth space.")
-                : t("auth.signUpTagline", "Join creators who grow, get discovered, and earn on QuillHive.")}
+                : creatorIncomeEnabled
+                  ? t("auth.signUpTagline", "Join creators who grow, get discovered, and earn on QuillHive.")
+                  : t("auth.signUpTaglineNoEarnings", "Join creators who grow and get discovered on QuillHive.")}
             </p>
 
             <Card className="border-border/50 shadow-xl shadow-black/5 rounded-3xl overflow-hidden">

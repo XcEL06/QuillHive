@@ -22,7 +22,9 @@ import {
 } from "@workspace/db/schema";
 import { eq, and, gte, count, sql, inArray, desc } from "drizzle-orm";
 import { logger } from "../../lib/logger";
+import { summarizeBoostSpend } from "../boost/boost.logic";
 import { requireCreatorIncomeEnabled } from "../../middleware/creatorIncome";
+import { isFeatureEnabled } from "../../lib/featureFlags";
 
 export const analyticsRouter = Router();
 
@@ -194,7 +196,10 @@ analyticsRouter.get("/content-intelligence", requireAuth, async (req: any, res) 
 });
 
 // ── Creator Spending Analytics ────────────────────────────────────────────────
-analyticsRouter.get("/creator/spending", requireCreatorIncomeEnabled, requireAuth, async (req: any, res) => {
+// Boost spending is platform revenue, not user earnings: this stays
+// available while creator_income_enabled is off. Only the income
+// transaction list is earnings data, and it is withheld while off.
+analyticsRouter.get("/creator/spending", requireAuth, async (req: any, res) => {
   try {
     const userId = req.currentUser.id as number;
     const range = (req.query.range as string) ?? "30d";
@@ -222,6 +227,8 @@ analyticsRouter.get("/creator/spending", requireCreatorIncomeEnabled, requireAut
         plan: boostRequestsTable.plan,
         status: boostRequestsTable.status,
         paidAmountCents: boostRequestsTable.paidAmountCents,
+        refundCreditCents: boostRequestsTable.refundCreditCents,
+        reviewedAt: boostRequestsTable.reviewedAt,
         grantedByAdminId: boostRequestsTable.grantedByAdminId,
         boostStartsAt: boostRequestsTable.boostStartsAt,
         boostEndsAt: boostRequestsTable.boostEndsAt,
@@ -233,51 +240,48 @@ analyticsRouter.get("/creator/spending", requireCreatorIncomeEnabled, requireAut
       .where(boostWhere)
       .orderBy(desc(boostRequestsTable.createdAt));
 
-    const paidStatuses = new Set(["approved", "active", "completed"]);
-    const totalSpendCents = campaigns
-      .filter((c) => paidStatuses.has(c.status))
-      .reduce((sum, c) => sum + (c.paidAmountCents ?? 0), 0);
+    const { totalSpendCents, activeCampaigns, spendingTrend, spendByType } =
+      summarizeBoostSpend(campaigns, now);
 
-    const activeCampaigns = campaigns.filter(
-      (c) => c.status === "active" || c.status === "approved"
-    ).length;
-
-    // Spending trend (group by date)
-    const trendMap = new Map<string, number>();
-    for (const c of campaigns) {
-      if (!c.paidAmountCents || !paidStatuses.has(c.status)) continue;
-      const date = c.createdAt.toISOString().slice(0, 10);
-      trendMap.set(date, (trendMap.get(date) ?? 0) + c.paidAmountCents);
-    }
-    const spendingTrend = Array.from(trendMap.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, amountCents]) => ({ date, amountCents }));
-
-    // Spend by plan type
-    const typeMap = new Map<string, number>();
-    for (const c of campaigns) {
-      if (!c.paidAmountCents || !paidStatuses.has(c.status)) continue;
-      typeMap.set(c.plan, (typeMap.get(c.plan) ?? 0) + c.paidAmountCents);
-    }
-    const spendByType = Array.from(typeMap.entries()).map(([type, amountCents]) => ({
-      type,
-      amountCents,
-    }));
-
-    // Post impressions for boosted posts
-    const boostedPostIds = [...new Set(campaigns.map((c) => c.postId))].filter(
-      (id): id is number => id != null
-    );
+    // Impressions/engagement only inside each campaign's delivered window
+    // (start..min(end, now)), excluding the buyer's own views. Counting
+    // every view the post ever had inflated boost results.
+    const campaignIds = campaigns.map((c) => c.id);
+    const impressionsByCampaign = new Map<number, number>();
     let totalImpressions = 0;
-    if (boostedPostIds.length > 0) {
-      const viewWhere = since
-        ? and(inArray(postViewsTable.postId, boostedPostIds), gte(postViewsTable.createdAt, since))
-        : inArray(postViewsTable.postId, boostedPostIds);
-      const [viewRow] = await db
-        .select({ n: sql<number>`count(*)::int` })
-        .from(postViewsTable)
-        .where(viewWhere);
-      totalImpressions = Number(viewRow?.n ?? 0);
+    let totalEngagements = 0;
+    if (campaignIds.length > 0) {
+      const windowRows = await db.execute(sql`
+        SELECT b.id AS "campaignId",
+          (SELECT COUNT(*)::int FROM post_views v
+            WHERE v.post_id = b.post_id
+              AND b.boost_starts_at IS NOT NULL
+              AND v.created_at >= b.boost_starts_at
+              AND v.created_at < LEAST(b.boost_ends_at, ${now})
+              AND v.viewer_id IS DISTINCT FROM ${userId}) AS impressions,
+          ((SELECT COUNT(*)::int FROM likes l
+              WHERE l.post_id = b.post_id AND b.boost_starts_at IS NOT NULL
+                AND l.created_at >= b.boost_starts_at
+                AND l.created_at < LEAST(b.boost_ends_at, ${now})
+                AND l.user_id <> ${userId})
+           + (SELECT COUNT(*)::int FROM comments c
+              WHERE c.post_id = b.post_id AND b.boost_starts_at IS NOT NULL
+                AND c.created_at >= b.boost_starts_at
+                AND c.created_at < LEAST(b.boost_ends_at, ${now})
+                AND c.author_id <> ${userId})
+           + (SELECT COUNT(*)::int FROM reposts r
+              WHERE r.post_id = b.post_id AND b.boost_starts_at IS NOT NULL
+                AND r.created_at >= b.boost_starts_at
+                AND r.created_at < LEAST(b.boost_ends_at, ${now})
+                AND r.user_id <> ${userId})) AS engagements
+        FROM boost_requests b
+        WHERE b.id IN (${sql.join(campaignIds.map((id) => sql`${id}`), sql`, `)})
+      `);
+      for (const row of (windowRows as any).rows ?? []) {
+        impressionsByCampaign.set(Number(row.campaignId), Number(row.impressions ?? 0));
+        totalImpressions += Number(row.impressions ?? 0);
+        totalEngagements += Number(row.engagements ?? 0);
+      }
     }
 
     // Income / transactions
@@ -285,12 +289,15 @@ analyticsRouter.get("/creator/spending", requireCreatorIncomeEnabled, requireAut
       ? and(eq(incomeLogsTable.userId, userId), gte(incomeLogsTable.createdAt, since))
       : eq(incomeLogsTable.userId, userId);
 
-    const transactions = await db
-      .select()
-      .from(incomeLogsTable)
-      .where(incomeWhere)
-      .orderBy(desc(incomeLogsTable.date))
-      .limit(50);
+    const creatorIncomeEnabled = await isFeatureEnabled("creator_income_enabled");
+    const transactions = creatorIncomeEnabled
+      ? await db
+          .select()
+          .from(incomeLogsTable)
+          .where(incomeWhere)
+          .orderBy(desc(incomeLogsTable.date))
+          .limit(50)
+      : [];
 
     // Spend by currency (boosts always USD; income logs by their currency)
     const currencyMap = new Map<string, number>();
@@ -310,13 +317,14 @@ analyticsRouter.get("/creator/spending", requireCreatorIncomeEnabled, requireAut
 
     const avgEngagementRate =
       totalImpressions > 0
-        ? Math.round((activeCampaigns / totalImpressions) * 100 * 100) / 100
+        ? Math.round((totalEngagements / totalImpressions) * 100 * 100) / 100
         : 0;
 
     return res.json({
       overview: { totalSpendCents, activeCampaigns, totalImpressions, avgEngagementRate },
       campaigns: campaigns.map((c) => ({
         id: c.id,
+        postId: c.postId,
         postTitle: c.postTitle ?? "Untitled Post",
         plan: c.plan,
         status: c.status,
@@ -324,11 +332,12 @@ analyticsRouter.get("/creator/spending", requireCreatorIncomeEnabled, requireAut
         grantedByAdminId: c.grantedByAdminId ?? null,
         boostStartsAt: c.boostStartsAt?.toISOString() ?? null,
         boostEndsAt: c.boostEndsAt?.toISOString() ?? null,
-        impressions: 0,
+        impressions: impressionsByCampaign.get(c.id) ?? 0,
       })),
       spendingTrend,
       spendByType,
       spendByCurrency,
+      creatorIncomeEnabled,
       transactions: transactions.map((t) => ({
         id: t.id,
         amount: t.amount,

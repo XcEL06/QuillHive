@@ -14,11 +14,13 @@ export const ADMIN_ROLES = ["admin", "super_admin"] as const;
 export const MODERATOR_OR_ADMIN_ROLES = ["moderator", "admin", "super_admin"] as const;
 const SUPER_ADMIN_ROLES = ["super_admin"];
 
-const ROLE_PERMISSIONS: Record<string, string[]> = {
+export const ROLE_PERMISSIONS: Record<string, string[]> = {
+  // Moderators are a moderation role, not junior admins: no analytics,
+  // settings, payments, support inbox, or admin-log access. Admin logs
+  // contain broadcast/notice contents, so view_logs is admin-only.
   moderator: [
     "view_reports", "resolve_reports", "dismiss_reports",
     "view_users", "view_posts", "warn_user", "shadowban_user",
-    "view_logs",
   ],
   admin: [
     "view_reports", "resolve_reports", "dismiss_reports",
@@ -31,6 +33,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "view_payment_history", "manage_reports", "manage_moderation",
     "manage_content", "manage_legal", "view_security_alerts",
     "manage_notifications", "manage_rules", "manage_blocked_emails",
+    "manage_ads", "manage_payments",
   ],
   super_admin: ["*"],
 };

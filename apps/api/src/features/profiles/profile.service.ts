@@ -268,6 +268,7 @@ export async function enrichPost(post: any, viewerId: number | null) {
               sql`${boostRequestsTable.boostEndsAt} > ${now}`,
             ),
           )
+          .orderBy(sql`${boostRequestsTable.placementPriority} DESC, ${boostRequestsTable.reachMultiplier} DESC`)
           .limit(1);
         return {
           isBoosted: !!boost,

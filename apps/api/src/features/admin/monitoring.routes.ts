@@ -10,6 +10,16 @@ import { detectAnomalies, alertCooldownStatus, sendDailyDigest } from "../../lib
 import { isEmailConfigured, ADMIN_EMAIL, sendAlertEmail } from "../../lib/emailAlerts";
 import { getCacheMetrics } from "../../lib/cache";
 import { parseLimit } from "../../lib/pagination";
+import { db } from "@workspace/db";
+import { adminLogsTable } from "@workspace/db/schema";
+
+async function audit(req: Request, action: string) {
+  const adminId = (req as any).currentUser?.id;
+  if (adminId) {
+    await db.insert(adminLogsTable).values({ adminId, action, targetType: "system", targetId: null, details: null })
+      .catch(() => {});
+  }
+}
 
 export const monitoringRouter: IRouter = Router();
 monitoringRouter.use(requireAdmin);
@@ -30,7 +40,7 @@ monitoringRouter.get("/metrics", (_req: Request, res: Response) => {
     uptimeMs,
     anomaly,
     rateLimit: alertCooldownStatus(),
-    email: { configured: isEmailConfigured(), to: ADMIN_EMAIL },
+    email: { configured: isEmailConfigured(), to: ADMIN_EMAIL ? "***" : null },
   });
 });
 
@@ -47,24 +57,28 @@ monitoringRouter.get("/health", (_req: Request, res: Response) => {
   });
 });
 
-monitoringRouter.post("/clear", (_req: Request, res: Response) => {
+monitoringRouter.post("/clear", async (req: Request, res: Response) => {
   clearEventBuffer();
+  await audit(req, "monitoring_events_cleared");
   res.json({ ok: true });
 });
 
-monitoringRouter.post("/test-email", async (_req: Request, res: Response) => {
+monitoringRouter.post("/test-email", async (req: Request, res: Response) => {
   if (!isEmailConfigured()) {
     res.status(400).json({ ok: false, error: "SMTP_HOST / SMTP_USER / SMTP_PASS not configured" });
     return;
   }
+  await audit(req, "monitoring_test_email_sent");
   const ok = await sendAlertEmail(
     "✅ QuillHive Test Alert",
     `This is a test alert from your QuillHive Owner Intelligence system.\nIf you can read this, alerts are working.\n\nTime: ${new Date().toISOString()}\n\n- Owner Intelligence`,
   );
-  res.json({ ok });
+  if (!ok) return res.status(502).json({ ok: false, error: "Test email could not be sent" });
+  return res.json({ ok });
 });
 
-monitoringRouter.post("/digest/send", async (_req: Request, res: Response) => {
+monitoringRouter.post("/digest/send", async (req: Request, res: Response) => {
   await sendDailyDigest();
+  await audit(req, "monitoring_digest_sent");
   res.json({ ok: true });
 });

@@ -47,13 +47,15 @@ function OptionCard({ opt, onClose }: { opt: CreateOption; onClose: () => void }
 function SelectorContent({ onClose }: { onClose: () => void }) {
   const { user } = useAuthStore();
   const t = useT();
+  const postCreationEnabled = useFeature("post_creation_enabled");
+  const quickPostsEnabled = useFeature("quick_posts_enabled");
   const motionEnabled = useFeature("motion_enabled");
   const pollsEnabled = useFeature("polls_enabled");
   const chainsEnabled = useFeature("chains_enabled");
-  const canAccessStudio = motionEnabled && ["admin", "super_admin"].includes((user as any)?.role ?? "");
+  const canAccessStudio = postCreationEnabled && motionEnabled && ["admin", "super_admin"].includes((user as any)?.role ?? "");
 
   const CREATE_OPTIONS = [
-    {
+    ...(postCreationEnabled ? [{
       href: '/write',
       icon: FileText,
       label: t('create.post', 'Post'),
@@ -61,8 +63,8 @@ function SelectorContent({ onClose }: { onClose: () => void }) {
       color: 'bg-violet-500',
       lightBg: 'bg-violet-50 dark:bg-violet-950/40',
       border: 'border-violet-200 dark:border-violet-800',
-    },
-    {
+    }] : []),
+    ...(postCreationEnabled && quickPostsEnabled ? [{
       href: '/sparks/new',
       icon: Zap,
       label: t('create.spark', 'Spark'),
@@ -70,7 +72,7 @@ function SelectorContent({ onClose }: { onClose: () => void }) {
       color: 'bg-amber-500',
       lightBg: 'bg-amber-50 dark:bg-amber-950/40',
       border: 'border-amber-200 dark:border-amber-800',
-    },
+    }] : []),
     ...(canAccessStudio ? [{
       href: '/motion/upload',
       icon: Film,
@@ -80,7 +82,7 @@ function SelectorContent({ onClose }: { onClose: () => void }) {
       lightBg: 'bg-pink-50 dark:bg-pink-950/40',
       border: 'border-pink-200 dark:border-pink-800',
     }] : []),
-    ...(pollsEnabled ? [{
+    ...(postCreationEnabled && pollsEnabled ? [{
       href: '/polls/new',
       icon: BarChart2,
       label: t('create.poll', 'Poll'),

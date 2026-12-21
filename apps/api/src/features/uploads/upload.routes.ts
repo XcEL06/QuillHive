@@ -385,7 +385,12 @@ uploadRouter.get(
       });
       if (!authorized || res.headersSent) return;
       const currentUser = (req as any).currentUser;
-      const isAdmin = ["moderator", "admin", "super_admin"].includes(currentUser?.role);
+      // Support attachments may contain account/financial details and are
+      // admin-only; moderators only need moderation-category files.
+      const staffRoles = file.category === "support"
+        ? ["admin", "super_admin"]
+        : ["moderator", "admin", "super_admin"];
+      const isAdmin = staffRoles.includes(currentUser?.role);
       if (file.ownerId !== currentUser?.id && !isAdmin) {
         return res.status(403).json({ error: "You do not have access to this file." });
       }

@@ -22,7 +22,7 @@ import { StoriesRow } from '@/components/sparks/StoriesRow';
 import { StoryViewer } from '@/components/sparks/StoryViewer';
 import { AdSlot, isAdSenseConfigured } from '@/components/ads/AdSlot';
 import { SponsoredAdCard, type SponsoredAd } from '@/components/ads/SponsoredAdCard';
-import { getFeedAdPlacementPostIds } from '@/components/ads/feedAdPlacements';
+import { getFeedAdPlacementPostIds, getSponsoredAdPlacements } from '@/components/ads/feedAdPlacements';
 import { useFeature } from '@/lib/features';
 
 interface ChecklistItem {
@@ -563,14 +563,16 @@ function AuthenticatedHome() {
   }, [feedSource, token]);
 
   useEffect(() => {
-    if (!user) { setSponsoredAds([]); return; }
+    // Paid Sponsored ads are independent of AdSense configuration; only
+    // the ads_enabled flag (and being signed in) gates them.
+    if (!user || !adsFeatureEnabled) { setSponsoredAds([]); return; }
     let active = true;
     apiFetch('/api/ads/feed')
       .then(async (res) => (res.ok ? res.json() as Promise<{ ads?: SponsoredAd[] }> : { ads: [] }))
       .then((data) => { if (active) setSponsoredAds(data.ads ?? []); })
       .catch(() => { if (active) setSponsoredAds([]); });
     return () => { active = false; };
-  }, [user, feedSource]);
+  }, [user, feedSource, adsFeatureEnabled]);
 
   useEffect(() => {
     const removeDeletedPost = (event: Event) => {
@@ -588,6 +590,10 @@ function AuthenticatedHome() {
   const adPlacementPostIds = showFeedAds
     ? getFeedAdPlacementPostIds(displayPosts)
     : new Set<number>();
+  const sponsoredPlacements = getSponsoredAdPlacements(displayPosts.length, sponsoredAds.length);
+  const trailingSponsoredAds = sponsoredPlacements.trailingAdIndexes.map((adIndex) => (
+    <SponsoredAdCard key={`sponsored-trailing-${sponsoredAds[adIndex].id}`} ad={sponsoredAds[adIndex]} />
+  ));
   const isDisplayLoading =
     feedSource === 'explore' ? (feedLoading || (feedPosts === null && isLoading)) : isLoading;
   const feedLoadFailed = feedSource === 'explore' ? Boolean(feedError) : error;
@@ -707,6 +713,7 @@ function AuthenticatedHome() {
             </div>
           )}
 
+          {displayPosts.length === 0 && trailingSponsoredAds}
           {displayPosts.length === 0 && !isDisplayLoading && !feedLoadFailed && (
             <div className="text-center py-16 bg-muted/20 rounded-3xl border border-dashed border-border">
               <div className="bg-gradient-to-br from-primary/10 to-violet-500/10 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -727,9 +734,8 @@ function AuthenticatedHome() {
           )}
 
           {displayPosts.map((post, postIndex) => {
-            const sponsoredAd = postIndex >= 2 && (postIndex - 2) % 6 === 0
-              ? sponsoredAds[(postIndex - 2) / 6]
-              : undefined;
+            const sponsoredIndex = sponsoredPlacements.afterPostIndex.get(postIndex);
+            const sponsoredAd = sponsoredIndex === undefined ? undefined : sponsoredAds[sponsoredIndex];
             return (
               <Fragment key={post.id}>
                 <PostCard post={post} feedStyle />
@@ -740,6 +746,7 @@ function AuthenticatedHome() {
               </Fragment>
             );
           })}
+          {displayPosts.length > 0 && trailingSponsoredAds}
         </div>
         </div>
 

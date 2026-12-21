@@ -45,6 +45,9 @@ invitesRouter.get("/mine", requireAuth, async (req: Request, res: Response) => {
 });
 
 invitesRouter.get("/validate/:code", async (req: Request, res: Response) => {
+  if (!(await isFeatureEnabled("referral_program_enabled"))) {
+    return res.json({ valid: false });
+  }
   const code = String(req.params["code"] || "").toUpperCase();
   const [invite] = await db
     .select()
@@ -67,6 +70,9 @@ invitesRouter.get("/validate/:code", async (req: Request, res: Response) => {
 });
 
 export async function consumeInvite(code: string, newUserId: number): Promise<number | null> {
+  // While the referral program is off, invite links neither attribute a
+  // referral nor trigger rewards; the account itself is unaffected.
+  if (!(await isFeatureEnabled("referral_program_enabled"))) return null;
   const upper = code.toUpperCase();
   const now = new Date();
   const [invite] = await db
@@ -173,8 +179,11 @@ export async function consumeInvite(code: string, newUserId: number): Promise<nu
         25: `👑 Incredible - 25 referrals! You've unlocked the Ambassador tier.`,
       };
 
-      const message = MILESTONES[referralCount]
-        ?? `🎁 ${name} joined using your invite! (Referral #${referralCount})`;
+      // Never promise a reward while referral_rewards_enabled is off.
+      const message = rewardsOn
+        ? (MILESTONES[referralCount]
+          ?? `🎁 ${name} joined using your invite! (Referral #${referralCount})`)
+        : `🎁 ${name} joined using your invite! (Referral #${referralCount})`;
 
       await notify({
         userId: invite.createdBy,

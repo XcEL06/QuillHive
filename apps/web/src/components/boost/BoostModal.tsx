@@ -59,7 +59,7 @@ const PLANS: Plan[] = [
     icon: Star,
     color: "from-amber-500 to-amber-600",
     border: "border-amber-500/40",
-    features: ["3.5× visibility boost", "Top-tier placement", "15-day campaign", "Detailed analytics", "Creator badge on post"],
+    features: ["3.5× visibility boost", "Highest placement priority", "15-day campaign", "Detailed analytics", "Boosted badge on post"],
   },
 ];
 
@@ -362,7 +362,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                 {isSubmitting ? "Starting payment..." : `Pay $${PLANS.find(p => p.key === selectedPlan)?.price} · Boost Now`}
               </button>
               <p className="text-center text-xs text-muted-foreground mt-3">
-                Secured by {gateway === "stripe" ? "Stripe" : "Flutterwave"} · Instant activation · Cancel anytime
+                Secured by {gateway === "stripe" ? "Stripe" : "Flutterwave"} · Instant activation · Pause or cancel in My Promotions
               </p>
             </>
           )}

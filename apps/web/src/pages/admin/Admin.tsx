@@ -5,6 +5,7 @@ import {
   ListTodo, Settings, Shield, ToggleRight, Users, SearchCheck, Crown, CircleDollarSign, ClipboardList,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
+import { useT } from "@/lib/i18n";
 import { getStoredToken } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import AdminDashboard from "./components/AdminDashboard";
@@ -29,39 +30,51 @@ import AdminConsoleShell, { type AdminNavItem, type AdminTabKey } from "./compon
 import type { AdminProps } from "./components/types";
 
 const ADMIN_GROUPS: readonly { label: string; items: readonly AdminNavItem[] }[] = [
-  { label: "Overview", items: [["dashboard", "Dashboard", LayoutDashboard]] },
-  { label: "People & growth", items: [["users", "Users", Users], ["referrals", "Growth & referrals", BarChart3]] },
-  { label: "Content & community", items: [["content", "Posts & content", BookOpen], ["groups", "Groups", Users], ["opportunities", "Opportunities", ClipboardList]] },
-  { label: "Trust & safety", items: [["trust", "Trust & moderation", Shield], ["spamReview", "Spam & scam review", SearchCheck]] },
-  { label: "Support", items: [["support", "Support tickets", MessageSquare], ["communications", "Announcements", Send]] },
-  { label: "Revenue", items: [["revenue", "Revenue & payments", CircleDollarSign]] },
-  { label: "Publishing", items: [["chains", "Chains", ListTodo], ["scheduled", "Scheduled posts", Gauge]] },
-  { label: "Feature Flags", items: [["features", "Feature flags", ToggleRight]] },
-  { label: "System", items: [["monitoring", "Health & observability", Activity], ["settings", "Settings", Settings], ["languages", "Languages", Languages]] },
-  { label: "Restricted tools", items: [["master", "Profile & group viewer", Crown]] },
+  { label: "overview", items: [["dashboard", "dashboard", LayoutDashboard]] },
+  { label: "peopleGrowth", items: [["users", "users", Users], ["referrals", "referrals", BarChart3]] },
+  { label: "contentCommunity", items: [["content", "content", BookOpen], ["groups", "groups", Users], ["opportunities", "opportunities", ClipboardList]] },
+  { label: "trustSafety", items: [["trust", "trust", Shield], ["spamReview", "spamReview", SearchCheck]] },
+  { label: "support", items: [["support", "supportTickets", MessageSquare], ["communications", "communications", Send]] },
+  { label: "revenue", items: [["revenue", "revenuePayments", CircleDollarSign]] },
+  { label: "publishing", items: [["chains", "chains", ListTodo], ["scheduled", "scheduled", Gauge]] },
+  { label: "featureFlags", items: [["features", "flags", ToggleRight]] },
+  { label: "system", items: [["monitoring", "monitoring", Activity], ["settings", "settings", Settings], ["languages", "languages", Languages]] },
+  { label: "restricted", items: [["master", "master", Crown]] },
 ];
 
 const VALID_ADMIN_TABS = new Set<AdminTabKey>(["dashboard", "users", "referrals", "content", "groups", "opportunities", "revenue", "trust", "chains", "scheduled", "features", "settings", "monitoring", "languages", "support", "communications", "spamReview", "master"]);
 
+// Section visibility mirrors the API permission matrix: moderators only
+// get the moderation surfaces their permissions actually allow, instead
+// of tabs that load into 403 errors. Admins get everything except the
+// super-admin-only master viewer and announcements.
+const MODERATOR_SECTIONS = new Set<AdminTabKey>(["users", "content", "trust"]);
+const SUPER_ADMIN_SECTIONS = new Set<AdminTabKey>(["master", "communications"]);
+
+export function canViewAdminSection(role: string | undefined, section: AdminTabKey): boolean {
+  if (role === "super_admin") return true;
+  if (role === "admin") return !SUPER_ADMIN_SECTIONS.has(section);
+  if (role === "moderator") return MODERATOR_SECTIONS.has(section);
+  return false;
+}
+
 export default function Admin({ initialTab }: { initialTab?: AdminTabKey }) {
+  const t = useT();
   const { user, logout } = useAuthStore();
   const [, setLocation] = useLocation();
   const search = useSearch();
   const { toast } = useToast();
   const role = (user as { role?: string } | null)?.role;
-  const canViewSection = (section: AdminTabKey) => {
-    if (section === "master" || section === "communications") return role === "super_admin";
-    if (section === "spamReview") return role === "admin" || role === "super_admin";
-    return true;
-  };
+  const canViewSection = (section: AdminTabKey) => canViewAdminSection(role, section);
+  const fallbackTab: AdminTabKey = role === "moderator" ? "trust" : "dashboard";
   const requestedTab = new URLSearchParams(search).get("section");
   const initialSection = initialTab ?? (requestedTab && VALID_ADMIN_TABS.has(requestedTab as AdminTabKey) ? requestedTab as AdminTabKey : "dashboard");
   const [activeTab, setActiveTab] = useState<AdminTabKey>(initialSection);
-  const visibleTab = canViewSection(activeTab) ? activeTab : "dashboard";
+  const visibleTab = canViewSection(activeTab) ? activeTab : fallbackTab;
   useEffect(() => {
     if (!user) return;
     if (initialTab) {
-      const nextTab = canViewSection(initialTab) ? initialTab : "dashboard";
+      const nextTab = canViewSection(initialTab) ? initialTab : fallbackTab;
       setActiveTab(nextTab);
       if (nextTab !== initialTab) setLocation("/admin");
       return;
@@ -69,7 +82,7 @@ export default function Admin({ initialTab }: { initialTab?: AdminTabKey }) {
     const section = new URLSearchParams(search).get("section");
     if (section && VALID_ADMIN_TABS.has(section as AdminTabKey)) {
       const requestedSection = section as AdminTabKey;
-      const nextTab = canViewSection(requestedSection) ? requestedSection : "dashboard";
+      const nextTab = canViewSection(requestedSection) ? requestedSection : fallbackTab;
       setActiveTab(nextTab);
       if (nextTab !== requestedSection) setLocation("/admin");
     }
@@ -84,13 +97,10 @@ export default function Admin({ initialTab }: { initialTab?: AdminTabKey }) {
     displayName: (user as { displayName?: string }).displayName,
   };
   const navGroups = ADMIN_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter(([key]) => {
-      if (key === "master") return role === "super_admin";
-      if (key === "communications") return role === "super_admin";
-      if (key === "spamReview") return role === "admin" || role === "super_admin";
-      return true;
-    }),
+    label: t(`admin.nav.${group.label}`, group.label),
+    items: group.items
+      .filter(([key]) => canViewSection(key))
+      .map(([key, label, Icon]) => [key, t(`admin.nav.${label}`, label), Icon] as AdminNavItem),
   })).filter((group) => group.items.length > 0);
   const selectSection = (section: AdminTabKey) => {
     setActiveTab(section);

@@ -66,8 +66,8 @@ export default function AdminDashboard({ token, toast }: AdminProps) {
     ["Posts", stats?.totalPosts, FileText, "Published content", "content"],
     ["Reports", stats?.pendingReports, Flag, "Awaiting review", "trust"],
     ["Bans", stats?.bannedUsers, ShieldCheck, "Currently suspended", "users"],
-    ["Active boosts", stats?.activeBoosts, Rocket, "Running now", "content"],
-    ["Boost requests", stats?.pendingBoosts, ArrowUpRight, "Pending decision", "content"],
+    ["Active boosts", stats?.activeBoosts, Rocket, "Running now", "revenue"],
+    ["Boost requests", stats?.pendingBoosts, ArrowUpRight, "Pending decision", "revenue"],
     ["Flags enabled", enabledFlags, Activity, `${Object.keys(features).length} available`, "features"],
   ] as const;
 

@@ -29,9 +29,9 @@ masterAdminRouter.use(requireSuperAdmin);
 
 masterAdminRouter.get("/overview", async (_req, res) => {
   const [[userStats], [groupStats], [contentStats], [conversationStats]] = await Promise.all([
-    db.select({ total: count(), banned: count(sql`CASE WHEN ${usersTable.isBanned} THEN 1 END`) }).from(usersTable),
-    db.select({ total: count(), private: count(sql`CASE WHEN ${groupsTable.privacy} = 'private' THEN 1 END`) }).from(groupsTable),
-    db.select({ total: count(), sparks: count(sql`CASE WHEN ${postsTable.type} = 'spark' THEN 1 END`) }).from(postsTable),
+    db.select({ total: count(), banned: count(sql`CASE WHEN ${usersTable.isBanned} THEN 1 END`) }).from(usersTable).where(eq(usersTable.isDeleted, false)),
+    db.select({ total: count(), private: count(sql`CASE WHEN ${groupsTable.privacy} = 'private' THEN 1 END`) }).from(groupsTable).where(eq(groupsTable.isDeleted, false)),
+    db.select({ total: count(), sparks: count(sql`CASE WHEN ${postsTable.type} = 'spark' THEN 1 END`) }).from(postsTable).where(eq(postsTable.isDeleted, false)),
     db.select({ total: count() }).from(conversationsTable),
   ]);
   return res.json({ users: userStats, groups: groupStats, content: contentStats, conversations: conversationStats });
@@ -180,7 +180,6 @@ masterAdminRouter.get("/groups/:id", async (req, res) => {
       userId: usersTable.id,
       username: usersTable.username,
       displayName: usersTable.displayName,
-      email: usersTable.email,
       profileVisibility: usersTable.profileVisibility,
       role: groupMembersTable.role,
       status: groupMembersTable.status,

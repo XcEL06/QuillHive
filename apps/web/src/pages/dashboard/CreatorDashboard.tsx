@@ -483,7 +483,7 @@ export default function CreatorDashboard() {
             {/* Boost Status Card */}
             {(() => {
               const now = new Date();
-              const activeBoosts = boosts.filter(b => b.status === "approved" && b.boostEndsAt && new Date(b.boostEndsAt) > now);
+              const activeBoosts = boosts.filter(b => b.status === "approved" && b.boostEndsAt && new Date(b.boostEndsAt) > now && (!b.boostStartsAt || new Date(b.boostStartsAt) <= now));
               const pendingBoosts = boosts.filter(b => b.status === "pending");
               const recentBoosts = [...activeBoosts, ...pendingBoosts].slice(0, 3);
               const PLAN_LABELS: Record<string, string> = { starter: "⚡ Starter", growth: "🚀 Growth", spotlight: "🌟 Spotlight" };
@@ -532,7 +532,7 @@ export default function CreatorDashboard() {
                       <div className="space-y-2">
                         {recentBoosts.map(boost => {
                           const endsAt = boost.boostEndsAt ? new Date(boost.boostEndsAt) : null;
-                          const isActive = boost.status === "approved" && endsAt && endsAt > now;
+                          const isActive = boost.status === "approved" && endsAt && endsAt > now && (!boost.boostStartsAt || new Date(boost.boostStartsAt) <= now);
                           const planLabel = PLAN_LABELS[boost.plan] ?? boost.plan;
 
                           return (

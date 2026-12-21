@@ -11,6 +11,7 @@ import { AttachmentPicker, type Attachment } from '@/components/post/AttachmentP
 import { BackButton } from '@/components/ui/BackButton';
 import { SparkBackgroundPicker } from '@/components/sparks/SparkBackgroundPicker';
 import { useT } from '@/lib/i18n';
+import { useFeature } from '@/lib/features';
 
 const MAX_CHARS = 280;
 
@@ -19,6 +20,7 @@ export default function SparksNew() {
   const { user } = useAuthStore();
   const { toast } = useToast();
   const t = useT();
+  const aiToolsAvailable = useFeature('ai_tools_enabled') && (user?.role === 'admin' || user?.role === 'super_admin');
 
   const [content, setContent] = useState('');
   const [visibility, setVisibility] = useState<'public' | 'followers' | 'private'>('public');
@@ -125,6 +127,7 @@ export default function SparksNew() {
               </div>
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-2 md:justify-end">
+              {aiToolsAvailable && (
               <button
                 onClick={handleMakePunchier}
                 disabled={!content.trim() || makingPunchier}
@@ -133,6 +136,7 @@ export default function SparksNew() {
                 {makingPunchier ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
                 Make it punchier
               </button>
+              )}
               <Button variant="outline" size="sm" onClick={() => navigate('/')} className="h-8 rounded-xl">Cancel</Button>
               <Button
                 size="sm"

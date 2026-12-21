@@ -21,3 +21,24 @@ export function getFeedAdPlacementPostIds(posts: readonly FeedAdCandidate[]): Se
 
   return placements;
 }
+
+/**
+ * Where paid Sponsored ads sit in the feed: after post index 2, then
+ * every 6 posts. Any ads that do not fit (short or empty feed — the
+ * normal case on a young platform) trail the post list instead of never
+ * being delivered at all.
+ */
+export function getSponsoredAdPlacements(
+  postCount: number,
+  adCount: number,
+): { afterPostIndex: Map<number, number>; trailingAdIndexes: number[] } {
+  const afterPostIndex = new Map<number, number>();
+  let adIndex = 0;
+  for (let postIndex = 2; postIndex < postCount && adIndex < adCount; postIndex += 6) {
+    afterPostIndex.set(postIndex, adIndex);
+    adIndex += 1;
+  }
+  const trailingAdIndexes: number[] = [];
+  for (; adIndex < adCount; adIndex += 1) trailingAdIndexes.push(adIndex);
+  return { afterPostIndex, trailingAdIndexes };
+}

@@ -10,10 +10,12 @@ import {
 } from "@workspace/db/schema";
 import { eq, desc, asc, and, count, ne, lt, sql, inArray, or, gt, gte, isNotNull, ilike } from "drizzle-orm";
 import { requireAdmin, requireModeratorOrAdmin, requireSuperAdmin, requirePermission } from "../middleware/admin";
-import { getAllFeatureFlags, FEATURE_FLAG_KEYS, reloadFeatureFlags, type FeatureFlagKey, isFeatureEnabled } from "../lib/featureFlags";
+import { getAllFeatureFlags, reloadFeatureFlags, isFeatureEnabled, parseFeatureFlagUpdates } from "../lib/featureFlags";
+import { maskEmail, canModerateTarget, clusterAccounts, bucketReports, parsePageParams } from "../features/admin/admin.logic";
 import { sendEmail } from "../features/email/email.service";
 import { notify, notifyOfficialNotice } from "../features/notifications/notification.service";
 import { BOOST_PLANS, type PlanKey } from "../features/boost/boost.routes";
+import { boostIneligibilityReason, computeBoostWindow } from "../features/boost/boost.logic";
 import { deleteCachePattern } from "../lib/cache";
 import { memDeletePattern } from "../lib/memCache";
 import * as MessagingService from "../features/messaging/messaging.service";
@@ -24,6 +26,7 @@ import { addJob, getQueue } from "../lib/queue/queue";
 import { getUserTrustScore } from "../features/trust/trust.service";
 import { invalidateUserCache } from "../features/profiles/profile.service";
 import { calculateCoinBalance } from "../features/rewards/rewards.service";
+import { applyAdsEnabledToggle } from "../features/ads/ad.lifecycle";
 import { collectCommentThreadIds } from "../features/posts/commentModeration.service";
 
 const router = Router();
@@ -77,7 +80,11 @@ router.get("/stats", requirePermission("view_analytics"), async (req, res) => {
   const [reportCount] = await db.select({ count: count() }).from(reportsTable).where(eq(reportsTable.status, "pending"));
   const [bannedCount] = await db.select({ count: count() }).from(usersTable).where(and(eq(usersTable.isBanned, true), eq(usersTable.isDeleted, false)));
   const [pendingBoostCount] = await db.select({ count: count() }).from(boostRequestsTable).where(inArray(boostRequestsTable.status, ["pending", "pending_payment"]));
-  const [activeBoostCount] = await db.select({ count: count() }).from(boostRequestsTable).where(and(eq(boostRequestsTable.status, "approved"), gt(boostRequestsTable.boostEndsAt, new Date())));
+  const [activeBoostCount] = await db.select({ count: count() }).from(boostRequestsTable).where(and(
+    eq(boostRequestsTable.status, "approved"),
+    gt(boostRequestsTable.boostEndsAt, new Date()),
+    sql`(${boostRequestsTable.boostStartsAt} IS NULL OR ${boostRequestsTable.boostStartsAt} <= now())`,
+  ));
   const [officialAccountCount] = await db.select({ count: count() }).from(usersTable).where(eq(usersTable.isOfficialAccount, true));
   // Revenue is every paid boost (active or expired), net of refund credits
   // owed. Counting only currently-approved rows made revenue drop to zero
@@ -164,11 +171,14 @@ router.get("/users", requirePermission("view_users"), async (req, res) => {
     .orderBy(desc(usersTable.createdAt))
     .limit(limit).offset((page - 1) * limit);
   const [total] = await db.select({ count: count() }).from(usersTable).where(userFilter);
+  const canSeeRawEmail = (req as any).currentUser.role !== "moderator";
   return res.json({
     users: users.map((user) => {
       const platformTrusted = user.role === "super_admin" || user.isOfficialAccount;
       return {
         ...user,
+        // Moderators moderate accounts; they do not need raw emails.
+        email: canSeeRawEmail ? user.email : maskEmail(user.email),
         uti: platformTrusted ? 100 : user.uti ?? 0,
         creatorLevel: platformTrusted ? "luminary" : user.creatorLevel ?? "new_voice",
         tier: platformTrusted ? "trusted" : user.tier ?? "restricted",
@@ -251,28 +261,20 @@ router.get("/suspicious-clusters", requireAdmin, async (_req, res) => {
   let clusterIndex = 0;
 
   for (const accounts of byHash.values()) {
-    for (let start = 0; start < accounts.length;) {
-      const firstCreatedAt = accounts[start].createdAt;
-      const windowEnd = firstCreatedAt.getTime() + 24 * 60 * 60 * 1000;
-      const matching = accounts.filter((account) => account.createdAt.getTime() <= windowEnd);
-      if (matching.length >= 3) {
-        clusters.push({
-          id: `cluster-${clusterIndex++}`,
-          accountCount: matching.length,
-          firstCreatedAt,
-          accounts: matching.map(({ id, username, displayName, createdAt, referredBy, isBanned }) => ({
-            id,
-            username,
-            displayName,
-            createdAt,
-            usedReferralCode: referredBy !== null,
-            isBanned,
-          })),
-        });
-        start += matching.length;
-      } else {
-        break;
-      }
+    for (const matching of clusterAccounts(accounts)) {
+      clusters.push({
+        id: `cluster-${clusterIndex++}`,
+        accountCount: matching.length,
+        firstCreatedAt: matching[0].createdAt,
+        accounts: matching.map(({ id, username, displayName, createdAt, referredBy, isBanned }) => ({
+          id,
+          username,
+          displayName,
+          createdAt,
+          usedReferralCode: referredBy !== null,
+          isBanned,
+        })),
+      });
     }
   }
 
@@ -388,6 +390,8 @@ router.get("/communications/announcements", requireSuperAdmin, async (req, res) 
     .leftJoin(boostRequestsTable, and(
       eq(boostRequestsTable.postId, postsTable.id),
       eq(boostRequestsTable.status, "approved"),
+      gt(boostRequestsTable.boostEndsAt, new Date()),
+      sql`(${boostRequestsTable.boostStartsAt} IS NULL OR ${boostRequestsTable.boostStartsAt} <= now())`,
     ))
     .where(and(
       eq(postsTable.isOfficialPost, true),
@@ -654,7 +658,8 @@ router.get("/communications/broadcast/:jobId", requireSuperAdmin, async (req, re
 });
 
 router.patch("/users/:id/role", requireSuperAdmin, async (req: any, res) => {
-  const id = parseInt(req.params.id);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid user id" });
   const { role } = req.body;
   const validRoles = ["user", "moderator", "admin"];
   if (!validRoles.includes(role)) {
@@ -663,9 +668,15 @@ router.patch("/users/:id/role", requireSuperAdmin, async (req: any, res) => {
   if (req.currentUser.id === id) return res.status(400).json({ error: "Cannot change your own role" });
   if (!checkRateLimit(req.currentUser.id, "role_change")) return res.status(429).json({ error: "Too many role changes. Try again in a minute." });
 
-  const [updated] = await db.update(usersTable).set({ role, updatedAt: new Date() }).where(eq(usersTable.id, id)).returning({ id: usersTable.id, username: usersTable.username, role: usersTable.role });
+  const [target] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable)
+    .where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
+  if (!target) return res.status(404).json({ error: "User not found" });
+  // Demoting a super admin through the API would bypass the rule that
+  // super_admin cannot be assigned here; do it in the database instead.
+  if (target.role === "super_admin") return res.status(403).json({ error: "Super admin roles cannot be changed via API" });
+  const [updated] = await db.update(usersTable).set({ role, updatedAt: new Date(), authVersion: sql`${usersTable.authVersion} + 1` }).where(eq(usersTable.id, id)).returning({ id: usersTable.id, username: usersTable.username, role: usersTable.role });
   if (!updated) return res.status(404).json({ error: "User not found" });
-  await auditLog(req.currentUser.id, "role_changed", "user", id, `role set to ${role}`);
+  await auditLog(req.currentUser.id, "role_changed", "user", id, `${target.role} -> ${role}`);
   return res.json(updated);
 });
 
@@ -676,7 +687,7 @@ router.post("/users/:id/ban", requirePermission("ban_user"), async (req: any, re
 
   const [target] = await db.select().from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
-  if (target.role === "super_admin" || target.role === "admin" && req.currentUser.role !== "super_admin") {
+  if (!canModerateTarget(req.currentUser.role, target.role)) {
     return res.status(403).json({ error: "You cannot change this account's ban status" });
   }
 
@@ -707,7 +718,7 @@ router.post("/users/:id/temporary-restriction", requirePermission("ban_user"), a
   const [target] = await db.select().from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
   if (target.isBanned) return res.status(409).json({ error: "Restore the existing ban before applying a temporary restriction" });
-  if (target.role === "super_admin" || target.role === "admin" && req.currentUser.role !== "super_admin") {
+  if (!canModerateTarget(req.currentUser.role, target.role)) {
     return res.status(403).json({ error: "You cannot restrict this account" });
   }
 
@@ -737,6 +748,9 @@ router.delete("/users/:id", requirePermission("delete_user"), async (req: any, r
   if (req.currentUser.id === id) return res.status(400).json({ error: "Cannot delete yourself" });
   const [target] = await db.select().from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
+  if (!canModerateTarget(req.currentUser.role, target.role)) {
+    return res.status(403).json({ error: "You cannot delete this account" });
+  }
 
   await permanentlyDeleteAccountData(id);
   await auditLog(req.currentUser.id, "user_deleted", "user", id, target.username);
@@ -798,6 +812,9 @@ router.get("/posts", requirePermission("view_posts"), async (req, res) => {
   const page = Math.max(1, Number.parseInt(req.query.page as string) || 1);
   const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit as string) || 50));
   const includeDeleted = req.query.includeDeleted === "true";
+  if (includeDeleted && (req as any).currentUser.role === "moderator") {
+    return res.status(403).json({ error: "Only admins can view deleted posts" });
+  }
   const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const conditions = [includeDeleted ? sql`true` : eq(postsTable.isDeleted, false)];
   if (query) {
@@ -853,6 +870,9 @@ router.get("/posts/:id", requirePermission("view_posts"), async (req, res) => {
     .leftJoin(usersTable, eq(usersTable.id, postsTable.authorId))
     .where(eq(postsTable.id, id));
   if (!post) return res.status(404).json({ error: "Post not found" });
+  if (post.isDeleted && (req as any).currentUser.role === "moderator") {
+    return res.status(404).json({ error: "Post not found" });
+  }
   return res.json(post);
 });
 
@@ -937,16 +957,40 @@ router.post("/posts/:id/grant-boost", requirePermission("manage_boosts"), async 
   if (reason.length > 1_000) return res.status(400).json({ error: "reason must be 1000 characters or fewer" });
 
   const [post] = await db
-    .select({ id: postsTable.id, title: postsTable.title, authorId: postsTable.authorId, authorDisplayName: usersTable.displayName, distributionLimited: postsTable.distributionLimited })
+    .select({
+      id: postsTable.id, title: postsTable.title, authorId: postsTable.authorId,
+      authorDisplayName: usersTable.displayName, type: postsTable.type,
+      isPublished: postsTable.isPublished, isDeleted: postsTable.isDeleted,
+      isArchived: postsTable.isArchived, distributionLimited: postsTable.distributionLimited,
+      moderationHiddenAt: postsTable.moderationHiddenAt, scheduledAt: postsTable.scheduledAt,
+      expiresAt: postsTable.expiresAt, groupId: postsTable.groupId, visibility: postsTable.visibility,
+      authorProfileVisibility: usersTable.profileVisibility,
+      authorShowPostsToEveryone: usersTable.showPostsToEveryone,
+      authorIsBanned: usersTable.isBanned, authorIsDeleted: usersTable.isDeleted,
+    })
     .from(postsTable)
     .leftJoin(usersTable, eq(usersTable.id, postsTable.authorId))
-    .where(and(eq(postsTable.id, postId), eq(postsTable.isDeleted, false)));
-  if (!post) return res.status(404).json({ error: "Post not found" });
-  if (post.distributionLimited) return res.status(409).json({ error: "This post has distribution limited and cannot receive a boost" });
+    .where(eq(postsTable.id, postId));
+  if (!post || post.isDeleted) return res.status(404).json({ error: "Post not found" });
+  const ineligible = boostIneligibilityReason(post, {
+    profileVisibility: post.authorProfileVisibility,
+    showPostsToEveryone: post.authorShowPostsToEveryone,
+    isBanned: post.authorIsBanned,
+    isDeleted: post.authorIsDeleted,
+  });
+  if (ineligible) return res.status(409).json({ error: ineligible });
 
   const planInfo = BOOST_PLANS[plan];
   const now = new Date();
-  const boostEndsAt = new Date(now.getTime() + planInfo.durationHours * 3_600_000);
+  // A granted boost stacks after any paid window instead of overlapping
+  // (and thereby wasting) time the author already paid for.
+  const existingBoosts = await db.select().from(boostRequestsTable).where(and(
+    eq(boostRequestsTable.postId, post.id),
+    inArray(boostRequestsTable.status, ["approved", "paused"]),
+  ));
+  const { boostStartsAt, boostEndsAt } = computeBoostWindow({
+    others: existingBoosts, durationHours: planInfo.durationHours, now,
+  });
   const [boost] = await db.transaction(async (tx) => {
     const [createdBoost] = await tx.insert(boostRequestsTable).values({
       userId: post.authorId,
@@ -961,7 +1005,7 @@ router.post("/posts/:id/grant-boost", requirePermission("manage_boosts"), async 
       grantedByAdminId: req.currentUser.id,
       reviewedBy: req.currentUser.id,
       reviewedAt: now,
-      boostStartsAt: now,
+      boostStartsAt,
       boostEndsAt,
       adminNote: reason || "Editorial boost",
     }).returning();
@@ -1184,7 +1228,8 @@ router.delete("/comments/:id", requirePermission("manage_content"), async (req: 
 });
 
 router.patch("/posts/:id/unpublish", requirePermission("unpublish_post"), async (req: any, res) => {
-  const id = parseInt(req.params.id);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid post id" });
   const [updated] = await db.update(postsTable).set({ isPublished: false, updatedAt: new Date() }).where(and(eq(postsTable.id, id), eq(postsTable.isDeleted, false))).returning({ id: postsTable.id, isPublished: postsTable.isPublished });
   if (!updated) return res.status(404).json({ error: "Post not found" });
   await deleteCachePattern("feed:*");
@@ -1193,9 +1238,11 @@ router.patch("/posts/:id/unpublish", requirePermission("unpublish_post"), async 
 });
 
 router.get("/reports", requirePermission("view_reports"), async (req, res) => {
-  const page = parseInt(req.query.page as string) || 1;
-  const limit = parseInt(req.query.limit as string) || 50;
-  const status = req.query.status as string | undefined;
+  const { page, limit, offset } = parsePageParams(req.query as Record<string, unknown>);
+  const status = typeof req.query.status === "string" ? req.query.status : undefined;
+  if (status && !["pending", "resolved", "dismissed"].includes(status)) {
+    return res.status(400).json({ error: "status must be pending, resolved, or dismissed" });
+  }
   let query = db.select().from(reportsTable).$dynamic();
   if (status) query = query.where(eq(reportsTable.status, status));
 
@@ -1205,7 +1252,7 @@ router.get("/reports", requirePermission("view_reports"), async (req, res) => {
   const reports = await query
     .orderBy(priorityOrder, desc(reportsTable.createdAt))
     .limit(limit)
-    .offset((page - 1) * limit);
+    .offset(offset);
 
   // Enrich with reporter + target preview (best-effort)
   const reporterIds = [...new Set(reports.map((r) => r.reporterId))];
@@ -1237,41 +1284,85 @@ router.get("/reports", requirePermission("view_reports"), async (req, res) => {
           : null,
   }));
 
-  const [total] = await db.select({ count: count() }).from(reportsTable);
+  const [total] = await db.select({ count: count() }).from(reportsTable)
+    .where(status ? eq(reportsTable.status, status) : undefined);
   return res.json({ reports: enriched, total: total?.count ?? 0, page, limit });
 });
 
 router.post("/reports", requirePermission("view_reports"), async (req: any, res) => {
-  const { targetType, targetId, reason } = req.body;
-  if (!targetType || !targetId || !reason) return res.status(400).json({ error: "targetType, targetId, and reason are required" });
-  const [report] = await db.insert(reportsTable).values({ reporterId: req.currentUser.id, targetType, targetId, reason, status: "pending" }).returning();
+  const { targetType, targetId, reason } = req.body ?? {};
+  if (!["post", "comment", "user", "message", "job", "upload", "other"].includes(targetType)
+    || !Number.isInteger(targetId) || targetId <= 0
+    || typeof reason !== "string" || reason.trim().length < 3 || reason.length > 1000) {
+    return res.status(400).json({ error: "targetType, a positive integer targetId, and a reason (3-1000 chars) are required" });
+  }
+  const [report] = await db.insert(reportsTable).values({ reporterId: req.currentUser.id, targetType, targetId, reason: reason.trim(), status: "pending" }).returning();
+  await auditLog(req.currentUser.id, "report_created_by_staff", targetType, targetId, `report #${report.id}`);
   return res.status(201).json(report);
 });
 
 router.patch("/reports/:id/resolve", requirePermission("resolve_reports"), async (req: any, res) => {
-  const id = parseInt(req.params.id);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid report id" });
   const { strikeUserId, strikeReason, severity } = req.body ?? {};
-  const [updated] = await db.update(reportsTable).set({ status: "resolved", resolvedBy: req.currentUser.id, resolvedAt: new Date() }).where(eq(reportsTable.id, id)).returning();
-  if (!updated) return res.status(404).json({ error: "Report not found" });
-  let strike: typeof moderationStrikesTable.$inferSelect | null = null;
-  if (strikeUserId && strikeReason) {
-    [strike] = await db.insert(moderationStrikesTable).values({
-      userId: Number(strikeUserId),
-      reportId: id,
-      reason: String(strikeReason).slice(0, 1000),
-      severity: Math.max(1, Math.min(10, Number(severity) || 1)),
-      issuedBy: req.currentUser.id,
-    }).returning();
-    await auditLog(req.currentUser.id, "moderation_strike_created", "user", Number(strikeUserId), strikeReason);
+  const wantsStrike = strikeUserId !== undefined || strikeReason !== undefined;
+  if (wantsStrike && (!Number.isInteger(strikeUserId) || strikeUserId <= 0
+    || typeof strikeReason !== "string" || !strikeReason.trim())) {
+    return res.status(400).json({ error: "strikeUserId and strikeReason are both required to issue a strike" });
   }
-  await auditLog(req.currentUser.id, "report_resolved", "report", id);
-  return res.json({ report: updated, strike });
+  const result = await db.transaction(async (tx) => {
+    if (wantsStrike) {
+      const [target] = await tx.select({ id: usersTable.id, role: usersTable.role }).from(usersTable)
+        .where(and(eq(usersTable.id, strikeUserId), eq(usersTable.isDeleted, false)));
+      if (!target) return { kind: "target_missing" as const };
+      if (!canModerateTarget(req.currentUser.role, target.role)) return { kind: "target_protected" as const };
+    }
+    const [updated] = await tx.update(reportsTable)
+      .set({ status: "resolved", resolvedBy: req.currentUser.id, resolvedAt: new Date() })
+      .where(and(eq(reportsTable.id, id), eq(reportsTable.status, "pending"))).returning();
+    if (!updated) return { kind: "not_pending" as const };
+    let strike: typeof moderationStrikesTable.$inferSelect | null = null;
+    if (wantsStrike) {
+      [strike] = await tx.insert(moderationStrikesTable).values({
+        userId: strikeUserId,
+        reportId: id,
+        reason: strikeReason.trim().slice(0, 1000),
+        severity: Math.max(1, Math.min(10, Number(severity) || 1)),
+        issuedBy: req.currentUser.id,
+      }).returning();
+      await tx.insert(adminLogsTable).values({
+        adminId: req.currentUser.id, action: "moderation_strike_created",
+        targetType: "user", targetId: strikeUserId, details: strikeReason.trim().slice(0, 1000),
+      });
+    }
+    await tx.insert(adminLogsTable).values({
+      adminId: req.currentUser.id, action: "report_resolved", targetType: "report", targetId: id, details: null,
+    });
+    return { kind: "ok" as const, report: updated, strike };
+  });
+  if (result.kind === "not_pending") {
+    const [existing] = await db.select({ id: reportsTable.id }).from(reportsTable).where(eq(reportsTable.id, id));
+    return existing
+      ? res.status(409).json({ error: "Report has already been reviewed" })
+      : res.status(404).json({ error: "Report not found" });
+  }
+  if (result.kind === "target_missing") return res.status(404).json({ error: "Strike target user not found" });
+  if (result.kind === "target_protected") return res.status(403).json({ error: "Moderation actions cannot be applied to this account" });
+  return res.json({ report: result.report, strike: result.strike });
 });
 
 router.patch("/reports/:id/dismiss", requirePermission("dismiss_reports"), async (req: any, res) => {
-  const id = parseInt(req.params.id);
-  const [updated] = await db.update(reportsTable).set({ status: "dismissed", resolvedBy: req.currentUser.id, resolvedAt: new Date() }).where(eq(reportsTable.id, id)).returning();
-  if (!updated) return res.status(404).json({ error: "Report not found" });
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid report id" });
+  const [updated] = await db.update(reportsTable)
+    .set({ status: "dismissed", resolvedBy: req.currentUser.id, resolvedAt: new Date() })
+    .where(and(eq(reportsTable.id, id), eq(reportsTable.status, "pending"))).returning();
+  if (!updated) {
+    const [existing] = await db.select({ id: reportsTable.id }).from(reportsTable).where(eq(reportsTable.id, id));
+    return existing
+      ? res.status(409).json({ error: "Report has already been reviewed" })
+      : res.status(404).json({ error: "Report not found" });
+  }
   await auditLog(req.currentUser.id, "report_dismissed", "report", id);
   return res.json(updated);
 });
@@ -1282,7 +1373,10 @@ router.post("/users/:id/strikes", requirePermission("warn_user"), async (req: an
   if (!reason) return res.status(400).json({ error: "reason is required" });
   const [target] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
-  if (target.role === "super_admin") return res.status(403).json({ error: "Moderation actions cannot be applied to a super admin account" });
+  if (!canModerateTarget(req.currentUser.role, target.role)) return res.status(403).json({ error: "Moderation actions cannot be applied to this account" });
+  if (expiresAt !== undefined && expiresAt !== null && Number.isNaN(new Date(expiresAt).getTime())) {
+    return res.status(400).json({ error: "expiresAt must be a valid date" });
+  }
   const [strike] = await db.insert(moderationStrikesTable).values({
     userId: id,
     reason: String(reason).slice(0, 1000),
@@ -1301,8 +1395,7 @@ router.get("/users/:id/strikes", requirePermission("view_users"), async (req, re
 });
 
 router.get("/logs", requirePermission("view_logs"), async (req, res) => {
-  const page = parseInt(req.query.page as string) || 1;
-  const limit = parseInt(req.query.limit as string) || 50;
+  const { page, limit, offset } = parsePageParams(req.query as Record<string, unknown>);
   const logs = await db
     .select({
       id: adminLogsTable.id,
@@ -1317,7 +1410,7 @@ router.get("/logs", requirePermission("view_logs"), async (req, res) => {
     .from(adminLogsTable)
     .leftJoin(usersTable, eq(adminLogsTable.adminId, usersTable.id))
     .orderBy(desc(adminLogsTable.createdAt))
-    .limit(limit).offset((page - 1) * limit);
+    .limit(limit).offset(offset);
   const [total] = await db.select({ count: count() }).from(adminLogsTable);
   return res.json({ logs, total: total?.count ?? 0, page, limit });
 });
@@ -1331,6 +1424,7 @@ router.get("/insights", requirePermission("view_reports"), async (req, res) => {
       lt(userTrustScoresTable.uti, 30),
       ne(usersTable.role, "super_admin"),
       eq(usersTable.isOfficialAccount, false),
+      eq(usersTable.isDeleted, false),
     ));
 
   const suspiciousUsers = await db
@@ -1341,6 +1435,7 @@ router.get("/insights", requirePermission("view_reports"), async (req, res) => {
       lt(userTrustScoresTable.uti, 30),
       ne(usersTable.role, "super_admin"),
       eq(usersTable.isOfficialAccount, false),
+      eq(usersTable.isDeleted, false),
     ))
     .orderBy(userTrustScoresTable.uti)
     .limit(10);
@@ -1367,6 +1462,7 @@ router.get("/insights", requirePermission("view_reports"), async (req, res) => {
       lt(userTrustScoresTable.uti, 20),
       ne(usersTable.role, "super_admin"),
       eq(usersTable.isOfficialAccount, false),
+      eq(usersTable.isDeleted, false),
     ));
 
   return res.json({
@@ -1379,14 +1475,26 @@ router.get("/insights", requirePermission("view_reports"), async (req, res) => {
 });
 
 router.patch("/users/:id/reach", requirePermission("shadowban_user"), async (req: any, res) => {
-  const id = parseInt(req.params.id);
-  const { reachMultiplier, visibilityPenalty } = req.body;
-  if (reachMultiplier !== undefined && (reachMultiplier < 0 || reachMultiplier > 1)) {
-    return res.status(400).json({ error: "reachMultiplier must be between 0 and 1" });
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid user id" });
+  const { reachMultiplier, visibilityPenalty } = req.body ?? {};
+  if (reachMultiplier === undefined && visibilityPenalty === undefined) {
+    return res.status(400).json({ error: "Provide reachMultiplier and/or visibilityPenalty" });
+  }
+  for (const [key, value] of [["reachMultiplier", reachMultiplier], ["visibilityPenalty", visibilityPenalty]] as const) {
+    if (value !== undefined && (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1)) {
+      return res.status(400).json({ error: `${key} must be a number between 0 and 1` });
+    }
+  }
+  const [target] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable)
+    .where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
+  if (!target) return res.status(404).json({ error: "User not found" });
+  if (!canModerateTarget(req.currentUser.role, target.role)) {
+    return res.status(403).json({ error: "Moderation actions cannot be applied to this account" });
   }
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   if (reachMultiplier !== undefined) updates.reachMultiplier = reachMultiplier;
-  if (visibilityPenalty !== undefined) updates.visibilityPenalty = Math.max(0, Math.min(1, Number(visibilityPenalty)));
+  if (visibilityPenalty !== undefined) updates.visibilityPenalty = visibilityPenalty;
   const [updated] = await db.update(usersTable).set(updates).where(eq(usersTable.id, id)).returning({ id: usersTable.id, username: usersTable.username, reachMultiplier: usersTable.reachMultiplier, visibilityPenalty: usersTable.visibilityPenalty });
   if (!updated) return res.status(404).json({ error: "User not found" });
   await auditLog(req.currentUser.id, "reach_restricted", "user", id, JSON.stringify({ reachMultiplier, visibilityPenalty }));
@@ -1408,16 +1516,21 @@ router.patch("/settings", requireSuperAdmin, async (req: any, res) => {
   if (!updates || typeof updates !== "object" || Array.isArray(updates) || Object.keys(updates).length === 0) {
     return res.status(400).json({ error: "Provide at least one supported setting." });
   }
-  for (const [key, value] of Object.entries(updates)) {
+  const entries = Object.entries(updates) as Array<[string, unknown]>;
+  for (const [key, value] of entries) {
     if (!allowed.includes(key)) {
       return res.status(400).json({ error: `Unsupported setting: ${key}` });
     }
     if (typeof value !== "string" || !["true", "false"].includes(value)) {
       return res.status(400).json({ error: `${key} must be "true" or "false"` });
     }
-    await db.insert(systemSettingsTable).values({ key, value }).onConflictDoUpdate({ target: systemSettingsTable.key, set: { value, updatedAt: new Date() } });
-    await auditLog(req.currentUser.id, "setting_changed", "setting", undefined, `${key}=${value}`);
   }
+  await db.transaction(async (tx) => {
+    for (const [key, value] of entries as Array<[string, string]>) {
+      await tx.insert(systemSettingsTable).values({ key, value }).onConflictDoUpdate({ target: systemSettingsTable.key, set: { value, updatedAt: new Date() } });
+      await tx.insert(adminLogsTable).values({ adminId: req.currentUser.id, action: "setting_changed", targetType: "setting", targetId: null, details: `${key}=${value}` });
+    }
+  });
   await reloadFeatureFlags();
   const rows = await db.select().from(systemSettingsTable);
   const settings: Record<string, string> = { ...DEFAULT_SETTINGS };
@@ -1452,27 +1565,28 @@ router.get("/reports/grouped", requirePermission("view_reports"), async (_req, r
     .orderBy(desc(reportsTable.createdAt))
     .limit(150);
 
-  const high: typeof pending = [];
-  const medium: typeof pending = [];
-  const low: typeof pending = [];
-  for (const r of pending) {
-    const isHigh = r.priority === "high" || r.priority === "urgent" || (typeof r.reason === "string" && r.reason.startsWith("[AI:HIGH]"));
-    if (isHigh && high.length < 50) high.push(r);
-    else if (r.priority === "normal" && medium.length < 50) medium.push(r);
-    else if (low.length < 50) low.push(r);
-  }
-  return res.json({ high, medium, low });
+  return res.json(bucketReports(pending));
 });
 
 router.post("/users/:id/warn", requirePermission("warn_user"), async (req: any, res) => {
   const id = parseInt(req.params.id);
   const { reason, reportId } = req.body ?? {};
   if (!reason || typeof reason !== "string") return res.status(400).json({ error: "reason is required" });
-  const [target] = await db.select({ id: usersTable.id }).from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
+  const [target] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
+  if (!canModerateTarget(req.currentUser.role, target.role)) {
+    return res.status(403).json({ error: "Moderation actions cannot be applied to this account" });
+  }
+  let validReportId: number | null = null;
+  if (reportId !== undefined && reportId !== null) {
+    if (!Number.isInteger(reportId) || reportId <= 0) return res.status(400).json({ error: "reportId must be a positive integer" });
+    const [report] = await db.select({ id: reportsTable.id }).from(reportsTable).where(eq(reportsTable.id, reportId));
+    if (!report) return res.status(404).json({ error: "Report not found" });
+    validReportId = reportId;
+  }
   const [strike] = await db.insert(moderationStrikesTable).values({
     userId: id,
-    reportId: reportId ? Number(reportId) : null,
+    reportId: validReportId,
     reason: reason.slice(0, 1000),
     severity: 1,
     issuedBy: req.currentUser.id,
@@ -1493,7 +1607,7 @@ router.post("/users/:id/warn", requirePermission("warn_user"), async (req: any, 
     void dispatchWebhook({
       userId: id,
       event: "warning.issued",
-      data: { strikeId: strike.id, severity: 1, reason: reason.slice(0, 200), reportId: reportId ? Number(reportId) : null },
+      data: { strikeId: strike.id, severity: 1, reason: reason.slice(0, 200), reportId: validReportId },
     });
   } catch { /* best-effort */ }
   return res.status(201).json({ success: true, strike });
@@ -1563,6 +1677,7 @@ router.get("/users/:id/detail", requirePermission("view_users"), async (req, res
   return res.json({
     user: {
       ...user,
+      email: (req as any).currentUser.role === "moderator" ? maskEmail(user.email) : user.email,
       followersCount: followers?.count ?? 0,
       followingCount: following?.count ?? 0,
     },
@@ -1580,7 +1695,8 @@ router.get("/users/:id/detail", requirePermission("view_users"), async (req, res
 });
 
 router.post("/posts/:id/flag", requirePermission("delete_post"), async (req: any, res) => {
-  const id = parseInt(req.params.id);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid post id" });
   const [updated] = await db.update(postsTable)
     .set({ contentWarning: "flagged_for_review", updatedAt: new Date() })
     .where(and(eq(postsTable.id, id), eq(postsTable.isDeleted, false)))
@@ -1600,29 +1716,31 @@ router.get("/settings/features", requirePermission("manage_settings"), async (_r
 });
 
 router.patch("/settings/features", requirePermission("manage_settings"), async (req: any, res) => {
-  const updates = req.body as Partial<Record<FeatureFlagKey, boolean>>;
-  const providerFlags = new Set(["google_oauth_enabled", "github_oauth_enabled"]);
-  if (Object.keys(updates).some((key) => providerFlags.has(key)) && req.currentUser?.role !== "super_admin") {
-    return res.status(403).json({ error: "Only super admins can change OAuth provider settings." });
+  const parsed = parseFeatureFlagUpdates(req.body, req.currentUser?.role ?? "");
+  if (!parsed.ok) {
+    const status = parsed.error.startsWith("Only super admins") ? 403 : 400;
+    return res.status(status).json({ error: parsed.error });
   }
-  if (Object.hasOwn(updates, "ads_enabled") && req.currentUser?.role !== "super_admin") {
-    return res.status(403).json({ error: "Only super admins can change advertising settings." });
-  }
-  if (Object.keys(updates).some((key) => key === "profile_cv_enabled" || key === "profile_cv_premium_only") && req.currentUser?.role !== "super_admin") {
-    return res.status(403).json({ error: "Only super admins can change profile CV settings." });
-  }
-  if (Object.keys(updates).some((key) => key === "referral_program_enabled" || key === "quillhive_coins_enabled") && req.currentUser?.role !== "super_admin") {
-    return res.status(403).json({ error: "Only super admins can change referral program and Coin settings." });
-  }
-  const valid = FEATURE_FLAG_KEYS as readonly string[];
-  for (const [key, value] of Object.entries(updates)) {
-    if (!valid.includes(key)) continue;
-    const strVal = value ? "true" : "false";
-    await db.insert(systemSettingsTable).values({ key, value: strVal })
-      .onConflictDoUpdate({ target: systemSettingsTable.key, set: { value: strVal, updatedAt: new Date() } });
-    await auditLog(req.currentUser.id, "feature_flag_changed", "setting", undefined, `${key}=${strVal}`);
-  }
+  await db.transaction(async (tx) => {
+    for (const [key, value] of parsed.updates) {
+      const strVal = value ? "true" : "false";
+      await tx.insert(systemSettingsTable).values({ key, value: strVal })
+        .onConflictDoUpdate({ target: systemSettingsTable.key, set: { value: strVal, updatedAt: new Date() } });
+      await tx.insert(adminLogsTable).values({
+        adminId: req.currentUser.id, action: "feature_flag_changed",
+        targetType: "setting", targetId: null, details: `${key}=${strVal}`,
+      });
+    }
+  });
   await reloadFeatureFlags();
+  // Turning ads off suspends paid campaigns (paid clock stopped, no
+  // delivery); turning ads back on resumes them with the suspended time
+  // added back. Re-asserting the same value also heals any drift.
+  // creator_income_enabled has no such effect: ads are platform revenue.
+  const adsUpdate = parsed.updates.find(([key]) => key === "ads_enabled");
+  if (adsUpdate) {
+    await applyAdsEnabledToggle(Boolean(adsUpdate[1]));
+  }
   const flags = await getAllFeatureFlags();
   return res.json(flags);
 });
@@ -1685,6 +1803,10 @@ router.post("/rules", requireSuperAdmin, async (req: any, res) => {
   const validActions = ["flag_for_review", "reduce_reach", "notify_admin"];
   if (!validTriggers.includes(triggerType)) return res.status(400).json({ error: "Invalid triggerType" });
   if (!validActions.includes(action)) return res.status(400).json({ error: "Invalid action" });
+  if (!Number.isFinite(Number(thresholdValue)) || Number(thresholdValue) < 0) return res.status(400).json({ error: "thresholdValue must be a non-negative number" });
+  if (windowMinutes !== undefined && (!Number.isInteger(Number(windowMinutes)) || Number(windowMinutes) < 1 || Number(windowMinutes) > 10080)) {
+    return res.status(400).json({ error: "windowMinutes must be an integer between 1 and 10080" });
+  }
   const [rule] = await db.insert(moderationRulesTable).values({
     name: String(name).slice(0, 200),
     triggerType,
@@ -1701,12 +1823,23 @@ router.post("/rules", requireSuperAdmin, async (req: any, res) => {
 router.patch("/rules/:id", requireSuperAdmin, async (req: any, res) => {
   const id = parseInt(req.params.id);
   const { name, thresholdValue, windowMinutes, action, isActive } = req.body ?? {};
+  const validActions = ["flag_for_review", "reduce_reach", "notify_admin"];
+  if (action !== undefined && !validActions.includes(action)) return res.status(400).json({ error: "Invalid action" });
+  if (thresholdValue !== undefined && (!Number.isFinite(Number(thresholdValue)) || Number(thresholdValue) < 0)) {
+    return res.status(400).json({ error: "thresholdValue must be a non-negative number" });
+  }
+  if (windowMinutes !== undefined && (!Number.isInteger(Number(windowMinutes)) || Number(windowMinutes) < 1 || Number(windowMinutes) > 10080)) {
+    return res.status(400).json({ error: "windowMinutes must be an integer between 1 and 10080" });
+  }
+  if (isActive !== undefined && typeof isActive !== "boolean") return res.status(400).json({ error: "isActive must be a boolean" });
+  if (name !== undefined && (typeof name !== "string" || !name.trim())) return res.status(400).json({ error: "name must be a non-empty string" });
   const updates: Record<string, unknown> = {};
-  if (name !== undefined) updates.name = String(name).slice(0, 200);
+  if (name !== undefined) updates.name = name.trim().slice(0, 200);
   if (thresholdValue !== undefined) updates.thresholdValue = Number(thresholdValue);
   if (windowMinutes !== undefined) updates.windowMinutes = Number(windowMinutes);
   if (action !== undefined) updates.action = action;
-  if (isActive !== undefined) updates.isActive = Boolean(isActive);
+  if (isActive !== undefined) updates.isActive = isActive;
+  if (Object.keys(updates).length === 0) return res.status(400).json({ error: "Provide at least one field to update" });
   const [rule] = await db.update(moderationRulesTable).set(updates).where(eq(moderationRulesTable.id, id)).returning();
   if (!rule) return res.status(404).json({ error: "Rule not found" });
   await auditLog(req.currentUser.id, "rule_updated", "rule", id);
@@ -1750,22 +1883,26 @@ router.get("/notes/:targetType/:targetId", requirePermission("view_users"), asyn
 
 router.post("/notes", requirePermission("view_users"), async (req: any, res) => {
   const { targetType, targetId, note } = req.body ?? {};
-  if (!targetType || !targetId || !note) return res.status(400).json({ error: "targetType, targetId, and note are required" });
+  if (!["user", "post", "comment", "group", "report"].includes(targetType)
+    || !Number.isInteger(targetId) || targetId <= 0
+    || typeof note !== "string" || !note.trim()) {
+    return res.status(400).json({ error: "A valid targetType, positive integer targetId, and note are required" });
+  }
   const [created] = await db.insert(adminNotesTable).values({
     adminId: req.currentUser.id,
     targetType: String(targetType),
     targetId: Number(targetId),
     note: String(note).slice(0, 4000),
   }).returning();
-  await auditLog(req.currentUser.id, "note_added", String(targetType), Number(targetId), String(note).slice(0, 200));
+  await auditLog(req.currentUser.id, "note_added", String(targetType), Number(targetId), `note #${created.id}`);
   return res.status(201).json(created);
 });
 
-router.delete("/notes/:id", requirePermission("manage_moderation"), async (req: any, res) => {
+router.delete("/notes/:id", requirePermission("view_users"), async (req: any, res) => {
   const id = parseInt(req.params.id);
   const [note] = await db.select().from(adminNotesTable).where(eq(adminNotesTable.id, id));
   if (!note) return res.status(404).json({ error: "Note not found" });
-  if (note.adminId !== req.currentUser.id && req.currentUser.role !== "super_admin") {
+  if (note.adminId !== req.currentUser.id && !["admin", "super_admin"].includes(req.currentUser.role)) {
     return res.status(403).json({ error: "Forbidden" });
   }
   await db.delete(adminNotesTable).where(eq(adminNotesTable.id, id));
@@ -1874,13 +2011,20 @@ router.get("/reputation-events", requirePermission("view_reports"), async (req, 
   return res.json({ rows, total, limit, offset });
 });
 
-router.get("/blocked-emails", requirePermission("view_users"), async (req, res) => {
+router.get("/blocked-emails", requirePermission("manage_blocked_emails"), async (req, res) => {
   const { limit, offset } = parsePaging(req);
   const [{ count: total } = { count: 0 }] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(blockedEmailAttemptsTable);
   const rows = await db
-    .select()
+    .select({
+      id: blockedEmailAttemptsTable.id,
+      email: blockedEmailAttemptsTable.email,
+      domain: blockedEmailAttemptsTable.domain,
+      reason: blockedEmailAttemptsTable.reason,
+      reputationScore: blockedEmailAttemptsTable.reputationScore,
+      createdAt: blockedEmailAttemptsTable.createdAt,
+    })
     .from(blockedEmailAttemptsTable)
     .orderBy(desc(blockedEmailAttemptsTable.createdAt))
     .limit(limit)
@@ -1933,11 +2077,14 @@ router.get("/translation-cache", requirePermission("manage_settings"), async (re
 });
 
 router.delete("/translation-cache", requireSuperAdmin, async (req: any, res) => {
-  const id = req.query.id ? Number(req.query.id) : null;
-  if (id) {
-    await db.delete(translationCacheTable).where(eq(translationCacheTable.id, id));
+  if (req.query.id !== undefined) {
+    const id = Number(req.query.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "id must be a positive integer" });
+    const deleted = await db.delete(translationCacheTable).where(eq(translationCacheTable.id, id))
+      .returning({ id: translationCacheTable.id });
+    if (deleted.length === 0) return res.status(404).json({ error: "Translation cache entry not found" });
     await auditLog(req.currentUser.id, "translation_cache_invalidate", "translation_cache", id);
-    return res.json({ ok: true, deleted: 1 });
+    return res.json({ ok: true, deleted: deleted.length });
   }
   // Full flush
   const before = await db.select({ count: sql<number>`count(*)::int` }).from(translationCacheTable);
@@ -1951,9 +2098,12 @@ router.post("/users/:id/official", requireSuperAdmin, async (req: any, res) => {
   if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: "Invalid user id" });
   const { isOfficialAccount } = req.body;
   if (typeof isOfficialAccount !== "boolean") return res.status(400).json({ error: "isOfficialAccount must be boolean" });
-  await db.update(usersTable).set({ isOfficialAccount } as any).where(eq(usersTable.id, userId));
+  const [updated] = await db.update(usersTable).set({ isOfficialAccount, updatedAt: new Date() })
+    .where(and(eq(usersTable.id, userId), eq(usersTable.isDeleted, false)))
+    .returning({ id: usersTable.id, isOfficialAccount: usersTable.isOfficialAccount });
+  if (!updated) return res.status(404).json({ error: "User not found" });
   await auditLog(req.currentUser.id, isOfficialAccount ? "grant_official" : "revoke_official", "user", userId);
-  return res.json({ ok: true });
+  return res.json({ ok: true, ...updated });
 });
 
 // ============================================================================
@@ -1995,15 +2145,27 @@ router.get("/scheduled-posts", requireAdmin, async (_req, res) => {
 router.patch("/scheduled-posts/:id/publish", requireSuperAdmin, async (req: any, res) => {
   try {
     const id = Number(req.params.id);
-    if (!id) return res.status(400).json({ error: "Invalid id" });
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
     const { postsTable } = await import("@workspace/db/schema");
-    const { eq } = await import("drizzle-orm");
+    const { eq, and, isNotNull } = await import("drizzle-orm");
     const { db } = await import("@workspace/db");
 
-    await db.update(postsTable)
+    const [updated] = await db.update(postsTable)
       .set({ isPublished: true, scheduledAt: null, updatedAt: new Date() })
-      .where(eq(postsTable.id, id));
-
+      .where(and(
+        eq(postsTable.id, id),
+        eq(postsTable.isPublished, false),
+        eq(postsTable.isDeleted, false),
+        isNotNull(postsTable.scheduledAt),
+      ))
+      .returning({ id: postsTable.id });
+    if (!updated) {
+      const [existing] = await db.select({ id: postsTable.id }).from(postsTable).where(eq(postsTable.id, id));
+      return existing
+        ? res.status(409).json({ error: "Post is not a scheduled draft" })
+        : res.status(404).json({ error: "Post not found" });
+    }
+    await auditLog(req.currentUser.id, "scheduled_post_published", "post", id);
     return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ error: "Failed to publish post" });

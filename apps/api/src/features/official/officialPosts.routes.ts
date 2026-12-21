@@ -284,8 +284,10 @@ async function sendOfficialNotifications(
 
 // GET /admin/official-posts - list all official posts (paginated)
 officialPostsRouter.get("/official-posts", requireAdmin, async (req: AuthedReq, res: Response) => {
-  const limit = Math.min(Number(req.query["limit"] ?? 50), 100);
-  const offset = Math.max(Number(req.query["offset"] ?? 0), 0);
+  const rawLimit = Number(req.query["limit"]);
+  const rawOffset = Number(req.query["offset"]);
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 50;
+  const offset = Number.isInteger(rawOffset) && rawOffset > 0 ? rawOffset : 0;
   const category = typeof req.query["category"] === "string" ? req.query["category"] : null;
 
   const conds = [eq(postsTable.isOfficialPost, true), eq(postsTable.isDeleted, false)];
@@ -396,7 +398,7 @@ officialPostsRouter.patch("/official-posts/:id", requireAdmin, async (req: Authe
   const [existing] = await db
     .select({ id: postsTable.id, isOfficialPost: postsTable.isOfficialPost, moderationHiddenAt: postsTable.moderationHiddenAt })
     .from(postsTable)
-    .where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true)));
+    .where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true), eq(postsTable.isDeleted, false)));
 
   if (!existing) return res.status(404).json({ error: "Official post not found" });
   if (existing.moderationHiddenAt && req.body?.isPublished === true) {
@@ -412,9 +414,18 @@ officialPostsRouter.patch("/official-posts/:id", requireAdmin, async (req: Authe
   ] as const;
 
   const patch: Record<string, unknown> = {};
+  const booleanKeys = new Set(["isPublished", "commentsEnabled", "likesEnabled", "repostsEnabled", "sharingEnabled"]);
+  const dateKeys = new Set(["scheduledAt", "challengeEndsAt"]);
   for (const key of allowed) {
-    if (key in req.body) {
-      patch[key] = req.body[key];
+    if (key in (req.body ?? {})) {
+      const value = req.body[key];
+      if (booleanKeys.has(key) && typeof value !== "boolean") {
+        return res.status(400).json({ error: `${key} must be a boolean` });
+      }
+      if (dateKeys.has(key) && value !== null && Number.isNaN(new Date(value).getTime())) {
+        return res.status(400).json({ error: `${key} must be a valid date or null` });
+      }
+      patch[key] = dateKeys.has(key) && value !== null ? new Date(value) : value;
     }
   }
 
@@ -443,7 +454,7 @@ officialPostsRouter.delete("/official-posts/:id", requireAdmin, async (req: Auth
   const [existing] = await db
     .select({ id: postsTable.id, isOfficialPost: postsTable.isOfficialPost })
     .from(postsTable)
-    .where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true)));
+    .where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true), eq(postsTable.isDeleted, false)));
 
   if (!existing) return res.status(404).json({ error: "Official post not found" });
 
@@ -462,7 +473,7 @@ officialPostsRouter.post("/official-posts/:id/publish", requireAdmin, async (req
   const [existing] = await db.select({
     id: postsTable.id,
     moderationHiddenAt: postsTable.moderationHiddenAt,
-  }).from(postsTable).where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true)));
+  }).from(postsTable).where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true), eq(postsTable.isDeleted, false)));
   if (!existing) return res.status(404).json({ error: "Official post not found" });
   if (existing.moderationHiddenAt) {
     return res.status(409).json({ error: "Restore this post through content moderation before publishing it" });
@@ -471,7 +482,7 @@ officialPostsRouter.post("/official-posts/:id/publish", requireAdmin, async (req
   await db
     .update(postsTable)
     .set({ isPublished: true, scheduledAt: null, updatedAt: new Date() })
-    .where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true)));
+    .where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true), eq(postsTable.isDeleted, false)));
 
   await auditLog(req.currentUser.id, "official_post_published", id);
 

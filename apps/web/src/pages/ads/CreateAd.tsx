@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { apiRequest } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { ImageUploadField } from "@/components/media/ImageUploadField";
+import { useFeature } from "@/lib/features";
 
 type Gateway = "flutterwave" | "stripe";
 type Audience = "everyone" | "followers" | "non_followers";
@@ -21,6 +22,10 @@ interface AdCampaign {
   impressionCap: number;
   impressions: number;
   clicks: number;
+  ctr?: number;
+  paidAmountCents?: number | null;
+  refundCreditCents?: number;
+  refundStatus?: string | null;
   startsAt?: string | null;
   endsAt?: string | null;
   createdAt: string;
@@ -74,6 +79,7 @@ const labelClass = "block text-sm font-medium mb-1";
  */
 export default function CreateAd() {
   const t = useT();
+  const adsEnabled = useFeature('ads_enabled');
   const { toast } = useToast();
   const [headline, setHeadline] = useState("");
   const [body, setBody] = useState("");
@@ -118,8 +124,15 @@ export default function CreateAd() {
     const adId = params.get("ad_id");
     if (!sessionId || !adId) return;
     void apiRequest("GET", `/api/ads/${adId}/stripe/session/${encodeURIComponent(sessionId)}`)
-      .then(() => {
-        toast({ title: "📣 Your ad is live!", description: "Payment verified and campaign activated." });
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({})) as { outcome?: string; campaign?: AdCampaign };
+        if (data.outcome === "refund_credited") {
+          toast({ title: "Payment recorded as refund credit", description: "This campaign could not run, so the payment is owed back to you as a refund credit." });
+        } else if (data.campaign?.status === "suspended") {
+          toast({ title: "📣 Ad paid and queued", description: "Ads are currently paused; your full campaign will start when ads resume." });
+        } else {
+          toast({ title: "📣 Your ad is live!", description: "Payment verified and campaign activated." });
+        }
         void loadCampaigns();
       })
       .catch((error) => toast({
@@ -130,7 +143,7 @@ export default function CreateAd() {
       .finally(() => window.history.replaceState(null, "", "/ads"));
   }, [loadCampaigns, toast]);
 
-  const estimatedImpressions = Math.floor((budgetUsd / 5) * 1000);
+  const estimatedImpressions = Number.isFinite(budgetUsd) ? Math.floor((budgetUsd / 5) * 1000) : 0;
 
   const payWithFlutterwave = async (campaignId: number) => {
     await loadFlutterwaveScript();
@@ -141,7 +154,8 @@ export default function CreateAd() {
     };
     const checkout = (window as Window & { FlutterwaveCheckout?: (c: FlwConfig) => void }).FlutterwaveCheckout;
     if (!checkout) throw new Error("Payment SDK not loaded. Please refresh and try again.");
-    await new Promise<void>((resolve, reject) => {
+    return new Promise<AdCampaign | undefined>((resolve, reject) => {
+      let paymentCallbackFired = false;
       checkout({
         public_key: init.publicKey,
         tx_ref: init.txRef,
@@ -151,6 +165,7 @@ export default function CreateAd() {
         customer: { email: init.customerEmail, name: init.customerName },
         customizations: { title: "QuillHive Ad", description: init.headline },
         callback: (result) => {
+          paymentCallbackFired = true;
           if (result.status !== "successful" && result.status !== "completed") {
             reject(new Error("Payment was not completed"));
             return;
@@ -158,11 +173,57 @@ export default function CreateAd() {
           apiRequest(
             "GET",
             `/api/ads/${campaignId}/flutterwave/verify?tx_ref=${encodeURIComponent(result.tx_ref)}&transaction_id=${encodeURIComponent(result.transaction_id)}`,
-          ).then(() => resolve()).catch(reject);
+          ).then(async (res) => {
+            const data = await res.json().catch(() => ({})) as { campaign?: AdCampaign };
+            resolve(data.campaign);
+          }).catch(reject);
         },
-        onclose: () => reject(new Error("Payment window closed")),
+        // Flutterwave also fires onclose after a successful payment;
+        // only treat it as abandonment when no callback arrived.
+        onclose: () => { if (!paymentCallbackFired) reject(new Error("Payment window closed")); },
       });
     });
+  };
+
+  const payForCampaign = async (campaignId: number): Promise<"redirect" | AdCampaign | undefined> => {
+    if (gateway === "stripe") {
+      const initRes = await apiRequest("POST", `/api/ads/${campaignId}/stripe/init-payment`);
+      const init = await initRes.json() as { checkoutUrl?: string; alreadyPaid?: boolean; campaign?: AdCampaign };
+      if (init.alreadyPaid) return init.campaign;
+      if (!init.checkoutUrl) throw new Error("Stripe checkout could not be created");
+      window.location.assign(init.checkoutUrl);
+      return "redirect";
+    }
+    return payWithFlutterwave(campaignId);
+  };
+
+  const announcePaid = (campaign?: AdCampaign) => {
+    if (campaign?.status === "suspended") {
+      toast({ title: "📣 Ad paid and queued", description: "Ads are currently paused; your full campaign will start when ads resume." });
+    } else if (campaign?.status === "rejected" || campaign?.status === "expired" || campaign?.status === "completed") {
+      toast({ title: "Payment recorded as refund credit", description: "This campaign could not run, so the payment is owed back to you as a refund credit." });
+    } else {
+      toast({ title: "📣 Your ad is live!", description: "Payment verified and campaign activated." });
+    }
+  };
+
+  const payPending = async (campaign: AdCampaign) => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const result = await payForCampaign(campaign.id);
+      if (result !== "redirect") announcePaid(result);
+      await loadCampaigns();
+    } catch (error) {
+      toast({
+        title: "Could not complete payment",
+        description: error instanceof Error ? error.message : "Please try again.",
+        variant: "destructive",
+      });
+      await loadCampaigns();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const submit = async () => {
@@ -185,15 +246,9 @@ export default function CreateAd() {
       });
       const { campaign } = await createRes.json() as { campaign: AdCampaign };
 
-      if (gateway === "stripe") {
-        const initRes = await apiRequest("POST", `/api/ads/${campaign.id}/stripe/init-payment`);
-        const init = await initRes.json() as { checkoutUrl?: string };
-        if (!init.checkoutUrl) throw new Error("Stripe checkout could not be created");
-        window.location.assign(init.checkoutUrl);
-        return;
-      }
-      await payWithFlutterwave(campaign.id);
-      toast({ title: "📣 Your ad is live!", description: "Payment verified and campaign activated." });
+      const result = await payForCampaign(campaign.id);
+      if (result === "redirect") return;
+      announcePaid(result);
       setHeadline(""); setBody(""); setMediaUrl(""); setDestinationUrl("");
       await loadCampaigns();
     } catch (error) {
@@ -211,7 +266,7 @@ export default function CreateAd() {
   const togglePause = async (campaign: AdCampaign) => {
     try {
       await apiRequest("PATCH", `/api/ads/${campaign.id}`, {
-        action: campaign.status === "active" ? "pause" : "resume",
+        action: campaign.status === "paused" ? "resume" : "pause",
       });
       await loadCampaigns();
     } catch (error) {
@@ -235,6 +290,12 @@ export default function CreateAd() {
           to your own audience.
         </p>
 
+        {!adsEnabled && (
+          <p className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm" role="status">
+            {t('createAd.disabled', 'Ads are currently paused on QuillHive. New campaigns cannot be created or paid for right now. Paid campaigns are suspended with their remaining time preserved and will resume when ads return. You can still view, pause and resume your campaigns below.')}
+          </p>
+        )}
+        {adsEnabled && (
         <form
           className="mt-6 space-y-4 rounded-2xl border border-border/70 bg-card p-5 shadow-sm"
           onSubmit={(event) => { event.preventDefault(); void submit(); }}
@@ -345,11 +406,12 @@ export default function CreateAd() {
             </div>
           </fieldset>
 
-          <Button type="submit" disabled={submitting || uploadingMedia || (!gateways.flutterwave && !gateways.stripe)} className="w-full gap-2 rounded-xl">
+          <Button type="submit" disabled={!adsEnabled || submitting || uploadingMedia || (!gateways.flutterwave && !gateways.stripe)} className="w-full gap-2 rounded-xl">
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             Pay ${budgetUsd} and run ad
           </Button>
         </form>
+        )}
 
         <section className="mt-8" aria-label="My ads">
           <h2 className="text-lg font-semibold">{t('createAd.myAds', 'My Ads')}</h2>
@@ -366,21 +428,36 @@ export default function CreateAd() {
                         ${(campaign.budgetCents / 100).toFixed(2)} · {campaign.durationDays} days ·{" "}
                         {campaign.impressions.toLocaleString()}/{campaign.impressionCap.toLocaleString()} impressions ·{" "}
                         {campaign.clicks.toLocaleString()} clicks
-                        {campaign.endsAt ? ` · ends ${new Date(campaign.endsAt).toLocaleDateString()}` : ""}
+                        {campaign.impressions > 0 ? ` · ${(((campaign.ctr ?? campaign.clicks / campaign.impressions)) * 100).toFixed(1)}% CTR` : ""}
+                        {campaign.endsAt && campaign.status !== "suspended" ? ` · ends ${new Date(campaign.endsAt).toLocaleDateString()}` : ""}
                       </p>
+                      {(campaign.refundCreditCents ?? 0) > 0 && (
+                        <p className="text-xs text-amber-600 dark:text-amber-400">
+                          Refund credit ${(campaign.refundCreditCents! / 100).toFixed(2)}
+                          {campaign.refundStatus === "refunded" ? " (paid)" : " owed — contact support to claim"}
+                        </p>
+                      )}
                     </div>
                     <Badge variant={campaign.status === "active" ? "default" : "secondary"} className="capitalize">
-                      {campaign.status.replace("_", " ")}
+                      {campaign.status === "suspended" ? "Suspended — ads paused" : campaign.status.replace("_", " ")}
                     </Badge>
                   </div>
-                  {(campaign.status === "active" || campaign.status === "paused") && (
-                    <Button type="button" variant="outline" size="sm" className="mt-3 gap-1.5"
-                      onClick={() => void togglePause(campaign)}>
-                      {campaign.status === "active"
-                        ? <><Pause className="h-3.5 w-3.5" /> Pause</>
-                        : <><Play className="h-3.5 w-3.5" /> Resume</>}
-                    </Button>
-                  )}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {campaign.status === "pending_payment" && (
+                      <Button type="button" size="sm" className="gap-1.5" disabled={!adsEnabled || submitting}
+                        onClick={() => void payPending(campaign)}>
+                        Pay ${(campaign.budgetCents / 100).toFixed(2)} with {gateway}
+                      </Button>
+                    )}
+                    {(campaign.status === "active" || campaign.status === "paused" || campaign.status === "suspended") && (
+                      <Button type="button" variant="outline" size="sm" className="gap-1.5"
+                        onClick={() => void togglePause(campaign)}>
+                        {campaign.status === "paused"
+                          ? <><Play className="h-3.5 w-3.5" /> Resume</>
+                          : <><Pause className="h-3.5 w-3.5" /> Pause</>}
+                      </Button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
