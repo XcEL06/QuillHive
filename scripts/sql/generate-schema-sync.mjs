@@ -10,17 +10,16 @@ const dbPackage = path.join(repoRoot, "packages/utils/db");
 const outputPath = path.join(scriptDir, "../../database/schema_sync.sql");
 const overviewPath = path.join(scriptDir, "../../PROJECT_OVERVIEW.md");
 
+// Resolve drizzle-kit from the workspace install so this also works where
+// pnpm is not on PATH.
+const drizzleKit = [
+  path.join(repoRoot, "node_modules/.bin/drizzle-kit"),
+  path.join(dbPackage, "node_modules/.bin/drizzle-kit"),
+].find((candidate) => fs.existsSync(candidate));
+if (!drizzleKit) throw new Error("drizzle-kit not found; run pnpm install first.");
 const exportedSql = execFileSync(
-  "pnpm",
-  [
-    "exec",
-    "drizzle-kit",
-    "export",
-    "--dialect",
-    "postgresql",
-    "--schema",
-    "./src/schema/index.ts",
-  ],
+  drizzleKit,
+  ["export", "--dialect", "postgresql", "--schema", "./src/schema/index.ts"],
   { cwd: dbPackage, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
 );
 

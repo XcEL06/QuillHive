@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, boolean, real } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, boolean, numeric } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { usersTable } from "./users";
@@ -15,7 +15,13 @@ export const jobsTable = pgTable("jobs", {
   remote: boolean("remote").notNull().default(true),
   location: text("location"),
   isPaid: boolean("is_paid").notNull().default(false),
-  budget: real("budget"),
+  budget: numeric("budget", { precision: 14, scale: 2, mode: "number" }),
+  // Structured budget (source of truth; `compensation` text is display-only
+  // and derived from these, never regex-parsed back).
+  budgetMin: numeric("budget_min", { precision: 14, scale: 2, mode: "number" }),
+  budgetMax: numeric("budget_max", { precision: 14, scale: 2, mode: "number" }),
+  budgetCurrency: text("budget_currency"),
+  budgetPeriod: text("budget_period"), // fixed | hourly
   companyName: text("company_name"),
   applyUrl: text("apply_url"),
   applyEmail: text("apply_email"),

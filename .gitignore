@@ -59,3 +59,7 @@ Thumbs.db
 replit.nix
 replit.md
 .local/
+
+# build artifacts / local backups (never commit)
+.next/
+*.backup

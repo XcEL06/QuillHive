@@ -34,8 +34,22 @@ educators, students, and everyone in between.
 - Backend: Express 5 + Node.js
 - Database: PostgreSQL + Drizzle ORM
 - Real-time: Socket.io
-- Payments: Flutterwave
+- Payments: Flutterwave + Stripe
 - AI: Anthropic Claude
+
+## Development
+
+```sh
+pnpm install
+pnpm --filter @workspace/db db:migrate   # migrations, never push in prod
+pnpm --filter @workspace/api-server dev  # API on :9000
+pnpm --filter @workspace/quillhive dev   # web on :5173
+pnpm test                                # migration coverage + API + web tests
+pnpm run typecheck                       # libs + apps + scripts
+```
+
+See `DEPLOY.md` for the canonical deployment (web on Cloudflare Pages,
+API on Render) and `apps/api/.env.example` for every environment variable.
 
 ## Cloudflare Pages deployments
 

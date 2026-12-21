@@ -40,6 +40,10 @@ export const adCampaignsTable = pgTable("ad_campaigns", {
   paidAmountCents: integer("paid_amount_cents"),
   startsAt: timestamp("starts_at"),
   endsAt: timestamp("ends_at"),
+  pausedAt: timestamp("paused_at"),
+  // Pro-rata credit owed when a paid campaign is rejected/revoked by admin.
+  refundCreditCents: integer("refund_credit_cents").notNull().default(0),
+  refundStatus: text("refund_status"), // null | credit_owed | refunded
   reviewedBy: integer("reviewed_by").references(() => usersTable.id),
   reviewedAt: timestamp("reviewed_at"),
   adminNote: text("admin_note"),

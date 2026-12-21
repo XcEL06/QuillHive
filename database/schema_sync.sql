@@ -131,6 +131,7 @@ CREATE TABLE IF NOT EXISTS "users" (
 	"reach_multiplier" real DEFAULT 1 NOT NULL,
 	"is_premium" boolean DEFAULT false NOT NULL,
 	"is_official_account" boolean DEFAULT false NOT NULL,
+	"is_ai" boolean DEFAULT false NOT NULL,
 	"hire_me_enabled" boolean DEFAULT false NOT NULL,
 	"email_digest_enabled" boolean DEFAULT true NOT NULL,
 	"last_weekly_digest_at" timestamp,
@@ -184,6 +185,7 @@ CREATE TABLE IF NOT EXISTS "likes" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"post_id" integer NOT NULL,
 	"user_id" integer NOT NULL,
+	"reaction_type" text DEFAULT 'like' NOT NULL,
 	"created_at" timestamp DEFAULT now() NOT NULL
 );
 
@@ -220,6 +222,7 @@ CREATE TABLE IF NOT EXISTS "posts" (
 	"reposts_enabled" boolean DEFAULT true NOT NULL,
 	"sharing_enabled" boolean DEFAULT true NOT NULL,
 	"visibility" text DEFAULT 'public' NOT NULL,
+	"spark_background" text,
 	"scheduled_at" timestamp,
 	"expires_at" timestamp,
 	"viewed_by" jsonb DEFAULT '[]'::jsonb,
@@ -239,6 +242,9 @@ CREATE TABLE IF NOT EXISTS "posts" (
 	"sponsor_url" text,
 	"is_deleted" boolean DEFAULT false NOT NULL,
 	"deleted_at" timestamp,
+	"moderation_hidden_at" timestamp,
+	"moderation_previous_is_published" boolean,
+	"distribution_limited" boolean DEFAULT false NOT NULL,
 	"is_archived" boolean DEFAULT false NOT NULL,
 	"archive_type" text DEFAULT 'owner' NOT NULL,
 	"is_official_post" boolean DEFAULT false NOT NULL,
@@ -305,7 +311,7 @@ CREATE TABLE IF NOT EXISTS "conversation_payment_proposals" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"conversation_id" integer NOT NULL,
 	"proposer_id" integer NOT NULL,
-	"amount" real NOT NULL,
+	"amount" numeric(14, 2) NOT NULL,
 	"currency" text DEFAULT 'USD' NOT NULL,
 	"note" text,
 	"status" text DEFAULT 'proposed' NOT NULL,
@@ -432,7 +438,7 @@ CREATE TABLE IF NOT EXISTS "jobs" (
 	"remote" boolean DEFAULT true NOT NULL,
 	"location" text,
 	"is_paid" boolean DEFAULT false NOT NULL,
-	"budget" real,
+	"budget" numeric(14, 2),
 	"company_name" text,
 	"apply_url" text,
 	"apply_email" text,
@@ -453,7 +459,7 @@ CREATE TABLE IF NOT EXISTS "opportunity_applications" (
 	"job_id" integer NOT NULL,
 	"applicant_id" integer NOT NULL,
 	"message" text,
-	"proposed_budget" real,
+	"proposed_budget" numeric(14, 2),
 	"proposed_currency" text DEFAULT 'USD' NOT NULL,
 	"status" text DEFAULT 'pending' NOT NULL,
 	"completion_requested_by_id" integer,
@@ -467,7 +473,7 @@ CREATE TABLE IF NOT EXISTS "notifications" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"user_id" integer NOT NULL,
 	"type" text NOT NULL,
-	"actor_id" integer NOT NULL,
+	"actor_id" integer,
 	"post_id" integer,
 	"group_id" integer,
 	"url" text,
@@ -804,29 +810,10 @@ CREATE TABLE IF NOT EXISTS "series" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS "collection_posts" (
-	"id" serial PRIMARY KEY NOT NULL,
-	"collection_id" integer NOT NULL,
-	"post_id" integer NOT NULL,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	CONSTRAINT "collection_posts_collection_id_post_id_unique" UNIQUE("collection_id","post_id")
-);
-
-CREATE TABLE IF NOT EXISTS "collections" (
-	"id" serial PRIMARY KEY NOT NULL,
-	"user_id" integer NOT NULL,
-	"name" text NOT NULL,
-	"description" text,
-	"is_public" boolean DEFAULT false NOT NULL,
-	"post_count" integer DEFAULT 0 NOT NULL,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS "income_logs" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"user_id" integer NOT NULL,
-	"amount" real NOT NULL,
+	"amount" numeric(14, 2) NOT NULL,
 	"currency" text DEFAULT 'USD' NOT NULL,
 	"source" text NOT NULL,
 	"description" text,
@@ -1047,30 +1034,6 @@ CREATE TABLE IF NOT EXISTS "passkeys" (
 	CONSTRAINT "passkeys_credential_id_unique" UNIQUE("credential_id")
 );
 
-CREATE TABLE IF NOT EXISTS "challenge_submissions" (
-	"id" serial PRIMARY KEY NOT NULL,
-	"challenge_id" integer NOT NULL,
-	"user_id" integer NOT NULL,
-	"post_id" integer,
-	"submitted_at" timestamp DEFAULT now() NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS "challenges" (
-	"id" serial PRIMARY KEY NOT NULL,
-	"title" text NOT NULL,
-	"prompt" text NOT NULL,
-	"description" text,
-	"type" text DEFAULT 'open' NOT NULL,
-	"word_limit" integer,
-	"starts_at" timestamp DEFAULT now() NOT NULL,
-	"ends_at" timestamp NOT NULL,
-	"is_active" boolean DEFAULT true NOT NULL,
-	"is_featured" boolean DEFAULT false NOT NULL,
-	"created_by" integer NOT NULL,
-	"submission_count" integer DEFAULT 0 NOT NULL,
-	"created_at" timestamp DEFAULT now() NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS "boost_requests" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"user_id" integer NOT NULL,
@@ -1101,7 +1064,7 @@ CREATE TABLE IF NOT EXISTS "commission_requests" (
 	"service_listing_id" integer,
 	"title" text NOT NULL,
 	"description" text NOT NULL,
-	"budget" real,
+	"budget" numeric(14, 2),
 	"currency" text DEFAULT 'USD' NOT NULL,
 	"deadline" timestamp,
 	"status" text DEFAULT 'pending' NOT NULL,
@@ -1117,7 +1080,7 @@ CREATE TABLE IF NOT EXISTS "creator_availability" (
 	"status" text DEFAULT 'available' NOT NULL,
 	"available_for" text DEFAULT '[]' NOT NULL,
 	"hours_per_week" integer,
-	"rate_per_hour" real,
+	"rate_per_hour" numeric(14, 2),
 	"currency" text DEFAULT 'USD' NOT NULL,
 	"timezone" text,
 	"public_note" text,
@@ -1130,9 +1093,9 @@ CREATE TABLE IF NOT EXISTS "creator_earnings" (
 	"creator_id" integer NOT NULL,
 	"source" text NOT NULL,
 	"source_id" integer,
-	"gross_amount" real NOT NULL,
-	"platform_fee" real DEFAULT 0 NOT NULL,
-	"net_amount" real NOT NULL,
+	"gross_amount" numeric(14, 2) NOT NULL,
+	"platform_fee" numeric(14, 2) DEFAULT 0 NOT NULL,
+	"net_amount" numeric(14, 2) NOT NULL,
 	"currency" text DEFAULT 'USD' NOT NULL,
 	"status" text DEFAULT 'pending' NOT NULL,
 	"settled_at" timestamp,
@@ -1145,7 +1108,7 @@ CREATE TABLE IF NOT EXISTS "creator_payment_transactions" (
 	"creator_id" integer NOT NULL,
 	"service_listing_id" integer,
 	"commission_request_id" integer,
-	"amount" real NOT NULL,
+	"amount" numeric(14, 2) NOT NULL,
 	"currency" text DEFAULT 'USD' NOT NULL,
 	"tx_ref" text NOT NULL,
 	"transaction_id" text,
@@ -1161,8 +1124,8 @@ CREATE TABLE IF NOT EXISTS "creator_subscription_plans" (
 	"creator_id" integer NOT NULL,
 	"name" text NOT NULL,
 	"description" text,
-	"price_monthly" real DEFAULT 0 NOT NULL,
-	"price_yearly" real,
+	"price_monthly" numeric(14, 2) DEFAULT 0 NOT NULL,
+	"price_yearly" numeric(14, 2),
 	"currency" text DEFAULT 'USD' NOT NULL,
 	"perks" text DEFAULT '[]' NOT NULL,
 	"is_active" boolean DEFAULT true NOT NULL,
@@ -1188,7 +1151,7 @@ CREATE TABLE IF NOT EXISTS "creator_tips" (
 	"from_user_id" integer,
 	"to_creator_id" integer NOT NULL,
 	"post_id" integer,
-	"amount" real NOT NULL,
+	"amount" numeric(14, 2) NOT NULL,
 	"currency" text DEFAULT 'USD' NOT NULL,
 	"message" text,
 	"status" text DEFAULT 'pending' NOT NULL,
@@ -1211,8 +1174,8 @@ CREATE TABLE IF NOT EXISTS "service_listings" (
 	"category" text NOT NULL,
 	"deliverables" text DEFAULT '[]' NOT NULL,
 	"pricing_model" text DEFAULT 'fixed' NOT NULL,
-	"price_from" real,
-	"price_to" real,
+	"price_from" numeric(14, 2),
+	"price_to" numeric(14, 2),
 	"currency" text DEFAULT 'USD' NOT NULL,
 	"delivery_days" integer,
 	"portfolio_urls" text DEFAULT '[]' NOT NULL,
@@ -1378,6 +1341,45 @@ CREATE TABLE IF NOT EXISTS "coin_ledger" (
 	"admin_id" integer NOT NULL,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	CONSTRAINT "coin_ledger_amount_positive" CHECK ("coin_ledger"."amount" > 0)
+);
+
+CREATE TABLE IF NOT EXISTS "ad_campaigns" (
+	"id" serial PRIMARY KEY NOT NULL,
+	"advertiser_id" integer NOT NULL,
+	"headline" text NOT NULL,
+	"body" text NOT NULL,
+	"media_url" text,
+	"destination_url" text NOT NULL,
+	"call_to_action" text DEFAULT 'Learn more' NOT NULL,
+	"targeting" jsonb NOT NULL,
+	"budget_cents" integer NOT NULL,
+	"currency" text DEFAULT 'USD' NOT NULL,
+	"duration_days" integer NOT NULL,
+	"impression_cap" integer NOT NULL,
+	"impressions" integer DEFAULT 0 NOT NULL,
+	"clicks" integer DEFAULT 0 NOT NULL,
+	"status" text DEFAULT 'pending_payment' NOT NULL,
+	"payment_gateway" text,
+	"stripe_session_id" text,
+	"flw_tx_ref" text,
+	"flw_transaction_id" text,
+	"paid_amount_cents" integer,
+	"starts_at" timestamp,
+	"ends_at" timestamp,
+	"reviewed_by" integer,
+	"reviewed_at" timestamp,
+	"admin_note" text,
+	"created_at" timestamp DEFAULT now() NOT NULL,
+	"updated_at" timestamp DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "ad_events" (
+	"id" serial PRIMARY KEY NOT NULL,
+	"campaign_id" integer NOT NULL,
+	"viewer_id" integer NOT NULL,
+	"type" text NOT NULL,
+	"dedupe_key" text NOT NULL,
+	"created_at" timestamp DEFAULT now() NOT NULL
 );
 
 DO $schema_sync$
@@ -2856,6 +2858,21 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('users') AND relkind IN ('r', 'p')
   ) THEN
+    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "is_ai" boolean DEFAULT false NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column is_ai: users is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column is_ai on users: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('users') AND relkind IN ('r', 'p')
+  ) THEN
     ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "hire_me_enabled" boolean DEFAULT false NOT NULL;
   ELSE
     RAISE NOTICE 'Skipped column hire_me_enabled: users is not a table';
@@ -3441,6 +3458,21 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('likes') AND relkind IN ('r', 'p')
   ) THEN
+    ALTER TABLE "likes" ADD COLUMN IF NOT EXISTS "reaction_type" text DEFAULT 'like' NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column reaction_type: likes is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column reaction_type on likes: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('likes') AND relkind IN ('r', 'p')
+  ) THEN
     ALTER TABLE "likes" ADD COLUMN IF NOT EXISTS "created_at" timestamp DEFAULT now() NOT NULL;
   ELSE
     RAISE NOTICE 'Skipped column created_at: likes is not a table';
@@ -3891,6 +3923,21 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('posts') AND relkind IN ('r', 'p')
   ) THEN
+    ALTER TABLE "posts" ADD COLUMN IF NOT EXISTS "spark_background" text;
+  ELSE
+    RAISE NOTICE 'Skipped column spark_background: posts is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column spark_background on posts: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('posts') AND relkind IN ('r', 'p')
+  ) THEN
     ALTER TABLE "posts" ADD COLUMN IF NOT EXISTS "scheduled_at" timestamp;
   ELSE
     RAISE NOTICE 'Skipped column scheduled_at: posts is not a table';
@@ -4168,6 +4215,51 @@ BEGIN
 EXCEPTION
   WHEN OTHERS THEN
     RAISE NOTICE 'Skipped column deleted_at on posts: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('posts') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "posts" ADD COLUMN IF NOT EXISTS "moderation_hidden_at" timestamp;
+  ELSE
+    RAISE NOTICE 'Skipped column moderation_hidden_at: posts is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column moderation_hidden_at on posts: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('posts') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "posts" ADD COLUMN IF NOT EXISTS "moderation_previous_is_published" boolean;
+  ELSE
+    RAISE NOTICE 'Skipped column moderation_previous_is_published: posts is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column moderation_previous_is_published on posts: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('posts') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "posts" ADD COLUMN IF NOT EXISTS "distribution_limited" boolean DEFAULT false NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column distribution_limited: posts is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column distribution_limited on posts: %', SQLERRM;
 END
 $schema_sync$;
 DO $schema_sync$
@@ -4896,7 +4988,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('conversation_payment_proposals') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "conversation_payment_proposals" ADD COLUMN IF NOT EXISTS "amount" real;
+    ALTER TABLE "conversation_payment_proposals" ADD COLUMN IF NOT EXISTS "amount" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column amount: conversation_payment_proposals is not a table';
   END IF;
@@ -6396,7 +6488,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('jobs') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "jobs" ADD COLUMN IF NOT EXISTS "budget" real;
+    ALTER TABLE "jobs" ADD COLUMN IF NOT EXISTS "budget" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column budget: jobs is not a table';
   END IF;
@@ -6666,7 +6758,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('opportunity_applications') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "opportunity_applications" ADD COLUMN IF NOT EXISTS "proposed_budget" real;
+    ALTER TABLE "opportunity_applications" ADD COLUMN IF NOT EXISTS "proposed_budget" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column proposed_budget: opportunity_applications is not a table';
   END IF;
@@ -10384,186 +10476,6 @@ DO $schema_sync$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('collection_posts') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "collection_posts" ADD COLUMN IF NOT EXISTS "id" serial NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column id: collection_posts is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column id on collection_posts: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('collection_posts') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "collection_posts" ADD COLUMN IF NOT EXISTS "collection_id" integer;
-  ELSE
-    RAISE NOTICE 'Skipped column collection_id: collection_posts is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column collection_id on collection_posts: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('collection_posts') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "collection_posts" ADD COLUMN IF NOT EXISTS "post_id" integer;
-  ELSE
-    RAISE NOTICE 'Skipped column post_id: collection_posts is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column post_id on collection_posts: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('collection_posts') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "collection_posts" ADD COLUMN IF NOT EXISTS "created_at" timestamp DEFAULT now() NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column created_at: collection_posts is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column created_at on collection_posts: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('collections') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "collections" ADD COLUMN IF NOT EXISTS "id" serial NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column id: collections is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column id on collections: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('collections') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "collections" ADD COLUMN IF NOT EXISTS "user_id" integer;
-  ELSE
-    RAISE NOTICE 'Skipped column user_id: collections is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column user_id on collections: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('collections') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "collections" ADD COLUMN IF NOT EXISTS "name" text;
-  ELSE
-    RAISE NOTICE 'Skipped column name: collections is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column name on collections: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('collections') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "collections" ADD COLUMN IF NOT EXISTS "description" text;
-  ELSE
-    RAISE NOTICE 'Skipped column description: collections is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column description on collections: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('collections') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "collections" ADD COLUMN IF NOT EXISTS "is_public" boolean DEFAULT false NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column is_public: collections is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column is_public on collections: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('collections') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "collections" ADD COLUMN IF NOT EXISTS "post_count" integer DEFAULT 0 NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column post_count: collections is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column post_count on collections: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('collections') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "collections" ADD COLUMN IF NOT EXISTS "created_at" timestamp DEFAULT now() NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column created_at: collections is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column created_at on collections: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('collections') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "collections" ADD COLUMN IF NOT EXISTS "updated_at" timestamp DEFAULT now() NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column updated_at: collections is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column updated_at on collections: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
     WHERE oid = to_regclass('income_logs') AND relkind IN ('r', 'p')
   ) THEN
     ALTER TABLE "income_logs" ADD COLUMN IF NOT EXISTS "id" serial NOT NULL;
@@ -10596,7 +10508,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('income_logs') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "income_logs" ADD COLUMN IF NOT EXISTS "amount" real;
+    ALTER TABLE "income_logs" ADD COLUMN IF NOT EXISTS "amount" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column amount: income_logs is not a table';
   END IF;
@@ -12964,276 +12876,6 @@ DO $schema_sync$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenge_submissions') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenge_submissions" ADD COLUMN IF NOT EXISTS "id" serial NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column id: challenge_submissions is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column id on challenge_submissions: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenge_submissions') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenge_submissions" ADD COLUMN IF NOT EXISTS "challenge_id" integer;
-  ELSE
-    RAISE NOTICE 'Skipped column challenge_id: challenge_submissions is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column challenge_id on challenge_submissions: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenge_submissions') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenge_submissions" ADD COLUMN IF NOT EXISTS "user_id" integer;
-  ELSE
-    RAISE NOTICE 'Skipped column user_id: challenge_submissions is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column user_id on challenge_submissions: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenge_submissions') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenge_submissions" ADD COLUMN IF NOT EXISTS "post_id" integer;
-  ELSE
-    RAISE NOTICE 'Skipped column post_id: challenge_submissions is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column post_id on challenge_submissions: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenge_submissions') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenge_submissions" ADD COLUMN IF NOT EXISTS "submitted_at" timestamp DEFAULT now() NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column submitted_at: challenge_submissions is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column submitted_at on challenge_submissions: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "id" serial NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column id: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column id on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "title" text;
-  ELSE
-    RAISE NOTICE 'Skipped column title: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column title on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "prompt" text;
-  ELSE
-    RAISE NOTICE 'Skipped column prompt: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column prompt on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "description" text;
-  ELSE
-    RAISE NOTICE 'Skipped column description: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column description on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "type" text DEFAULT 'open' NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column type: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column type on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "word_limit" integer;
-  ELSE
-    RAISE NOTICE 'Skipped column word_limit: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column word_limit on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "starts_at" timestamp DEFAULT now() NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column starts_at: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column starts_at on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "ends_at" timestamp;
-  ELSE
-    RAISE NOTICE 'Skipped column ends_at: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column ends_at on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "is_active" boolean DEFAULT true NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column is_active: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column is_active on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "is_featured" boolean DEFAULT false NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column is_featured: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column is_featured on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "created_by" integer;
-  ELSE
-    RAISE NOTICE 'Skipped column created_by: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column created_by on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "submission_count" integer DEFAULT 0 NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column submission_count: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column submission_count on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
-    WHERE oid = to_regclass('challenges') AND relkind IN ('r', 'p')
-  ) THEN
-    ALTER TABLE "challenges" ADD COLUMN IF NOT EXISTS "created_at" timestamp DEFAULT now() NOT NULL;
-  ELSE
-    RAISE NOTICE 'Skipped column created_at: challenges is not a table';
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped column created_at on challenges: %', SQLERRM;
-END
-$schema_sync$;
-DO $schema_sync$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_class
     WHERE oid = to_regclass('boost_requests') AND relkind IN ('r', 'p')
   ) THEN
     ALTER TABLE "boost_requests" ADD COLUMN IF NOT EXISTS "id" serial NOT NULL;
@@ -13626,7 +13268,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('commission_requests') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "commission_requests" ADD COLUMN IF NOT EXISTS "budget" real;
+    ALTER TABLE "commission_requests" ADD COLUMN IF NOT EXISTS "budget" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column budget: commission_requests is not a table';
   END IF;
@@ -13821,7 +13463,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('creator_availability') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "creator_availability" ADD COLUMN IF NOT EXISTS "rate_per_hour" real;
+    ALTER TABLE "creator_availability" ADD COLUMN IF NOT EXISTS "rate_per_hour" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column rate_per_hour: creator_availability is not a table';
   END IF;
@@ -13956,7 +13598,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('creator_earnings') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "creator_earnings" ADD COLUMN IF NOT EXISTS "gross_amount" real;
+    ALTER TABLE "creator_earnings" ADD COLUMN IF NOT EXISTS "gross_amount" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column gross_amount: creator_earnings is not a table';
   END IF;
@@ -13971,7 +13613,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('creator_earnings') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "creator_earnings" ADD COLUMN IF NOT EXISTS "platform_fee" real DEFAULT 0 NOT NULL;
+    ALTER TABLE "creator_earnings" ADD COLUMN IF NOT EXISTS "platform_fee" numeric(14, 2) DEFAULT 0 NOT NULL;
   ELSE
     RAISE NOTICE 'Skipped column platform_fee: creator_earnings is not a table';
   END IF;
@@ -13986,7 +13628,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('creator_earnings') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "creator_earnings" ADD COLUMN IF NOT EXISTS "net_amount" real;
+    ALTER TABLE "creator_earnings" ADD COLUMN IF NOT EXISTS "net_amount" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column net_amount: creator_earnings is not a table';
   END IF;
@@ -14136,7 +13778,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('creator_payment_transactions') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "creator_payment_transactions" ADD COLUMN IF NOT EXISTS "amount" real;
+    ALTER TABLE "creator_payment_transactions" ADD COLUMN IF NOT EXISTS "amount" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column amount: creator_payment_transactions is not a table';
   END IF;
@@ -14301,7 +13943,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('creator_subscription_plans') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "creator_subscription_plans" ADD COLUMN IF NOT EXISTS "price_monthly" real DEFAULT 0 NOT NULL;
+    ALTER TABLE "creator_subscription_plans" ADD COLUMN IF NOT EXISTS "price_monthly" numeric(14, 2) DEFAULT 0 NOT NULL;
   ELSE
     RAISE NOTICE 'Skipped column price_monthly: creator_subscription_plans is not a table';
   END IF;
@@ -14316,7 +13958,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('creator_subscription_plans') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "creator_subscription_plans" ADD COLUMN IF NOT EXISTS "price_yearly" real;
+    ALTER TABLE "creator_subscription_plans" ADD COLUMN IF NOT EXISTS "price_yearly" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column price_yearly: creator_subscription_plans is not a table';
   END IF;
@@ -14616,7 +14258,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('creator_tips') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "creator_tips" ADD COLUMN IF NOT EXISTS "amount" real;
+    ALTER TABLE "creator_tips" ADD COLUMN IF NOT EXISTS "amount" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column amount: creator_tips is not a table';
   END IF;
@@ -14871,7 +14513,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('service_listings') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "service_listings" ADD COLUMN IF NOT EXISTS "price_from" real;
+    ALTER TABLE "service_listings" ADD COLUMN IF NOT EXISTS "price_from" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column price_from: service_listings is not a table';
   END IF;
@@ -14886,7 +14528,7 @@ BEGIN
     SELECT 1 FROM pg_class
     WHERE oid = to_regclass('service_listings') AND relkind IN ('r', 'p')
   ) THEN
-    ALTER TABLE "service_listings" ADD COLUMN IF NOT EXISTS "price_to" real;
+    ALTER TABLE "service_listings" ADD COLUMN IF NOT EXISTS "price_to" numeric(14, 2);
   ELSE
     RAISE NOTICE 'Skipped column price_to: service_listings is not a table';
   END IF;
@@ -16725,6 +16367,501 @@ EXCEPTION
     RAISE NOTICE 'Skipped column created_at on coin_ledger: %', SQLERRM;
 END
 $schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "id" serial NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column id: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column id on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "advertiser_id" integer;
+  ELSE
+    RAISE NOTICE 'Skipped column advertiser_id: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column advertiser_id on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "headline" text;
+  ELSE
+    RAISE NOTICE 'Skipped column headline: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column headline on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "body" text;
+  ELSE
+    RAISE NOTICE 'Skipped column body: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column body on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "media_url" text;
+  ELSE
+    RAISE NOTICE 'Skipped column media_url: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column media_url on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "destination_url" text;
+  ELSE
+    RAISE NOTICE 'Skipped column destination_url: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column destination_url on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "call_to_action" text DEFAULT 'Learn more' NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column call_to_action: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column call_to_action on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "targeting" jsonb;
+  ELSE
+    RAISE NOTICE 'Skipped column targeting: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column targeting on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "budget_cents" integer;
+  ELSE
+    RAISE NOTICE 'Skipped column budget_cents: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column budget_cents on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "currency" text DEFAULT 'USD' NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column currency: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column currency on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "duration_days" integer;
+  ELSE
+    RAISE NOTICE 'Skipped column duration_days: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column duration_days on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "impression_cap" integer;
+  ELSE
+    RAISE NOTICE 'Skipped column impression_cap: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column impression_cap on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "impressions" integer DEFAULT 0 NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column impressions: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column impressions on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "clicks" integer DEFAULT 0 NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column clicks: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column clicks on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "status" text DEFAULT 'pending_payment' NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column status: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column status on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "payment_gateway" text;
+  ELSE
+    RAISE NOTICE 'Skipped column payment_gateway: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column payment_gateway on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "stripe_session_id" text;
+  ELSE
+    RAISE NOTICE 'Skipped column stripe_session_id: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column stripe_session_id on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "flw_tx_ref" text;
+  ELSE
+    RAISE NOTICE 'Skipped column flw_tx_ref: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column flw_tx_ref on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "flw_transaction_id" text;
+  ELSE
+    RAISE NOTICE 'Skipped column flw_transaction_id: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column flw_transaction_id on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "paid_amount_cents" integer;
+  ELSE
+    RAISE NOTICE 'Skipped column paid_amount_cents: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column paid_amount_cents on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "starts_at" timestamp;
+  ELSE
+    RAISE NOTICE 'Skipped column starts_at: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column starts_at on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "ends_at" timestamp;
+  ELSE
+    RAISE NOTICE 'Skipped column ends_at: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column ends_at on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "reviewed_by" integer;
+  ELSE
+    RAISE NOTICE 'Skipped column reviewed_by: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column reviewed_by on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "reviewed_at" timestamp;
+  ELSE
+    RAISE NOTICE 'Skipped column reviewed_at: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column reviewed_at on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "admin_note" text;
+  ELSE
+    RAISE NOTICE 'Skipped column admin_note: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column admin_note on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "created_at" timestamp DEFAULT now() NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column created_at: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column created_at on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_campaigns') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD COLUMN IF NOT EXISTS "updated_at" timestamp DEFAULT now() NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column updated_at: ad_campaigns is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column updated_at on ad_campaigns: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_events') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_events" ADD COLUMN IF NOT EXISTS "id" serial NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column id: ad_events is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column id on ad_events: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_events') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_events" ADD COLUMN IF NOT EXISTS "campaign_id" integer;
+  ELSE
+    RAISE NOTICE 'Skipped column campaign_id: ad_events is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column campaign_id on ad_events: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_events') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_events" ADD COLUMN IF NOT EXISTS "viewer_id" integer;
+  ELSE
+    RAISE NOTICE 'Skipped column viewer_id: ad_events is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column viewer_id on ad_events: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_events') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_events" ADD COLUMN IF NOT EXISTS "type" text;
+  ELSE
+    RAISE NOTICE 'Skipped column type: ad_events is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column type on ad_events: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_events') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_events" ADD COLUMN IF NOT EXISTS "dedupe_key" text;
+  ELSE
+    RAISE NOTICE 'Skipped column dedupe_key: ad_events is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column dedupe_key on ad_events: %', SQLERRM;
+END
+$schema_sync$;
+DO $schema_sync$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('ad_events') AND relkind IN ('r', 'p')
+  ) THEN
+    ALTER TABLE "ad_events" ADD COLUMN IF NOT EXISTS "created_at" timestamp DEFAULT now() NOT NULL;
+  ELSE
+    RAISE NOTICE 'Skipped column created_at: ad_events is not a table';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped column created_at on ad_events: %', SQLERRM;
+END
+$schema_sync$;
 
 DO $schema_sync$
 BEGIN
@@ -17584,34 +17721,6 @@ DO $schema_sync$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'collection_posts'::regclass AND contype = 'p'
-  ) THEN
-    ALTER TABLE "collection_posts" ADD CONSTRAINT "collection_posts_pkey" PRIMARY KEY ("id");
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped primary key collection_posts_pkey: %', SQLERRM;
-END
-$schema_sync$;
-
-DO $schema_sync$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'collections'::regclass AND contype = 'p'
-  ) THEN
-    ALTER TABLE "collections" ADD CONSTRAINT "collections_pkey" PRIMARY KEY ("id");
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped primary key collections_pkey: %', SQLERRM;
-END
-$schema_sync$;
-
-DO $schema_sync$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
     WHERE conrelid = 'income_logs'::regclass AND contype = 'p'
   ) THEN
     ALTER TABLE "income_logs" ADD CONSTRAINT "income_logs_pkey" PRIMARY KEY ("id");
@@ -17885,34 +17994,6 @@ BEGIN
 EXCEPTION
   WHEN OTHERS THEN
     RAISE NOTICE 'Skipped primary key passkeys_pkey: %', SQLERRM;
-END
-$schema_sync$;
-
-DO $schema_sync$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'challenge_submissions'::regclass AND contype = 'p'
-  ) THEN
-    ALTER TABLE "challenge_submissions" ADD CONSTRAINT "challenge_submissions_pkey" PRIMARY KEY ("id");
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped primary key challenge_submissions_pkey: %', SQLERRM;
-END
-$schema_sync$;
-
-DO $schema_sync$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'challenges'::regclass AND contype = 'p'
-  ) THEN
-    ALTER TABLE "challenges" ADD CONSTRAINT "challenges_pkey" PRIMARY KEY ("id");
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped primary key challenges_pkey: %', SQLERRM;
 END
 $schema_sync$;
 
@@ -18235,6 +18316,34 @@ BEGIN
 EXCEPTION
   WHEN OTHERS THEN
     RAISE NOTICE 'Skipped primary key coin_ledger_pkey: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'ad_campaigns'::regclass AND contype = 'p'
+  ) THEN
+    ALTER TABLE "ad_campaigns" ADD CONSTRAINT "ad_campaigns_pkey" PRIMARY KEY ("id");
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped primary key ad_campaigns_pkey: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'ad_events'::regclass AND contype = 'p'
+  ) THEN
+    ALTER TABLE "ad_events" ADD CONSTRAINT "ad_events_pkey" PRIMARY KEY ("id");
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped primary key ad_events_pkey: %', SQLERRM;
 END
 $schema_sync$;
 
@@ -19214,9 +19323,9 @@ BEGIN
     WHERE conrelid = 'notifications'::regclass AND conname = 'notifications_actor_id_users_id_fk'
   ) THEN
     IF NOT EXISTS (SELECT 1 FROM "notifications" LIMIT 1) THEN
-      ALTER TABLE "notifications" ADD CONSTRAINT "notifications_actor_id_users_id_fk" FOREIGN KEY ("actor_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
+      ALTER TABLE "notifications" ADD CONSTRAINT "notifications_actor_id_users_id_fk" FOREIGN KEY ("actor_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
     ELSE
-      ALTER TABLE "notifications" ADD CONSTRAINT "notifications_actor_id_users_id_fk" FOREIGN KEY ("actor_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action NOT VALID;
+      ALTER TABLE "notifications" ADD CONSTRAINT "notifications_actor_id_users_id_fk" FOREIGN KEY ("actor_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action NOT VALID;
       RAISE NOTICE 'Added foreign key notifications_actor_id_users_id_fk NOT VALID because notifications contains existing rows';
     END IF;
   END IF;
@@ -20066,63 +20175,6 @@ DO $schema_sync$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'collection_posts'::regclass AND conname = 'collection_posts_collection_id_collections_id_fk'
-  ) THEN
-    IF NOT EXISTS (SELECT 1 FROM "collection_posts" LIMIT 1) THEN
-      ALTER TABLE "collection_posts" ADD CONSTRAINT "collection_posts_collection_id_collections_id_fk" FOREIGN KEY ("collection_id") REFERENCES "public"."collections"("id") ON DELETE no action ON UPDATE no action;
-    ELSE
-      ALTER TABLE "collection_posts" ADD CONSTRAINT "collection_posts_collection_id_collections_id_fk" FOREIGN KEY ("collection_id") REFERENCES "public"."collections"("id") ON DELETE no action ON UPDATE no action NOT VALID;
-      RAISE NOTICE 'Added foreign key collection_posts_collection_id_collections_id_fk NOT VALID because collection_posts contains existing rows';
-    END IF;
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped foreign key collection_posts_collection_id_collections_id_fk: %', SQLERRM;
-END
-$schema_sync$;
-
-DO $schema_sync$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'collection_posts'::regclass AND conname = 'collection_posts_post_id_posts_id_fk'
-  ) THEN
-    IF NOT EXISTS (SELECT 1 FROM "collection_posts" LIMIT 1) THEN
-      ALTER TABLE "collection_posts" ADD CONSTRAINT "collection_posts_post_id_posts_id_fk" FOREIGN KEY ("post_id") REFERENCES "public"."posts"("id") ON DELETE no action ON UPDATE no action;
-    ELSE
-      ALTER TABLE "collection_posts" ADD CONSTRAINT "collection_posts_post_id_posts_id_fk" FOREIGN KEY ("post_id") REFERENCES "public"."posts"("id") ON DELETE no action ON UPDATE no action NOT VALID;
-      RAISE NOTICE 'Added foreign key collection_posts_post_id_posts_id_fk NOT VALID because collection_posts contains existing rows';
-    END IF;
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped foreign key collection_posts_post_id_posts_id_fk: %', SQLERRM;
-END
-$schema_sync$;
-
-DO $schema_sync$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'collections'::regclass AND conname = 'collections_user_id_users_id_fk'
-  ) THEN
-    IF NOT EXISTS (SELECT 1 FROM "collections" LIMIT 1) THEN
-      ALTER TABLE "collections" ADD CONSTRAINT "collections_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
-    ELSE
-      ALTER TABLE "collections" ADD CONSTRAINT "collections_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action NOT VALID;
-      RAISE NOTICE 'Added foreign key collections_user_id_users_id_fk NOT VALID because collections contains existing rows';
-    END IF;
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped foreign key collections_user_id_users_id_fk: %', SQLERRM;
-END
-$schema_sync$;
-
-DO $schema_sync$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
     WHERE conrelid = 'income_logs'::regclass AND conname = 'income_logs_user_id_users_id_fk'
   ) THEN
     IF NOT EXISTS (SELECT 1 FROM "income_logs" LIMIT 1) THEN
@@ -20591,82 +20643,6 @@ BEGIN
 EXCEPTION
   WHEN OTHERS THEN
     RAISE NOTICE 'Skipped foreign key passkeys_user_id_users_id_fk: %', SQLERRM;
-END
-$schema_sync$;
-
-DO $schema_sync$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'challenge_submissions'::regclass AND conname = 'challenge_submissions_challenge_id_challenges_id_fk'
-  ) THEN
-    IF NOT EXISTS (SELECT 1 FROM "challenge_submissions" LIMIT 1) THEN
-      ALTER TABLE "challenge_submissions" ADD CONSTRAINT "challenge_submissions_challenge_id_challenges_id_fk" FOREIGN KEY ("challenge_id") REFERENCES "public"."challenges"("id") ON DELETE cascade ON UPDATE no action;
-    ELSE
-      ALTER TABLE "challenge_submissions" ADD CONSTRAINT "challenge_submissions_challenge_id_challenges_id_fk" FOREIGN KEY ("challenge_id") REFERENCES "public"."challenges"("id") ON DELETE cascade ON UPDATE no action NOT VALID;
-      RAISE NOTICE 'Added foreign key challenge_submissions_challenge_id_challenges_id_fk NOT VALID because challenge_submissions contains existing rows';
-    END IF;
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped foreign key challenge_submissions_challenge_id_challenges_id_fk: %', SQLERRM;
-END
-$schema_sync$;
-
-DO $schema_sync$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'challenge_submissions'::regclass AND conname = 'challenge_submissions_user_id_users_id_fk'
-  ) THEN
-    IF NOT EXISTS (SELECT 1 FROM "challenge_submissions" LIMIT 1) THEN
-      ALTER TABLE "challenge_submissions" ADD CONSTRAINT "challenge_submissions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
-    ELSE
-      ALTER TABLE "challenge_submissions" ADD CONSTRAINT "challenge_submissions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action NOT VALID;
-      RAISE NOTICE 'Added foreign key challenge_submissions_user_id_users_id_fk NOT VALID because challenge_submissions contains existing rows';
-    END IF;
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped foreign key challenge_submissions_user_id_users_id_fk: %', SQLERRM;
-END
-$schema_sync$;
-
-DO $schema_sync$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'challenge_submissions'::regclass AND conname = 'challenge_submissions_post_id_posts_id_fk'
-  ) THEN
-    IF NOT EXISTS (SELECT 1 FROM "challenge_submissions" LIMIT 1) THEN
-      ALTER TABLE "challenge_submissions" ADD CONSTRAINT "challenge_submissions_post_id_posts_id_fk" FOREIGN KEY ("post_id") REFERENCES "public"."posts"("id") ON DELETE set null ON UPDATE no action;
-    ELSE
-      ALTER TABLE "challenge_submissions" ADD CONSTRAINT "challenge_submissions_post_id_posts_id_fk" FOREIGN KEY ("post_id") REFERENCES "public"."posts"("id") ON DELETE set null ON UPDATE no action NOT VALID;
-      RAISE NOTICE 'Added foreign key challenge_submissions_post_id_posts_id_fk NOT VALID because challenge_submissions contains existing rows';
-    END IF;
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped foreign key challenge_submissions_post_id_posts_id_fk: %', SQLERRM;
-END
-$schema_sync$;
-
-DO $schema_sync$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'challenges'::regclass AND conname = 'challenges_created_by_users_id_fk'
-  ) THEN
-    IF NOT EXISTS (SELECT 1 FROM "challenges" LIMIT 1) THEN
-      ALTER TABLE "challenges" ADD CONSTRAINT "challenges_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
-    ELSE
-      ALTER TABLE "challenges" ADD CONSTRAINT "challenges_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action NOT VALID;
-      RAISE NOTICE 'Added foreign key challenges_created_by_users_id_fk NOT VALID because challenges contains existing rows';
-    END IF;
-  END IF;
-EXCEPTION
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped foreign key challenges_created_by_users_id_fk: %', SQLERRM;
 END
 $schema_sync$;
 
@@ -21565,6 +21541,82 @@ $schema_sync$;
 
 DO $schema_sync$
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'ad_campaigns'::regclass AND conname = 'ad_campaigns_advertiser_id_users_id_fk'
+  ) THEN
+    IF NOT EXISTS (SELECT 1 FROM "ad_campaigns" LIMIT 1) THEN
+      ALTER TABLE "ad_campaigns" ADD CONSTRAINT "ad_campaigns_advertiser_id_users_id_fk" FOREIGN KEY ("advertiser_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
+    ELSE
+      ALTER TABLE "ad_campaigns" ADD CONSTRAINT "ad_campaigns_advertiser_id_users_id_fk" FOREIGN KEY ("advertiser_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action NOT VALID;
+      RAISE NOTICE 'Added foreign key ad_campaigns_advertiser_id_users_id_fk NOT VALID because ad_campaigns contains existing rows';
+    END IF;
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped foreign key ad_campaigns_advertiser_id_users_id_fk: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'ad_campaigns'::regclass AND conname = 'ad_campaigns_reviewed_by_users_id_fk'
+  ) THEN
+    IF NOT EXISTS (SELECT 1 FROM "ad_campaigns" LIMIT 1) THEN
+      ALTER TABLE "ad_campaigns" ADD CONSTRAINT "ad_campaigns_reviewed_by_users_id_fk" FOREIGN KEY ("reviewed_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
+    ELSE
+      ALTER TABLE "ad_campaigns" ADD CONSTRAINT "ad_campaigns_reviewed_by_users_id_fk" FOREIGN KEY ("reviewed_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action NOT VALID;
+      RAISE NOTICE 'Added foreign key ad_campaigns_reviewed_by_users_id_fk NOT VALID because ad_campaigns contains existing rows';
+    END IF;
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped foreign key ad_campaigns_reviewed_by_users_id_fk: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'ad_events'::regclass AND conname = 'ad_events_campaign_id_ad_campaigns_id_fk'
+  ) THEN
+    IF NOT EXISTS (SELECT 1 FROM "ad_events" LIMIT 1) THEN
+      ALTER TABLE "ad_events" ADD CONSTRAINT "ad_events_campaign_id_ad_campaigns_id_fk" FOREIGN KEY ("campaign_id") REFERENCES "public"."ad_campaigns"("id") ON DELETE cascade ON UPDATE no action;
+    ELSE
+      ALTER TABLE "ad_events" ADD CONSTRAINT "ad_events_campaign_id_ad_campaigns_id_fk" FOREIGN KEY ("campaign_id") REFERENCES "public"."ad_campaigns"("id") ON DELETE cascade ON UPDATE no action NOT VALID;
+      RAISE NOTICE 'Added foreign key ad_events_campaign_id_ad_campaigns_id_fk NOT VALID because ad_events contains existing rows';
+    END IF;
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped foreign key ad_events_campaign_id_ad_campaigns_id_fk: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'ad_events'::regclass AND conname = 'ad_events_viewer_id_users_id_fk'
+  ) THEN
+    IF NOT EXISTS (SELECT 1 FROM "ad_events" LIMIT 1) THEN
+      ALTER TABLE "ad_events" ADD CONSTRAINT "ad_events_viewer_id_users_id_fk" FOREIGN KEY ("viewer_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
+    ELSE
+      ALTER TABLE "ad_events" ADD CONSTRAINT "ad_events_viewer_id_users_id_fk" FOREIGN KEY ("viewer_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action NOT VALID;
+      RAISE NOTICE 'Added foreign key ad_events_viewer_id_users_id_fk NOT VALID because ad_events contains existing rows';
+    END IF;
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped foreign key ad_events_viewer_id_users_id_fk: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
   CREATE UNIQUE INDEX IF NOT EXISTS "revoked_tokens_token_hash_unique" ON "revoked_tokens" USING btree ("token_hash");
 EXCEPTION
   WHEN unique_violation THEN
@@ -21692,17 +21744,6 @@ EXCEPTION
     RAISE NOTICE 'Skipped unique index topics_slug_unique: existing rows contain duplicate values';
   WHEN OTHERS THEN
     RAISE NOTICE 'Skipped unique index topics_slug_unique: %', SQLERRM;
-END
-$schema_sync$;
-
-DO $schema_sync$
-BEGIN
-  CREATE UNIQUE INDEX IF NOT EXISTS "collection_posts_collection_id_post_id_unique" ON "collection_posts" USING btree ("collection_id","post_id");
-EXCEPTION
-  WHEN unique_violation THEN
-    RAISE NOTICE 'Skipped unique index collection_posts_collection_id_post_id_unique: existing rows contain duplicate values';
-  WHEN OTHERS THEN
-    RAISE NOTICE 'Skipped unique index collection_posts_collection_id_post_id_unique: %', SQLERRM;
 END
 $schema_sync$;
 
@@ -21977,6 +22018,15 @@ $schema_sync$;
 
 DO $schema_sync$
 BEGIN
+  CREATE INDEX IF NOT EXISTS "idx_posts_distribution_limited" ON "posts" USING btree ("distribution_limited");
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped index idx_posts_distribution_limited: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
   CREATE INDEX IF NOT EXISTS "idx_posts_type" ON "posts" USING btree ("type");
 EXCEPTION
   WHEN OTHERS THEN
@@ -22219,6 +22269,15 @@ BEGIN
 EXCEPTION
   WHEN OTHERS THEN
     RAISE NOTICE 'Skipped index idx_notifications_created_at: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
+  CREATE INDEX IF NOT EXISTS "idx_notifications_user_unread_created" ON "notifications" USING btree ("user_id","is_read","created_at");
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped index idx_notifications_user_unread_created: %', SQLERRM;
 END
 $schema_sync$;
 
@@ -22762,6 +22821,66 @@ BEGIN
 EXCEPTION
   WHEN OTHERS THEN
     RAISE NOTICE 'Skipped index coin_ledger_admin_id_idx: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
+  CREATE INDEX IF NOT EXISTS "idx_ad_campaigns_advertiser" ON "ad_campaigns" USING btree ("advertiser_id");
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped index idx_ad_campaigns_advertiser: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
+  CREATE INDEX IF NOT EXISTS "idx_ad_campaigns_delivery" ON "ad_campaigns" USING btree ("status","ends_at");
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped index idx_ad_campaigns_delivery: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
+  CREATE UNIQUE INDEX IF NOT EXISTS "ad_campaigns_flw_tx_ref_unique" ON "ad_campaigns" USING btree ("flw_tx_ref");
+EXCEPTION
+  WHEN unique_violation THEN
+    RAISE NOTICE 'Skipped unique index ad_campaigns_flw_tx_ref_unique: existing rows contain duplicate values';
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped unique index ad_campaigns_flw_tx_ref_unique: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
+  CREATE UNIQUE INDEX IF NOT EXISTS "ad_campaigns_stripe_session_unique" ON "ad_campaigns" USING btree ("stripe_session_id");
+EXCEPTION
+  WHEN unique_violation THEN
+    RAISE NOTICE 'Skipped unique index ad_campaigns_stripe_session_unique: existing rows contain duplicate values';
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped unique index ad_campaigns_stripe_session_unique: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
+  CREATE UNIQUE INDEX IF NOT EXISTS "ad_events_dedupe_unique" ON "ad_events" USING btree ("campaign_id","viewer_id","type","dedupe_key");
+EXCEPTION
+  WHEN unique_violation THEN
+    RAISE NOTICE 'Skipped unique index ad_events_dedupe_unique: existing rows contain duplicate values';
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped unique index ad_events_dedupe_unique: %', SQLERRM;
+END
+$schema_sync$;
+
+DO $schema_sync$
+BEGIN
+  CREATE INDEX IF NOT EXISTS "idx_ad_events_campaign" ON "ad_events" USING btree ("campaign_id");
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Skipped index idx_ad_events_campaign: %', SQLERRM;
 END
 $schema_sync$;
 

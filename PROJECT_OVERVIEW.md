@@ -1,6 +1,6 @@
 # QuillHive project overview
 
-> Generated on 2026-10-20 from the checked-out source. Re-run `pnpm project:snapshot` to refresh both this file's route/database inventories and `database/schema_sync.sql`. Feature-state and gap assessments below are source audits and should be reviewed when implementation changes.
+> Generated on 2026-12-21 from the checked-out source. Re-run `pnpm project:snapshot` to refresh both this file's route/database inventories and `database/schema_sync.sql`. Feature-state and gap assessments below are source audits and should be reviewed when implementation changes.
 
 ## Project shape
 
@@ -13,7 +13,7 @@ Status describes code wiring visible in this checkout, not the health of any dep
 | Feature area | What it does | Current state |
 |---|---|---|
 | Authentication and account recovery | Password registration/login, JWT/session refresh, email verification, password reset, magic links, OAuth, passkeys, 2FA, session listing/revocation. | **Fully working** in source; mail/OAuth/WebAuthn provider configuration is deployment-dependent and runtime was not tested. |
-| Profiles and privacy | Public profiles, profile editing, privacy controls, profile views, portfolio/gallery, language preferences. | **Fully working** in source across UI/API/schema; runtime was not tested. |
+| Profiles and privacy | Public profiles, profile editing, privacy controls, profile views, portfolio/gallery, creator mode, language preferences. | **Fully working** in source across UI/API/schema; runtime was not tested. |
 | Posts, feed, comments and engagement | Create/edit/publish/schedule posts, feed discovery, comments/replies, likes, saves, reposts, quote posts, shares, highlights and reading. | **Fully working** in source across UI/API/schema; recommendation/analytics quality depends on collected activity. |
 | Short-form “sparks” | Compose and browse short updates/stories. | **Fully working** in source for the implemented short-form flows; runtime was not tested. |
 | Groups | Create/discover/join groups, membership moderation, group posts, polls, questions, announcements, invitations and admin controls. | **Partially wired**: API/UI exist, but group creation explicitly returns a schema-update-unavailable response when required DB columns are missing. |
@@ -101,6 +101,24 @@ The API application mounts the main router at `/api`; public distribution endpoi
 
 - `GET /api/admin/spam-review` — Read or list admin spam review. ([source](apps/api/src/features/admin/spamReview.routes.ts)).
 - `POST /api/admin/spam-review/:id/decision` — Create or submit spam review decision. ([source](apps/api/src/features/admin/spamReview.routes.ts)).
+
+### features / ads / ad
+
+- `POST /api/ads` — Create or submit ads. ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `GET /api/ads/:id` — Read or list ads. ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `PATCH /api/ads/:id` — Update ads. ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `POST /api/ads/:id/click` — Create or submit ads click. ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `POST /api/ads/:id/flutterwave/init-payment` — Create or submit flutterwave init payment. ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `GET /api/ads/:id/flutterwave/verify` — Verify the requested resource or transaction (ads :id flutterwave). ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `POST /api/ads/:id/impression` — Create or submit ads impression. ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `POST /api/ads/:id/reject` — Reject a request (ads :id). ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `POST /api/ads/:id/stripe/init-payment` — Create or submit stripe init payment. ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `GET /api/ads/:id/stripe/session/:sessionId` — Read or list stripe session. ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `GET /api/ads/feed` — Read or list ads feed. ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `POST /api/ads/flutterwave/webhook` — Create or submit flutterwave webhook. ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `GET /api/ads/my` — Read or list ads my. ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `GET /api/ads/payment-methods` — Read or list ads payment methods. ([source](apps/api/src/features/ads/ad.routes.ts)).
+- `POST /api/ads/stripe/webhook` — Create or submit stripe webhook. ([source](apps/api/src/features/ads/ad.routes.ts)).
 
 ### features / analytics / analytics
 
@@ -517,6 +535,10 @@ The API application mounts the main router at `/api`; public distribution endpoi
 - `GET /api/reading-progress/:postId` — Read or list reading progress. ([source](apps/api/src/features/reader/readingProgress.routes.ts)).
 - `PUT /api/reading-progress/:postId` — Update reading progress. ([source](apps/api/src/features/reader/readingProgress.routes.ts)).
 
+### features / rewards / rewards
+
+- `GET /api/rewards/mine` — Read or list rewards mine. ([source](apps/api/src/features/rewards/rewards.routes.ts)).
+
 ### features / safety / blocks
 
 - `GET /api/blocks` — Read or list blocks. ([source](apps/api/src/features/safety/blocks.routes.ts)).
@@ -587,6 +609,10 @@ The API application mounts the main router at `/api`; public distribution endpoi
 - `GET /api/topics/following` — Read or list topics following. ([source](apps/api/src/features/topics/topics.routes.ts)).
 - `GET /api/topics/trending` — Read or list topics trending. ([source](apps/api/src/features/topics/topics.routes.ts)).
 
+### features / translation / translate
+
+- `POST /api/translate` — Create or submit translate. ([source](apps/api/src/features/translation/translate.routes.ts)).
+
 ### features / trust / trust
 
 - `GET /api/admin/trust/accounts` — Read or list trust accounts. ([source](apps/api/src/features/trust/trust.routes.ts)).
@@ -621,7 +647,9 @@ The API application mounts the main router at `/api`; public distribution endpoi
 
 - `GET /api/admin/behavior-events` — Read or list admin behavior events. ([source](apps/api/src/routes/admin.ts)).
 - `GET /api/admin/blocked-emails` — Read or list admin blocked emails. ([source](apps/api/src/routes/admin.ts)).
+- `DELETE /api/admin/comments/:id` — Remove admin comments. ([source](apps/api/src/routes/admin.ts)).
 - `POST /api/admin/communications` — Create or submit admin communications. ([source](apps/api/src/routes/admin.ts)).
+- `GET /api/admin/communications/announcements` — Read or list communications announcements. ([source](apps/api/src/routes/admin.ts)).
 - `POST /api/admin/communications/broadcast` — Create or submit communications broadcast. ([source](apps/api/src/routes/admin.ts)).
 - `GET /api/admin/communications/broadcast/:jobId` — Read or list communications broadcast. ([source](apps/api/src/routes/admin.ts)).
 - `POST /api/admin/communications/direct` — Create or submit communications direct. ([source](apps/api/src/routes/admin.ts)).
@@ -635,9 +663,11 @@ The API application mounts the main router at `/api`; public distribution endpoi
 - `GET /api/admin/posts` — Read or list admin posts. ([source](apps/api/src/routes/admin.ts)).
 - `DELETE /api/admin/posts/:id` — Remove admin posts. ([source](apps/api/src/routes/admin.ts)).
 - `GET /api/admin/posts/:id` — Read or list admin posts. ([source](apps/api/src/routes/admin.ts)).
+- `GET /api/admin/posts/:id/comments` — Read or list posts comments. ([source](apps/api/src/routes/admin.ts)).
 - `GET /api/admin/posts/:id/engagement` — Read or list posts engagement. ([source](apps/api/src/routes/admin.ts)).
 - `POST /api/admin/posts/:id/flag` — Create or submit posts flag. ([source](apps/api/src/routes/admin.ts)).
 - `POST /api/admin/posts/:id/grant-boost` — Create or submit posts grant boost. ([source](apps/api/src/routes/admin.ts)).
+- `PATCH /api/admin/posts/:id/moderation` — Update posts moderation. ([source](apps/api/src/routes/admin.ts)).
 - `PATCH /api/admin/posts/:id/unpublish` — Unpublish content (admin posts :id). ([source](apps/api/src/routes/admin.ts)).
 - `GET /api/admin/pulse` — Read or list admin pulse. ([source](apps/api/src/routes/admin.ts)).
 - `GET /api/admin/referrals` — Read or list admin referrals. ([source](apps/api/src/routes/admin.ts)).
@@ -647,6 +677,7 @@ The API application mounts the main router at `/api`; public distribution endpoi
 - `PATCH /api/admin/reports/:id/resolve` — Resolve a report (admin reports :id). ([source](apps/api/src/routes/admin.ts)).
 - `GET /api/admin/reports/grouped` — Read or list reports grouped. ([source](apps/api/src/routes/admin.ts)).
 - `GET /api/admin/reputation-events` — Read or list admin reputation events. ([source](apps/api/src/routes/admin.ts)).
+- `GET /api/admin/rewards` — Read or list admin rewards. ([source](apps/api/src/routes/admin.ts)).
 - `GET /api/admin/rules` — Read or list admin rules. ([source](apps/api/src/routes/admin.ts)).
 - `POST /api/admin/rules` — Create or submit admin rules. ([source](apps/api/src/routes/admin.ts)).
 - `DELETE /api/admin/rules/:id` — Remove admin rules. ([source](apps/api/src/routes/admin.ts)).
@@ -821,8 +852,6 @@ Every PostgreSQL table exported from the current Drizzle schema index is listed 
 | `translation_cache` | Cached machine translations. | [schema](packages/utils/db/src/schema/translationCache.ts) |
 | `series_follows` | Stores series follows data for the associated feature. | [schema](packages/utils/db/src/schema/series.ts) |
 | `series` | Ordered collections of posts authored as a series. | [schema](packages/utils/db/src/schema/series.ts) |
-| `collection_posts` | Post membership and ordering within collections. | [schema](packages/utils/db/src/schema/collections.ts) |
-| `collections` | User-curated post collections. | [schema](packages/utils/db/src/schema/collections.ts) |
 | `income_logs` | Creator income and payout ledger events. | [schema](packages/utils/db/src/schema/incomeLogs.ts) |
 | `post_versions` | Historical post content revisions. | [schema](packages/utils/db/src/schema/postVersions.ts) |
 | `reading_progress` | Per-user progress through posts. | [schema](packages/utils/db/src/schema/readingProgress.ts) |
@@ -843,8 +872,6 @@ Every PostgreSQL table exported from the current Drizzle schema index is listed 
 | `magic_link_tokens` | One-time passwordless login tokens. | [schema](packages/utils/db/src/schema/auth.ts) |
 | `oauth_accounts` | External OAuth identities linked to user accounts. | [schema](packages/utils/db/src/schema/auth.ts) |
 | `passkeys` | WebAuthn credentials registered to user accounts. | [schema](packages/utils/db/src/schema/auth.ts) |
-| `challenge_submissions` | User submissions to writing challenges. | [schema](packages/utils/db/src/schema/challenges.ts) |
-| `challenges` | Writing challenge definitions and schedules. | [schema](packages/utils/db/src/schema/challenges.ts) |
 | `boost_requests` | Paid or moderated post promotion requests and payment state. | [schema](packages/utils/db/src/schema/boostRequests.ts) |
 | `commission_requests` | Commission requests and fulfillment status. | [schema](packages/utils/db/src/schema/creatorEconomy.ts) |
 | `creator_availability` | Creator availability and open-to-work status. | [schema](packages/utils/db/src/schema/creatorEconomy.ts) |
@@ -867,6 +894,9 @@ Every PostgreSQL table exported from the current Drizzle schema index is listed 
 | `profile_views` | Profile-view events and viewer attribution. | [schema](packages/utils/db/src/schema/profileViews.ts) |
 | `muted_users` | Per-user muted-account relationships. | [schema](packages/utils/db/src/schema/mutedUsers.ts) |
 | `spam_review_flags` | Spam-detection findings awaiting or recording review. | [schema](packages/utils/db/src/schema/spamReview.ts) |
+| `coin_ledger` | Stores coin ledger data for the associated feature. | [schema](packages/utils/db/src/schema/coinLedger.ts) |
+| `ad_campaigns` | Stores ad campaigns data for the associated feature. | [schema](packages/utils/db/src/schema/adCampaigns.ts) |
+| `ad_events` | Stores ad events data for the associated feature. | [schema](packages/utils/db/src/schema/adCampaigns.ts) |
 
 ## Refreshing this snapshot
 

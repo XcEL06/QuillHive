@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, real, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, numeric, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 import { jobsTable } from "./jobs";
 
@@ -7,7 +7,7 @@ export const opportunityApplicationsTable = pgTable("opportunity_applications", 
   jobId: integer("job_id").notNull().references(() => jobsTable.id),
   applicantId: integer("applicant_id").notNull().references(() => usersTable.id),
   message: text("message"),
-  proposedBudget: real("proposed_budget"),
+  proposedBudget: numeric("proposed_budget", { precision: 14, scale: 2, mode: "number" }),
   proposedCurrency: text("proposed_currency").notNull().default("USD"),
   status: text("status").notNull().default("pending"),
   completionRequestedById: integer("completion_requested_by_id").references(() => usersTable.id),

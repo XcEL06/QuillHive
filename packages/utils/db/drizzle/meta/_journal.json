@@ -19,7 +19,7 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1757310400000,
+      "when": 1788821600000,
       "tag": "0002_message_receipts",
       "breakpoints": true
     },
@@ -47,309 +47,372 @@
     {
       "idx": 6,
       "version": "7",
+      "when": 1789430000000,
+      "tag": "0006_remove_notification_priority",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
       "when": 1789824000000,
       "tag": "0007_username_change_cooldown",
       "breakpoints": true
     },
     {
-      "idx": 7,
+      "idx": 8,
       "version": "7",
       "when": 1789996800000,
       "tag": "0008_admin_granted_boosts",
       "breakpoints": true
     },
     {
-      "idx": 8,
+      "idx": 9,
       "version": "7",
       "when": 1790073600000,
       "tag": "0009_reading_time",
       "breakpoints": true
     },
     {
-      "idx": 9,
+      "idx": 10,
       "version": "7",
       "when": 1790160000000,
       "tag": "0010_group_like_notifications",
       "breakpoints": true
     },
     {
-      "idx": 10,
+      "idx": 11,
       "version": "7",
       "when": 1790246400000,
       "tag": "0011_muted_users",
       "breakpoints": true
     },
     {
-      "idx": 11,
+      "idx": 12,
       "version": "7",
       "when": 1790332800000,
       "tag": "0012_job_scam_review",
       "breakpoints": true
     },
     {
-      "idx": 12,
+      "idx": 13,
       "version": "7",
       "when": 1790332800001,
       "tag": "0013_signup_abuse_tracking",
       "breakpoints": true
     },
     {
-      "idx": 13,
+      "idx": 14,
       "version": "7",
       "when": 1790332800002,
       "tag": "0014_posts_runtime_columns",
       "breakpoints": true
     },
     {
-      "idx": 14,
+      "idx": 15,
       "version": "7",
       "when": 1790332800003,
       "tag": "0015_users_schema_alignment",
       "breakpoints": true
     },
     {
-      "idx": 15,
+      "idx": 16,
       "version": "7",
       "when": 1790332800004,
       "tag": "0016_groups_jobs_schema_alignment",
       "breakpoints": true
     },
     {
-      "idx": 16,
+      "idx": 17,
       "version": "7",
       "when": 1790332800005,
       "tag": "0017_trust_score_zero_defaults",
       "breakpoints": true
     },
     {
-      "idx": 17,
+      "idx": 18,
       "version": "7",
       "when": 1790332800006,
+      "tag": "0018_opportunity_applications_and_payment_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1790332800007,
       "tag": "0019_unique_post_likes",
       "breakpoints": true
     },
     {
-      "idx": 18,
+      "idx": 20,
       "version": "7",
       "when": 1790812800000,
       "tag": "0020_spark_visibility",
       "breakpoints": true
     },
     {
-      "idx": 19,
+      "idx": 21,
+      "version": "7",
+      "when": 1790900000000,
+      "tag": "0021_groups_community_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
       "version": "7",
       "when": 1791072000000,
       "tag": "0022_group_post_comments",
       "breakpoints": true
     },
     {
-      "idx": 20,
+      "idx": 23,
       "version": "7",
       "when": 1791075600000,
       "tag": "0023_group_moderation",
       "breakpoints": true
     },
     {
-      "idx": 21,
+      "idx": 24,
       "version": "7",
       "when": 1791075600001,
       "tag": "0024_group_privacy_invites",
       "breakpoints": true
     },
     {
-      "idx": 22,
+      "idx": 25,
       "version": "7",
       "when": 1791289472053,
       "tag": "0025_spam_review_flags",
       "breakpoints": true
     },
     {
-      "idx": 23,
+      "idx": 26,
       "version": "7",
       "when": 1791292500000,
       "tag": "0026_public_ids",
       "breakpoints": true
     },
     {
-      "idx": 24,
+      "idx": 27,
       "version": "7",
       "when": 1791378900000,
       "tag": "0027_collection_visibility",
       "breakpoints": true
     },
     {
-      "idx": 25,
+      "idx": 28,
       "version": "7",
       "when": 1791465300000,
       "tag": "0028_post_external_url",
       "breakpoints": true
     },
     {
-      "idx": 26,
+      "idx": 29,
       "version": "7",
       "when": 1791465300001,
       "tag": "0029_login_email_challenges",
       "breakpoints": true
     },
     {
-      "idx": 27,
+      "idx": 30,
       "version": "7",
       "when": 1791533696566,
       "tag": "0030_post_edited_count",
       "breakpoints": true
     },
     {
-      "idx": 28,
+      "idx": 31,
       "version": "7",
       "when": 1791893863799,
       "tag": "0031_email_send_guards",
       "breakpoints": true
     },
     {
-      "idx": 29,
+      "idx": 32,
       "version": "7",
       "when": 1791966500000,
       "tag": "0032_message_requests",
       "breakpoints": true
     },
     {
-      "idx": 30,
+      "idx": 33,
       "version": "7",
       "when": 1791966500001,
       "tag": "0033_nullable_deleted_service_listing_references",
       "breakpoints": true
     },
     {
-      "idx": 31,
+      "idx": 34,
       "version": "7",
       "when": 1791966500002,
       "tag": "0034_nullable_commission_service_listing_reference",
       "breakpoints": true
     },
     {
-      "idx": 32,
+      "idx": 35,
       "version": "7",
       "when": 1791970000000,
       "tag": "0035_notification_deep_links",
       "breakpoints": true
     },
     {
-      "idx": 33,
+      "idx": 36,
+      "version": "7",
+      "when": 1792050000000,
+      "tag": "0036_birthday_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
       "version": "7",
       "when": 1792137600000,
       "tag": "0037_group_reputation_gates",
       "breakpoints": true
     },
     {
-      "idx": 34,
+      "idx": 38,
       "version": "7",
       "when": 1792224000000,
       "tag": "0038_verified_portfolios_opportunity_rooms",
       "breakpoints": true
     },
     {
-      "idx": 35,
+      "idx": 39,
       "version": "7",
       "when": 1792310400000,
       "tag": "0039_messaging_trust_appeals",
       "breakpoints": true
     },
     {
-      "idx": 36,
+      "idx": 40,
       "version": "7",
       "when": 1792310400001,
       "tag": "0040_unique_post_reposts",
       "breakpoints": true
     },
     {
-      "idx": 37,
+      "idx": 41,
       "version": "7",
       "when": 1792310400002,
       "tag": "0041_post_interaction_controls",
       "breakpoints": true
     },
     {
-      "idx": 38,
+      "idx": 42,
       "version": "7",
       "when": 1792310400003,
       "tag": "0042_post_archiving",
       "breakpoints": true
     },
     {
-      "idx": 39,
+      "idx": 43,
       "version": "7",
       "when": 1792310400004,
       "tag": "0043_job_fee_details",
       "breakpoints": true
     },
     {
-      "idx": 40,
+      "idx": 44,
       "version": "7",
       "when": 1792310400005,
       "tag": "0044_profile_null_contracts",
       "breakpoints": true
     },
     {
-      "idx": 41,
+      "idx": 45,
       "version": "7",
       "when": 1792310400006,
       "tag": "0045_temporary_account_restrictions",
       "breakpoints": true
     },
     {
-      "idx": 42,
+      "idx": 46,
       "version": "7",
       "when": 1792310400007,
       "tag": "0046_referral_coin_rewards",
       "breakpoints": true
     },
     {
-      "idx": 43,
+      "idx": 47,
       "version": "7",
       "when": 1792310400008,
       "tag": "0047_remove_creator_mode",
       "breakpoints": true
     },
     {
-      "idx": 44,
+      "idx": 48,
       "version": "7",
       "when": 1797690900000,
       "tag": "0048_admin_post_moderation",
       "breakpoints": true
     },
     {
-      "idx": 45,
+      "idx": 49,
       "version": "7",
       "when": 1797690900001,
       "tag": "0049_ad_campaigns",
       "breakpoints": true
     },
     {
-      "idx": 46,
+      "idx": 50,
       "version": "7",
       "when": 1797690900002,
       "tag": "0050_notification_system_actor",
       "breakpoints": true
     },
     {
-      "idx": 47,
+      "idx": 51,
       "version": "7",
       "when": 1797690900003,
       "tag": "0051_notification_prefs_column",
       "breakpoints": true
     },
     {
-      "idx": 48,
+      "idx": 52,
       "version": "7",
       "when": 1797690900004,
       "tag": "0052_like_reaction_type",
       "breakpoints": true
     },
     {
-      "idx": 49,
+      "idx": 53,
       "version": "7",
       "when": 1797690900005,
       "tag": "0053_spark_background",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797690900006,
+      "tag": "0054_schema_repair_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797690900007,
+      "tag": "0055_money_columns_numeric",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797690900008,
+      "tag": "0056_users_is_ai",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797690900009,
+      "tag": "0057_drop_challenges_collections",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797690900010,
+      "tag": "0058_money_workspace_payments",
       "breakpoints": true
     }
   ]

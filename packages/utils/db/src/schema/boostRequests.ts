@@ -22,6 +22,8 @@ export const boostRequestsTable = pgTable("boost_requests", {
   flwTxRef: text("flw_tx_ref"),
   flwTransactionId: text("flw_transaction_id"),
   paidAmountCents: integer("paid_amount_cents"),
+  refundCreditCents: integer("refund_credit_cents").notNull().default(0),
+  refundStatus: text("refund_status"), // null | credit_owed | refunded
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => ({
   transactionRefUnique: uniqueIndex("boost_requests_flw_tx_ref_unique").on(t.flwTxRef),

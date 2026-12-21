@@ -1,3 +1,5 @@
+> **SUPERSEDED (2026-12-21):** this August 2026 audit predates the December 2026 audit and fix pass; most findings were fixed or changed since. Kept for history only — do not act on it without re-verifying against current code.
+
 # QuillHive Code Quality Audit Report
 **Date:** 2026-08-31  
 **Status:** ⚠️ CRITICAL & HIGH PRIORITY ISSUES FOUND

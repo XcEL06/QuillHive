@@ -2,8 +2,10 @@ import express from "express";
 
 const app = express();
 const PORT = process.env.PORT || 3001;
-const API_URL = process.env.API_URL || "http://localhost:9000";
-const APP_URL = process.env.APP_URL || "http://localhost:5000";
+const API_URL = (process.env.API_URL || "http://localhost:9000").replace(/\/$/, "");
+// Canonical public origin. Never default to localhost: canonical/OG/sitemap
+// URLs built from APP_URL would point search engines at a dead address.
+const APP_URL = (process.env.APP_URL || "https://quillhive.pages.dev").replace(/\/$/, "");
 const LOGO_URL = "https://quillhive.pages.dev/logo.png";
 
 function escapeHtml(str) {
@@ -18,7 +20,7 @@ function escapeHtml(str) {
 function htmlPage({ title, description, ogImage, ogUrl, ogType = "website", extra = "" }) {
   const safeTitle = escapeHtml(title);
   const safeDesc = escapeHtml(description);
-  const safeImg = escapeHtml(ogImage || LOGO_URL);
+  const safeImg = escapeHtml(/^https?:\/\//i.test(ogImage || "") ? ogImage : LOGO_URL);
   const safeUrl = escapeHtml(ogUrl || APP_URL);
   return `<!DOCTYPE html>
 <html lang="en">
@@ -62,7 +64,11 @@ app.get("/robots.txt", (_req, res) => {
   );
 });
 
+let sitemapCache = { at: 0, body: "" };
 app.get("/sitemap.xml", async (_req, res) => {
+  if (Date.now() - sitemapCache.at < 10 * 60_000 && sitemapCache.body) {
+    return res.type("application/xml").set("Cache-Control", "public, max-age=600").send(sitemapCache.body);
+  }
   const base = [
     { url: APP_URL, freq: "daily", priority: "1.0" },
     { url: `${APP_URL}/explore`, freq: "hourly", priority: "0.9" },
@@ -83,13 +89,13 @@ app.get("/sitemap.xml", async (_req, res) => {
     }),
   ];
 
-  res.type("application/xml").send(
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlEntries.join("\n")}\n</urlset>`
-  );
+  const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlEntries.join("\n")}\n</urlset>`;
+  sitemapCache = { at: Date.now(), body };
+  res.type("application/xml").set("Cache-Control", "public, max-age=600").send(body);
 });
 
 app.get("/p/:id", async (req, res) => {
-  const post = await fetchJson(`${API_URL}/api/posts/${req.params.id}`);
+  const post = await fetchJson(`${API_URL}/api/posts/${encodeURIComponent(req.params.id)}`);
   if (!post) {
     return res.status(404).send(htmlPage({
       title: "Post - QuillHive",
@@ -112,7 +118,7 @@ app.get("/p/:id", async (req, res) => {
 });
 
 app.get("/u/:username", async (req, res) => {
-  const profile = await fetchJson(`${API_URL}/api/users/${req.params.username}`);
+  const profile = await fetchJson(`${API_URL}/api/users/${encodeURIComponent(req.params.username)}`);
   if (!profile) {
     return res.status(404).send(htmlPage({
       title: "Profile - QuillHive",
@@ -130,7 +136,7 @@ app.get("/u/:username", async (req, res) => {
 
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
 
-const OWNER_EMAIL = process.env.OWNER_EMAIL || "support@quillhive.app";
+const OWNER_EMAIL = process.env.OWNER_EMAIL || "";
 
 function landingPageHtml() {
   const year = new Date().getFullYear();
@@ -198,7 +204,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center}
 <section class="hero">
   <div class="badge">Now in early access</div>
   <h1>Where work speaks.</h1>
-  <p class="hero-sub">Followers can be bought. A streak can't. QuillHive ranks you by what you actually show up and do — not who you know, not who you paid. For the writer, designer, and developer who's talented and still invisible everywhere else.</p>
+  <p class="hero-sub">Followers can be bought. A streak can't. QuillHive ranks you by what you actually show up and do — not who you know, not who you paid. For the writer, designer, developer, photographer, musician, entrepreneur, educator or student who's talented and still invisible everywhere else.</p>
   <p class="hero-tagline">"Your quill is your voice. Your hive is where it grows." — free to join, always.</p>
   <div class="hero-actions">
     <a href="${APP_URL}/register" class="btn btn-primary btn-lg">Start building proof — join free</a>
@@ -208,7 +214,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center}
 <section class="features">
   <p class="features-label">What makes QuillHive different</p>
   <div class="features-grid">
-    <div class="feature-card"><div class="feature-icon">🏆</div><div class="feature-title">You can't fake a Trust Score</div><div class="feature-desc">We don't rank you by likes or connections. Your score is built from your writing streak, how consistently you show up, and how many Workspace jobs you've actually finished. It's not a popularity contest. It's a track record.</div></div>
+    <div class="feature-card"><div class="feature-icon">🏆</div><div class="feature-title">You can't fake a Trust Score</div><div class="feature-desc">We don't rank you by likes or connections. Your score is built from your consistency streak, how consistently you show up, and how many Workspace jobs you've actually finished. It's not a popularity contest. It's a track record.</div></div>
     <div class="feature-card"><div class="feature-icon">🔍</div><div class="feature-title">We show what actually happened</div><div class="feature-desc">Instead of a like count, we show completion — how many people actually finished reading, not how many double-tapped. Serious readers and serious clients don't care about likes. Neither do we.</div></div>
     <div class="feature-card"><div class="feature-icon">📈</div><div class="feature-title">Fair discovery, on purpose</div><div class="feature-desc">Our feed doesn't just push whoever already has the biggest following. We deliberately surface high-trust, low-follower creators doing real work. QuillHive is built to find you before you blow up — not after.</div></div>
   </div>
@@ -225,7 +231,7 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center}
     <a href="${APP_URL}/terms">Terms</a>
     <a href="${APP_URL}/privacy">Privacy</a>
     <a href="${APP_URL}/content-policy">Content Policy</a>
-    <a href="mailto:${OWNER_EMAIL}">Contact</a>
+    ${OWNER_EMAIL ? `<a href="mailto:${escapeHtml(OWNER_EMAIL)}">Contact</a>` : ""}
   </div>
   <p class="footer-copy">&copy; ${year} QuillHive. All rights reserved.</p>
 </footer>

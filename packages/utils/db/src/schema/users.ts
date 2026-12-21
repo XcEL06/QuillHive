@@ -56,6 +56,8 @@ export const usersTable = pgTable("users", {
   reachMultiplier: real("reach_multiplier").notNull().default(1.0),
   isPremium: boolean("is_premium").notNull().default(false),
   isOfficialAccount: boolean("is_official_account").notNull().default(false),
+  /** True for AI-network persona accounts (also identifiable by the reserved @ai-agents.invalid email domain). */
+  isAi: boolean("is_ai").notNull().default(false),
   hireMeEnabled: boolean("hire_me_enabled").notNull().default(false),
   emailDigestEnabled: boolean("email_digest_enabled").notNull().default(true),
   lastWeeklyDigestAt: timestamp("last_weekly_digest_at"),

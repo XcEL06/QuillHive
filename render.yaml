@@ -1,0 +1,32 @@
+# Render Blueprint — MUST live at the repository root (Render only reads
+# render.yaml from the root; the previous copy under apps/api/ was ignored).
+# Canonical deployment: API on Render (this file), web on Cloudflare Pages
+# (https://quillhive.pages.dev). See DEPLOY.md.
+services:
+  - type: web
+    name: quillhive-api
+    runtime: node
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @workspace/api-server build
+    # Migrations run before the new API starts. Never `drizzle-kit push` here:
+    # push diffs/drops live objects with no review or migration record.
+    startCommand: pnpm --filter @workspace/db db:migrate && node apps/api/dist/index.mjs
+    healthCheckPath: /api/healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_URL
+        value: https://quillhive.pages.dev
+      # Set the rest in the Render dashboard (see apps/api/.env.example):
+      # DATABASE_URL, JWT_SECRET, Cloudinary trio (or UPLOADS_DIR), payment,
+      # email, AI-network and provider keys as needed.
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

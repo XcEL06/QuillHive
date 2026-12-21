@@ -9,11 +9,13 @@
   },
   "scripts": {
     "build": "tsc --build",
-    "push": "drizzle-kit push --config ./drizzle.config.ts",
-    "push-force": "drizzle-kit push --force --config ./drizzle.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:check-migrations": "node scripts/check-migration-coverage.mjs",
     "db:generate": "drizzle-kit generate --config ./drizzle.config.ts",
-    "db:migrate": "drizzle-kit migrate --config ./drizzle.config.ts",
-    "db:push": "drizzle-kit push --config ./drizzle.config.ts",
+    "db:push": "node scripts/guard-push.mjs && drizzle-kit push --config ./drizzle.config.ts",
+    "push": "node scripts/guard-push.mjs && drizzle-kit push --config ./drizzle.config.ts",
+    "push-force": "node scripts/guard-push.mjs && drizzle-kit push --force --config ./drizzle.config.ts",
     "db:studio": "drizzle-kit studio --config ./drizzle.config.ts"
   },
   "dependencies": {
