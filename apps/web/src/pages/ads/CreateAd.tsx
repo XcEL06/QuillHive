@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useT } from '@/lib/i18n';
 import { Loader2, Megaphone, Pause, Play } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
@@ -72,6 +73,7 @@ const labelClass = "block text-sm font-medium mb-1";
  * Separate from Boost (which promotes an existing post to your audience).
  */
 export default function CreateAd() {
+  const t = useT();
   const { toast } = useToast();
   const [headline, setHeadline] = useState("");
   const [body, setBody] = useState("");
@@ -225,7 +227,7 @@ export default function CreateAd() {
     <AppLayout>
       <div className="mx-auto max-w-2xl px-4 py-6">
         <h1 className="flex items-center gap-2 text-2xl font-serif font-bold">
-          <Megaphone className="h-6 w-6 text-primary" /> Create Ad
+          <Megaphone className="h-6 w-6 text-primary" /> {t('nav.createAd', 'Create Ad')}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Run a dedicated sponsored post in other users&apos; feeds, clearly labeled
@@ -350,7 +352,7 @@ export default function CreateAd() {
         </form>
 
         <section className="mt-8" aria-label="My ads">
-          <h2 className="text-lg font-semibold">My Ads</h2>
+          <h2 className="text-lg font-semibold">{t('createAd.myAds', 'My Ads')}</h2>
           {campaigns.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">No ad campaigns yet.</p>
           ) : (

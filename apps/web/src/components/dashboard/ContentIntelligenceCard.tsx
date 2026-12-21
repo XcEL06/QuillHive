@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Brain, Clock, Flame, Lightbulb, PenLine, TrendingUp, Zap } from "lucide-react";
-import { getStoredToken } from "@/lib/api";
+import { getStoredToken, apiFetch } from "@/lib/api";
 
 interface ContentType {
   type: string;
@@ -101,7 +101,7 @@ export function ContentIntelligenceCard() {
 
   useEffect(() => {
     const token = getStoredToken();
-    fetch("/api/analytics/content-intelligence", {
+    apiFetch("/api/analytics/content-intelligence", {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(r => r.ok ? r.json() : null)
@@ -133,7 +133,7 @@ export function ContentIntelligenceCard() {
       <CardHeader className="pb-3">
         <CardTitle className="text-base font-semibold flex items-center gap-2">
           <Brain className="w-4 h-4 text-violet-500" /> Performance Insights
-          <Badge variant="secondary" className="ml-auto text-[10px] font-medium">AI-powered</Badge>
+          <Badge variant="secondary" className="ms-auto text-[10px] font-medium">AI-powered</Badge>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -185,7 +185,7 @@ export function ContentIntelligenceCard() {
                 const pct = Math.round((ct.avgEngRate / maxEng) * 100);
                 return (
                   <div key={ct.type} className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground w-4 text-right">{i + 1}</span>
+                    <span className="text-xs text-muted-foreground w-4 text-end">{i + 1}</span>
                     <span className="text-xs font-medium capitalize w-16 truncate">
                       {TYPE_EMOJI[ct.type] ?? "✨"} {ct.type}
                     </span>
@@ -195,7 +195,7 @@ export function ContentIntelligenceCard() {
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <span className="text-[10px] text-muted-foreground w-12 text-right tabular-nums">
+                    <span className="text-[10px] text-muted-foreground w-12 text-end tabular-nums">
                       {ct.avgEngRate}% eng
                     </span>
                   </div>

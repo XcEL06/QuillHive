@@ -6,10 +6,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import {
-  ShieldCheck, Plus, Trash2, DollarSign, CheckCircle2,
-  FileText, Users, Sparkles, Copy, Check, Lock
+  Plus, Trash2, DollarSign,
+  FileText, Users, Sparkles, Copy, Check
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { apiFetch } from '@/lib/api';
 
 interface Milestone {
   id: string;
@@ -43,7 +44,8 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
     { id: uid(), title: 'Discovery & Brief', description: 'Scope alignment, reference gathering, project kick-off', amount: '' },
     { id: uid(), title: 'Delivery',          description: 'Completed deliverable submitted for review',              amount: '' },
   ]);
-  const [escrowConfirmed, setEscrowConfirmed] = useState(false);
+  const [draftId, setDraftId] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const addMilestone = () =>
@@ -85,13 +87,47 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
     lines.push(
       ``,
       `PAYMENT TERMS`,
-      `  Funds held in simulated escrow until milestone approval.`,
+      `  QuillHive does not hold escrow for this draft; payment is arranged directly between the parties.`,
       `  Standard processor fee (≈2.9% + $0.30) applied at payout.`,
       `  Zero platform commission by QuillHive.`,
       ``,
       `Generated ${new Date().toLocaleDateString()} via QuillHive Smart Project Draft`
     );
     return lines.join('\n');
+  };
+
+  const saveDraft = async () => {
+    setSaving(true);
+    try {
+      const body = JSON.stringify({
+        title: projectTitle,
+        currency,
+        totalBudget: totalVal || null,
+        milestones: milestones.map(m => ({
+          title: m.title,
+          description: m.description,
+          amount: m.amount ? Number(m.amount) : null,
+        })),
+        collaborators,
+      });
+      const res = await apiFetch(
+        draftId ? `/api/collaboration/project-drafts/${draftId}` : "/api/collaboration/project-drafts",
+        { method: draftId ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body },
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? "Could not save draft");
+      if (data?.draft?.id) setDraftId(data.draft.id);
+      toast({ title: "Draft saved" });
+      onOpenChange(false);
+    } catch (error) {
+      toast({
+        title: "Could not save draft",
+        description: error instanceof Error ? error.message : undefined,
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const copyContract = () => {
@@ -113,7 +149,7 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
             <div>
               <DialogTitle className="text-lg font-bold">Smart Project Draft</DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Simulated escrow structure
+                Milestones and fee split — saved to your account
               </DialogDescription>
             </div>
           </div>
@@ -242,38 +278,13 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
             )}
           </div>
 
-          {/* Simulated Escrow Status */}
-          <div className={`rounded-2xl border p-4 transition-all ${escrowConfirmed ? 'border-emerald-500/40 bg-emerald-500/8' : 'border-border/60 bg-card'}`}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all ${escrowConfirmed ? 'bg-emerald-500' : 'bg-muted'}`}>
-                  {escrowConfirmed
-                    ? <CheckCircle2 className="w-5 h-5 text-white" />
-                    : <Lock className="w-5 h-5 text-muted-foreground" />
-                  }
-                </div>
-                <div>
-                  <p className={`text-sm font-semibold ${escrowConfirmed ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
-                    {escrowConfirmed ? 'Simulated Escrow Deposited ✓' : 'Simulated Escrow'}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {escrowConfirmed
-                      ? 'Funds confirmed. Release on milestone approval.'
-                      : 'Confirm to mark funds as held pending deliverables.'}
-                  </p>
-                </div>
-              </div>
-              {!escrowConfirmed && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setEscrowConfirmed(true)}
-                  className="rounded-xl text-xs h-8 min-w-[44px]"
-                >
-                  Confirm
-                </Button>
-              )}
-            </div>
+          <div className="rounded-2xl border border-border/60 bg-card p-4">
+            <p className="text-sm font-semibold">No escrow is held</p>
+            <p className="text-xs text-muted-foreground">
+              This draft records milestones and the fee split only. QuillHive does not
+              collect or hold payment for it — arrange payment directly, or use a paid
+              service listing in Workspace where earnings are held pending completion.
+            </p>
           </div>
 
           <p className="text-xs text-muted-foreground border-t border-border pt-3 mt-3">
@@ -293,10 +304,11 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
             </Button>
             <Button
               type="button"
-              onClick={() => onOpenChange(false)}
+              onClick={() => void saveDraft()}
+              disabled={saving}
               className="flex-1 h-11 rounded-xl text-sm"
             >
-              Save Draft
+              {saving ? "Saving…" : "Save Draft"}
             </Button>
           </div>
         </div>

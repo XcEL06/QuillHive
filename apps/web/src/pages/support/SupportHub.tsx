@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api";
 import { Timestamp } from '@/lib/postTimestamp';
 import { AppLayout } from "@/components/layout/AppLayout";
+import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import toast from "react-hot-toast";
 
 export default function SupportHub() {
+  const t = useT();
   const [tickets, setTickets] = useState<any[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<any | null>(null);
   const [ticketMessages, setTicketMessages] = useState<any[]>([]);
@@ -29,14 +32,14 @@ export default function SupportHub() {
   };
 
   const loadTickets = async () => {
-    const res = await fetch("/api/support/tickets", { headers: authHeaders() });
+    const res = await apiFetch("/api/support/tickets", { headers: authHeaders() });
     const data = await res.json();
     if (res.ok) setTickets(data.tickets || []);
   };
 
   useEffect(() => {
     loadTickets();
-    fetch("/api/support/safety", { headers: authHeaders() })
+    apiFetch("/api/support/safety", { headers: authHeaders() })
       .then(res => res.json())
       .then(data => {
         setMutedWords((data.mutedWords || []).join(", "));
@@ -46,7 +49,7 @@ export default function SupportHub() {
   }, []);
 
   const createTicket = async () => {
-    const res = await fetch("/api/support/tickets", {
+    const res = await apiFetch("/api/support/tickets", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ subject, message, category, severity }),
@@ -63,7 +66,7 @@ export default function SupportHub() {
   };
 
   const openTicket = async (ticket: any) => {
-    const res = await fetch(`/api/support/tickets/${ticket.id}/messages`, { headers: authHeaders() });
+    const res = await apiFetch(`/api/support/tickets/${ticket.id}/messages`, { headers: authHeaders() });
     const data = await res.json();
     if (!res.ok) { toast.error(data.error || "Could not load ticket"); return; }
     setSelectedTicket(data.ticket);
@@ -74,7 +77,7 @@ export default function SupportHub() {
     if (!selectedTicket || !ticketReply.trim()) return;
     setSendingReply(true);
     try {
-      const res = await fetch(`/api/support/tickets/${selectedTicket.id}/message`, {
+      const res = await apiFetch(`/api/support/tickets/${selectedTicket.id}/message`, {
         method: "POST",
         headers: authHeaders(),
         body: JSON.stringify({ message: ticketReply.trim() }),
@@ -90,7 +93,7 @@ export default function SupportHub() {
   };
 
   const saveSafety = async () => {
-    const res = await fetch("/api/support/safety", {
+    const res = await apiFetch("/api/support/safety", {
       method: "PUT",
       headers: authHeaders(),
       body: JSON.stringify({
@@ -106,18 +109,19 @@ export default function SupportHub() {
     <AppLayout>
       <div className="max-w-5xl mx-auto px-4 md:px-0 space-y-6">
         <div>
-          <h1 className="text-3xl font-serif font-bold">Support Hub</h1>
-          <p className="text-muted-foreground">Get help, report issues, and manage safety preferences.</p>
+          <h1 className="text-3xl font-serif font-bold">{t("support.title", "Support Hub")}</h1>
+          <p className="text-muted-foreground">{t("support.subtitle", "Get help, report issues, and manage safety preferences.")}</p>
         </div>
         <div className="grid lg:grid-cols-2 gap-6">
           <Card className="rounded-2xl">
             <CardHeader>
               <CardTitle>Create ticket</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent>
+              <form className="space-y-4" onSubmit={event => { event.preventDefault(); if (subject && message) void createTicket(); }}>
               <div>
-                <Label>Subject</Label>
-                <Input className="rounded-xl mt-1.5" value={subject} onChange={e => setSubject(e.target.value)} />
+                <Label htmlFor="support-subject">Subject</Label>
+                <Input id="support-subject" className="rounded-xl mt-1.5" value={subject} onChange={e => setSubject(e.target.value)} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -150,7 +154,8 @@ export default function SupportHub() {
                 <Label>Message</Label>
                 <Textarea className="rounded-xl mt-1.5 min-h-32" value={message} onChange={e => setMessage(e.target.value)} />
               </div>
-              <Button className="rounded-xl" onClick={createTicket} disabled={!subject || !message}>Submit Ticket</Button>
+              <Button type="submit" className="rounded-xl" disabled={!subject || !message}>Submit Ticket</Button>
+              </form>
             </CardContent>
           </Card>
           <Card className="rounded-2xl">
@@ -184,7 +189,7 @@ export default function SupportHub() {
           <CardContent className="space-y-3">
             {tickets.length === 0 && <p className="text-sm text-muted-foreground">No support tickets yet.</p>}
             {tickets.map(ticket => (
-              <button key={ticket.id} onClick={() => void openTicket(ticket)} className="flex w-full items-center justify-between rounded-xl border border-border/60 p-4 text-left hover:bg-muted/40">
+              <button key={ticket.id} onClick={() => void openTicket(ticket)} className="flex w-full items-center justify-between rounded-xl border border-border/60 p-4 text-start hover:bg-muted/40">
                 <div>
                   <p className="font-medium">{ticket.subject}</p>
                   <p className="text-xs text-muted-foreground">{ticket.category} • <Timestamp value={ticket.createdAt} mode="datetime" /></p>

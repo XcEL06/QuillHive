@@ -6,7 +6,6 @@
     "groups": "Grupos",
     "gallery": "Galeria",
     "dashboard": "Painel",
-    "jobs": "Empregos",
     "messages": "Mensagens",
     "notifications": "Notificações",
     "profile": "Perfil",
@@ -51,9 +50,11 @@
     "creatorMember": "Membro criador",
     "homeAria": "Início do QuillHive",
     "sparks": "Sparks",
-    "challenges": "Desafios",
     "pricing": "Preços e impulso",
-    "motion": "Estúdio Motion"
+    "motion": "Estúdio Motion",
+    "series": "Séries",
+    "carousel": "Carrossel",
+    "accountMenu": "Menu da conta"
   },
   "home": {
     "title": "Início",
@@ -261,7 +262,14 @@
     "verifySuccess": "Seu e-mail está verificado. Redirecionando...",
     "emailVerification": "Verificação de e-mail",
     "requestFailed": "Falha na solicitação",
-    "emailCheckUnavailable": "A verificação de e-mail está temporariamente indisponível. Verificaremos no cadastro."
+    "emailCheckUnavailable": "A verificação de e-mail está temporariamente indisponível. Verificaremos no cadastro.",
+    "twoFactorTitle": "Autenticação de dois fatores",
+    "twoFactorHint": "Digite o código de seis dígitos do seu aplicativo autenticador.",
+    "twoFactorCode": "Código do autenticador",
+    "twoFactorVerify": "Verificar código",
+    "twoFactorFailed": "Esse código não funcionou. Tente novamente.",
+    "signInWithPasskey": "Entrar com uma chave de acesso",
+    "passkeyReregister": "Esta chave foi registada antes de existir verificação. Entre com a sua palavra-passe e volte a adicioná-la em Definições → Segurança."
   },
   "motion": {
     "title": "Motion Studio",
@@ -482,7 +490,7 @@
     "allTopics": "Todos os tópicos",
     "tabContent": "Conteúdo",
     "tabTopics": "Tópicos",
-    "tabCreators": "Criadores",
+    "tabCreators": "Descobrir pessoas",
     "categoryAll": "Todos",
     "categoryStories": "Histórias",
     "categoryPoetry": "Poesia",
@@ -1237,7 +1245,13 @@
     "step2Title": "Escolha seu idioma",
     "step3Title": "Escolha seus interesses",
     "step4Title": "Defina seu avatar",
-    "step5Title": "Tudo pronto!"
+    "step5Title": "Tudo pronto!",
+    "pickInterests": "Escolha seus interesses",
+    "whatBringsYou": "O que traz você ao QuillHive?",
+    "achieve": "O que você quer alcançar aqui?",
+    "skills": "Quais são suas habilidades?",
+    "tellStory": "Conte sua história",
+    "buildNetwork": "Construa sua rede de oportunidades"
   },
   "streak": {
     "dayStreak": "Sequência de {{count}} dias",
@@ -1353,14 +1367,65 @@
     "title": "Espaço de trabalho",
     "subtitle": "Publique quando precisar de alguém. Abra-se a oportunidades quando quiser ser encontrado. Candidate-se quando puder ajudar.",
     "safetyTitle": "Mantenha-se seguro no Espaço de trabalho:",
-    "safetyBody": "O QuillHive ajuda você a encontrar oportunidades — não processamos nem retemos pagamentos feitos aqui. Nunca pague para se candidatar. Verifique com quem está trabalhando e denuncie qualquer coisa suspeita.",
     "dismissSafety": "Dispensar aviso de segurança",
     "tabOpportunities": "Oportunidades",
     "tabWorkShort": "Trabalho",
     "tabFindTalent": "Encontrar talentos",
     "tabTalentShort": "Talentos",
     "tabCollaborate": "Colaborar",
-    "tabCollabShort": "Colab"
+    "tabCollabShort": "Colab",
+    "tabServices": "Serviços",
+    "tabServicesShort": "Serviços",
+    "services": {
+      "loadFailed": "Could not load services.",
+      "disabled": "Services and creator payments are currently disabled.",
+      "actionFailed": "Something went wrong",
+      "created": "Service listing created",
+      "commissionSent": "Commission request sent",
+      "availabilitySaved": "Availability saved",
+      "withdrawRequested": "Withdrawal requested",
+      "withdrawNote": "Withdrawals are processed manually by the QuillHive team. You will be notified when yours is approved and paid.",
+      "search": "Pesquisar serviços…",
+      "create": "Oferecer um serviço",
+      "titlePlaceholder": "Service title",
+      "descriptionPlaceholder": "Describe what you deliver (at least 20 characters)",
+      "category": "Category",
+      "price": "Fixed price",
+      "currency": "Currency",
+      "skills": "Skills, comma separated",
+      "publish": "Publicar anúncio",
+      "empty": "Ainda não há serviços.",
+      "negotiable": "Negotiable",
+      "buy": "Comprar agora",
+      "commission": "Solicitar encomenda",
+      "commissionTitle": "Commission title",
+      "commissionBrief": "Brief (at least 20 characters)",
+      "budget": "Budget",
+      "send": "Send request",
+      "mine": "Meus anúncios",
+      "inactive": "Inativo",
+      "active": "Ativo",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "balance": "Saldo do criador",
+      "balanceNote": "Earnings from paid services are held pending while work is in progress and released to your balance when the buyer completes it. Withdrawals are processed manually by the QuillHive team — there is no automatic payout yet.",
+      "noEarnings": "No earnings yet.",
+      "pending": "Pendente",
+      "available": "Disponível",
+      "withdrawable": "Sacável",
+      "amount": "Amount",
+      "method": "Payout method",
+      "bankTransfer": "Bank transfer",
+      "mobileMoney": "Mobile money",
+      "other": "Other",
+      "payoutDetails": "Payout details",
+      "requestWithdraw": "Solicitar saque",
+      "availability": "Your availability & rate",
+      "ratePerHour": "Rate / hour",
+      "hoursPerWeek": "Hours / week",
+      "publicAvailability": "Show publicly",
+      "saveAvailability": "Save availability"
+    }
   },
   "footer": {
     "taglineQuote": "\"Sua pena é sua voz. Sua colmeia é onde ela cresce.\"",
@@ -1723,7 +1788,11 @@
   },
   "notFound": {
     "title": "404 Página não encontrada",
-    "desc": "Você esqueceu de adicionar a página ao roteador?"
+    "desc": "Você esqueceu de adicionar a página ao roteador?",
+    "heading": "Esta página se perdeu",
+    "body": "Não encontramos a página, mas há muito mais para explorar.",
+    "goHome": "Ir para o início",
+    "explore": "Explorar o QuillHive"
   },
   "cookie": {
     "ariaLabel": "Consentimento de cookies",
@@ -1735,5 +1804,65 @@
     "essentialOnly": "Somente essenciais",
     "managePreferences": "Gerenciar preferências",
     "dismiss": "Dispensar"
+  },
+  "feature": {
+    "unavailableTitle": "Este recurso está indisponível no momento",
+    "unavailableBody": "Foi desativado pelos administradores. Volte mais tarde.",
+    "unavailableAction": "Explorar o QuillHive"
+  },
+  "maintenance": {
+    "title": "O QuillHive está temporariamente indisponível",
+    "body": "Estamos fazendo melhorias. Volte em breve.",
+    "adminSignIn": "Administrador? Entrar →"
+  },
+  "network": {
+    "title": "Minha rede",
+    "subtitle": "Acompanhe as pessoas e ideias que moldam sua colmeia.",
+    "followingTitle": "Pessoas que você segue",
+    "followersTitle": "Pessoas que seguem você",
+    "suggestedTitle": "Sugerido para você",
+    "followingEmpty": "Você ainda não segue ninguém.",
+    "followingEmptyHint": "Encontre criadores para construir sua colmeia.",
+    "followersEmpty": "Ninguém segue você ainda.",
+    "followersEmptyHint": "Compartilhe seu trabalho e deixe seu público encontrar você.",
+    "suggestedEmpty": "Sem novas sugestões agora.",
+    "suggestedEmptyHint": "Explore tópicos para descobrir mais pessoas.",
+    "exploreCreators": "Explorar criadores",
+    "exploreTopics": "Explorar tópicos",
+    "shareWork": "Compartilhe seu trabalho",
+    "follow": "Seguir",
+    "unfollow": "Deixar de seguir",
+    "followFailed": "Não foi possível seguir",
+    "unfollowFailed": "Não foi possível deixar de seguir",
+    "loadError": "Não foi possível carregar esta lista.",
+    "loadErrorHint": "Verifique sua conexão e tente novamente.",
+    "showMore": "Mostrar mais ({{count}} restantes)"
+  },
+  "payment": {
+    "complete": "Pagamento concluído",
+    "attention": "O pagamento precisa de atenção",
+    "confirming": "Confirmando pagamento",
+    "returnWorkspace": "Voltar ao espaço de trabalho"
+  },
+  "support": {
+    "title": "Central de suporte",
+    "subtitle": "Obtenha ajuda, relate problemas e gerencie sua segurança."
+  },
+  "pricing": {
+    "title": "Cresça mais rápido no QuillHive",
+    "subtitle": "Impulsione seu conteúdo, alcance mais pessoas e desbloqueie oportunidades. Pague uma vez e sua campanha entra no ar após a verificação.",
+    "boosts": "Impulsos de visibilidade",
+    "howBoosting": "Como funciona o impulso",
+    "spotlight": "Destaque do criador",
+    "workspaceListings": "Listagens do espaço de trabalho",
+    "getInTouch": "Entre em contato"
+  },
+  "createAd": {
+    "myAds": "Meus anúncios"
+  },
+  "chains": {
+    "title": "Correntes",
+    "subtitle": "Threads criativas colaborativas. Adicione seu link. Construam algo juntos.",
+    "newChain": "Nova corrente"
   }
 }

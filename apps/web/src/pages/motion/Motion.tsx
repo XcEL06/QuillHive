@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch } from "@/lib/api";
 import { Link } from 'wouter';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -176,7 +177,7 @@ function MotionShowcaseCard({
         {!isPlaying && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/10 transition-opacity group-hover:bg-black/20">
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/90 text-foreground shadow-lg backdrop-blur">
-              <Play className="ml-1 h-7 w-7 fill-current" />
+              <Play className="ms-1 h-7 w-7 fill-current" />
             </div>
           </div>
         )}
@@ -188,7 +189,7 @@ function MotionShowcaseCard({
               e.stopPropagation();
               setMuted((m) => !m);
             }}
-            className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur transition-colors hover:bg-black/80"
+            className="absolute bottom-3 end-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur transition-colors hover:bg-black/80"
             aria-label={muted ? t('motion.unmute', 'Unmute') : t('motion.mute', 'Mute')}
             data-testid={`mute-${post.id}`}
           >
@@ -237,11 +238,9 @@ function MotionShowcaseCard({
               @{post.author.username} · <Timestamp value={post.createdAt} />
             </span>
           </div>
-          <Link href={`/portfolio/${post.author.username}`}>
-            <Button variant="ghost" size="sm" className="h-8 rounded-lg text-xs">
+          <Button asChild variant="ghost" size="sm" className="h-8 rounded-lg text-xs"><Link href={`/portfolio/${post.author.username}`}>
               {t('motion.portfolio', 'Portfolio')}
-            </Button>
-          </Link>
+            </Link></Button>
         </div>
 
         {post.tags && post.tags.length > 0 && (
@@ -273,16 +272,14 @@ function MotionShowcaseCard({
             <Heart className={`h-4 w-4 ${post.isLiked ? 'fill-red-500 text-red-500' : ''}`} />
             <span className="tabular-nums text-xs">{post.likeCount}</span>
           </Button>
-          <Link href={`/post/${post.id}`}>
-            <Button variant="ghost" size="sm" className="gap-1.5 rounded-lg">
+          <Button asChild variant="ghost" size="sm" className="gap-1.5 rounded-lg"><Link href={`/post/${post.id}`}>
               <MessageCircle className="h-4 w-4" />
               <span className="tabular-nums text-xs">{post.commentCount}</span>
-            </Button>
-          </Link>
+            </Link></Button>
           <Button
             variant="ghost"
             size="sm"
-            className="ml-auto gap-1.5 rounded-lg"
+            className="ms-auto gap-1.5 rounded-lg"
             onClick={handleShare}
           >
             <Share2 className="h-4 w-4" />
@@ -309,9 +306,7 @@ export default function Motion() {
     const params = new URLSearchParams({ limit: "24" });
     if (feed !== "fresh") params.set("feed", feed);
     const url = `/api/feed/motion?${params}`;
-    fetch(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
+    apiFetch(url)
       .then(async (res) => {
         if (!res.ok) throw new Error(`Failed (${res.status})`);
         const data = await res.json();
@@ -389,7 +384,7 @@ export default function Motion() {
       ),
     );
     try {
-      await fetch(`/api/posts/${postId}/like`, {
+      await apiFetch(`/api/posts/${postId}/like`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -416,12 +411,10 @@ export default function Motion() {
                 {t('motion.description', 'Short films, animated essays, video portfolios, and visual storytelling - made by the QuillHive community. Discover work, credit the makers, follow what moves you.')}
               </p>
             </div>
-            <Link href="/motion/upload">
-              <Button className="gap-2 rounded-xl" data-testid="btn-upload-motion">
+            <Button asChild className="gap-2 rounded-xl" data-testid="btn-upload-motion"><Link href="/motion/upload">
                 <Upload className="h-4 w-4" />
                 {t('motion.upload', 'Upload your motion')}
-              </Button>
-            </Link>
+              </Link></Button>
           </div>
         </header>
 
@@ -430,7 +423,7 @@ export default function Motion() {
           <Tabs value={feed} onValueChange={(v) => setFeed(v as MotionFeed)}>
             <TabsList>
               <TabsTrigger value="fresh" data-testid="tab-fresh">
-                <Sparkles className="mr-1.5 h-3.5 w-3.5" /> {t('motion.fresh', 'Fresh')}
+                <Sparkles className="me-1.5 h-3.5 w-3.5" /> {t('motion.fresh', 'Fresh')}
               </TabsTrigger>
               <TabsTrigger value="trending" data-testid="tab-trending">
                 {t('motion.trending', 'Trending')}
@@ -481,12 +474,10 @@ export default function Motion() {
                 <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                   {t('motion.noMotionsDesc', "When creators upload videos to QuillHive, they'll appear here as showcase cards - not addictive scrolls.")}
                 </p>
-                <Link href="/upload" className="mt-4">
-                  <Button className="gap-2 rounded-xl">
+                <Button asChild className="mt-4 gap-2 rounded-xl"><Link href="/upload">
                     <Upload className="h-4 w-4" />
                     {t('motion.beFirst', 'Be the first')}
-                  </Button>
-                </Link>
+                  </Link></Button>
               </div>
             ) : (
               <>
@@ -558,11 +549,9 @@ export default function Motion() {
               <p className="mb-3 text-xs text-muted-foreground">
                 {t('motion.makeYourOwnBody', 'Share a short film, an animated piece, or a visual essay. Add a title, tags, and a short description so readers can find your work.')}
               </p>
-              <Link href="/upload">
-                <Button size="sm" className="w-full gap-1.5 rounded-xl">
+              <Button asChild size="sm" className="w-full gap-1.5 rounded-xl"><Link href="/upload">
                   <Upload className="h-3.5 w-3.5" /> {t('motion.uploadMotion', 'Upload motion')}
-                </Button>
-              </Link>
+                </Link></Button>
             </div>
           </aside>
         </div>

@@ -63,7 +63,7 @@ export function TranslateButton({ postId, sourceText, onTranslated }: Props) {
             <li key={l.code}>
               <button
                 onClick={() => translate(l.code)}
-                className={`w-full text-left rounded-md px-2 py-1.5 text-sm hover:bg-accent ${
+                className={`w-full text-start rounded-md px-2 py-1.5 text-sm hover:bg-accent ${
                   active === l.code ? 'bg-accent font-medium' : ''
                 }`}
               >
@@ -79,7 +79,7 @@ export function TranslateButton({ postId, sourceText, onTranslated }: Props) {
                   onTranslated(null);
                   setOpen(false);
                 }}
-                className="w-full text-left rounded-md px-2 py-1.5 text-sm hover:bg-accent text-muted-foreground"
+                className="w-full text-start rounded-md px-2 py-1.5 text-sm hover:bg-accent text-muted-foreground"
               >
                 Show original
               </button>

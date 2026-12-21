@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import { CheckCircle2, Circle, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useFeature } from '@/lib/features';
@@ -39,7 +39,7 @@ export function ProfileStrengthMeter() {
   useEffect(() => {
     setData(null);
     const token = getStoredToken();
-    fetch('/api/users/me/profile-strength', {
+    apiFetch('/api/users/me/profile-strength', {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(r => r.ok ? r.json() : null)
@@ -133,8 +133,8 @@ export function ProfileStrengthMeter() {
           <summary className="text-xs font-semibold text-muted-foreground uppercase tracking-wider cursor-pointer select-none list-none flex items-center gap-1">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
             {completed.length} completed
-            <ChevronDown className="w-3 h-3 ml-auto group-open:hidden" />
-            <ChevronUp className="w-3 h-3 ml-auto hidden group-open:block" />
+            <ChevronDown className="w-3 h-3 ms-auto group-open:hidden" />
+            <ChevronUp className="w-3 h-3 ms-auto hidden group-open:block" />
           </summary>
           <div className="mt-1.5 space-y-1">
             {completed.map(item => (

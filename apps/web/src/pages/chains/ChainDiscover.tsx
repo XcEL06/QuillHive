@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useT } from '@/lib/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -19,6 +20,7 @@ const CATEGORIES = [
 ];
 
 export default function ChainDiscover() {
+  const t = useT();
   const [category, setCategory] = useState('');
   const [tab, setTab] = useState('recent');
 
@@ -43,17 +45,17 @@ export default function ChainDiscover() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
-              <Link2 className="w-6 h-6 text-primary" /> Chains
+              <Link2 className="w-6 h-6 text-primary" /> {t('chains.title', 'Chains')}
             </h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Collaborative creative threads. Add your link. Build something together.
+              {t('chains.subtitle', 'Collaborative creative threads. Add your link. Build something together.')}
             </p>
           </div>
-          <Link href="/chains/new">
-            <Button className="rounded-xl gap-2 bg-primary hover:bg-primary/90">
-              <Plus className="w-4 h-4" /> New Chain
-            </Button>
-          </Link>
+          <Button asChild className="rounded-xl bg-primary hover:bg-primary/90">
+            <Link href="/chains/new">
+              <Plus className="w-4 h-4" /> {t('chains.newChain', 'New Chain')}
+            </Link>
+          </Button>
         </div>
 
         {/* Filter bar */}
@@ -85,11 +87,9 @@ export default function ChainDiscover() {
 
         {/* My Chains shortcut */}
         <div className="flex gap-2">
-          <Link href="/chains/mine">
-            <Button variant="outline" size="sm" className="rounded-xl text-xs gap-1.5">
+          <Button asChild variant="outline" size="sm" className="rounded-xl text-xs gap-1.5"><Link href="/chains/mine">
               <Link2 className="w-3 h-3" /> My Chains
-            </Button>
-          </Link>
+            </Link></Button>
         </div>
 
         {/* Chain list */}
@@ -106,11 +106,9 @@ export default function ChainDiscover() {
             <p className="text-sm text-muted-foreground mb-5">
               Be the first to start a collaborative chain!
             </p>
-            <Link href="/chains/new">
-              <Button className="rounded-xl gap-2">
+            <Button asChild className="rounded-xl gap-2"><Link href="/chains/new">
                 <Plus className="w-4 h-4" /> Start a Chain
-              </Button>
-            </Link>
+              </Link></Button>
           </div>
         ) : (
           <div className="space-y-4">

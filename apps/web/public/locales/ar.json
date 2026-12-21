@@ -6,7 +6,6 @@
     "groups": "المجموعات",
     "gallery": "المعرض",
     "dashboard": "لوحة التحكم",
-    "jobs": "وظائف",
     "messages": "الرسائل",
     "notifications": "الإشعارات",
     "profile": "الملف الشخصي",
@@ -51,9 +50,11 @@
     "creatorMember": "عضو مبدع",
     "homeAria": "الصفحة الرئيسية لـ QuillHive",
     "sparks": "الشرارات",
-    "challenges": "التحديات",
     "pricing": "الأسعار والتعزيز",
-    "motion": "استوديو موشن"
+    "motion": "استوديو موشن",
+    "series": "السلاسل",
+    "carousel": "الكاروسيل",
+    "accountMenu": "قائمة الحساب"
   },
   "home": {
     "title": "الرئيسية",
@@ -261,7 +262,14 @@
     "verifySuccess": "تم التحقق من بريدك. جارٍ التحويل...",
     "emailVerification": "التحقق من البريد",
     "requestFailed": "فشل الطلب",
-    "emailCheckUnavailable": "فحص البريد غير متاح مؤقتاً. سنتحقق أثناء التسجيل."
+    "emailCheckUnavailable": "فحص البريد غير متاح مؤقتاً. سنتحقق أثناء التسجيل.",
+    "twoFactorTitle": "المصادقة الثنائية",
+    "twoFactorHint": "أدخل الرمز المكون من ستة أرقام من تطبيق المصادقة.",
+    "twoFactorCode": "رمز المصادقة",
+    "twoFactorVerify": "تحقق من الرمز",
+    "twoFactorFailed": "لم يعمل هذا الرمز. حاول مرة أخرى.",
+    "signInWithPasskey": "تسجيل الدخول بمفتاح مرور",
+    "passkeyReregister": "تم تسجيل مفتاح المرور هذا قبل وجود التحقق. سجّل الدخول بكلمة المرور ثم أعد إضافته في الإعدادات ← الأمان."
   },
   "motion": {
     "title": "Motion Studio",
@@ -482,7 +490,7 @@
     "allTopics": "كل المواضيع",
     "tabContent": "المحتوى",
     "tabTopics": "المواضيع",
-    "tabCreators": "المبدعون",
+    "tabCreators": "اكتشف الأشخاص",
     "categoryAll": "الكل",
     "categoryStories": "القصص",
     "categoryPoetry": "الشعر",
@@ -1237,7 +1245,13 @@
     "step2Title": "اختر لغتك",
     "step3Title": "اختر اهتماماتك",
     "step4Title": "عيّن صورتك الرمزية",
-    "step5Title": "أنت جاهز تماماً!"
+    "step5Title": "أنت جاهز تماماً!",
+    "pickInterests": "اختر اهتماماتك",
+    "whatBringsYou": "ما الذي جاء بك إلى QuillHive؟",
+    "achieve": "ما الذي تريد تحقيقه هنا؟",
+    "skills": "ما هي مهاراتك؟",
+    "tellStory": "احكِ قصتك",
+    "buildNetwork": "ابنِ شبكة فرصك"
   },
   "streak": {
     "dayStreak": "سلسلة {{count}} يوم",
@@ -1353,14 +1367,65 @@
     "title": "مساحة العمل",
     "subtitle": "انشر عندما تحتاج إلى شخص ما. كن متاحاً للفرص عندما تريد أن يتم العثور عليك. تقدّم عندما تستطيع المساعدة.",
     "safetyTitle": "ابقَ آمناً في مساحة العمل:",
-    "safetyBody": "يساعدك QuillHive في العثور على الفرص — نحن لا نعالج أو نحتفظ بأي دفعة تتم هنا. لا تدفع أبداً رسوماً للتقدم لعمل. تحقق ممن تعمل معه وأبلغ عن أي شيء مريب.",
     "dismissSafety": "تجاهل إشعار سلامة مساحة العمل",
     "tabOpportunities": "الفرص",
     "tabWorkShort": "عمل",
     "tabFindTalent": "ابحث عن مواهب",
     "tabTalentShort": "مواهب",
     "tabCollaborate": "التعاون",
-    "tabCollabShort": "تعاون"
+    "tabCollabShort": "تعاون",
+    "tabServices": "الخدمات",
+    "tabServicesShort": "خدمات",
+    "services": {
+      "loadFailed": "Could not load services.",
+      "disabled": "Services and creator payments are currently disabled.",
+      "actionFailed": "Something went wrong",
+      "created": "Service listing created",
+      "commissionSent": "Commission request sent",
+      "availabilitySaved": "Availability saved",
+      "withdrawRequested": "Withdrawal requested",
+      "withdrawNote": "Withdrawals are processed manually by the QuillHive team. You will be notified when yours is approved and paid.",
+      "search": "ابحث عن الخدمات…",
+      "create": "اعرض خدمة",
+      "titlePlaceholder": "Service title",
+      "descriptionPlaceholder": "Describe what you deliver (at least 20 characters)",
+      "category": "Category",
+      "price": "Fixed price",
+      "currency": "Currency",
+      "skills": "Skills, comma separated",
+      "publish": "نشر الإعلان",
+      "empty": "لا توجد خدمات بعد.",
+      "negotiable": "Negotiable",
+      "buy": "اشترِ الآن",
+      "commission": "اطلب عملاً",
+      "commissionTitle": "Commission title",
+      "commissionBrief": "Brief (at least 20 characters)",
+      "budget": "Budget",
+      "send": "Send request",
+      "mine": "إعلاناتي",
+      "inactive": "غير نشط",
+      "active": "نشط",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "balance": "رصيد المبدع",
+      "balanceNote": "Earnings from paid services are held pending while work is in progress and released to your balance when the buyer completes it. Withdrawals are processed manually by the QuillHive team — there is no automatic payout yet.",
+      "noEarnings": "No earnings yet.",
+      "pending": "قيد الانتظار",
+      "available": "متاح",
+      "withdrawable": "قابل للسحب",
+      "amount": "Amount",
+      "method": "Payout method",
+      "bankTransfer": "Bank transfer",
+      "mobileMoney": "Mobile money",
+      "other": "Other",
+      "payoutDetails": "Payout details",
+      "requestWithdraw": "طلب سحب",
+      "availability": "Your availability & rate",
+      "ratePerHour": "Rate / hour",
+      "hoursPerWeek": "Hours / week",
+      "publicAvailability": "Show publicly",
+      "saveAvailability": "Save availability"
+    }
   },
   "footer": {
     "taglineQuote": "\"ريشتك هي صوتك. وخليتك هي حيث ينمو.\"",
@@ -1723,7 +1788,11 @@
   },
   "notFound": {
     "title": "404 الصفحة غير موجودة",
-    "desc": "هل نسيت إضافة الصفحة إلى الموجّه؟"
+    "desc": "هل نسيت إضافة الصفحة إلى الموجّه؟",
+    "heading": "ضلت هذه الصفحة طريقها",
+    "body": "لم نجد الصفحة التي تبحث عنها، لكن هناك الكثير لاستكشافه.",
+    "goHome": "العودة للرئيسية",
+    "explore": "استكشف QuillHive"
   },
   "cookie": {
     "ariaLabel": "موافقة ملفات تعريف الارتباط",
@@ -1735,5 +1804,65 @@
     "essentialOnly": "الأساسية فقط",
     "managePreferences": "إدارة التفضيلات",
     "dismiss": "تجاهل"
+  },
+  "feature": {
+    "unavailableTitle": "هذه الميزة غير متاحة حاليًا",
+    "unavailableBody": "تم إيقافها بواسطة مسؤولي الموقع. يرجى العودة لاحقًا.",
+    "unavailableAction": "استكشف QuillHive بدلًا من ذلك"
+  },
+  "maintenance": {
+    "title": "QuillHive غير متاح مؤقتًا",
+    "body": "نقوم ببعض التحسينات. يرجى العودة قريبًا.",
+    "adminSignIn": "مسؤول الموقع؟ سجل الدخول ←"
+  },
+  "network": {
+    "title": "شبكتي",
+    "subtitle": "تابع الأشخاص والأفكار التي تشكل خليتك.",
+    "followingTitle": "الأشخاص الذين تتابعهم",
+    "followersTitle": "الأشخاص الذين يتابعونك",
+    "suggestedTitle": "مقترح لك",
+    "followingEmpty": "أنت لا تتابع أي شخص بعد.",
+    "followingEmptyHint": "ابحث عن مبدعين لبناء خليتك.",
+    "followersEmpty": "لا أحد يتابعك بعد.",
+    "followersEmptyHint": "شارك عملك ودع جمهورك يجدك.",
+    "suggestedEmpty": "لا اقتراحات جديدة الآن.",
+    "suggestedEmptyHint": "جرّب استكشاف المواضيع لاكتشاف المزيد من الأشخاص.",
+    "exploreCreators": "استكشف المبدعين",
+    "exploreTopics": "استكشف المواضيع",
+    "shareWork": "شارك عملك",
+    "follow": "تابع",
+    "unfollow": "إلغاء المتابعة",
+    "followFailed": "تعذر المتابعة",
+    "unfollowFailed": "تعذر إلغاء المتابعة",
+    "loadError": "تعذر تحميل هذه القائمة.",
+    "loadErrorHint": "تحقق من اتصالك وحاول مرة أخرى.",
+    "showMore": "عرض المزيد (تبقى {{count}})"
+  },
+  "payment": {
+    "complete": "اكتمل الدفع",
+    "attention": "الدفع يحتاج إلى انتباه",
+    "confirming": "جارٍ تأكيد الدفع",
+    "returnWorkspace": "العودة إلى مساحة العمل"
+  },
+  "support": {
+    "title": "مركز الدعم",
+    "subtitle": "احصل على المساعدة وأبلغ عن المشكلات وأدر تفضيلات السلامة."
+  },
+  "pricing": {
+    "title": "انمُ أسرع على QuillHive",
+    "subtitle": "عزّز محتواك واصل إلى المزيد من الأشخاص وافتح الفرص. ادفع مرة واحدة وستبدأ حملتك فور التحقق.",
+    "boosts": "تعزيزات ظهور المنشورات",
+    "howBoosting": "كيف يعمل التعزيز",
+    "spotlight": "تسليط الضوء على المبدع",
+    "workspaceListings": "قوائم مساحة العمل",
+    "getInTouch": "تواصل معنا"
+  },
+  "createAd": {
+    "myAds": "إعلاناتي"
+  },
+  "chains": {
+    "title": "السلاسل",
+    "subtitle": "خيوط إبداعية تعاونية. أضف رابطك. ابنوا شيئًا معًا.",
+    "newChain": "سلسلة جديدة"
   }
 }

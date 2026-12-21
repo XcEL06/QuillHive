@@ -130,7 +130,7 @@ export function AttachmentPicker({ attachments, onChange, max = MAX_ATTACHMENTS,
             return (
               <div
                 key={`${a.url}-${i}`}
-                className="relative group bg-muted rounded-lg border border-border overflow-hidden flex items-center gap-2 pr-2"
+                className="relative group bg-muted rounded-lg border border-border overflow-hidden flex items-center gap-2 pe-2"
               >
                 {isImage && !failedPreviews.has(a.url) ? (
                   <img
@@ -142,7 +142,7 @@ export function AttachmentPicker({ attachments, onChange, max = MAX_ATTACHMENTS,
                 ) : (
                   <div className={`h-12 ${isImage ? 'w-24' : 'w-12'} flex flex-col items-center justify-center gap-0.5 bg-primary/10 text-primary`}>
                     <Icon className="w-5 h-5" />
-                    {isImage && <span className="text-[9px] text-destructive">Preview unavailable</span>}
+                    {isImage && <span className="text-[10px] text-destructive">Preview unavailable</span>}
                   </div>
                 )}
                 <span className="text-xs text-foreground truncate max-w-[140px]">{a.filename || 'file'}</span>
@@ -150,7 +150,7 @@ export function AttachmentPicker({ attachments, onChange, max = MAX_ATTACHMENTS,
                   type="button"
                   onClick={() => remove(i)}
                   disabled={uploading}
-                  className="ml-1 p-1 rounded-full hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
+                  className="ms-1 p-1 rounded-full hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
                   aria-label="Remove attachment"
                 >
                   <X className="w-3.5 h-3.5" />

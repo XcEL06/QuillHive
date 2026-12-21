@@ -36,6 +36,11 @@ const COMMISSION_STATUS: Record<string, { label: string; icon: typeof Clock; cls
   accepted:       { label: "Accepted",       icon: CheckCircle2,  cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800" },
   declined:       { label: "Declined",       icon: XCircle,       cls: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800" },
   counter_offered:{ label: "Counter Offer",  icon: RefreshCw,     cls: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800" },
+  delivered:      { label: "Delivered",      icon: CheckCircle2,  cls: "bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-200 dark:border-violet-800" },
+  completed:      { label: "Completed",      icon: CheckCircle2,  cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800" },
+  cancelled:      { label: "Cancelled",      icon: XCircle,       cls: "bg-muted text-muted-foreground border-border" },
+  expired:        { label: "Expired",        icon: Clock,         cls: "bg-muted text-muted-foreground border-border" },
+  payment_pending:{ label: "Payment pending", icon: Clock,         cls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800" },
 };
 
 function CommissionStatusBadge({ status }: { status: string }) {
@@ -115,9 +120,10 @@ function CollabCard({ req, mode, onAct }: {
   );
 }
 
-function CommissionCard({ commission, mode, onRespond }: {
+function CommissionCard({ commission, mode, onRespond, onAction }: {
   commission: CommissionRequest; mode: "received" | "sent";
   onRespond?: (id: number, status: string, response: string) => Promise<void>;
+  onAction?: (id: number, action: string) => Promise<void>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [responding, setResponding] = useState(false);
@@ -199,6 +205,28 @@ function CommissionCard({ commission, mode, onRespond }: {
             </div>
           )}
 
+          {onAction && (
+            <div className="flex flex-wrap gap-2">
+              {mode === "sent" && commission.status === "counter_offered" && (
+                <>
+                  <Button size="sm" className="text-xs bg-emerald-600 hover:bg-emerald-700" onClick={() => void onAction(commission.id, "accepted")}>Accept counter-offer</Button>
+                  <Button size="sm" variant="destructive" className="text-xs" onClick={() => void onAction(commission.id, "declined")}>Decline counter-offer</Button>
+                </>
+              )}
+              {mode === "received" && commission.status === "accepted" && (
+                <Button size="sm" className="text-xs" onClick={() => void onAction(commission.id, "delivered")}>Mark delivered</Button>
+              )}
+              {mode === "sent" && commission.status === "delivered" && (
+                <>
+                  <Button size="sm" className="text-xs bg-emerald-600 hover:bg-emerald-700" onClick={() => void onAction(commission.id, "completed")}>Complete &amp; release payment</Button>
+                  <Button size="sm" variant="outline" className="text-xs" onClick={() => void onAction(commission.id, "accepted")}>Request revisions</Button>
+                </>
+              )}
+              {["pending", "counter_offered", "accepted"].includes(commission.status) && (
+                <Button size="sm" variant="outline" className="text-xs" onClick={() => void onAction(commission.id, "cancelled")}>Cancel</Button>
+              )}
+            </div>
+          )}
           {canRespond && (
             <div className="space-y-2">
               {responding && (
@@ -220,6 +248,24 @@ function CommissionCard({ commission, mode, onRespond }: {
                 </Button>
                 <Button size="sm" className="text-xs gap-1 bg-emerald-600 hover:bg-emerald-700" onClick={() => handleAct("accepted")} disabled={acting}>
                   {acting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />} Accept
+                </Button>
+                <Button size="sm" variant="outline" className="text-xs gap-1" disabled={acting} onClick={() => {
+                  const amount = window.prompt("Counter-offer budget", commission.budget ? String(commission.budget) : "");
+                  if (!amount) return;
+                  void (async () => {
+                    setActing(true);
+                    try {
+                      const res = await apiFetch(`/api/services/commissions/${commission.id}/respond`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ status: "counter_offered", counterBudget: Number(amount), counterCurrency: commission.currency, response: respText.trim() || undefined }),
+                      });
+                      if (!res.ok) throw new Error("Counter-offer failed");
+                      window.location.reload();
+                    } finally { setActing(false); }
+                  })();
+                }}>
+                  Counter-offer
                 </Button>
               </div>
             </div>
@@ -258,8 +304,10 @@ export function CollaboratePanel() {
             })
           : Promise.resolve([]),
       ]);
-      setCollabReceived(Array.isArray(cr?.requests) ? cr.requests : []);
-      setCollabSent(Array.isArray(cs?.requests) ? cs.requests : []);
+      // API returns a bare array (the panel previously expected
+      // { requests: [...] } and always showed zero requests).
+      setCollabReceived(Array.isArray(cr) ? cr : Array.isArray(cr?.requests) ? cr.requests : []);
+      setCollabSent(Array.isArray(cs) ? cs : Array.isArray(cs?.requests) ? cs.requests : []);
       setCommReceived(Array.isArray(cmr) ? cmr : []);
       setCommSent(Array.isArray(cms) ? cms : []);
     } catch {
@@ -272,8 +320,44 @@ export function CollaboratePanel() {
   useEffect(() => { load(); }, [load]);
 
   const handleCollabAct = async (id: number, status: "accepted" | "rejected") => {
-    await apiFetch(`/api/collaboration/requests/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
-    setCollabReceived(prev => prev.map(r => r.id === id ? { ...r, status } : r));
+    try {
+      const res = await apiFetch(`/api/collaboration/requests/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(payload?.error ?? `Request failed (${res.status})`);
+      setCollabReceived(prev => prev.map(r => r.id === id ? { ...r, status } : r));
+    } catch (error) {
+      toast({
+        title: "Could not update collaboration request",
+        description: error instanceof Error ? error.message : "Request failed",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleCommAction = async (id: number, action: string) => {
+    if (!creatorIncomeEnabled) return;
+    try {
+      const res = await apiFetch(`/api/services/commissions/${id}/action`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(payload?.error ?? `Request failed (${res.status})`);
+      const apply = (list: CommissionRequest[]) => list.map(r => r.id === id ? { ...r, ...payload } : r);
+      setCommReceived(apply);
+      setCommSent(apply);
+    } catch (error) {
+      toast({
+        title: "Could not update commission",
+        description: error instanceof Error ? error.message : "Request failed",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleCommRespond = async (id: number, status: string, response: string) => {
@@ -357,7 +441,7 @@ export function CollaboratePanel() {
               <p className="text-sm text-muted-foreground">No commission inquiries yet.</p>
             </Card>
           )}
-          {commReceived.map(c => <CommissionCard key={c.id} commission={c} mode="received" onRespond={handleCommRespond} />)}
+          {commReceived.map(c => <CommissionCard key={c.id} commission={c} mode="received" onRespond={handleCommRespond} onAction={handleCommAction} />)}
         </TabsContent>}
 
         {creatorIncomeEnabled && <TabsContent value="sent-comm" className="space-y-3">
@@ -368,7 +452,7 @@ export function CollaboratePanel() {
               <p className="text-sm text-muted-foreground">You haven't sent any commission requests yet.</p>
             </Card>
           )}
-          {commSent.map(c => <CommissionCard key={c.id} commission={c} mode="sent" />)}
+          {commSent.map(c => <CommissionCard key={c.id} commission={c} mode="sent" onAction={handleCommAction} />)}
         </TabsContent>}
       </Tabs>
     </div>

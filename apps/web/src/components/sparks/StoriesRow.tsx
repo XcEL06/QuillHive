@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { Plus } from "lucide-react";
-import { apiUrl, getStoredToken } from "@/lib/api";
+import { apiUrl, getStoredToken, apiFetch } from "@/lib/api";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { sortSparkGroups } from "./sparksOrdering";
 import { sparkBackgroundFor } from "./sparkBackgrounds";
@@ -32,7 +32,7 @@ export function StoriesRow({
     const token = getStoredToken();
     const loadStories = async () => {
       try {
-        const response = await fetch(apiUrl("/api/sparks/active"), {
+        const response = await apiFetch("/api/sparks/active", {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!response.ok) throw new Error("Could not load Sparks");

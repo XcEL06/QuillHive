@@ -71,5 +71,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(port, "0.0.0.0", () => {
-  console.log(`Quillhive web listening on port ${port}`);
+  console.log(`QuillHive web listening on port ${port}`);
 });

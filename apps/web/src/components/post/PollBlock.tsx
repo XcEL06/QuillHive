@@ -143,13 +143,13 @@ export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId
               type="button"
               onClick={() => toggle(o.id)}
               disabled={data.isClosed || vote.isPending}
-              className={`relative w-full text-left rounded-lg border px-3 py-2.5 transition-colors overflow-hidden ${
+              className={`relative w-full text-start rounded-lg border px-3 py-2.5 transition-colors overflow-hidden ${
                 isSelected || isMyVote ? 'border-primary' : 'border-border hover:border-foreground/30'
               } ${data.isClosed ? 'opacity-80 cursor-default' : ''}`}
             >
               {hasVoted && (
                 <div
-                  className="absolute inset-y-0 left-0 bg-primary/10"
+                  className="absolute inset-y-0 start-0 bg-primary/10"
                   style={{ width: `${pct}%` }}
                   aria-hidden
                 />
@@ -190,7 +190,7 @@ export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId
         </span>
         {!data.isClosed && (
           <Button size="sm" onClick={submit} disabled={selected.size === 0 || vote.isPending}>
-            {vote.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
+            {vote.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin me-1" /> : null}
             {hasVoted ? 'Update vote' : 'Vote'}
           </Button>
         )}

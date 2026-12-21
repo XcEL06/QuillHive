@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useT } from '@/lib/i18n';
 import { useLocation } from 'wouter';
 import { useAuthStore } from '@/store/auth';
 import { Button } from '@/components/ui/button';
@@ -9,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, ChevronRight, Feather, Sparkles, BookOpen, Palette, Briefcase, UserPlus, Users, GraduationCap, Code, Heart, Globe, TrendingUp, Eye, Trophy, Zap, Target, Star, Layers, DollarSign, Compass, PenTool, Camera, Mic, Video, BarChart2, Building2 } from 'lucide-react';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
 const INTERESTS = [
@@ -85,6 +86,7 @@ const GOAL_COLORS: Record<string, string> = {
 };
 
 export default function Onboarding() {
+  const t = useT();
   const [, setLocation] = useLocation();
   const { user, refreshUser } = useAuthStore();
   const { toast } = useToast();
@@ -124,7 +126,7 @@ export default function Onboarding() {
 
   const loadSuggestedCreators = async () => {
     try {
-      const res = await fetch('/api/users/recommended?limit=5', {
+      const res = await apiFetch('/api/users/recommended?limit=5', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const data = await res.json();
@@ -154,7 +156,7 @@ export default function Onboarding() {
     if (currentStepName === 'profile') {
       setIsLoading(true);
       try {
-        const profileRes = await fetch('/api/users/me/profile', {
+        const profileRes = await apiFetch('/api/users/me/profile', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify({
@@ -166,11 +168,11 @@ export default function Onboarding() {
         if (!profileRes.ok) throw new Error('Could not save your profile.');
 
         for (const slug of selectedInterests.map(i => i.toLowerCase().replace(/\s+/g, '-'))) {
-          const topicRes = await fetch(`/api/topics/${slug}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+          const topicRes = await apiFetch(`/api/topics/${slug}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
           if (topicRes.ok) {
             const topicData = await topicRes.json();
             if (topicData?.id) {
-              await fetch(`/api/topics/${topicData.id}/follow`, {
+              await apiFetch(`/api/topics/${topicData.id}/follow`, {
                 method: 'POST',
                 headers: token ? { Authorization: `Bearer ${token}` } : {},
               });
@@ -179,7 +181,7 @@ export default function Onboarding() {
         }
 
         if (selectedSkills.length > 0) {
-          const creatorRes = await fetch('/api/users/me/creator', {
+          const creatorRes = await apiFetch('/api/users/me/creator', {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
             body: JSON.stringify({ skills: selectedSkills }),
@@ -212,7 +214,7 @@ export default function Onboarding() {
 
   const handleFollow = async (creator: Record<string, unknown>) => {
     try {
-      await fetch(`/api/users/${creator.username}/follow`, {
+      await apiFetch(`/api/users/${creator.username}/follow`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -259,7 +261,7 @@ export default function Onboarding() {
   const completeOnboarding = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/users/me', {
+      const res = await apiFetch('/api/users/me', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ onboardingComplete: true, onboardingGoals: selectedGoals, interests: selectedInterests }),
@@ -305,12 +307,12 @@ export default function Onboarding() {
                 <Sparkles className="w-10 h-10 text-primary" />
               </div>
               <div>
-                <h1 className="text-4xl font-serif font-bold text-foreground mb-3">Welcome to QuillHive</h1>
+                <h1 className="text-4xl font-serif font-bold text-foreground mb-3">{t('onboarding.welcome', 'Welcome to QuillHive')}</h1>
                   <p className="text-foreground/80 text-lg font-medium leading-snug">
                   Welcome to QuillHive. Your Trust Score starts at zero — build it with real work, not followers.
                 </p>
               </div>
-              <div className="grid grid-cols-3 gap-3 text-left">
+              <div className="grid grid-cols-3 gap-3 text-start">
                 <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4 flex flex-col items-center gap-2">
                   <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center"><TrendingUp className="w-5 h-5 text-primary" /></div>
                   <p className="text-xs font-semibold text-center text-foreground">Grow an audience that knows your work</p>
@@ -326,7 +328,7 @@ export default function Onboarding() {
               </div>
               <p className="text-sm text-muted-foreground">In under 2 minutes, you'll start building your public proof of work.</p>
               <Button size="lg" className="rounded-2xl px-8 bg-gradient-to-r from-primary to-violet-500 border-0 text-white shadow-lg" onClick={() => setStep(1)}>
-                Start Growing <ChevronRight className="w-4 h-4 ml-1" />
+                Start Growing <ChevronRight className="w-4 h-4 ms-1" />
               </Button>
             </motion.div>
           )}
@@ -335,7 +337,7 @@ export default function Onboarding() {
           {currentStepName === 'interests' && (
             <motion.div key="interests" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
-                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">Pick your interests</h2>
+                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.pickInterests', 'Pick your interests')}</h2>
                 <p className="text-muted-foreground text-sm">Choose at least 3 topics to personalize your feed.</p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -349,7 +351,7 @@ export default function Onboarding() {
                         : 'bg-card border-border text-foreground hover:border-primary hover:bg-primary/5'
                     }`}
                   >
-                    {selectedInterests.includes(interest) && <Check className="w-3 h-3 inline mr-1" />}
+                    {selectedInterests.includes(interest) && <Check className="w-3 h-3 inline me-1" />}
                     {interest}
                   </button>
                 ))}
@@ -357,7 +359,7 @@ export default function Onboarding() {
               <div className="flex justify-between items-center">
                 <span className="text-xs text-muted-foreground">{selectedInterests.length} selected</span>
                 <Button onClick={handleNext} disabled={selectedInterests.length < 3} className="rounded-xl">
-                  Continue <ChevronRight className="w-4 h-4 ml-1" />
+                  Continue <ChevronRight className="w-4 h-4 ms-1" />
                 </Button>
               </div>
             </motion.div>
@@ -367,7 +369,7 @@ export default function Onboarding() {
           {currentStepName === 'type' && (
             <motion.div key="type" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
-                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">What brings you to QuillHive?</h2>
+                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.whatBringsYou', 'What brings you to QuillHive?')}</h2>
                 <p className="text-muted-foreground text-sm">Pick whatever fits best - you can change this later.</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -377,7 +379,7 @@ export default function Onboarding() {
                     <button
                       key={type.id}
                       onClick={() => setIdentityType(type.id)}
-                      className={`p-4 rounded-2xl border text-left transition-all ${
+                      className={`p-4 rounded-2xl border text-start transition-all ${
                         identityType === type.id
                           ? 'bg-primary/10 border-primary'
                           : 'bg-card border-border hover:border-primary/50'
@@ -392,7 +394,7 @@ export default function Onboarding() {
               </div>
               <div className="flex justify-end">
                 <Button onClick={handleNext} disabled={!identityType} className="rounded-xl">
-                  Continue <ChevronRight className="w-4 h-4 ml-1" />
+                  Continue <ChevronRight className="w-4 h-4 ms-1" />
                 </Button>
               </div>
             </motion.div>
@@ -402,7 +404,7 @@ export default function Onboarding() {
           {currentStepName === 'goals' && (
             <motion.div key="goals" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
-                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">What are you here to achieve?</h2>
+                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.achieve', 'What are you here to achieve?')}</h2>
                 <p className="text-muted-foreground text-sm">Pick up to 3 goals - we'll personalise your experience around them.</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -414,10 +416,10 @@ export default function Onboarding() {
                     <button
                       key={goal.id}
                       onClick={() => toggleGoal(goal.id)}
-                      className={`p-4 rounded-2xl border text-left transition-all relative ${colorClass} ${!isSelected && selectedGoals.length >= 3 ? 'opacity-40 cursor-not-allowed' : ''}`}
+                      className={`p-4 rounded-2xl border text-start transition-all relative ${colorClass} ${!isSelected && selectedGoals.length >= 3 ? 'opacity-40 cursor-not-allowed' : ''}`}
                       disabled={!isSelected && selectedGoals.length >= 3}
                     >
-                      {isSelected && <div className="absolute top-2 right-2 w-4 h-4 rounded-full bg-current flex items-center justify-center"><Check className="w-2.5 h-2.5 text-white" /></div>}
+                      {isSelected && <div className="absolute top-2 end-2 w-4 h-4 rounded-full bg-current flex items-center justify-center"><Check className="w-2.5 h-2.5 text-white" /></div>}
                       <Icon className="w-5 h-5 mb-2" />
                       <p className="font-semibold text-sm text-foreground">{goal.label}</p>
                       <p className="text-xs text-muted-foreground mt-0.5 leading-snug">{goal.desc}</p>
@@ -430,7 +432,7 @@ export default function Onboarding() {
                 <div className="flex gap-2">
                   <Button variant="ghost" onClick={handleNext} className="rounded-xl text-muted-foreground text-sm">Skip</Button>
                   <Button onClick={handleNext} className="rounded-xl">
-                    Continue <ChevronRight className="w-4 h-4 ml-1" />
+                    Continue <ChevronRight className="w-4 h-4 ms-1" />
                   </Button>
                 </div>
               </div>
@@ -441,7 +443,7 @@ export default function Onboarding() {
           {currentStepName === 'skills' && (
             <motion.div key="skills" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-5">
               <div>
-                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">What are your skills?</h2>
+                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.skills', 'What are your skills?')}</h2>
                 <p className="text-muted-foreground text-sm">Tag your expertise so clients and collaborators can find the right proof of work. Pick up to 12.</p>
               </div>
               <div className="flex gap-2 overflow-x-auto pb-1">
@@ -475,7 +477,7 @@ export default function Onboarding() {
                     }`}
                     disabled={!selectedSkills.includes(skill) && selectedSkills.length >= 12}
                   >
-                    {selectedSkills.includes(skill) && <Check className="w-3 h-3 inline mr-1" />}
+                    {selectedSkills.includes(skill) && <Check className="w-3 h-3 inline me-1" />}
                     {skill}
                   </button>
                 ))}
@@ -494,7 +496,7 @@ export default function Onboarding() {
                 <div className="flex gap-2">
                   <Button variant="ghost" onClick={handleNext} className="rounded-xl text-muted-foreground text-sm">Skip</Button>
                   <Button onClick={handleNext} className="rounded-xl">
-                    Continue <ChevronRight className="w-4 h-4 ml-1" />
+                    Continue <ChevronRight className="w-4 h-4 ms-1" />
                   </Button>
                 </div>
               </div>
@@ -505,7 +507,7 @@ export default function Onboarding() {
           {currentStepName === 'profile' && (
             <motion.div key="profile" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
-                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">Tell your story</h2>
+                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.tellStory', 'Tell your story')}</h2>
                 <p className="text-muted-foreground text-sm">This is the first line of the profile people will use to decide whether to reach out.</p>
               </div>
               <div className="space-y-4">
@@ -535,7 +537,7 @@ export default function Onboarding() {
               <div className="flex justify-between">
                 <Button variant="ghost" onClick={handleNext} disabled={isLoading} className="rounded-xl text-muted-foreground">Skip for now</Button>
                 <Button onClick={handleNext} disabled={isLoading} className="rounded-xl">
-                  {isLoading ? 'Saving...' : 'Continue'} <ChevronRight className="w-4 h-4 ml-1" />
+                  {isLoading ? 'Saving...' : 'Continue'} <ChevronRight className="w-4 h-4 ms-1" />
                 </Button>
               </div>
             </motion.div>
@@ -545,7 +547,7 @@ export default function Onboarding() {
           {currentStepName === 'follow' && (
             <motion.div key="follow" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
-                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">Build your opportunity network</h2>
+                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.buildNetwork', 'Build your opportunity network')}</h2>
                 <p className="text-muted-foreground text-sm">Follow creators, clients, and collaborators whose work matches your direction. Your consistent work becomes your resume here.</p>
               </div>
               <div className="space-y-3">

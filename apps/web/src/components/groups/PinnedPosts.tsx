@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api";
 import { Pin } from "lucide-react";
 import { PostCard } from "@/components/post/PostCard";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ export function PinnedPosts({ groupId, myRole, refreshKey = 0 }: PinnedPostsProp
   const load = async () => {
     setLoadError(null);
     try {
-      const res = await fetch(`/api/groups/${groupId}/pinned`, {
+      const res = await apiFetch(`/api/groups/${groupId}/pinned`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const data = await res.json().catch(() => null);
@@ -39,7 +40,7 @@ export function PinnedPosts({ groupId, myRole, refreshKey = 0 }: PinnedPostsProp
   const unpin = async (postId: number) => {
     if (!token) return;
     try {
-      const res = await fetch(`/api/groups/${groupId}/posts/${postId}/pin`, {
+      const res = await apiFetch(`/api/groups/${groupId}/posts/${postId}/pin`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -72,7 +73,7 @@ export function PinnedPosts({ groupId, myRole, refreshKey = 0 }: PinnedPostsProp
           {canModerate && (
             <button
               onClick={() => unpin(p.id)}
-              className="absolute top-3 right-3 text-xs px-2 py-1 rounded-full bg-background/80 border border-border hover:bg-destructive/10 hover:text-destructive"
+              className="absolute top-3 end-3 text-xs px-2 py-1 rounded-full bg-background/80 border border-border hover:bg-destructive/10 hover:text-destructive"
               data-testid={`button-unpin-${p.id}`}
             >
               Unpin

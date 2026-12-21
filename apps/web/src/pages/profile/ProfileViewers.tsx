@@ -107,7 +107,7 @@ export default function ProfileViewers() {
                       disabled={followingId === viewer.id}
                       onClick={() => void toggleFollow(viewer)}
                     >
-                      {!viewer.isFollowing && <UserPlus className="w-3.5 h-3.5 mr-1.5" />}
+                      {!viewer.isFollowing && <UserPlus className="w-3.5 h-3.5 me-1.5" />}
                       {viewer.isFollowing ? "Following" : "Follow back"}
                     </Button>
                   </div>

@@ -84,10 +84,10 @@ export default function AdminOpportunities({ token, toast }: AdminProps) {
       <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 p-4 sm:px-5">
           <div><h2 className="font-semibold">Opportunity moderation</h2><p className="mt-1 text-xs text-muted-foreground">Approve, reject, and feature job and collaboration listings.</p></div>
-          <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
+          <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}><RefreshCw className="me-2 h-4 w-4" />Refresh</Button>
         </header>
         <div className="border-b border-border/70 p-4 sm:px-5">
-          <div className="flex flex-wrap items-center gap-3"><div className="relative w-full max-w-md"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search title, type, description, or ID" className="pl-9" /></div><label className="flex items-center gap-2 text-sm"><span className="text-muted-foreground">Status</span><select value={statusFilter} onChange={event => setStatusFilter(event.target.value as typeof statusFilter)} className="h-9 rounded-md border border-input bg-background px-3 text-sm"><option value="all">All opportunities</option><option value="open">Open</option><option value="closed">Closed</option></select></label></div>
+          <div className="flex flex-wrap items-center gap-3"><div className="relative w-full max-w-md"><Search className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search title, type, description, or ID" className="ps-9" /></div><label className="flex items-center gap-2 text-sm"><span className="text-muted-foreground">Status</span><select value={statusFilter} onChange={event => setStatusFilter(event.target.value as typeof statusFilter)} className="h-9 rounded-md border border-input bg-background px-3 text-sm"><option value="all">All opportunities</option><option value="open">Open</option><option value="closed">Closed</option></select></label></div>
           <p className="mt-2 text-xs text-muted-foreground">{filtered.length} matching opportunities · latest 200 records</p>
         </div>
         {loading ? <p className="p-8 text-center text-sm text-muted-foreground">Loading opportunities…</p> : filtered.length === 0 ? <p className="p-12 text-center text-sm text-muted-foreground">No opportunities match this search.</p> : (
@@ -106,10 +106,10 @@ export default function AdminOpportunities({ token, toast }: AdminProps) {
                   <p className="mt-1 text-xs text-muted-foreground">#{opportunity.id} · Creator #{opportunity.authorId} · <Timestamp value={opportunity.createdAt} mode="date" /></p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button asChild size="sm" variant="outline"><a href={`/opportunities/${opportunity.id}`} target="_blank" rel="noreferrer" aria-label={`View ${opportunity.title} in a new tab`}><ExternalLink className="mr-1.5 h-3.5 w-3.5" />View</a></Button>
+                  <Button asChild size="sm" variant="outline"><a href="/workspace?tab=work" target="_blank" rel="noreferrer" aria-label={`View ${opportunity.title} in a new tab`}><ExternalLink className="me-1.5 h-3.5 w-3.5" />View</a></Button>
                   {!opportunity.isApproved && <Button size="sm" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "approve")}>Approve</Button>}
                   {(opportunity.isApproved || opportunity.isActive) && <Button size="sm" variant="destructive" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "reject")}>Reject</Button>}
-                  {!opportunity.isFeatured && opportunity.isApproved && <Button size="sm" variant="outline" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "feature")}><Star className="mr-1.5 h-3.5 w-3.5" />Feature</Button>}
+                  {!opportunity.isFeatured && opportunity.isApproved && <Button size="sm" variant="outline" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "feature")}><Star className="me-1.5 h-3.5 w-3.5" />Feature</Button>}
                 </div>
               </article>
             ))}

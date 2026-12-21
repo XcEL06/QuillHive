@@ -27,7 +27,7 @@ export function CommunityGuidelines() {
             <p className="mb-3 leading-relaxed">
               {brand} is a platform for creators who are building something real. We encourage:
             </p>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Original writing, technical content, creative work, research, and professional insights.</li>
               <li>Thoughtful sparks, behind-the-scenes updates, and creator momentum posts.</li>
               <li>Long-form stories, essays, and immersive creative work.</li>
@@ -38,7 +38,7 @@ export function CommunityGuidelines() {
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">2. Content Standards</h2>
             <p className="mb-3 leading-relaxed">All content on {brand} must:</p>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Be original or properly attributed where it builds on others' work.</li>
               <li>Respect the intellectual property rights of others.</li>
               <li>Meet basic quality standards - we are a professional platform, not a dump for AI-generated spam.</li>
@@ -49,7 +49,7 @@ export function CommunityGuidelines() {
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">3. Prohibited Content</h2>
             <p className="mb-3 leading-relaxed">The following content is strictly prohibited:</p>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Hate speech, discrimination, or content targeting individuals based on race, religion, gender, sexuality, disability, or national origin.</li>
               <li>Harassment, threats, doxxing, or targeted abuse toward any individual or group.</li>
               <li>Sexual content involving minors, in any form.</li>
@@ -63,7 +63,7 @@ export function CommunityGuidelines() {
 
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">4. Respectful Interaction</h2>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Engage with others' work constructively. Critique ideas, not people.</li>
               <li>Disagreement is welcome. Personal attacks are not.</li>
               <li>Do not weaponise the report system against creators you disagree with. False reports are a violation of these guidelines.</li>
@@ -73,7 +73,7 @@ export function CommunityGuidelines() {
 
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">5. Authenticity</h2>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Be honest about who you are. Fake profiles, fake credentials, and misleading identity claims are prohibited.</li>
               <li>Do not artificially inflate your engagement metrics, follower counts, or content reach.</li>
               <li>Disclose clearly when content is AI-assisted or AI-generated. Passing AI output as entirely original work is a violation of platform authenticity standards.</li>
@@ -82,7 +82,7 @@ export function CommunityGuidelines() {
 
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">6. Professional Conduct</h2>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Opportunities, collaboration requests, and professional connections should be approached with genuine intent.</li>
               <li>Do not use {brand} to solicit personal payments, pitch pyramid schemes, or recruit for fraudulent opportunities.</li>
               <li>Paid Boost and Spotlight placements must represent genuine creator work, not spam or low-quality content.</li>

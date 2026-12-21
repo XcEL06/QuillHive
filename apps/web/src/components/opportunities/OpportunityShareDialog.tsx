@@ -78,7 +78,7 @@ export function OpportunityShareDialog({
     try {
       let response: Response;
       if (destination === 'link') {
-        await copyTextToClipboard(`${window.location.origin}/opportunities/${opportunityId}`);
+        await copyTextToClipboard(`${window.location.origin}/workspace?tab=work`);
         toast({ title: 'Opportunity link copied' });
         setOpen(false);
         return;
@@ -100,11 +100,11 @@ export function OpportunityShareDialog({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             conversationId: started.conversationId,
-            content: `${title}\n${window.location.origin}/opportunities/${opportunityId}`,
+            content: `${title}\n${window.location.origin}/workspace?tab=work`,
           }),
         });
       } else {
-        const shareUrl = `${window.location.origin}/opportunities/${opportunityId}`;
+        const shareUrl = `${window.location.origin}/workspace?tab=work`;
         const prefix = caption.trim() ? `${caption.trim()} ` : '';
         const sparkContent = `${prefix}${title.slice(0, Math.max(0, 280 - prefix.length - shareUrl.length - 1))} ${shareUrl}`.slice(0, 280);
         response = await apiFetch('/api/posts', {
@@ -162,7 +162,7 @@ export function OpportunityShareDialog({
               <Input value={contactSearch} onChange={event => { setContactSearch(event.target.value); setSelectedUser(null); }} placeholder="Find someone by name or username" />
               {selectedUser && <p className="text-sm">Sending to <strong>{selectedUser.displayName || selectedUser.username}</strong></p>}
               {!selectedUser && contacts.length > 0 && <div className="max-h-40 overflow-y-auto rounded-md border border-border divide-y divide-border">
-                {contacts.map(contact => <button type="button" key={contact.id} onClick={() => setSelectedUser(contact)} className="w-full px-3 py-2 text-left text-sm hover:bg-muted">{contact.displayName || contact.username} <span className="text-muted-foreground">@{contact.username}</span></button>)}
+                {contacts.map(contact => <button type="button" key={contact.id} onClick={() => setSelectedUser(contact)} className="w-full px-3 py-2 text-start text-sm hover:bg-muted">{contact.displayName || contact.username} <span className="text-muted-foreground">@{contact.username}</span></button>)}
               </div>}
             </div>
           )}

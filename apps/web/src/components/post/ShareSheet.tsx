@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useAuthStore } from "@/store/auth";
-import { copyTextToClipboard, getPostShareUrl } from "@/lib/api";
+import { copyTextToClipboard, getPostShareUrl, apiFetch } from "@/lib/api";
 
 interface ShareSheetProps {
   postId: number;
@@ -40,7 +40,7 @@ export function ShareSheet({ postId, title, isReposted = false, repostingEnabled
   // Fire-and-forget share-click telemetry (anonymous, no PII)
   const trackShare = useCallback((source: string) => {
     try {
-      fetch(`/api/posts/${postId}/track-share`, {
+      apiFetch(`/api/posts/${postId}/track-share`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source }),
@@ -70,7 +70,7 @@ export function ShareSheet({ postId, title, isReposted = false, repostingEnabled
     }
     setReposting(true);
     try {
-      const res = await fetch(`/api/posts/${postId}/repost`, {
+      const res = await apiFetch(`/api/posts/${postId}/repost`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -91,7 +91,7 @@ export function ShareSheet({ postId, title, isReposted = false, repostingEnabled
   const loadConversations = useCallback(async () => {
     if (!token || conversations.length > 0) return;
     try {
-      const res = await fetch("/api/messages/conversations", {
+      const res = await apiFetch("/api/messages/conversations", {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) return;
@@ -114,7 +114,7 @@ export function ShareSheet({ postId, title, isReposted = false, repostingEnabled
       if (!token) return;
       const messageText = title ? `Shared: "${title}" - ${url}` : `Check this out: ${url}`;
       try {
-        await fetch(`/api/messages/conversations/${convId}/messages`, {
+        await apiFetch(`/api/messages/conversations/${convId}/messages`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: JSON.stringify({ content: messageText }),
@@ -155,7 +155,7 @@ export function ShareSheet({ postId, title, isReposted = false, repostingEnabled
               onClick={() => void repost()}
               disabled={reposting}
               aria-pressed={reposted}
-              className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-muted transition-colors text-left disabled:opacity-60"
+              className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-muted transition-colors text-start disabled:opacity-60"
               data-testid="button-share-repost"
             >
               <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
@@ -175,7 +175,7 @@ export function ShareSheet({ postId, title, isReposted = false, repostingEnabled
                   setShowMessagePicker((v) => !v);
                   void loadConversations();
                 }}
-                className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-muted transition-colors text-left"
+                className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-muted transition-colors text-start"
                 data-testid="button-share-message"
               >
                 <div className="w-9 h-9 rounded-full bg-blue-500/10 flex items-center justify-center shrink-0">
@@ -187,7 +187,7 @@ export function ShareSheet({ postId, title, isReposted = false, repostingEnabled
                 </div>
               </button>
               {showMessagePicker && (
-                <div className="ml-12 space-y-1 pb-1 border-l-2 border-border pl-3">
+                <div className="ms-12 space-y-1 pb-1 border-s-2 border-border ps-3">
                   {conversations.length === 0 ? (
                     <p className="text-xs text-muted-foreground py-2">No conversations yet</p>
                   ) : (
@@ -195,7 +195,7 @@ export function ShareSheet({ postId, title, isReposted = false, repostingEnabled
                       <button
                         key={c.id}
                         onClick={() => void sendToConversation(c.id)}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-muted text-sm"
+                        className="w-full text-start px-3 py-2 rounded-lg hover:bg-muted text-sm"
                         data-testid={`button-send-to-${c.id}`}
                       >
                         {c.participantName}
@@ -242,7 +242,7 @@ export function ShareSheet({ postId, title, isReposted = false, repostingEnabled
             <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1.5"><Pencil className="w-3 h-3" /> Format for social</p>
             <div className="grid grid-cols-2 gap-2">
               <button
-                className="text-left p-2.5 rounded-lg border border-border hover:bg-muted transition-colors"
+                className="text-start p-2.5 rounded-lg border border-border hover:bg-muted transition-colors"
                 onClick={async () => {
                   const tags = title ? `#writing #quillhive` : `#quillhive`;
                   const t = `${title ? `"${title}" ` : ''}${tags}\n\n${url}`;
@@ -256,7 +256,7 @@ export function ShareSheet({ postId, title, isReposted = false, repostingEnabled
                 <p className="text-[10px] text-muted-foreground">With hashtags</p>
               </button>
               <button
-                className="text-left p-2.5 rounded-lg border border-border hover:bg-muted transition-colors"
+                className="text-start p-2.5 rounded-lg border border-border hover:bg-muted transition-colors"
                 onClick={async () => {
                   const t = `I just published${title ? ` "${title}"` : ' a new piece'} on QuillHive - read it here: ${url}`;
                   await navigator.clipboard.writeText(t);

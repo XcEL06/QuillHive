@@ -70,9 +70,9 @@ export default function AdminSpamReview({ token, toast }: AdminProps) {
   return <section className="space-y-5">
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div><h2 className="text-xl font-semibold">Spam & scam review</h2><p className="mt-1 text-sm text-muted-foreground">Heuristic signals are review leads only. No account is restricted unless an admin chooses an action.</p></div>
-      <Button variant="outline" onClick={() => void refresh().catch((error) => toast({ title: "Could not refresh queue", description: error.message, variant: "destructive" }))}><RefreshCw className="mr-2 h-4 w-4" />Refresh scan</Button>
+      <Button variant="outline" onClick={() => void refresh().catch((error) => toast({ title: "Could not refresh queue", description: error.message, variant: "destructive" }))}><RefreshCw className="me-2 h-4 w-4" />Refresh scan</Button>
     </header>
-    <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-muted-foreground"><AlertTriangle className="mr-2 inline h-4 w-4 text-amber-500" />Patterns can produce false positives. Inspect the evidence and choose dismiss, warn, strike, or ban for each flag.</div>
+    <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-muted-foreground"><AlertTriangle className="me-2 inline h-4 w-4 text-amber-500" />Patterns can produce false positives. Inspect the evidence and choose dismiss, warn, strike, or ban for each flag.</div>
     <AdminOverviewStats items={[
       { label: "Pending flags", value: flags.length, detail: "Current review queue" },
       { label: "Affected accounts", value: new Set(flags.map((flag) => flag.userId)).size },
@@ -94,7 +94,7 @@ export default function AdminSpamReview({ token, toast }: AdminProps) {
             <EvidenceSummary evidence={flag.evidence} />
           </details>
           <Textarea value={reasons[flag.id] ?? flag.reason} onChange={(event) => setReasons((current) => ({ ...current, [flag.id]: event.target.value }))} aria-label={`Decision reason for @${flag.username}`} className="mt-4 min-h-16" />
-          <div className="mt-3 flex flex-wrap justify-end gap-2">{ACTIONS.map(([decision, label]) => <Button key={decision} size="sm" variant={decision === "ban" ? "destructive" : decision === "dismiss" ? "outline" : "default"} disabled={busyId === flag.id} onClick={() => void decide(flag, decision)}>{decision === "dismiss" && <Check className="mr-1.5 h-3.5 w-3.5" />}{busyId === flag.id ? "Working…" : label}</Button>)}</div>
+          <div className="mt-3 flex flex-wrap justify-end gap-2">{ACTIONS.map(([decision, label]) => <Button key={decision} size="sm" variant={decision === "ban" ? "destructive" : decision === "dismiss" ? "outline" : "default"} disabled={busyId === flag.id} onClick={() => void decide(flag, decision)}>{decision === "dismiss" && <Check className="me-1.5 h-3.5 w-3.5" />}{busyId === flag.id ? "Working…" : label}</Button>)}</div>
         </article>
       ))}</div>
     )}
@@ -113,7 +113,7 @@ function EvidenceSummary({ evidence }: { evidence: Record<string, unknown> }) {
   ].filter((value): value is string => Boolean(value));
 
   return <div className="mt-3 space-y-2 text-xs text-muted-foreground">
-    {observations.length > 0 ? <ul className="list-disc space-y-1 pl-4">{observations.map((observation) => <li key={observation}>{observation}</li>)}</ul> : <p>The review signal is based on the pattern named above.</p>}
+    {observations.length > 0 ? <ul className="list-disc space-y-1 ps-4">{observations.map((observation) => <li key={observation}>{observation}</li>)}</ul> : <p>The review signal is based on the pattern named above.</p>}
     {postIds.length > 0 && <div className="flex flex-wrap gap-x-3 gap-y-1">
       <span>Related posts:</span>
       {postIds.map((postId) => <a key={postId} href={`/post/${postId}`} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">Open post #{postId}</a>)}

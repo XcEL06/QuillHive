@@ -30,7 +30,7 @@ export function ContentPolicy() {
             <p className="text-gray-700 dark:text-gray-300 mb-3">
               The following content is not allowed on QuillHive under any circumstances:
             </p>
-            <ul className="list-disc pl-6 text-gray-700 dark:text-gray-300 space-y-2">
+            <ul className="list-disc ps-6 text-gray-700 dark:text-gray-300 space-y-2">
               <li>
                 <strong>Hate speech</strong> targeting race, ethnicity, religion, gender, sexuality,
                 disability, or nationality.
@@ -74,7 +74,7 @@ export function ContentPolicy() {
               QuillHive responds to valid DMCA takedown notices. To submit a request, email{' '}
               <a href={`mailto:${dmcaEmail}`} className="text-primary underline">{dmcaEmail}</a> with:
             </p>
-            <ol className="list-decimal pl-6 text-gray-700 dark:text-gray-300 space-y-1">
+            <ol className="list-decimal ps-6 text-gray-700 dark:text-gray-300 space-y-1">
               <li>Identification of the copyrighted work that has been infringed.</li>
               <li>The URL of the infringing content on QuillHive.</li>
               <li>Your contact information and a statement of good faith.</li>
@@ -103,7 +103,7 @@ export function ContentPolicy() {
 
           <section>
             <h2 className="text-xl font-semibold mb-3">{t("legal.policy.enforcement", "Enforcement")}</h2>
-            <ul className="list-disc pl-6 text-gray-700 dark:text-gray-300 space-y-2">
+            <ul className="list-disc ps-6 text-gray-700 dark:text-gray-300 space-y-2">
               <li>
                 <strong>First violation:</strong> warning and removal of the offending content.
               </li>

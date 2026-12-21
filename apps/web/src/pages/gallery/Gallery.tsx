@@ -111,7 +111,7 @@ export default function Gallery() {
             <h3 className="text-xl font-serif font-medium mb-2">Gallery is empty</h3>
             <p className="text-muted-foreground mb-6">Be the first to upload artwork to the community gallery.</p>
             <Button onClick={() => setUploadOpen(true)} className="rounded-xl">
-              <Upload className="w-4 h-4 mr-2" /> Upload Artwork
+              <Upload className="w-4 h-4 me-2" /> Upload Artwork
             </Button>
           </div>
         ) : (
@@ -130,7 +130,7 @@ export default function Gallery() {
                   </div>
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-                  <div className="absolute bottom-0 left-0 right-0 p-3">
+                  <div className="absolute bottom-0 start-0 end-0 p-3">
                     <p className="text-white text-sm font-medium truncate">{post.title || 'Untitled'}</p>
                     <div className="flex items-center gap-2 mt-1">
                       <Avatar className="w-5 h-5 border border-white/30">
@@ -138,7 +138,7 @@ export default function Gallery() {
                         <AvatarFallback className="text-[8px]">{post.author.displayName[0]}</AvatarFallback>
                       </Avatar>
                       <span className="text-white/80 text-xs">{post.author.displayName}</span>
-                      <span className="ml-auto text-white/80 text-xs flex items-center gap-1">
+                      <span className="ms-auto text-white/80 text-xs flex items-center gap-1">
                         <Heart className="w-3 h-3" />{post.likesCount}
                       </span>
                     </div>
@@ -176,7 +176,7 @@ export default function Gallery() {
                 placeholder="Link to full project, portfolio, etc." className="mt-1.5 rounded-xl" />
             </div>
             <Button onClick={handleUpload} disabled={isUploading} className="w-full rounded-xl">
-              {isUploading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
+              {isUploading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Upload className="w-4 h-4 me-2" />}
               Upload to Gallery
             </Button>
           </div>
@@ -231,7 +231,7 @@ export default function Gallery() {
                     {viewPost.likesCount}
                   </button>
                   {viewPost.externalUrl && (
-                    <a href={viewPost.externalUrl} target="_blank" rel="noopener noreferrer" className="ml-auto flex items-center gap-1.5 text-sm text-primary hover:underline">
+                    <a href={viewPost.externalUrl} target="_blank" rel="noopener noreferrer" className="ms-auto flex items-center gap-1.5 text-sm text-primary hover:underline">
                       <ExternalLink className="w-4 h-4" /> View Project
                     </a>
                   )}

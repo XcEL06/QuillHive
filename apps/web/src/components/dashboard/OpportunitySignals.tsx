@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import { CheckCircle2, Circle, TrendingUp, Zap } from 'lucide-react';
 import { Link } from 'wouter';
 
@@ -46,7 +46,7 @@ export function OpportunitySignals() {
 
   useEffect(() => {
     const token = getStoredToken();
-    fetch('/api/analytics/opportunity-readiness', {
+    apiFetch('/api/analytics/opportunity-readiness', {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(r => r.ok ? r.json() : null)
@@ -113,7 +113,7 @@ export function OpportunitySignals() {
             <TrendingUp className="w-3.5 h-3.5" /> Growth tips
           </p>
           {tips.slice(0, 2).map((tip, i) => (
-            <p key={i} className="text-xs text-muted-foreground leading-snug pl-1 border-l-2 border-primary/30">
+            <p key={i} className="text-xs text-muted-foreground leading-snug ps-1 border-s-2 border-primary/30">
               {tip}
             </p>
           ))}

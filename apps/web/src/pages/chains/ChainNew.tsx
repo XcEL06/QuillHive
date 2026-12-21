@@ -51,11 +51,9 @@ export default function ChainNew() {
       <div className="max-w-xl mx-auto px-4 py-6 space-y-6">
         {/* Header */}
         <div className="flex items-center gap-3">
-          <Link href="/chains">
-            <Button variant="ghost" size="icon" className="rounded-xl">
+          <Button asChild variant="ghost" size="icon" className="rounded-xl"><Link href="/chains">
               <ArrowLeft className="w-4 h-4" />
-            </Button>
-          </Link>
+            </Link></Button>
           <div>
             <h1 className="text-xl font-serif font-bold text-foreground flex items-center gap-2">
               <Link2 className="w-5 h-5 text-primary" /> Start a Chain
@@ -81,7 +79,7 @@ export default function ChainNew() {
               maxLength={120}
               className="rounded-xl"
             />
-            <p className="text-xs text-muted-foreground text-right">{title.length}/120</p>
+            <p className="text-xs text-muted-foreground text-end">{title.length}/120</p>
           </div>
 
           {/* Prompt */}

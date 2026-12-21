@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import { apiFetch } from "@/lib/api";
 import { AlertTriangle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,7 +26,7 @@ export function StrikesBanner() {
   const load = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await fetch("/api/strikes/me/unacknowledged", {
+      const res = await apiFetch("/api/strikes/me/unacknowledged", {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) return;
@@ -40,7 +41,7 @@ export function StrikesBanner() {
     if (!token) return;
     setLoading(true);
     try {
-      await fetch(`/api/strikes/${id}/acknowledge`, {
+      await apiFetch(`/api/strikes/${id}/acknowledge`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -58,7 +59,7 @@ export function StrikesBanner() {
     setLoading(true);
     setAppealError("");
     try {
-      const response = await fetch(`/api/strikes/${id}/appeal`, {
+      const response = await apiFetch(`/api/strikes/${id}/appeal`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ appealText }),
@@ -115,7 +116,7 @@ export function StrikesBanner() {
           className="shrink-0"
           data-testid="button-acknowledge-strike"
         >
-          <X className="w-3.5 h-3.5 mr-1" /> {t("strikes.acknowledge")}
+          <X className="w-3.5 h-3.5 me-1" /> {t("strikes.acknowledge")}
         </Button>
       </div>
     </div>

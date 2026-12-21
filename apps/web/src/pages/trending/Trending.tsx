@@ -3,7 +3,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { PostCard } from '@/components/post/PostCard';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Flame, TrendingUp } from 'lucide-react';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 
 export default function Trending() {
@@ -15,7 +15,7 @@ export default function Trending() {
   useEffect(() => {
     const fetchTrending = async () => {
       try {
-        const res = await fetch('/api/feed/trending?limit=20', {
+        const res = await apiFetch('/api/feed/trending?limit=20', {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         const data = await res.json() as { posts?: unknown };
@@ -75,7 +75,7 @@ export default function Trending() {
           {posts.map((post, idx) => (
             <div key={post.id} className="relative">
               {idx < 3 && (
-                <div className={`absolute -left-1 -top-1 z-10 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-md ${
+                <div className={`absolute -start-1 -top-1 z-10 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-md ${
                   idx === 0 ? 'bg-orange-500' : idx === 1 ? 'bg-orange-400' : 'bg-orange-300'
                 }`}>
                   {idx + 1}

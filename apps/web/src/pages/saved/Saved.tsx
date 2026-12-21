@@ -3,7 +3,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { PostCard } from '@/components/post/PostCard';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Bookmark, Inbox, ChevronLeft, ChevronRight } from 'lucide-react';
-import { apiUrl, getStoredToken } from '@/lib/api';
+import { apiUrl, getStoredToken, apiFetch } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 
 export default function Saved() {
@@ -24,7 +24,7 @@ export default function Saved() {
       setLoading(true);
       setError('');
       try {
-        const res = await fetch(apiUrl(`/api/users/me/saved?page=${page}&limit=20`), {
+        const res = await apiFetch(`/api/users/me/saved?page=${page}&limit=20`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         const data = await res.json();

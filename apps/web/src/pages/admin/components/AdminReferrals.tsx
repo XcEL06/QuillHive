@@ -53,15 +53,15 @@ export default function AdminReferrals({ token, toast, currentUser }: AdminProps
         <div className="flex items-start gap-3"><Coins className="mt-1 h-5 w-5 shrink-0 text-amber-500" /><div><h3 className="font-semibold">QuillHive Coin balances</h3><p className="mt-1 text-sm text-muted-foreground">Balances update automatically: 1 Coin per trust-score point (up to 100), 10 per non-deleted referred account (up to 500), and 1 per 5 original posts/comments (up to 200). Coins are platform points, not cash.</p></div></div>
         {!rewardData ? <p className="text-sm text-muted-foreground">Loading balance data…</p> : !rewardData.coinsEnabled ? <p className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 text-sm text-amber-700 dark:text-amber-300">Coin balances are hidden for users. Enable QuillHive Coins in Feature Flags to calculate and display balances.</p> : (
           <div className="overflow-x-auto rounded-lg border border-border/70">
-            <table className="w-full min-w-[680px] text-left text-sm">
-              <thead className="bg-muted/40 text-xs text-muted-foreground"><tr><th className="px-4 py-3">User</th><th className="px-4 py-3">Trust</th><th className="px-4 py-3">Referrals</th><th className="px-4 py-3">Activity</th><th className="px-4 py-3 text-right">Coins</th></tr></thead>
+            <table className="w-full min-w-[680px] text-start text-sm">
+              <thead className="bg-muted/40 text-xs text-muted-foreground"><tr><th className="px-4 py-3">User</th><th className="px-4 py-3">Trust</th><th className="px-4 py-3">Referrals</th><th className="px-4 py-3">Activity</th><th className="px-4 py-3 text-end">Coins</th></tr></thead>
               <tbody className="divide-y divide-border/60">
                 {rewardData.users.map(user => <tr key={user.id}>
                   <td className="px-4 py-3"><p className="font-medium">{user.displayName || user.username}</p><p className="text-xs text-muted-foreground">@{user.username}</p></td>
                   <td className="px-4 py-3">{user.trustScore ?? "—"} <span className="text-xs text-muted-foreground">(+{user.trustCoins})</span></td>
                   <td className="px-4 py-3">{user.referredCount} <span className="text-xs text-muted-foreground">(+{user.referralCoins})</span></td>
                   <td className="px-4 py-3">{user.activityCount} posts/comments <span className="text-xs text-muted-foreground">(+{user.activityCoins})</span></td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums">{user.totalCoins} QHC</td>
+                  <td className="px-4 py-3 text-end font-semibold tabular-nums">{user.totalCoins} QHC</td>
                 </tr>)}
                 {!rewardData.users.length && <tr><td colSpan={5} className="px-4 py-6 text-center text-muted-foreground">No eligible accounts found.</td></tr>}
               </tbody>

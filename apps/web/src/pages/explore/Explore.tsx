@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Search, Users, Flame, Star, UserPlus, Hash, BookOpen, Check, TrendingUp } from 'lucide-react';
 import { Link } from 'wouter';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { useT } from '@/lib/i18n';
 
@@ -46,9 +46,9 @@ function TopicsGrid() {
 
   useEffect(() => {
     Promise.all([
-      fetch('/api/topics', { headers: token ? { Authorization: `Bearer ${token}` } : {} }).then(r => r.json()),
-      fetch('/api/topics/following', { headers: token ? { Authorization: `Bearer ${token}` } : {} }).then(r => r.json()).catch(() => []),
-      fetch('/api/topics/trending', { headers: token ? { Authorization: `Bearer ${token}` } : {} }).then(r => r.json()).catch(() => []),
+      apiFetch('/api/topics', { headers: token ? { Authorization: `Bearer ${token}` } : {} }).then(r => r.json()),
+      apiFetch('/api/topics/following', { headers: token ? { Authorization: `Bearer ${token}` } : {} }).then(r => r.json()).catch(() => []),
+      apiFetch('/api/topics/trending', { headers: token ? { Authorization: `Bearer ${token}` } : {} }).then(r => r.json()).catch(() => []),
     ]).then(([all, following, trend]) => {
       setTopics(Array.isArray(all) ? all : []);
       const ids = new Set<number>((Array.isArray(following) ? following : []).map((t: ExploreTopicItem) => t.id));
@@ -60,7 +60,7 @@ function TopicsGrid() {
   const handleToggle = async (topic: ExploreTopicItem) => {
     const isFollowing = followedIds.has(topic.id);
     try {
-      const res = await fetch(`/api/topics/${topic.id}/follow`, {
+      const res = await apiFetch(`/api/topics/${topic.id}/follow`, {
         method: isFollowing ? 'DELETE' : 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -170,7 +170,7 @@ function CreatorCard({ creator, onFollow }: { creator: ExploreCreatorItem; onFol
           className="h-7 px-3 text-xs rounded-lg"
           onClick={() => onFollow?.(creator.username)}
         >
-          <UserPlus className="w-3 h-3 mr-1" /> {t('explore.follow')}
+          <UserPlus className="w-3 h-3 me-1" /> {t('explore.follow')}
         </Button>
       </div>
     </div>
@@ -188,8 +188,8 @@ function CreatorDiscovery() {
   useEffect(() => {
     const loadCreators = async () => {
       const [recRes, featRes] = await Promise.all([
-        fetch('/api/users/recommended?limit=8', { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
-        fetch('/api/users/featured', { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
+        apiFetch('/api/users/recommended?limit=8', { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
+        apiFetch('/api/users/featured', { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
       ]);
       const [recData, featData] = await Promise.all([recRes.json(), featRes.json()]);
       setRecommended(Array.isArray(recData) ? recData : []);
@@ -201,7 +201,7 @@ function CreatorDiscovery() {
 
   const handleFollow = async (username: string) => {
     try {
-      await fetch(`/api/users/${username}/follow`, {
+      await apiFetch(`/api/users/${username}/follow`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -251,7 +251,7 @@ function CreatorDiscovery() {
           </div>
         )}
         {!loading && recommended.length === 0 && (
-          <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><UserPlus className="w-5 h-5 text-muted-foreground" /></div><p className="text-sm font-medium">{t('explore.allCaughtUp')}</p><p className="text-xs text-muted-foreground mt-1">You are caught up for now. Explore topics to find more creators.</p><Link href="/explore"><Button size="sm" variant="outline" className="mt-4 rounded-xl"><Hash className="w-4 h-4 mr-1.5" />Explore topics</Button></Link></div>
+          <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><UserPlus className="w-5 h-5 text-muted-foreground" /></div><p className="text-sm font-medium">{t('explore.allCaughtUp')}</p><p className="text-xs text-muted-foreground mt-1">You are caught up for now. Explore topics to find more creators.</p><Button asChild size="sm" variant="outline" className="mt-4 rounded-xl"><Link href="/explore"><Hash className="w-4 h-4 me-1.5" />Explore topics</Link></Button></div>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {recommended.map(creator => (
@@ -282,7 +282,7 @@ function FeaturedThisWeek() {
   const { data: featured } = useQuery<{ posts: FeaturedPost[] }>({
     queryKey: ["featured-posts"],
     queryFn: async () => {
-      const res = await fetch('/api/featured-posts', {
+      const res = await apiFetch('/api/featured-posts', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       return res.json();
@@ -310,8 +310,26 @@ function FeaturedThisWeek() {
 }
 
 export default function Explore() {
-  const [activeType, setActiveType] = useState<GetPostsType>(null);
-  const [activeTab, setActiveTab] = useState('content');
+  // Deep links: /explore?tab=topics|creators|content, ?topic=<slug> (topics
+  // tab), ?type=story|poem|novel|artwork|post (content category).
+  const initialParams = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+  const initialTab = initialParams.get('tab');
+  const [activeType, setActiveType] = useState<GetPostsType>(
+    (['story', 'poem', 'novel', 'artwork', 'post'].includes(initialParams.get('type') ?? '')
+      ? initialParams.get('type')
+      : null) as GetPostsType,
+  );
+  const [activeTab, setActiveTabState] = useState(
+    initialParams.get('topic') ? 'topics'
+      : ['content', 'topics', 'creators'].includes(initialTab ?? '') ? initialTab as string
+      : 'content',
+  );
+  const setActiveTab = (tab: string) => {
+    setActiveTabState(tab);
+    const params = new URLSearchParams(window.location.search);
+    if (tab === 'content') params.delete('tab'); else params.set('tab', tab);
+    window.history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}`);
+  };
   const { data, isLoading } = useGetPosts({ type: activeType, feed: 'explore', limit: 30 });
   const t = useT();
 
@@ -340,10 +358,10 @@ export default function Explore() {
               <Flame className="w-4 h-4" /> {t('explore.tabContent')}
             </TabsTrigger>
             <TabsTrigger value="topics" className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm gap-2">
-              <Hash className="w-4 h-4" /> {t('explore.tabTopics')}
+              <Hash className="w-4 h-4" /> {t('explore.tabTopics', 'Topics')}
             </TabsTrigger>
             <TabsTrigger value="creators" className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm gap-2">
-              <Users className="w-4 h-4" /> Discover People
+              <Users className="w-4 h-4" /> {t('explore.tabCreators', 'Discover People')}
             </TabsTrigger>
           </TabsList>
 

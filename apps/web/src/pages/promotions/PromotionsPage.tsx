@@ -6,8 +6,9 @@ import {
 } from "recharts";
 import { BoostModal } from "@/components/boost/BoostModal";
 import { BackButton } from "@/components/ui/BackButton";
+import { AppLayout } from "@/components/layout/AppLayout";
 import { useAuthStore } from "@/store/auth";
-import { getStoredToken } from "@/lib/api";
+import { getStoredToken, apiFetch } from "@/lib/api";
 
 type Range = "7d" | "30d" | "90d" | "all";
 type PlanKey = "starter" | "growth" | "spotlight";
@@ -90,7 +91,7 @@ function StatusBadge({ status, endsAt }: { status: string; endsAt: string | null
   }
   if (expired) {
     return (
-      <span className="flex items-center gap-1 text-white/40 bg-white/5 px-2 py-0.5 rounded-full text-xs font-medium">
+      <span className="flex items-center gap-1 text-muted-foreground bg-muted/40 px-2 py-0.5 rounded-full text-xs font-medium">
         <Clock className="w-3 h-3" /> Expired
       </span>
     );
@@ -123,6 +124,12 @@ export default function PromotionsPage() {
   const [boostTarget, setBoostTarget] = useState<{ id: number; title: string; plan?: PlanKey } | null>(null);
   const [myPosts, setMyPosts] = useState<PostOption[]>([]);
   const [showPostPicker, setShowPostPicker] = useState(false);
+  useEffect(() => {
+    if (!showPostPicker) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setShowPostPicker(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [showPostPicker]);
   const [highlightedId, setHighlightedId] = useState<number | null>(null);
   const campaignRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
@@ -156,7 +163,7 @@ export default function PromotionsPage() {
 
   useEffect(() => {
     setLoading(true);
-    void fetch(`/api/analytics/creator/spending?range=${range}`, {
+    void apiFetch(`/api/analytics/creator/spending?range=${range}`, {
       credentials: "include",
       headers: { ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}) },
     })
@@ -182,7 +189,7 @@ export default function PromotionsPage() {
 
   useEffect(() => {
     if (!token) return;
-    void fetch("/api/posts?mine=true&limit=20", {
+    void apiFetch("/api/posts?mine=true&limit=20", {
       credentials: "include",
       headers: { Authorization: `Bearer ${token}` },
     })
@@ -216,23 +223,23 @@ export default function PromotionsPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] p-4 md:p-8 max-w-5xl mx-auto">
+    <AppLayout><div className="mx-auto max-w-5xl py-2">
       <BackButton fallback="/workspace" />
-      <div className="flex items-center justify-between mb-8">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Zap className="w-6 h-6 text-amber-400" />
             My Promotions
           </h1>
-          <p className="text-white/50 text-sm mt-1">Track your boost campaigns, spend, and reach</p>
+          <p className="text-muted-foreground text-sm mt-1">Track your boost campaigns, spend, and reach</p>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="flex bg-white/5 border border-white/10 rounded-xl overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div className="flex bg-muted/40 border border-border rounded-xl overflow-hidden">
             {(["7d", "30d", "90d", "all"] as Range[]).map(r => (
               <button
                 key={r}
                 onClick={() => setRange(r)}
-                className={`px-3 py-1.5 text-xs font-medium transition-colors ${range === r ? "bg-amber-500 text-black" : "text-white/60 hover:text-white"}`}
+                className={`px-3 py-1.5 text-xs font-medium transition-colors ${range === r ? "bg-amber-500 text-black" : "text-muted-foreground hover:text-foreground"}`}
               >
                 {r === "all" ? "All" : r}
               </button>
@@ -258,7 +265,7 @@ export default function PromotionsPage() {
       {loading ? (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           {[...Array(4)].map((_, i) => (
-            <div key={i} className="bg-white/5 border border-white/10 rounded-xl p-4 animate-pulse h-24" />
+            <div key={i} className="bg-muted/40 border border-border rounded-xl p-4 animate-pulse h-24" />
           ))}
         </div>
       ) : (
@@ -291,8 +298,8 @@ export default function PromotionsPage() {
       )}
 
       {trendData.length > 0 && (
-        <div className="bg-white/5 border border-white/10 rounded-2xl p-5 mb-8">
-          <h2 className="text-white font-semibold mb-4 flex items-center gap-2">
+        <div className="bg-muted/40 border border-border rounded-2xl p-5 mb-8">
+          <h2 className="text-foreground font-semibold mb-4 flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-amber-400" />
             Spend Over Time
           </h2>
@@ -312,19 +319,19 @@ export default function PromotionsPage() {
       )}
 
       <div className="grid gap-4 md:grid-cols-2 mb-8">
-        <section className="bg-white/5 border border-white/10 rounded-xl p-5">
-          <h2 className="text-white font-semibold mb-4">Spend by promotion type</h2>
+        <section className="bg-muted/40 border border-border rounded-xl p-5">
+          <h2 className="text-foreground font-semibold mb-4">Spend by promotion type</h2>
           {spendByType.length === 0 ? (
-            <p className="text-sm text-white/40">No promotion spend in this period.</p>
+            <p className="text-sm text-muted-foreground">No promotion spend in this period.</p>
           ) : (
             <div className="space-y-3">
               {spendByType.map(item => (
                 <div key={item.type}>
                   <div className="flex justify-between gap-3 text-sm mb-1">
-                    <span className="text-white/70">{PLAN_LABELS[item.type ?? ""] ?? item.type}</span>
-                    <span className="text-white font-medium">${((item.amountCents ?? 0) / 100).toFixed(2)}</span>
+                    <span className="text-foreground/70">{PLAN_LABELS[item.type ?? ""] ?? item.type}</span>
+                    <span className="text-foreground font-medium">${((item.amountCents ?? 0) / 100).toFixed(2)}</span>
                   </div>
-                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div className="h-1.5 rounded-full bg-muted overflow-hidden">
                     <div
                       className="h-full rounded-full bg-amber-400"
                       style={{ width: `${Math.min(100, (item.amountCents / Math.max(...spendByType.map(entry => entry.amountCents), 1)) * 100)}%` }}
@@ -335,16 +342,16 @@ export default function PromotionsPage() {
             </div>
           )}
         </section>
-        <section className="bg-white/5 border border-white/10 rounded-xl p-5">
-          <h2 className="text-white font-semibold mb-4">Spend by currency</h2>
+        <section className="bg-muted/40 border border-border rounded-xl p-5">
+          <h2 className="text-foreground font-semibold mb-4">Spend by currency</h2>
           {spendByCurrency.length === 0 ? (
-            <p className="text-sm text-white/40">No currency totals in this period.</p>
+            <p className="text-sm text-muted-foreground">No currency totals in this period.</p>
           ) : (
             <div className="divide-y divide-white/10">
               {spendByCurrency.map(item => (
                 <div key={item.currency} className="flex items-center justify-between py-2.5 text-sm">
-                  <span className="text-white/60">{item.currency}</span>
-                  <span className="text-white font-medium">{item.currency} {(item.amountCents / 100).toFixed(2)}</span>
+                  <span className="text-muted-foreground">{item.currency}</span>
+                  <span className="text-foreground font-medium">{item.currency} {(item.amountCents / 100).toFixed(2)}</span>
                 </div>
               ))}
             </div>
@@ -354,7 +361,7 @@ export default function PromotionsPage() {
 
       {activeCampaigns.length > 0 && (
         <div className="mb-8">
-          <h2 className="text-white font-semibold mb-4 flex items-center gap-2">
+          <h2 className="text-foreground font-semibold mb-4 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-green-400" />
             Active Campaigns
           </h2>
@@ -373,20 +380,20 @@ export default function PromotionsPage() {
       )}
 
       <div>
-        <h2 className="text-white font-semibold mb-4 flex items-center gap-2">
-          <Clock className="w-4 h-4 text-white/40" />
+        <h2 className="text-foreground font-semibold mb-4 flex items-center gap-2">
+          <Clock className="w-4 h-4 text-muted-foreground" />
           Campaign History
           {pastCampaigns.length > 0 && (
-            <span className="text-xs text-white/30 font-normal">({pastCampaigns.length})</span>
+            <span className="text-xs text-muted-foreground font-normal">({pastCampaigns.length})</span>
           )}
         </h2>
         {campaigns.length === 0 && !loading ? (
-          <div className="bg-white/5 border border-white/10 rounded-2xl p-12 text-center">
+          <div className="bg-muted/40 border border-border rounded-2xl p-12 text-center">
             <div className="w-16 h-16 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
               <Zap className="w-8 h-8 text-amber-400" />
             </div>
-            <h3 className="text-white font-bold text-lg mb-2">No campaigns yet</h3>
-            <p className="text-white/50 text-sm mb-6 max-w-xs mx-auto">
+            <h3 className="text-foreground font-bold text-lg mb-2">No campaigns yet</h3>
+            <p className="text-muted-foreground text-sm mb-6 max-w-xs mx-auto">
               Boost a post to amplify your reach with a 3.5× visibility multiplier in the discovery feed.
             </p>
             <button
@@ -413,29 +420,29 @@ export default function PromotionsPage() {
       </div>
 
       <section className="mt-8">
-        <h2 className="text-white font-semibold mb-4">Income transactions</h2>
+        <h2 className="text-foreground font-semibold mb-4">Income transactions</h2>
         {transactions.length === 0 ? (
-          <div className="bg-white/5 border border-white/10 rounded-xl p-8 text-center">
-            <p className="text-white/60 text-sm">No income transactions in this period.</p>
+          <div className="bg-muted/40 border border-border rounded-xl p-8 text-center">
+            <p className="text-muted-foreground text-sm">No income transactions in this period.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto bg-white/5 border border-white/10 rounded-xl">
+          <div className="overflow-x-auto bg-muted/40 border border-border rounded-xl">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-white/10 text-white/40 text-xs">
-                  <th className="p-3 text-left font-medium">Date</th>
-                  <th className="p-3 text-left font-medium">Source</th>
-                  <th className="p-3 text-left font-medium hidden md:table-cell">Description</th>
-                  <th className="p-3 text-right font-medium">Amount</th>
+                <tr className="border-b border-border text-muted-foreground text-xs">
+                  <th className="p-3 text-start font-medium">Date</th>
+                  <th className="p-3 text-start font-medium">Source</th>
+                  <th className="p-3 text-start font-medium hidden md:table-cell">Description</th>
+                  <th className="p-3 text-end font-medium">Amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10">
                 {transactions.map(transaction => (
                   <tr key={transaction.id}>
-                    <td className="p-3 text-white/60 whitespace-nowrap"><Timestamp value={transaction.date} mode="date" /></td>
-                    <td className="p-3 text-white/70 capitalize">{transaction.source}</td>
-                    <td className="p-3 text-white/50 hidden md:table-cell">{transaction.description ?? "-"}</td>
-                    <td className="p-3 text-right text-emerald-400 font-medium whitespace-nowrap">
+                    <td className="p-3 text-muted-foreground whitespace-nowrap"><Timestamp value={transaction.date} mode="date" /></td>
+                    <td className="p-3 text-foreground/70 capitalize">{transaction.source}</td>
+                    <td className="p-3 text-muted-foreground hidden md:table-cell">{transaction.description ?? "-"}</td>
+                    <td className="p-3 text-end text-emerald-400 font-medium whitespace-nowrap">
                       +{transaction.currency} {transaction.amount.toFixed(2)}
                     </td>
                   </tr>
@@ -447,28 +454,28 @@ export default function PromotionsPage() {
       </section>
 
       {showPostPicker && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="bg-[#111] border border-white/10 rounded-2xl w-full max-w-md p-5 shadow-2xl">
-            <h2 className="text-white font-bold mb-4">Select a Post to Boost</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setShowPostPicker(false)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="boost-picker-title" onClick={event => event.stopPropagation()} className="bg-card border border-border rounded-2xl w-full max-w-md p-5 shadow-2xl">
+            <h2 id="boost-picker-title" className="text-foreground font-bold mb-4">Select a Post to Boost</h2>
             {myPosts.length === 0 ? (
-              <p className="text-white/50 text-sm">No posts found. Create a post first.</p>
+              <p className="text-muted-foreground text-sm">No posts found. Create a post first.</p>
             ) : (
               <div className="space-y-2 max-h-80 overflow-y-auto">
                 {myPosts.map(p => (
                   <button
                     key={p.id}
                     onClick={() => { setBoostTarget(p); setShowPostPicker(false); }}
-                    className="w-full text-left p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
+                    className="w-full text-start p-3 rounded-xl bg-muted/40 hover:bg-muted border border-border transition-colors"
                   >
-                    <p className="text-white text-sm font-medium line-clamp-2">{p.title ?? "Untitled post"}</p>
-                    <p className="text-white/40 text-xs mt-1">Post #{p.id}</p>
+                    <p className="text-foreground text-sm font-medium line-clamp-2">{p.title ?? "Untitled post"}</p>
+                    <p className="text-muted-foreground text-xs mt-1">Post #{p.id}</p>
                   </button>
                 ))}
               </div>
             )}
             <button
               onClick={() => setShowPostPicker(false)}
-              className="mt-4 w-full py-2 text-white/50 hover:text-white text-sm transition-colors"
+              className="mt-4 w-full py-2 text-muted-foreground hover:text-foreground text-sm transition-colors"
             >
               Cancel
             </button>
@@ -488,19 +495,19 @@ export default function PromotionsPage() {
           }}
         />
       )}
-    </div>
+    </div></AppLayout>
   );
 }
 
 function StatCard({ label, value, icon, sub }: { label: string; value: string; icon: React.ReactNode; sub: string }) {
   return (
-    <div className="bg-white/5 border border-white/10 rounded-xl p-4">
+    <div className="bg-muted/40 border border-border rounded-xl p-4">
       <div className="flex items-center gap-2 mb-2">
         {icon}
-        <span className="text-xs text-white/50">{label}</span>
+        <span className="text-xs text-muted-foreground">{label}</span>
       </div>
-      <div className="text-2xl font-bold text-white">{value}</div>
-      <div className="text-xs text-white/30 mt-1">{sub}</div>
+      <div className="text-2xl font-bold text-foreground">{value}</div>
+      <div className="text-xs text-muted-foreground mt-1">{sub}</div>
     </div>
   );
 }
@@ -518,17 +525,17 @@ function CampaignCard({
 }) {
   const active = isLive(campaign);
   const expired = isExpired(campaign);
-  const planClass = PLAN_COLORS[campaign.plan] ?? "bg-white/10 text-white/60";
+  const planClass = PLAN_COLORS[campaign.plan] ?? "bg-muted text-muted-foreground";
   const spent = campaign.paidAmountCents ? `$${(campaign.paidAmountCents / 100).toFixed(2)}` : "-";
 
   return (
     <div
       ref={registerRef}
       className={[
-        "bg-white/5 border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all duration-300",
+        "bg-muted/40 border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all duration-300",
         highlighted
           ? "border-amber-400 ring-2 ring-amber-400/50 animate-pulse"
-          : "border-white/10",
+          : "border-border",
       ].join(" ")}
       // Stop pulsing after CSS animation ends (belt-and-suspenders)
       style={highlighted ? { animationDuration: "1s", animationIterationCount: 3 } : undefined}
@@ -541,13 +548,13 @@ function CampaignCard({
           {campaign.grantedByAdminId ? <span className="flex items-center gap-1 rounded-full bg-cyan-500/15 px-2 py-0.5 text-xs font-medium text-cyan-300"><Zap className="h-3 w-3" /> Admin boosted</span> : null}
           <StatusBadge status={campaign.status} endsAt={campaign.boostEndsAt} />
         </div>
-        <p className="text-white font-medium text-sm line-clamp-1 mt-1">
+        <p className="text-foreground font-medium text-sm line-clamp-1 mt-1">
           {campaign.postTitle ?? `Post #${campaign.postId}`}
         </p>
         <div className="flex items-center gap-4 mt-1">
-          <Timestamp value={campaign.createdAt} mode="date" className="text-xs text-white/40" />
+          <Timestamp value={campaign.createdAt} mode="date" className="text-xs text-muted-foreground" />
           {campaign.boostEndsAt && (
-            <span className="text-xs text-white/40">
+            <span className="text-xs text-muted-foreground">
               {active ? "Ends" : "Ended"} {new Date(campaign.boostEndsAt).toLocaleDateString()}
             </span>
           )}
@@ -566,7 +573,7 @@ function CampaignCard({
             "flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap font-medium",
             expired
               ? "bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-500/20"
-              : "bg-white/10 hover:bg-white/15 text-white/60",
+              : "bg-muted hover:bg-white/15 text-muted-foreground",
           ].join(" ")}
         >
           <Zap className="w-3 h-3" />

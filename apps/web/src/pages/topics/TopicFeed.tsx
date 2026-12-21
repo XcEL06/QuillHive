@@ -5,7 +5,7 @@ import { PostCard } from '@/components/post/PostCard';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Users, BookOpen, Check, ChevronLeft } from 'lucide-react';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { useT } from '@/lib/i18n';
 
@@ -25,7 +25,7 @@ export default function TopicFeed() {
   useEffect(() => {
     if (!slug) return;
     setLoading(true);
-    fetch(`/api/feed/topic/${slug}`, {
+    apiFetch(`/api/feed/topic/${slug}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(async r => {
@@ -50,12 +50,12 @@ export default function TopicFeed() {
     setIsToggling(true);
     try {
       const method = isFollowing ? 'DELETE' : 'POST';
-      const res = await fetch(`/api/topics/${topic.id}/follow`, {
+      const res = await apiFetch(`/api/topics/${topic.id}/follow`, {
         method,
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new Error(`Follow update failed (${res.status})`);
-      const refreshed = await fetch(`/api/feed/topic/${slug}`, {
+      const refreshed = await apiFetch(`/api/feed/topic/${slug}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!refreshed.ok) throw new Error(`Could not refresh topic (${refreshed.status})`);
@@ -138,9 +138,7 @@ export default function TopicFeed() {
               <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-20" />
               <p>{t('topics.noPostsTitle')}</p>
               <p className="text-sm mt-1">Be the first to write about <strong>{topic.name}</strong>!</p>
-              <Link href="/write">
-                <Button className="mt-4 rounded-xl">{t('topics.writePost')}</Button>
-              </Link>
+              <Button asChild className="mt-4 rounded-xl"><Link href="/write">{t('topics.writePost')}</Link></Button>
             </div>
           )}
           {posts.map((post: any) => (

@@ -129,7 +129,7 @@ function SuggestedCreators() {
   const t = useT();
 
   useEffect(() => {
-    fetch('/api/users/recommended?limit=5', {
+    apiFetch('/api/users/recommended?limit=5', {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(r => r.json())
@@ -140,7 +140,7 @@ function SuggestedCreators() {
 
   const handleFollow = async (username: string, idx: number) => {
     try {
-      await fetch(`/api/users/${username}/follow`, {
+      await apiFetch(`/api/users/${username}/follow`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -157,7 +157,7 @@ function SuggestedCreators() {
         <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><UserPlus className="w-5 h-5 text-muted-foreground" /></div>
         <p className="text-sm font-medium">{t('home.networkWaiting', 'Your network is waiting')}</p>
         <p className="text-xs text-muted-foreground mt-1">{t('home.networkWaitingDesc', 'Explore creators and find voices worth following.')}</p>
-        <Link href="/explore"><Button size="sm" className="mt-4 rounded-xl"><UserPlus className="w-4 h-4 mr-1.5" /> {t('home.exploreCreators', 'Explore creators')}</Button></Link>
+        <Button asChild size="sm" className="mt-4 rounded-xl"><Link href="/explore"><UserPlus className="w-4 h-4 me-1.5" /> {t('home.exploreCreators', 'Explore creators')}</Link></Button>
       </div>
     );
   }
@@ -221,7 +221,7 @@ function NewVoicesSection() {
   const token = getStoredToken();
 
   useEffect(() => {
-    fetch('/api/new-voices?limit=8', {
+    apiFetch('/api/new-voices?limit=8', {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(r => r.ok ? r.json() : [])
@@ -236,7 +236,7 @@ function NewVoicesSection() {
         <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><Sparkles className="w-5 h-5 text-muted-foreground" /></div>
         <p className="text-sm font-medium">{t('home.freshVoices', 'Fresh voices are on their way')}</p>
         <p className="text-xs text-muted-foreground mt-1">{t('home.freshVoicesDesc', 'Explore the hive to discover more creators.')}</p>
-        <Link href="/explore"><Button size="sm" variant="outline" className="mt-4 rounded-xl"><Sparkles className="w-4 h-4 mr-1.5" /> {t('home.exploreHive', 'Explore the hive')}</Button></Link>
+        <Button asChild size="sm" variant="outline" className="mt-4 rounded-xl"><Link href="/explore"><Sparkles className="w-4 h-4 me-1.5" /> {t('home.exploreHive', 'Explore the hive')}</Link></Button>
       </div>
     );
   }
@@ -247,7 +247,7 @@ function NewVoicesSection() {
         <h2 className="font-semibold text-sm text-foreground flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-violet-500" />
           {t('home.freshVoicesTitle', 'Fresh Voices')}
-          <Badge className="bg-violet-500/15 text-violet-600 dark:text-violet-400 border-violet-500/20 text-[10px] font-semibold ml-0.5">
+          <Badge className="bg-violet-500/15 text-violet-600 dark:text-violet-400 border-violet-500/20 text-[10px] font-semibold ms-0.5">
             {t('home.newThisMonth', 'New this month')}
           </Badge>
         </h2>
@@ -316,7 +316,7 @@ function TopicsPanel() {
   const t = useT();
 
   useEffect(() => {
-    fetch('/api/topics', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    apiFetch('/api/topics', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
       .then(r => r.json())
       .then(data => setTopics(Array.isArray(data) ? data : []))
       .catch(() => setTopics([]))
@@ -400,7 +400,7 @@ export default function Home() {
                 <div className="absolute inset-4 sm:inset-8 rounded-[2rem] overflow-hidden bg-[#25133d] shadow-2xl shadow-primary/20">
                   <img src="/images/auth-bg.png" alt={t('home.inkAlt', 'Ink and paint texture')} className="absolute inset-0 h-full w-full object-cover opacity-80" />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#1a1028] via-[#33184d]/25 to-transparent" />
-                  <div className="absolute top-6 left-6 right-6 flex items-center justify-between text-white/80 text-xs uppercase tracking-[0.14em]">
+                  <div className="absolute top-6 start-6 end-6 flex items-center justify-between text-white/80 text-xs uppercase tracking-[0.14em]">
                     <span>{t('home.fieldNotes', 'Field notes / 01')}</span><span>QuillHive</span>
                   </div>
                   <div className="absolute left-7 right-7 bottom-8 text-white">
@@ -408,11 +408,11 @@ export default function Home() {
                     <p className="text-3xl sm:text-4xl font-serif leading-tight">{t('home.heroCardTitle', 'Make something worth finding.')}</p>
                   </div>
                 </div>
-                <div className="absolute -left-1 sm:-left-5 top-12 bg-card border border-border/70 rounded-2xl p-4 shadow-xl max-w-[200px]">
+                <div className="absolute -start-1 sm:-start-5 top-12 bg-card border border-border/70 rounded-2xl p-4 shadow-xl max-w-[200px]">
                   <div className="flex items-center gap-2 text-primary mb-2"><Feather className="w-4 h-4" /><span className="text-xs font-semibold">{t('home.bodyOfWork', 'Your body of work')}</span></div>
                   <p className="text-sm leading-relaxed text-muted-foreground">{t('home.bodyOfWorkDesc', 'A profile that grows as you publish, connect, and keep going.')}</p>
                 </div>
-                <div className="absolute -right-1 sm:-right-5 bottom-12 bg-[#fff9ee] text-[#2d2117] border border-[#eadbc2] rounded-2xl p-4 shadow-xl max-w-[205px]">
+                <div className="absolute -end-1 sm:-end-5 bottom-12 bg-[#fff9ee] text-[#2d2117] border border-[#eadbc2] rounded-2xl p-4 shadow-xl max-w-[205px]">
                   <Search className="w-5 h-5 text-[#e58a32] mb-2" /><p className="text-sm font-medium leading-relaxed">{t('home.beFound', 'Be found for the work you actually want to do.')}</p>
                 </div>
               </div>
@@ -605,7 +605,7 @@ function AuthenticatedHome() {
     if (!latestSeenTimestamp) return;
     const pollForNewPosts = async () => {
       try {
-        const res = await fetch(apiUrl(`/api/feed?since=${encodeURIComponent(latestSeenTimestamp)}&limit=100`), {
+        const res = await apiFetch(`/api/feed?since=${encodeURIComponent(latestSeenTimestamp)}&limit=100`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!res.ok) return;
@@ -720,11 +720,9 @@ function AuthenticatedHome() {
                   ? t('home.emptyFollowingDesc', "Your quill is your voice. Your hive is where it grows. Follow people whose voices you value and start building your hive.")
                   : t('home.emptyExploreDesc', 'The first posts here get the most visibility. Start your growth journey now.')}
               </p>
-              <Link href={feedSource === 'following' ? '/explore' : '/write'}>
-                <Button className="rounded-xl bg-gradient-to-r from-primary to-violet-500 border-0 text-white gap-2">
+              <Button asChild className="rounded-xl bg-gradient-to-r from-primary to-violet-500 border-0 text-white gap-2"><Link href={feedSource === 'following' ? '/explore' : '/write'}>
                   {feedSource === 'following' ? <><UserPlus className="w-4 h-4" /> {t('home.exploreHive', 'Explore the hive')}</> : <><TrendingUp className="w-4 h-4" /> {t('home.postAndGrow', 'Post & Grow')}</>}
-                </Button>
-              </Link>
+                </Link></Button>
             </div>
           )}
 

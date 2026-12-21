@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { useToast } from '@/hooks/use-toast';
 import { useAuthStore } from '@/store/auth';
 import { useT } from '@/lib/i18n';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import { BookOpen, Plus, Trash2, Loader2, Library } from 'lucide-react';
 
 type SeriesItem = {
@@ -51,7 +51,7 @@ export default function Series() {
     setLoading(true);
     setListError('');
     try {
-      const res = await fetch('/api/series', { headers: authHeaders });
+      const res = await apiFetch('/api/series', { headers: authHeaders });
       if (!res.ok) throw new Error(`Request failed (${res.status})`);
       setSeriesList(await res.json());
     } catch (error) {
@@ -70,7 +70,7 @@ export default function Series() {
     let cancelled = false;
     setLoadError('');
     setSelectedSeries(null);
-    fetch(`/api/series/${seriesRouteParams.id}`, { headers: authHeaders })
+    apiFetch(`/api/series/${seriesRouteParams.id}`, { headers: authHeaders })
       .then(async res => {
         if (!res.ok) throw new Error(`Request failed (${res.status})`);
         return res.json();
@@ -84,7 +84,7 @@ export default function Series() {
     if (!selectedSeries || !token) return;
     try {
       const method = selectedSeries.isFollowing ? "DELETE" : "POST";
-      const response = await fetch(`/api/series/${selectedSeries.id}/follow`, { method, headers: authHeaders });
+      const response = await apiFetch(`/api/series/${selectedSeries.id}/follow`, { method, headers: authHeaders });
       const result = await response.json();
       if (!response.ok) throw new Error(result?.error || "Could not update series subscription.");
       setSelectedSeries((current) => current ? {
@@ -101,7 +101,7 @@ export default function Series() {
     if (!title.trim()) { toast({ title: 'Title is required', variant: 'destructive' }); return; }
     setSaving(true);
     try {
-      const res = await fetch('/api/series', {
+      const res = await apiFetch('/api/series', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ title, description }),
@@ -126,7 +126,7 @@ export default function Series() {
   const handleDelete = async (id: number) => {
     if (!window.confirm('Permanently delete this series? Posts in it will remain on your profile.')) return;
     try {
-      const res = await fetch(`/api/series/${id}`, { method: 'DELETE', headers: authHeaders });
+      const res = await apiFetch(`/api/series/${id}`, { method: 'DELETE', headers: authHeaders });
       if (!res.ok) throw new Error(`Request failed (${res.status})`);
       setSeriesList(prev => prev.filter(s => s.id !== id));
       toast({ title: 'Series deleted' });
@@ -150,9 +150,7 @@ export default function Series() {
                 </div>
                 <div className="flex shrink-0 flex-col gap-2">
                   {selectedSeries.resumePost && (
-                    <Link href={`/post/${selectedSeries.resumePost.id}#resume`}>
-                      <Button type="button" variant="secondary">Resume · {Math.round(selectedSeries.resumePost.percent)}%</Button>
-                    </Link>
+                    <Button asChild variant="secondary"><Link href={`/post/${selectedSeries.resumePost.id}#resume`}>Resume · {Math.round(selectedSeries.resumePost.percent)}%</Link></Button>
                   )}
                   {token && selectedSeries.userId !== user?.id && (
                     <Button type="button" variant="outline" onClick={() => void toggleSeriesFollow()}>
@@ -160,9 +158,7 @@ export default function Series() {
                     </Button>
                   )}
                   {user && selectedSeries.userId !== undefined && selectedSeries.userId !== user.id && (
-                    <Link href={`/messages?userId=${selectedSeries.userId}&contextType=series&contextId=${selectedSeries.id}`}>
-                      <Button type="button" variant="ghost" size="sm">Discuss this series</Button>
-                    </Link>
+                    <Button asChild variant="ghost" size="sm"><Link href={`/messages?userId=${selectedSeries.userId}&contextType=series&contextId=${selectedSeries.id}`}>Discuss this series</Link></Button>
                   )}
                 </div>
               </div>
@@ -196,7 +192,7 @@ export default function Series() {
             <p className="text-muted-foreground text-sm mt-1">{t('series.subtitle', 'Group posts into ordered series for your readers')}</p>
           </div>
           <Button onClick={() => setShowCreate(true)} className="rounded-xl">
-            <Plus className="w-4 h-4 mr-2" /> {t('series.new', 'New Series')}
+            <Plus className="w-4 h-4 me-2" /> {t('series.new', 'New Series')}
           </Button>
         </div>
 
@@ -213,7 +209,7 @@ export default function Series() {
             <p className="text-lg font-medium">{t('series.empty', 'No series yet')}</p>
             <p className="text-sm">{t('series.emptyDesc', 'Create a series to organize multi-part stories or tutorials')}</p>
             <Button className="mt-4 rounded-xl" onClick={() => setShowCreate(true)}>
-              <Plus className="w-4 h-4 mr-2" /> {t('series.start', 'Start a series')}
+              <Plus className="w-4 h-4 me-2" /> {t('series.start', 'Start a series')}
             </Button>
           </div>
         )}
@@ -277,7 +273,7 @@ export default function Series() {
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowCreate(false)} className="rounded-xl">Cancel</Button>
               <Button onClick={handleCreate} disabled={saving} className="rounded-xl">
-                {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
+                {saving ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Plus className="w-4 h-4 me-2" />}
                 {t('series.create', 'Create Series')}
               </Button>
             </DialogFooter>

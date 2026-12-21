@@ -38,7 +38,7 @@ export function CookieConsent() {
     <div
       role="region"
       aria-label={t("cookie.ariaLabel", "Cookie consent")}
-      className="fixed bottom-4 left-1/2 z-[60] w-full max-w-[720px] -translate-x-1/2 rounded-2xl border border-border bg-card/95 p-4 shadow-lg backdrop-blur"
+      className="fixed bottom-24 md:bottom-4 start-1/2 z-[60] w-[calc(100vw-2rem)] max-w-[720px] -translate-x-1/2 rounded-2xl border border-border bg-card/95 p-4 shadow-lg backdrop-blur"
       data-testid="cookie-consent"
     >
       <div className="flex items-start gap-3">
@@ -76,7 +76,7 @@ export function CookieConsent() {
             </Button>
             <Link
               href="/privacy"
-              className="ml-auto text-xs text-muted-foreground underline-offset-2 hover:underline"
+              className="ms-auto text-xs text-muted-foreground underline-offset-2 hover:underline"
             >
               {t("cookie.managePreferences", "Manage preferences")}
             </Link>
@@ -85,7 +85,7 @@ export function CookieConsent() {
         <button
           type="button"
           aria-label={t("cookie.dismiss", "Dismiss")}
-          className="ml-1 rounded-md p-1 text-muted-foreground hover:bg-muted"
+          className="ms-1 rounded-md p-1 text-muted-foreground hover:bg-muted"
           onClick={() => persist("essential")}
         >
           <X className="h-4 w-4" />

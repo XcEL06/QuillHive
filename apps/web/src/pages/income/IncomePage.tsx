@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { useT } from '@/lib/i18n';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import { DollarSign, Plus, Loader2, TrendingUp, Wallet } from 'lucide-react';
 
 type IncomeEntry = {
@@ -42,7 +42,7 @@ export default function IncomePage() {
     setLoading(true);
     setLoadError('');
     try {
-      const res = await fetch('/api/income', { headers: authHeaders });
+      const res = await apiFetch('/api/income', { headers: authHeaders });
       if (!res.ok) throw new Error(`Request failed (${res.status})`);
       const data = await res.json() as { logs?: IncomeEntry[] } | IncomeEntry[];
       setEntries(Array.isArray(data) ? data : Array.isArray(data?.logs) ? data.logs : []);
@@ -70,7 +70,7 @@ export default function IncomePage() {
     if (!amount || amount <= 0) { toast({ title: 'Enter a valid amount', variant: 'destructive' }); return; }
     setSaving(true);
     try {
-      const res = await fetch('/api/income', {
+      const res = await apiFetch('/api/income', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
@@ -109,7 +109,7 @@ export default function IncomePage() {
             <p className="text-muted-foreground text-sm mt-1">{t('income.subtitle', 'Track your creator earnings in one place')}</p>
           </div>
           <Button onClick={() => setShowAdd(true)} className="rounded-xl">
-            <Plus className="w-4 h-4 mr-2" /> {t('income.log', 'Log Income')}
+            <Plus className="w-4 h-4 me-2" /> {t('income.log', 'Log Income')}
           </Button>
         </div>
 
@@ -153,7 +153,7 @@ export default function IncomePage() {
                 <p className="font-medium">{t('income.empty', 'No income logged yet')}</p>
                 <p className="text-sm mt-1">Log sponsorships, tips, and freelance payments here.</p>
                 <Button className="mt-3 rounded-xl" size="sm" onClick={() => setShowAdd(true)}>
-                  <Plus className="w-4 h-4 mr-2" /> {t('income.logFirst', 'Log your first entry')}
+                  <Plus className="w-4 h-4 me-2" /> {t('income.logFirst', 'Log your first entry')}
                 </Button>
               </div>
             )}
@@ -236,7 +236,7 @@ export default function IncomePage() {
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowAdd(false)} className="rounded-xl">Cancel</Button>
               <Button onClick={handleAdd} disabled={saving} className="rounded-xl">
-                {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <DollarSign className="w-4 h-4 mr-2" />}
+                {saving ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <DollarSign className="w-4 h-4 me-2" />}
                 {t('income.logIncome', 'Log Income')}
               </Button>
             </DialogFooter>

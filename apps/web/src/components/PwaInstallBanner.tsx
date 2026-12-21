@@ -36,7 +36,7 @@ export function PwaInstallBanner() {
   };
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 z-50 sm:left-auto sm:right-4 sm:w-80 bg-card border border-border rounded-2xl shadow-lg p-4 flex items-center gap-3">
+    <div className="fixed bottom-24 md:bottom-4 start-4 end-4 z-50 sm:start-auto sm:end-4 sm:w-80 bg-card border border-border rounded-2xl shadow-lg p-4 flex items-center gap-3">
       <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
         <Smartphone className="w-5 h-5 text-primary" />
       </div>

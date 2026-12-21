@@ -149,7 +149,7 @@ export default function AdminTrust({ token, toast }: AdminProps) {
         <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm xl:col-span-2">
           <SectionHeading title="Trust score breakdown" description={`All ${totalAccounts.toLocaleString()} accounts, including new users without an activity record. Trust score is earned from existing grading rules; official and super admin accounts are displayed at the platform trust maximum.`} />
           <div className="mt-4 overflow-x-auto rounded-lg border border-border/60">
-            <table className="w-full min-w-[760px] text-left text-xs">
+            <table className="w-full min-w-[760px] text-start text-xs">
               <thead className="bg-muted/30 text-muted-foreground"><tr>
                 <th className="px-3 py-2">Account</th><th className="px-3 py-2">Trust score</th><th className="px-3 py-2">Creator level</th>
                 <th className="px-3 py-2">Content value</th><th className="px-3 py-2">Consistency</th><th className="px-3 py-2">Community trust</th><th className="px-3 py-2">Content impact</th>
@@ -160,7 +160,7 @@ export default function AdminTrust({ token, toast }: AdminProps) {
                   const platformTrusted = score.role === "super_admin" || score.isOfficialAccount;
                   const creatorLevel = platformTrusted ? "luminary" : score.creatorLevel ?? "new_voice";
                   return <tr key={score.userId}>
-                    <td className="px-3 py-2">{score.username ? <Link href={`/profile/${encodeURIComponent(score.username)}`} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">{score.displayName || `@${score.username}`}</Link> : score.displayName || `Account #${score.userId}`}{platformTrusted && <Badge variant="secondary" className="ml-2 text-[9px]">{score.role === "super_admin" ? "Super admin" : "Official"}</Badge>}</td>
+                    <td className="px-3 py-2">{score.username ? <Link href={`/profile/${encodeURIComponent(score.username)}`} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">{score.displayName || `@${score.username}`}</Link> : score.displayName || `Account #${score.userId}`}{platformTrusted && <Badge variant="secondary" className="ms-2 text-[10px]">{score.role === "super_admin" ? "Super admin" : "Official"}</Badge>}</td>
                     <td className="px-3 py-2 font-semibold tabular-nums">{Math.round(score.uti ?? 0)} / 100</td>
                     <td className="px-3 py-2">{CREATOR_LEVELS[creatorLevel] || "New voice"}</td>
                     <td className="px-3 py-2 tabular-nums">{Math.round(score.cvs ?? 0)}</td>
@@ -181,7 +181,7 @@ export default function AdminTrust({ token, toast }: AdminProps) {
           <SectionHeading title="Trending topics" description="Topics with the most published posts." />
           {trendingTopics.length === 0 ? <EmptyState>No topic activity is available.</EmptyState> : (
             <div className="mt-4 flex flex-wrap gap-2">
-              {trendingTopics.map((topic: any) => <span key={topic.slug} className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-sm">{topic.name}<span className="ml-2 text-xs text-muted-foreground">{topic.postCount ?? 0} posts</span></span>)}
+              {trendingTopics.map((topic: any) => <span key={topic.slug} className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-sm">{topic.name}<span className="ms-2 text-xs text-muted-foreground">{topic.postCount ?? 0} posts</span></span>)}
             </div>
           )}
         </section>
@@ -210,7 +210,7 @@ function ModerationList({ title, empty, rows, render }: {
 }) {
   const items = Array.isArray(rows) ? rows : [];
   return <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">
-    <h3 className="text-sm font-semibold">{title} <Badge variant="outline" className="ml-1">{items.length}</Badge></h3>
+    <h3 className="text-sm font-semibold">{title} <Badge variant="outline" className="ms-1">{items.length}</Badge></h3>
     {items.length === 0 ? <EmptyState>{empty}</EmptyState> : <div className="mt-3 divide-y divide-border/60">
       {items.map((row) => <article key={row.id} className="py-3 first:pt-0 last:pb-0">{render(row)}</article>)}
     </div>}

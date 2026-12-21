@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { getInitials } from '@/lib/utils';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 
 interface SearchUser {
@@ -65,7 +65,7 @@ export function GlobalSearch() {
     const token = getStoredToken();
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    fetch(`/api/search?q=${encodeURIComponent(debouncedQuery)}&limit=5`, { headers })
+    apiFetch(`/api/search?q=${encodeURIComponent(debouncedQuery)}&limit=5`, { headers })
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (data) setResults(data); })
       .catch(() => {})
@@ -104,7 +104,7 @@ export function GlobalSearch() {
     <div ref={containerRef} className="relative flex-1 max-w-sm mx-4">
       {/* Desktop: always visible bar */}
       <form className="hidden md:flex items-center relative" onSubmit={(e) => { e.preventDefault(); goToResults(); }}>
-        <Search className="absolute left-3 w-4 h-4 text-muted-foreground pointer-events-none" />
+        <Search className="absolute start-3 w-4 h-4 text-muted-foreground pointer-events-none" />
         <Input
           id="global-search"
           ref={inputRef}
@@ -113,10 +113,10 @@ export function GlobalSearch() {
           onFocus={() => setFocused(true)}
           onKeyDown={handleKeyDown}
           placeholder={t('search.globalPlaceholder', 'Search people, posts, topics...')}
-          className="pl-9 pr-4 h-9 rounded-full bg-muted/60 border-transparent focus:border-primary/30 focus:bg-background text-sm transition-all"
+          className="ps-9 pe-4 h-9 rounded-full bg-muted/60 border-transparent focus:border-primary/30 focus:bg-background text-sm transition-all"
         />
         {query && (
-          <button onClick={() => { setQuery(''); setResults(null); }} className="absolute right-3 text-muted-foreground hover:text-foreground">
+          <button onClick={() => { setQuery(''); setResults(null); }} className="absolute end-3 text-muted-foreground hover:text-foreground">
             <X className="w-3.5 h-3.5" />
           </button>
         )}
@@ -127,7 +127,7 @@ export function GlobalSearch() {
         {mobileExpanded ? (
           <div className="flex items-center gap-2 w-full">
             <div className="relative flex-1">
-              <Search className="absolute left-3 w-4 h-4 text-muted-foreground pointer-events-none top-1/2 -translate-y-1/2" />
+              <Search className="absolute start-3 w-4 h-4 text-muted-foreground pointer-events-none top-1/2 -translate-y-1/2" />
               <Input
                 ref={inputRef}
                 autoFocus
@@ -136,7 +136,7 @@ export function GlobalSearch() {
                 onFocus={() => setFocused(true)}
                 onKeyDown={handleKeyDown}
                 placeholder={t('search.shortPlaceholder', 'Search...')}
-                className="pl-9 pr-4 h-9 rounded-full bg-muted/60 text-sm"
+                className="ps-9 pe-4 h-9 rounded-full bg-muted/60 text-sm"
               />
             </div>
             <button onClick={() => { setMobileExpanded(false); setQuery(''); setResults(null); }} className="text-muted-foreground p-1">
@@ -152,7 +152,7 @@ export function GlobalSearch() {
 
       {/* Results Dropdown */}
       {showDropdown && (
-        <div className="absolute top-full left-0 right-0 mt-2 z-50 w-[calc(100vw-1rem)] max-w-[320px] overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
+        <div className="absolute top-full start-0 end-0 mt-2 z-50 w-[calc(100vw-1rem)] max-w-[320px] overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
           {loading && (
             <div className="flex items-center justify-center py-4">
               <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
@@ -164,7 +164,7 @@ export function GlobalSearch() {
                 <div>
                   <div className="px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b border-border/50">{t('common.people', 'People')}</div>
                   {results.users.map(u => (
-                    <button key={u.id} onClick={() => { navigate(`/profile/${u.username}`); setFocused(false); setQuery(''); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-muted/60 transition-colors text-left">
+                    <button key={u.id} onClick={() => { navigate(`/profile/${u.username}`); setFocused(false); setQuery(''); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-muted/60 transition-colors text-start">
                       <Avatar className="w-8 h-8 shrink-0">
                         {u.avatarUrl && <AvatarImage src={u.avatarUrl} />}
                         <AvatarFallback className="text-xs">{getInitials(u.displayName || u.username)}</AvatarFallback>
@@ -181,7 +181,7 @@ export function GlobalSearch() {
                 <div>
                   <div className="px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b border-border/50 border-t border-t-border/30">{t('common.posts', 'Posts')}</div>
                   {results.posts.map(p => (
-                    <button key={p.id} onClick={() => { navigate(`/post/${p.id}`); setFocused(false); setQuery(''); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-muted/60 transition-colors text-left">
+                    <button key={p.id} onClick={() => { navigate(`/post/${p.id}`); setFocused(false); setQuery(''); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-muted/60 transition-colors text-start">
                       <FileText className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
                       <div className="min-w-0">
                         <p className="text-sm font-medium truncate">{p.title || p.excerpt || t('common.untitled', 'Untitled')}</p>
@@ -201,7 +201,7 @@ export function GlobalSearch() {
                 <div>
                   <div className="px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b border-border/50 border-t border-t-border/30">{t('common.topics', 'Topics')}</div>
                   {results.topics.map(topic => (
-                    <button key={topic.id} onClick={() => { navigate(`/explore?topic=${topic.slug}`); setFocused(false); setQuery(''); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-muted/60 transition-colors text-left">
+                    <button key={topic.id} onClick={() => { navigate(`/explore?topic=${topic.slug}`); setFocused(false); setQuery(''); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-muted/60 transition-colors text-start">
                       <Hash className="w-4 h-4 text-muted-foreground shrink-0" />
                       <div className="min-w-0 flex items-center gap-2">
                         <p className="text-sm font-medium">{topic.name}</p>
@@ -211,7 +211,7 @@ export function GlobalSearch() {
                   ))}
                 </div>
               )}
-              <button onClick={goToResults} className="w-full text-left px-3 py-3 text-sm text-primary font-medium hover:bg-muted/60 transition-colors border-t border-border/50 flex items-center gap-2">
+              <button onClick={goToResults} className="w-full text-start px-3 py-3 text-sm text-primary font-medium hover:bg-muted/60 transition-colors border-t border-border/50 flex items-center gap-2">
                 <Search className="w-3.5 h-3.5" />
                 {t('search.seeAllResultsFor', 'See all results for "{{query}}"', { query })}
               </button>

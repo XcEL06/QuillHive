@@ -141,9 +141,7 @@ export default function ChainAnalytics() {
         <div className="max-w-3xl mx-auto px-4 py-16 text-center">
           <BarChart3 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
           <p className="text-muted-foreground">Analytics unavailable. Only the chain creator can view this.</p>
-          <Link href={`/chains/${chainId}`}>
-            <Button variant="outline" className="mt-4 rounded-xl">Back to Chain</Button>
-          </Link>
+          <Button asChild variant="outline" className="mt-4 rounded-xl"><Link href={`/chains/${chainId}`}>Back to Chain</Link></Button>
         </div>
       </AppLayout>
     );
@@ -157,11 +155,9 @@ export default function ChainAnalytics() {
       <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
         {/* Header */}
         <div className="flex items-start gap-3">
-          <Link href={`/chains/${chainId}`}>
-            <Button variant="ghost" size="sm" className="rounded-xl gap-1.5 text-xs -ml-2 mt-0.5">
+          <Button asChild variant="ghost" size="sm" className="rounded-xl gap-1.5 text-xs -ms-2 mt-0.5"><Link href={`/chains/${chainId}`}>
               <ArrowLeft className="w-3 h-3" /> Back
-            </Button>
-          </Link>
+            </Link></Button>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl font-serif font-bold text-foreground truncate">
@@ -231,7 +227,7 @@ export default function ChainAnalytics() {
                     }`}
                     style={{ height: stage.filled ? '100%' : '40%' }}
                   />
-                  <span className="text-[9px] text-muted-foreground">{stage.link}</span>
+                  <span className="text-[10px] text-muted-foreground">{stage.link}</span>
                 </div>
               ))}
             </div>
@@ -342,9 +338,9 @@ export default function ChainAnalytics() {
                         <p className="text-xs text-muted-foreground">@{c.username}</p>
                       )}
                     </div>
-                    <div className="shrink-0 text-right">
+                    <div className="shrink-0 text-end">
                       <span className="text-sm font-bold text-primary">{c.count}</span>
-                      <span className="text-xs text-muted-foreground ml-1">link{c.count !== 1 ? 's' : ''}</span>
+                      <span className="text-xs text-muted-foreground ms-1">link{c.count !== 1 ? 's' : ''}</span>
                     </div>
                     {/* Mini bar */}
                     <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden hidden sm:block">
@@ -366,11 +362,9 @@ export default function ChainAnalytics() {
           <div className="text-center py-12 bg-muted/20 rounded-2xl border border-dashed border-border">
             <BarChart3 className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">No data yet - share your chain to get contributors!</p>
-            <Link href={`/chains/${chainId}`}>
-              <Button size="sm" className="mt-4 rounded-xl gap-2">
+            <Button asChild size="sm" className="mt-4 rounded-xl gap-2"><Link href={`/chains/${chainId}`}>
                 <Link2 className="w-3 h-3" /> View Chain
-              </Button>
-            </Link>
+              </Link></Button>
           </div>
         )}
       </div>

@@ -34,16 +34,12 @@ export default function ChainMine() {
             <p className="text-sm text-muted-foreground mt-1">Chains you started or contributed to.</p>
           </div>
           <div className="flex gap-2">
-            <Link href="/chains">
-              <Button variant="outline" size="sm" className="rounded-xl gap-1.5 text-xs">
+            <Button asChild variant="outline" size="sm" className="rounded-xl gap-1.5 text-xs"><Link href="/chains">
                 <Globe className="w-3 h-3" /> Discover
-              </Button>
-            </Link>
-            <Link href="/chains/new">
-              <Button size="sm" className="rounded-xl gap-1.5 text-xs">
+              </Link></Button>
+            <Button asChild size="sm" className="rounded-xl gap-1.5 text-xs"><Link href="/chains/new">
                 <Plus className="w-3 h-3" /> New
-              </Button>
-            </Link>
+              </Link></Button>
           </div>
         </div>
 
@@ -59,14 +55,10 @@ export default function ChainMine() {
               Start a chain or add your link to an existing one.
             </p>
             <div className="flex gap-3 justify-center">
-              <Link href="/chains">
-                <Button variant="outline" className="rounded-xl">Discover Chains</Button>
-              </Link>
-              <Link href="/chains/new">
-                <Button className="rounded-xl gap-2">
+              <Button asChild variant="outline" className="rounded-xl"><Link href="/chains">Discover Chains</Link></Button>
+              <Button asChild className="rounded-xl gap-2"><Link href="/chains/new">
                   <Plus className="w-4 h-4" /> New Chain
-                </Button>
-              </Link>
+                </Link></Button>
             </div>
           </div>
         ) : (

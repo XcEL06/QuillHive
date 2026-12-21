@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, CheckCircle2, AlertCircle, MailCheck } from "lucide-react";
-import { setStoredRefreshToken, setStoredToken } from "@/lib/api";
+import { setStoredRefreshToken, setStoredToken, apiFetch } from "@/lib/api";
 import { useAuthStore } from "@/store/auth";
 import { useT } from "@/lib/i18n";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -23,7 +23,7 @@ export default function VerifyEmailPage() {
     if (!resendEmail || !resendEmail.includes("@")) return;
     setResendLoading(true);
     try {
-      const res = await fetch("/api/auth/resend-verification", {
+      const res = await apiFetch("/api/auth/resend-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: resendEmail }),
@@ -48,7 +48,7 @@ export default function VerifyEmailPage() {
     }
     (async () => {
       try {
-        const res = await fetch("/api/auth/verify-email", {
+        const res = await apiFetch("/api/auth/verify-email", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token }),
@@ -72,7 +72,7 @@ export default function VerifyEmailPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-6 bg-background">
-      <div className="absolute top-4 right-4">
+      <div className="absolute top-4 end-4">
         <LanguageSwitcher />
       </div>
       <Card className="max-w-md w-full">
@@ -103,7 +103,7 @@ export default function VerifyEmailPage() {
                 disabled={resendLoading || !resendEmail.includes("@")}
                 className="rounded-xl w-full"
               >
-                {resendLoading && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+                {resendLoading && <Loader2 className="w-4 h-4 animate-spin me-2" />}
                 {t("auth.resendVerification", "Resend verification email")}
               </Button>
               <Button onClick={() => setLocation("/login")} variant="ghost" className="rounded-xl" data-testid="button-back">

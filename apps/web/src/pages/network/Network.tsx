@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "wouter";
-import { PenLine, UserPlus, Users, UserRoundCheck } from "lucide-react";
+import { PenLine, UserPlus, Users, UserRoundCheck, UserRoundX } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { apiFetch, mediaUrl } from "@/lib/api";
 import { useAuthStore } from "@/store/auth";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useToast } from "@/hooks/use-toast";
+import { useT } from "@/lib/i18n";
 
 type NetworkUser = {
   id: number;
@@ -16,10 +17,11 @@ type NetworkUser = {
   displayName: string;
   avatarUrl?: string | null;
   headline?: string | null;
-  score?: number;
-  mutualConnection?: boolean;
-  sharesTopic?: boolean;
 };
+
+type ListState = { items: NetworkUser[]; status: "loading" | "ready" | "error"; visible: number };
+const PAGE_SIZE = 20;
+const initialList = (): ListState => ({ items: [], status: "loading", visible: PAGE_SIZE });
 
 function PersonRow({ user, action }: { user: NetworkUser; action?: React.ReactNode }) {
   return (
@@ -42,114 +44,167 @@ function PersonRow({ user, action }: { user: NetworkUser; action?: React.ReactNo
 }
 
 export default function Network() {
-  usePageTitle("My Network");
+  const t = useT();
+  usePageTitle(t("network.title", "My Network"));
   const { toast } = useToast();
   const { user } = useAuthStore();
-  const [following, setFollowing] = useState<NetworkUser[]>([]);
-  const [followers, setFollowers] = useState<NetworkUser[]>([]);
-  const [suggested, setSuggested] = useState<NetworkUser[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [followingId, setFollowingId] = useState<number | null>(null);
+  const [following, setFollowing] = useState<ListState>(initialList);
+  const [followers, setFollowers] = useState<ListState>(initialList);
+  const [suggested, setSuggested] = useState<ListState>(initialList);
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  // Each list loads (and fails) independently: one broken endpoint must not
+  // blank the others or masquerade as an empty list.
+  const loadList = useCallback(async (url: string, setList: React.Dispatch<React.SetStateAction<ListState>>) => {
+    setList(current => ({ ...current, status: "loading" }));
+    try {
+      const response = await apiFetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      setList({ items: Array.isArray(data) ? data : [], status: "ready", visible: PAGE_SIZE });
+    } catch {
+      setList(current => ({ ...current, status: "error" }));
+    }
+  }, []);
 
   useEffect(() => {
-    if (!user?.username) return;
-    let active = true;
-    Promise.all([
-      apiFetch(`/api/users/${encodeURIComponent(user.username)}/following`),
-      apiFetch(`/api/users/${encodeURIComponent(user.username)}/followers`),
-      apiFetch("/api/users/suggested"),
-    ])
-      .then(async ([followingResponse, followersResponse, suggestedResponse]) => {
-        if (!followingResponse.ok || !followersResponse.ok || !suggestedResponse.ok) throw new Error("Unable to load network");
-        const [followingData, followersData, suggestedData] = await Promise.all([
-          followingResponse.json(), followersResponse.json(), suggestedResponse.json(),
-        ]);
-        if (!active) return;
-        setFollowing(Array.isArray(followingData) ? followingData : []);
-        setFollowers(Array.isArray(followersData) ? followersData : []);
-        setSuggested(Array.isArray(suggestedData) ? suggestedData : []);
-      })
-      .catch(() => {
-        if (!active) return;
-        setFollowing([]);
-        setFollowers([]);
-        setSuggested([]);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, [user?.username]);
+    if (!user?.username) {
+      // Session still resolving / signed out: never spin forever.
+      const empty: ListState = { items: [], status: "ready", visible: PAGE_SIZE };
+      setFollowing(empty); setFollowers(empty); setSuggested(empty);
+      return;
+    }
+    const name = encodeURIComponent(user.username);
+    void loadList(`/api/users/${name}/following`, setFollowing);
+    void loadList(`/api/users/${name}/followers`, setFollowers);
+    void loadList("/api/users/suggested", setSuggested);
+  }, [loadList, user?.username]);
 
-  const handleFollow = async (person: NetworkUser) => {
-    setFollowingId(person.id);
+  // POST /api/users/:username/follow toggles follow state server-side.
+  const toggleFollow = async (person: NetworkUser, currentlyFollowing: boolean) => {
+    setBusyId(person.id);
     try {
       const response = await apiFetch(`/api/users/${encodeURIComponent(person.username)}/follow`, { method: "POST" });
-      if (!response.ok) throw new Error("Could not follow this person.");
-      setSuggested(current => current.filter(candidate => candidate.id !== person.id));
-      setFollowing(current =>
-        current.some(candidate => candidate.id === person.id)
-          ? current
-          : [person, ...current],
-      );
-    } catch (error) {
+      if (!response.ok) throw new Error("toggle failed");
+      const data = await response.json().catch(() => null) as { following?: boolean } | null;
+      const nowFollowing = typeof data?.following === "boolean" ? data.following : !currentlyFollowing;
+      if (nowFollowing) {
+        setSuggested(c => ({ ...c, items: c.items.filter(x => x.id !== person.id) }));
+        setFollowing(c => ({ ...c, items: c.items.some(x => x.id === person.id) ? c.items : [person, ...c.items] }));
+      } else {
+        setFollowing(c => ({ ...c, items: c.items.filter(x => x.id !== person.id) }));
+      }
+    } catch {
       toast({
-        title: "Could not follow",
-        description: error instanceof Error ? error.message : "Please try again.",
+        title: currentlyFollowing ? t("network.unfollowFailed", "Could not unfollow") : t("network.followFailed", "Could not follow"),
+        description: t("common.tryAgain", "Please try again."),
         variant: "destructive",
       });
     } finally {
-      setFollowingId(null);
+      setBusyId(null);
     }
   };
 
+  const renderList = (
+    list: ListState,
+    setList: React.Dispatch<React.SetStateAction<ListState>>,
+    retry: () => void,
+    empty: React.ReactNode,
+    actionFor?: (person: NetworkUser) => React.ReactNode,
+  ) => {
+    if (list.status === "loading") return <div className="h-20 animate-pulse rounded-xl bg-muted" aria-busy="true" />;
+    if (list.status === "error") {
+      return (
+        <div className="flex flex-col items-center px-4 py-10 text-center" role="alert">
+          <p className="text-sm font-medium">{t("network.loadError", "We couldn't load this list.")}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{t("network.loadErrorHint", "Check your connection and try again.")}</p>
+          <Button size="sm" variant="outline" className="mt-4 rounded-xl" onClick={retry}>{t("common.retry", "Retry")}</Button>
+        </div>
+      );
+    }
+    if (list.items.length === 0) return empty;
+    return (
+      <>
+        <div className="divide-y divide-border/60">
+          {list.items.slice(0, list.visible).map(person => (
+            <PersonRow key={person.id} user={person} action={actionFor?.(person)} />
+          ))}
+        </div>
+        {list.items.length > list.visible && (
+          <Button size="sm" variant="ghost" className="mt-3 w-full rounded-xl"
+            onClick={() => setList(c => ({ ...c, visible: c.visible + PAGE_SIZE }))}>
+            {t("network.showMore", "Show more ({{count}} remaining)", { count: list.items.length - list.visible })}
+          </Button>
+        )}
+      </>
+    );
+  };
+
+  const emptyState = (icon: React.ReactNode, title: string, hint: string, cta: React.ReactNode) => (
+    <div className="flex flex-col items-center px-4 py-12 text-center">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted">{icon}</div>
+      <p className="text-sm font-medium">{title}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+      {cta}
+    </div>
+  );
+  const countLabel = (list: ListState) => (list.status === "ready" ? ` (${list.items.length})` : "");
+  const name = user?.username ? encodeURIComponent(user.username) : "";
+
   return (
     <AppLayout>
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 md:px-0">
+      <div className="mx-auto max-w-4xl space-y-6 py-2">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-serif font-bold">
-            <Users className="h-6 w-6 text-primary" /> My Network
+            <Users className="h-6 w-6 text-primary" aria-hidden="true" /> {t("network.title", "My Network")}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">Keep up with the people and ideas shaping your hive.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{t("network.subtitle", "Keep up with the people and ideas shaping your hive.")}</p>
         </div>
-
         <div className="grid gap-6 lg:grid-cols-2">
           <Card className="rounded-2xl border-border/60">
-            <CardHeader><CardTitle className="text-lg">People you follow</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-lg">{t("network.followingTitle", "People you follow")}{countLabel(following)}</CardTitle></CardHeader>
             <CardContent>
-              {loading ? <div className="h-20 animate-pulse rounded-xl bg-muted" /> : following.length === 0 ? (
-                <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><UserPlus className="h-5 w-5 text-muted-foreground" /></div><p className="text-sm font-medium">You are not following anyone yet.</p><p className="text-xs text-muted-foreground mt-1">Find thoughtful creators to build your hive.</p><Link href="/explore"><Button size="sm" className="mt-4 rounded-xl"><UserPlus className="mr-1.5 h-4 w-4" />Explore creators</Button></Link></div>
-              ) : <div className="divide-y divide-border/60">{following.map(person => <PersonRow key={person.id} user={person} />)}</div>}
+              {renderList(following, setFollowing, () => void loadList(`/api/users/${name}/following`, setFollowing),
+                emptyState(<UserPlus className="h-5 w-5 text-muted-foreground" aria-hidden="true" />,
+                  t("network.followingEmpty", "You are not following anyone yet."),
+                  t("network.followingEmptyHint", "Find thoughtful creators to build your hive."),
+                  <Button asChild size="sm" className="mt-4 rounded-xl"><Link href="/explore"><UserPlus className="me-1.5 h-4 w-4" aria-hidden="true" />{t("network.exploreCreators", "Explore creators")}</Link></Button>),
+                person => (
+                  <Button size="sm" variant="outline" className="shrink-0 rounded-lg" disabled={busyId === person.id} onClick={() => void toggleFollow(person, true)}>
+                    <UserRoundX className="me-1.5 h-4 w-4" aria-hidden="true" />{t("network.unfollow", "Unfollow")}
+                  </Button>
+                ))}
             </CardContent>
           </Card>
-
           <Card className="rounded-2xl border-border/60">
-            <CardHeader><CardTitle className="text-lg">People who follow you</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-lg">{t("network.followersTitle", "People who follow you")}{countLabel(followers)}</CardTitle></CardHeader>
             <CardContent>
-              {loading ? <div className="h-20 animate-pulse rounded-xl bg-muted" /> : followers.length === 0 ? (
-                <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><Users className="h-5 w-5 text-muted-foreground" /></div><p className="text-sm font-medium">No one follows you yet.</p><p className="text-xs text-muted-foreground mt-1">Share your work and let your audience find you.</p><Link href="/write"><Button size="sm" variant="outline" className="mt-4 rounded-xl"><PenLine className="mr-1.5 h-4 w-4" />Share your work</Button></Link></div>
-              ) : <div className="divide-y divide-border/60">{followers.map(person => <PersonRow key={person.id} user={person} />)}</div>}
+              {renderList(followers, setFollowers, () => void loadList(`/api/users/${name}/followers`, setFollowers),
+                emptyState(<Users className="h-5 w-5 text-muted-foreground" aria-hidden="true" />,
+                  t("network.followersEmpty", "No one follows you yet."),
+                  t("network.followersEmptyHint", "Share your work and let your audience find you."),
+                  <Button asChild size="sm" variant="outline" className="mt-4 rounded-xl"><Link href="/write"><PenLine className="me-1.5 h-4 w-4" aria-hidden="true" />{t("network.shareWork", "Share your work")}</Link></Button>))}
             </CardContent>
           </Card>
         </div>
-
         <Card className="rounded-2xl border-border/60">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg"><UserPlus className="h-5 w-5 text-primary" /> Suggested for you</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-lg"><UserPlus className="h-5 w-5 text-primary" aria-hidden="true" /> {t("network.suggestedTitle", "Suggested for you")}</CardTitle>
           </CardHeader>
           <CardContent>
-            {loading ? <div className="space-y-3">{[1, 2, 3].map(row => <div key={row} className="h-14 animate-pulse rounded-xl bg-muted" />)}</div> : suggested.length === 0 ? (
-              <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><UserRoundCheck className="h-5 w-5 text-muted-foreground" /></div><p className="text-sm font-medium">No new suggestions right now.</p><p className="text-xs text-muted-foreground mt-1">Try exploring topics to discover more people.</p><Link href="/explore"><Button size="sm" variant="outline" className="mt-4 rounded-xl"><Users className="mr-1.5 h-4 w-4" />Explore topics</Button></Link></div>
-            ) : <div className="divide-y divide-border/60">{suggested.map(person => (
-              <PersonRow
-                key={person.id}
-                user={person}
-                action={<Button size="sm" variant="outline" className="shrink-0 rounded-lg" disabled={followingId === person.id} onClick={() => handleFollow(person)}><UserRoundCheck className="mr-1.5 h-4 w-4" />Follow</Button>}
-              />
-            ))}</div>}
+            {renderList(suggested, setSuggested, () => void loadList("/api/users/suggested", setSuggested),
+              emptyState(<UserRoundCheck className="h-5 w-5 text-muted-foreground" aria-hidden="true" />,
+                t("network.suggestedEmpty", "No new suggestions right now."),
+                t("network.suggestedEmptyHint", "Try exploring topics to discover more people."),
+                <Button asChild size="sm" variant="outline" className="mt-4 rounded-xl"><Link href="/explore"><Users className="me-1.5 h-4 w-4" aria-hidden="true" />{t("network.exploreTopics", "Explore topics")}</Link></Button>),
+              person => (
+                <Button size="sm" variant="outline" className="shrink-0 rounded-lg" disabled={busyId === person.id} onClick={() => void toggleFollow(person, false)}>
+                  <UserRoundCheck className="me-1.5 h-4 w-4" aria-hidden="true" />{t("network.follow", "Follow")}
+                </Button>
+              ))}
           </CardContent>
         </Card>
-      </main>
+      </div>
     </AppLayout>
   );
 }

@@ -43,7 +43,7 @@ export function ImageLightbox({ src, alt, className, imageClassName }: ImageLigh
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="absolute right-4 top-4 z-10 rounded-full bg-white/10 p-2 text-white hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
+            className="absolute end-4 top-4 z-10 rounded-full bg-white/10 p-2 text-white hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
             aria-label="Close image"
           >
             <X className="h-5 w-5" />

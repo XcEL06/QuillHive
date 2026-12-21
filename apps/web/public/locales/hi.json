@@ -6,7 +6,6 @@
     "groups": "समूह",
     "gallery": "गैलरी",
     "dashboard": "डैशबोर्ड",
-    "jobs": "नौकरियाँ",
     "messages": "संदेश",
     "notifications": "सूचनाएँ",
     "profile": "प्रोफाइल",
@@ -51,9 +50,11 @@
     "creatorMember": "रचनाकार सदस्य",
     "homeAria": "QuillHive होम",
     "sparks": "स्पार्क",
-    "challenges": "चुनौतियाँ",
     "pricing": "मूल्य और बूस्ट",
-    "motion": "मोशन स्टूडियो"
+    "motion": "मोशन स्टूडियो",
+    "series": "शृंखला",
+    "carousel": "कैरोसेल",
+    "accountMenu": "खाता मेनू"
   },
   "home": {
     "title": "होम",
@@ -261,7 +262,14 @@
     "verifySuccess": "आपका ईमेल सत्यापित है। रीडायरेक्ट हो रहा है...",
     "emailVerification": "ईमेल सत्यापन",
     "requestFailed": "अनुरोध विफल",
-    "emailCheckUnavailable": "ईमेल जांच अस्थायी रूप से अनुपलब्ध है। हम साइनअप के दौरान सत्यापित करेंगे।"
+    "emailCheckUnavailable": "ईमेल जांच अस्थायी रूप से अनुपलब्ध है। हम साइनअप के दौरान सत्यापित करेंगे।",
+    "twoFactorTitle": "दो-कारक प्रमाणीकरण",
+    "twoFactorHint": "अपने ऑथेंटिकेटर ऐप से छह अंकों का कोड डालें।",
+    "twoFactorCode": "ऑथेंटिकेटर कोड",
+    "twoFactorVerify": "कोड सत्यापित करें",
+    "twoFactorFailed": "वह कोड काम नहीं किया। फिर कोशिश करें।",
+    "signInWithPasskey": "पासकी से साइन इन करें",
+    "passkeyReregister": "यह पासकी सत्यापन मौजूद होने से पहले पंजीकृत की गई थी। अपने पासवर्ड से साइन इन करें, फिर सेटिंग्स → सुरक्षा में इसे फिर से जोड़ें।"
   },
   "motion": {
     "title": "Motion Studio",
@@ -482,7 +490,7 @@
     "allTopics": "सभी विषय",
     "tabContent": "सामग्री",
     "tabTopics": "विषय",
-    "tabCreators": "रचनाकार",
+    "tabCreators": "लोग खोजें",
     "categoryAll": "सभी",
     "categoryStories": "कहानियाँ",
     "categoryPoetry": "कविता",
@@ -1237,7 +1245,13 @@
     "step2Title": "अपनी भाषा चुनें",
     "step3Title": "अपनी रुचियाँ चुनें",
     "step4Title": "अपना अवतार सेट करें",
-    "step5Title": "आप तैयार हैं!"
+    "step5Title": "आप तैयार हैं!",
+    "pickInterests": "अपनी रुचियां चुनें",
+    "whatBringsYou": "आप QuillHive पर क्यों आए?",
+    "achieve": "आप यहां क्या हासिल करना चाहते हैं?",
+    "skills": "आपके कौशल क्या हैं?",
+    "tellStory": "अपनी कहानी बताएं",
+    "buildNetwork": "अपना अवसर नेटवर्क बनाएं"
   },
   "streak": {
     "dayStreak": "{{count}}-दिन की स्ट्रीक",
@@ -1353,14 +1367,65 @@
     "title": "कार्यक्षेत्र",
     "subtitle": "जब किसी की जरूरत हो तो पोस्ट करें। जब खोजा जाना चाहें तो अवसरों के लिए उपलब्ध रहें। जब मदद कर सकें तो आवेदन करें।",
     "safetyTitle": "कार्यक्षेत्र में सुरक्षित रहें:",
-    "safetyBody": "QuillHive अवसर खोजने में मदद करता है — हम यहाँ किए गए किसी भुगतान को संसाधित या नहीं रखते। काम के लिए आवेदन करने हेतु कभी शुल्क न दें। जिसके साथ काम कर रहे हैं उसे सत्यापित करें और कुछ गलत लगे तो रिपोर्ट करें।",
     "dismissSafety": "कार्यक्षेत्र सुरक्षा सूचना खारिज करें",
     "tabOpportunities": "अवसर",
     "tabWorkShort": "काम",
     "tabFindTalent": "प्रतिभा खोजें",
     "tabTalentShort": "प्रतिभा",
     "tabCollaborate": "सहयोग करें",
-    "tabCollabShort": "सहयोग"
+    "tabCollabShort": "सहयोग",
+    "tabServices": "सेवाएँ",
+    "tabServicesShort": "सेवाएँ",
+    "services": {
+      "loadFailed": "Could not load services.",
+      "disabled": "Services and creator payments are currently disabled.",
+      "actionFailed": "Something went wrong",
+      "created": "Service listing created",
+      "commissionSent": "Commission request sent",
+      "availabilitySaved": "Availability saved",
+      "withdrawRequested": "Withdrawal requested",
+      "withdrawNote": "Withdrawals are processed manually by the QuillHive team. You will be notified when yours is approved and paid.",
+      "search": "सेवाएँ खोजें…",
+      "create": "सेवा ऑफ़र करें",
+      "titlePlaceholder": "Service title",
+      "descriptionPlaceholder": "Describe what you deliver (at least 20 characters)",
+      "category": "Category",
+      "price": "Fixed price",
+      "currency": "Currency",
+      "skills": "Skills, comma separated",
+      "publish": "लिस्टिंग प्रकाशित करें",
+      "empty": "अभी कोई सेवा नहीं है।",
+      "negotiable": "Negotiable",
+      "buy": "अभी खरीदें",
+      "commission": "कमीशन अनुरोध",
+      "commissionTitle": "Commission title",
+      "commissionBrief": "Brief (at least 20 characters)",
+      "budget": "Budget",
+      "send": "Send request",
+      "mine": "मेरी लिस्टिंग",
+      "inactive": "निष्क्रिय",
+      "active": "सक्रिय",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "balance": "क्रिएटर बैलेंस",
+      "balanceNote": "Earnings from paid services are held pending while work is in progress and released to your balance when the buyer completes it. Withdrawals are processed manually by the QuillHive team — there is no automatic payout yet.",
+      "noEarnings": "No earnings yet.",
+      "pending": "लंबित",
+      "available": "उपलब्ध",
+      "withdrawable": "निकासी योग्य",
+      "amount": "Amount",
+      "method": "Payout method",
+      "bankTransfer": "Bank transfer",
+      "mobileMoney": "Mobile money",
+      "other": "Other",
+      "payoutDetails": "Payout details",
+      "requestWithdraw": "निकासी का अनुरोध",
+      "availability": "Your availability & rate",
+      "ratePerHour": "Rate / hour",
+      "hoursPerWeek": "Hours / week",
+      "publicAvailability": "Show publicly",
+      "saveAvailability": "Save availability"
+    }
   },
   "footer": {
     "taglineQuote": "\"आपकी कलम आपकी आवाज़ है। आपका छत्ता वह जगह है जहाँ वह बढ़ती है।\"",
@@ -1723,7 +1788,11 @@
   },
   "notFound": {
     "title": "404 पेज नहीं मिला",
-    "desc": "क्या आप पेज को राउटर में जोड़ना भूल गए?"
+    "desc": "क्या आप पेज को राउटर में जोड़ना भूल गए?",
+    "heading": "यह पेज भटक गया",
+    "body": "हमें वह पेज नहीं मिला, लेकिन हाइव में देखने को बहुत कुछ है।",
+    "goHome": "होम जाएं",
+    "explore": "QuillHive देखें"
   },
   "cookie": {
     "ariaLabel": "कुकी सहमति",
@@ -1735,5 +1804,65 @@
     "essentialOnly": "केवल आवश्यक",
     "managePreferences": "प्राथमिकताएं प्रबंधित करें",
     "dismiss": "खारिज करें"
+  },
+  "feature": {
+    "unavailableTitle": "यह सुविधा अभी उपलब्ध नहीं है",
+    "unavailableBody": "इसे साइट प्रशासकों ने बंद कर दिया है। कृपया बाद में देखें।",
+    "unavailableAction": "इसके बजाय QuillHive देखें"
+  },
+  "maintenance": {
+    "title": "QuillHive अस्थायी रूप से उपलब्ध नहीं है",
+    "body": "हम कुछ सुधार कर रहे हैं। कृपया जल्द ही देखें।",
+    "adminSignIn": "साइट एडमिन? साइन इन करें →"
+  },
+  "network": {
+    "title": "मेरा नेटवर्क",
+    "subtitle": "अपने हाइव को आकार देने वाले लोगों और विचारों से जुड़े रहें।",
+    "followingTitle": "जिन लोगों को आप फ़ॉलो करते हैं",
+    "followersTitle": "जो लोग आपको फ़ॉलो करते हैं",
+    "suggestedTitle": "आपके लिए सुझाव",
+    "followingEmpty": "आप अभी किसी को फ़ॉलो नहीं कर रहे हैं।",
+    "followingEmptyHint": "अपना हाइव बनाने के लिए रचनाकार खोजें।",
+    "followersEmpty": "अभी कोई आपको फ़ॉलो नहीं करता।",
+    "followersEmptyHint": "अपना काम साझा करें और दर्शकों को आपको खोजने दें।",
+    "suggestedEmpty": "अभी कोई नया सुझाव नहीं है।",
+    "suggestedEmptyHint": "और लोगों को खोजने के लिए विषय देखें।",
+    "exploreCreators": "रचनाकार देखें",
+    "exploreTopics": "विषय देखें",
+    "shareWork": "अपना काम साझा करें",
+    "follow": "फ़ॉलो करें",
+    "unfollow": "अनफ़ॉलो करें",
+    "followFailed": "फ़ॉलो नहीं हो सका",
+    "unfollowFailed": "अनफ़ॉलो नहीं हो सका",
+    "loadError": "हम यह सूची लोड नहीं कर सके।",
+    "loadErrorHint": "अपना कनेक्शन जांचें और फिर कोशिश करें।",
+    "showMore": "और दिखाएं ({{count}} शेष)"
+  },
+  "payment": {
+    "complete": "भुगतान पूरा हुआ",
+    "attention": "भुगतान पर ध्यान चाहिए",
+    "confirming": "भुगतान की पुष्टि हो रही है",
+    "returnWorkspace": "कार्यक्षेत्र पर लौटें"
+  },
+  "support": {
+    "title": "सहायता केंद्र",
+    "subtitle": "मदद पाएं, समस्याएं बताएं और सुरक्षा प्राथमिकताएं प्रबंधित करें।"
+  },
+  "pricing": {
+    "title": "QuillHive पर तेज़ी से बढ़ें",
+    "subtitle": "अपनी सामग्री बढ़ाएं, अधिक लोगों तक पहुंचें और अवसर खोलें। एक बार भुगतान करें और सत्यापन के बाद अभियान शुरू होगा।",
+    "boosts": "पोस्ट दृश्यता बूस्ट",
+    "howBoosting": "बूस्ट कैसे काम करता है",
+    "spotlight": "रचनाकार स्पॉटलाइट",
+    "workspaceListings": "कार्यक्षेत्र सूची",
+    "getInTouch": "संपर्क करें"
+  },
+  "createAd": {
+    "myAds": "मेरे विज्ञापन"
+  },
+  "chains": {
+    "title": "चेन",
+    "subtitle": "सहयोगी रचनात्मक थ्रेड। अपना लिंक जोड़ें। मिलकर कुछ बनाएं।",
+    "newChain": "नई चेन"
   }
 }

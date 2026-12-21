@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { BarChart3, Eye, Heart, MessageCircle, TrendingUp, Users, ArrowUpRight, Zap, ShieldCheck, RefreshCw, Activity, Target, Globe, DollarSign, Rocket, Clock, Check, Trophy, Flag, Star, Lock, PenLine } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { getStoredToken } from "@/lib/api";
+import { getStoredToken, apiFetch } from "@/lib/api";
 import { useAuthStore } from "@/store/auth";
 import { useT } from "@/lib/i18n";
 import { useFeature } from "@/lib/features";
@@ -131,7 +131,7 @@ export default function CreatorDashboard() {
 
   const fetchTrust = async (token: string | null) => {
     try {
-      const res = await fetch("/api/trust/me", { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const res = await apiFetch("/api/trust/me", { headers: token ? { Authorization: `Bearer ${token}` } : {} });
       if (res.ok) setTrust(await res.json());
     } catch {
       // Trust is optional dashboard context; the core analytics view can load.
@@ -142,7 +142,7 @@ export default function CreatorDashboard() {
     const token = getStoredToken();
     setRecalculating(true);
     try {
-      const res = await fetch("/api/trust/recalculate", {
+      const res = await apiFetch("/api/trust/recalculate", {
         method: "POST",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -159,7 +159,7 @@ export default function CreatorDashboard() {
       setTrustCorrectionStatus("Please describe the correction in at least 10 characters.");
       return;
     }
-    const response = await fetch("/api/trust/me/dispute", {
+    const response = await apiFetch("/api/trust/me/dispute", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ reason }),
@@ -179,7 +179,7 @@ export default function CreatorDashboard() {
     const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
     if (!creatorIncomeEnabled) setIncome([]);
     Promise.all([
-      fetch("/api/analytics/dashboard", { headers: authHeaders })
+      apiFetch("/api/analytics/dashboard", { headers: authHeaders })
         .then(async res => {
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || t("common.error", "Something went wrong"));
@@ -187,10 +187,10 @@ export default function CreatorDashboard() {
         })
         .catch(err => setError(err.message)),
       fetchTrust(token),
-      fetch("/api/analytics/geography", { headers: authHeaders })
+      apiFetch("/api/analytics/geography", { headers: authHeaders })
         .then(async res => { if (res.ok) setGeography(await res.json()); })
         .catch(() => {}),
-      (creatorIncomeEnabled ? fetch("/api/income?limit=5", { headers: authHeaders }) : Promise.resolve(null))
+      (creatorIncomeEnabled ? apiFetch("/api/income?limit=5", { headers: authHeaders }) : Promise.resolve(null))
         .then(async res => {
           if (!res) return;
           if (res.status === 403 || res.status === 503) {
@@ -201,7 +201,7 @@ export default function CreatorDashboard() {
           }
         })
         .catch(() => {}),
-      fetch("/api/boost/my", { headers: authHeaders })
+      apiFetch("/api/boost/my", { headers: authHeaders })
         .then(async res => {
           if (res.ok) {
             const d = await res.json();
@@ -209,7 +209,7 @@ export default function CreatorDashboard() {
           }
         })
         .catch(() => {}),
-      fetch("/api/analytics/weekly-report", { headers: authHeaders })
+      apiFetch("/api/analytics/weekly-report", { headers: authHeaders })
         .then(async res => { if (res.ok) setWeeklyReport(await res.json()); })
         .catch(() => {}),
     ]).finally(() => setLoading(false));
@@ -379,7 +379,7 @@ export default function CreatorDashboard() {
                       <div className="flex-1 min-w-0">
                         <p className="text-xs text-muted-foreground">{motivationalMsg}</p>
                       </div>
-                      <div className="shrink-0 text-right">
+                      <div className="shrink-0 text-end">
                         <p className="text-lg font-bold text-amber-500">{Math.round((completedCount / MILESTONES.length) * 100)}%</p>
                         <p className="text-[10px] text-muted-foreground">{t("dashboard.complete", "complete")}</p>
                       </div>
@@ -495,7 +495,7 @@ export default function CreatorDashboard() {
                       <CardTitle className="text-base font-semibold flex items-center gap-2">
                         <Rocket className="w-4 h-4 text-violet-500" /> {t("dashboard.boostActivity", "Boost Activity")}
                         {activeBoosts.length > 0 && (
-                          <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-semibold ml-1">
+                          <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-semibold ms-1">
                             {activeBoosts.length} {activeBoosts.length === 1 ? t("dashboard.boostLive", "live") : t("dashboard.boostsLive", "live")}
                           </Badge>
                         )}
@@ -506,11 +506,9 @@ export default function CreatorDashboard() {
                             <button className="text-xs text-primary hover:underline">{t("dashboard.viewAll", "View all")}</button>
                           </Link>
                         )}
-                        <Link href="/pricing">
-                          <Button size="sm" className="h-7 px-3 text-xs rounded-lg bg-gradient-to-r from-violet-600 to-purple-500 text-white border-0">
-                            <Rocket className="w-3 h-3 mr-1.5" /> {t("dashboard.requestBoost", "Request Boost")}
-                          </Button>
-                        </Link>
+                        <Button asChild size="sm" className="h-7 px-3 text-xs rounded-lg bg-gradient-to-r from-violet-600 to-purple-500 text-white border-0"><Link href="/pricing">
+                            <Rocket className="w-3 h-3 me-1.5" /> {t("dashboard.requestBoost", "Request Boost")}
+                          </Link></Button>
                       </div>
                     </div>
                   </CardHeader>
@@ -526,11 +524,9 @@ export default function CreatorDashboard() {
                             <p className="text-xs text-muted-foreground">{t("dashboard.boostCta", "Boost a post to expand your reach beyond your followers.")}</p>
                           </div>
                         </div>
-                        <Link href="/pricing">
-                          <Button size="sm" variant="outline" className="shrink-0 rounded-xl text-xs gap-1.5">
+                        <Button asChild size="sm" variant="outline" className="shrink-0 rounded-xl text-xs gap-1.5"><Link href="/pricing">
                             <Zap className="w-3.5 h-3.5" /> {t("dashboard.seePlans", "See Plans")}
-                          </Button>
-                        </Link>
+                          </Link></Button>
                       </div>
                     ) : (
                       <div className="space-y-2">
@@ -559,7 +555,7 @@ export default function CreatorDashboard() {
                                   )}
                                 </div>
                               </div>
-                              <div className="shrink-0 text-right">
+                              <div className="shrink-0 text-end">
                                 {isActive ? (
                                   <>
                                     <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-semibold block mb-1">● {t("dashboard.boostActive", "Active")}</Badge>
@@ -600,7 +596,7 @@ export default function CreatorDashboard() {
                           <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
                           {pendingBoosts.length} {t("dashboard.pending", "pending")}
                         </span>
-                        <Link href="/pricing" className="ml-auto text-primary hover:underline">
+                        <Link href="/pricing" className="ms-auto text-primary hover:underline">
                           + {t("dashboard.addBoost", "add boost")}
                         </Link>
                       </div>
@@ -638,7 +634,7 @@ export default function CreatorDashboard() {
                         <ShieldCheck className="w-4 h-4 text-primary" /> {t("dashboard.trustScore", "Your Trust Score")}
                       </CardTitle>
                       <Button variant="ghost" size="sm" onClick={handleRecalculate} disabled={recalculating} className="h-7 px-2 text-xs rounded-lg">
-                        <RefreshCw className={`w-3.5 h-3.5 mr-1 ${recalculating ? "animate-spin" : ""}`} />
+                        <RefreshCw className={`w-3.5 h-3.5 me-1 ${recalculating ? "animate-spin" : ""}`} />
                         {t("dashboard.recalculate", "Recalculate")}
                       </Button>
                     </div>
@@ -820,7 +816,7 @@ export default function CreatorDashboard() {
                         </div>
                       </div>
                     </div>
-                    <Badge variant="secondary" className="ml-2 flex-shrink-0">
+                    <Badge variant="secondary" className="ms-2 flex-shrink-0">
                       {(post.likes ?? 0) + (post.comments ?? 0)} {t("dashboard.eng", "eng.")}
                     </Badge>
                   </div>
@@ -843,12 +839,12 @@ export default function CreatorDashboard() {
                       const pct = Math.round((g.views / maxViews) * 100);
                       return (
                         <div key={g.country} className="flex items-center gap-3">
-                          <span className="text-xs text-muted-foreground w-6 text-right">{i + 1}</span>
+                          <span className="text-xs text-muted-foreground w-6 text-end">{i + 1}</span>
                           <span className="text-sm font-medium w-32 truncate">{g.country || 'Unknown'}</span>
                           <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
                             <div className="h-full bg-sky-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
                           </div>
-                          <span className="text-xs text-muted-foreground w-12 text-right">{g.views.toLocaleString()}</span>
+                          <span className="text-xs text-muted-foreground w-12 text-end">{g.views.toLocaleString()}</span>
                         </div>
                       );
                     })}

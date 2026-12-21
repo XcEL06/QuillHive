@@ -47,7 +47,7 @@ export function Privacy() {
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">1. What We Collect</h2>
             <p className="mb-3 leading-relaxed">When you use {brand}, we collect:</p>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li><strong>Account information:</strong> email address, username, display name, and profile details you provide.</li>
               <li><strong>Content:</strong> posts, sparks, stories, comments, messages, and other content you create.</li>
               <li><strong>Usage data:</strong> page views, clicks, session duration, features used, and interaction patterns.</li>
@@ -59,7 +59,7 @@ export function Privacy() {
 
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">2. How We Use Your Data</h2>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>To operate, maintain, and improve the {brand} platform.</li>
               <li>To display your creator profile and content to other users according to your privacy settings.</li>
               <li>To personalise your feed, recommendations, and opportunity discovery.</li>
@@ -83,7 +83,7 @@ export function Privacy() {
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">4. Data Sharing</h2>
             <p className="mb-3 leading-relaxed">We do not sell your personal data. We may share data with:</p>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li><strong>Service providers:</strong> Flutterwave (payments), Cloudinary (media), Resend (email), Upstash (caching), and Google AdSense for consented native ads when advertising is enabled.</li>
               <li><strong>Legal authorities:</strong> where required by law, court order, or to protect platform safety.</li>
               <li><strong>Business transfers:</strong> in the event of a merger, acquisition, or platform transfer.</li>
@@ -114,7 +114,7 @@ export function Privacy() {
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">7. Your Rights</h2>
             <p className="mb-3 leading-relaxed">Depending on your jurisdiction, you may have the right to:</p>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Access, correct, or update your personal data through Settings.</li>
               <li>Request deletion of your account and personal data.</li>
               <li>Withdraw consent where processing is based on consent.</li>

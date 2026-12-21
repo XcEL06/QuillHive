@@ -25,7 +25,7 @@ export function Safety() {
 
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">What QuillHive does</h2>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Provides profiles, job listings, service listings, and collaboration tools.</li>
               <li>Helps you discover people and opportunities based on the information members share.</li>
               <li>Provides ways to report suspicious listings, messages, or accounts for review.</li>
@@ -39,7 +39,7 @@ export function Safety() {
               A profile or listing on QuillHive is not a guarantee that a person, business, job, rate,
               or payment promise is genuine. We do not:
             </p>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Act as your employer or guarantee that a listing will result in paid work.</li>
               <li>Verify every employer, client, creator, job description, or payment promise.</li>
               <li>Process, hold, insure, or recover money exchanged between users.</li>
@@ -53,7 +53,7 @@ export function Safety() {
               Scammers often use a convincing profile, urgent language, or an unusually attractive offer
               to make you act before you have time to check the details. Be cautious when you see:
             </p>
-            <ul className="list-disc pl-6 space-y-3 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-3 leading-relaxed">
               <li>
                 <strong>Upfront fees:</strong> requests for registration, training, clearance, equipment,
                 transport, onboarding, or “unlocking” a job before you can start.
@@ -80,7 +80,7 @@ export function Safety() {
 
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">How to protect yourself</h2>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Check the person or business independently and ask clear questions about the work and deliverables.</li>
               <li>Agree on the scope, timeline, payment terms, and who pays any legitimate costs before starting.</li>
               <li>Do not share passwords, PINs, OTPs, card details, or identity documents through an unsolicited message.</li>

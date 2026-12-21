@@ -192,8 +192,8 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="relative w-full max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input value={search} onChange={(event) => { setSearch(event.target.value); setPostPage(1); }} placeholder="Search post text, creator, type, or ID" className="pl-9" />
+          <Search className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input value={search} onChange={(event) => { setSearch(event.target.value); setPostPage(1); }} placeholder="Search post text, creator, type, or ID" className="ps-9" />
         </div>
         <label className="flex items-center gap-2 text-sm"><Switch checked={showDeletedPosts} onCheckedChange={setShowDeletedPosts} /><span>Show deleted posts</span></label>
       </div>
@@ -217,7 +217,7 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
         <p className="text-sm font-medium">{boostPost?.title || "Untitled post"}</p>
         <label className="space-y-2 text-sm font-medium">Plan<select value={plan} onChange={(event) => setPlan(event.target.value as typeof plan)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="starter">Starter · 2 days</option><option value="growth">Growth · 7 days</option><option value="spotlight">Spotlight · 15 days</option></select></label>
         <label className="space-y-2 text-sm font-medium">Reason <span className="font-normal text-muted-foreground">(optional)</span><Textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} rows={3} placeholder="Why was this post selected?" /></label>
-        <DialogFooter><Button variant="outline" onClick={() => setBoostPost(null)}>Cancel</Button><Button onClick={() => void grantBoost()} disabled={granting}><Zap className="mr-2 h-4 w-4" />{granting ? "Granting..." : "Confirm Grant"}</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={() => setBoostPost(null)}>Cancel</Button><Button onClick={() => void grantBoost()} disabled={granting}><Zap className="me-2 h-4 w-4" />{granting ? "Granting..." : "Confirm Grant"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
     <Dialog open={!!previewPost} onOpenChange={(open) => { if (!open) setPreviewPost(null); }}>
@@ -238,16 +238,16 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
                 <div className="flex flex-wrap gap-2">
                   {(previewPost.isPublished || previewPost.moderationHiddenAt) && (
                     <Button variant="outline" size="sm" onClick={() => void moderatePost(previewPost, { hidden: !previewPost.moderationHiddenAt })}>
-                      {previewPost.moderationHiddenAt ? <Eye className="mr-2 h-4 w-4" /> : <EyeOff className="mr-2 h-4 w-4" />}
+                      {previewPost.moderationHiddenAt ? <Eye className="me-2 h-4 w-4" /> : <EyeOff className="me-2 h-4 w-4" />}
                       {previewPost.moderationHiddenAt ? "Restore visibility" : "Take down"}
                     </Button>
                   )}
                   <Button variant="outline" size="sm" onClick={() => void moderatePost(previewPost, { distributionLimited: !previewPost.distributionLimited })}>
-                    <Zap className="mr-2 h-4 w-4" />
+                    <Zap className="me-2 h-4 w-4" />
                     {previewPost.distributionLimited ? "Restore distribution" : "Limit distribution"}
                   </Button>
                   <Button variant="destructive" size="sm" onClick={() => setPendingDelete({ type: "post", id: previewPost.id, label: previewPost.title || `${previewPost.type || "Post"} #${previewPost.id}` })}>
-                    <Trash2 className="mr-2 h-4 w-4" /> Permanently delete
+                    <Trash2 className="me-2 h-4 w-4" /> Permanently delete
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">Distribution limits remove this post from ranked feeds, trends, recommendations, and Spark discovery without deleting its direct page.</p>
@@ -406,7 +406,7 @@ function List({
               <Badge variant={status === "pending" || status === "draft" ? "secondary" : status === "deleted" ? "destructive" : "outline"} className="text-[10px] capitalize">{status}</Badge>
               <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
                 {inspectLabel && onInspect && <Button variant="ghost" size="sm" onClick={() => onInspect(row)} title={inspectLabel}><Eye className="h-4 w-4" /><span className="sr-only">{inspectLabel}</span></Button>}
-                {actionLabel && onAction && !row.isDeleted && !row.isArchived && <Button variant="outline" size="sm" onClick={() => onAction(row)}><Zap className="mr-1.5 h-3.5 w-3.5" />{actionLabel}</Button>}
+                {actionLabel && onAction && !row.isDeleted && !row.isArchived && <Button variant="outline" size="sm" onClick={() => onAction(row)}><Zap className="me-1.5 h-3.5 w-3.5" />{actionLabel}</Button>}
                 {moderationEnabled && onTakeDown && !row.isDeleted && (row.isPublished || row.moderationHiddenAt) && (
                   <Button variant="outline" size="sm" onClick={() => onTakeDown(row)} title={row.moderationHiddenAt ? "Restore visibility" : "Take down"}>
                     {row.moderationHiddenAt ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}

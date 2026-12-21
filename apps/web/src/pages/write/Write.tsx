@@ -29,7 +29,7 @@ import { AttachmentPicker } from '@/components/post/AttachmentPicker';
 import { useT } from '@/lib/i18n';
 import { ImageUploadField } from '@/components/media/ImageUploadField';
 import { BackButton } from '@/components/ui/BackButton';
-import { apiUrl } from '@/lib/api';
+import { apiUrl, apiFetch } from '@/lib/api';
 import { reportCaughtError } from '@/lib/reportCaughtError';
 import { useFeature } from '@/lib/features';
 import { PollComposer, type DraftPoll } from '@/components/post/PollComposer';
@@ -58,14 +58,6 @@ const PRIMARY_POST_TYPES = [
 ] as const;
 
 const ADVANCED_POST_TYPES: { value: string; label: string; icon: ComponentType<{ className?: string }> }[] = [];
-
-interface ChallengeContext {
-  id: number;
-  title: string;
-  prompt: string;
-  wordLimit: number | null;
-  endsAt: string;
-}
 
 interface LinkPreview {
   url: string;
@@ -102,11 +94,6 @@ export default function Write() {
   const { user, token } = useAuthStore();
   const aiToolsAvailable = useFeature('ai_tools_enabled') && (user?.role === 'admin' || user?.role === 'super_admin');
   const queryClient = useQueryClient();
-  const challengeId = (() => {
-    const search = typeof window !== 'undefined' ? window.location.search : '';
-    const match = /[?&]challenge=(\d+)/.exec(search);
-    return match ? Number.parseInt(match[1], 10) : null;
-  })();
   const quoteId = (() => {
     const search = typeof window !== 'undefined' ? window.location.search : '';
     const match = /[?&]quote=(\d+)/.exec(search);
@@ -114,33 +101,7 @@ export default function Write() {
   })();
   const [quoteTargetId, setQuoteTargetId] = useState<number | null>(quoteId);
   const [quotedPost, setQuotedPost] = useState<any>(null);
-  const [challengeCtx, setChallengeCtx] = useState<ChallengeContext | null>(null);
 
-  useEffect(() => {
-    if (!challengeId) {
-      setChallengeCtx(null);
-      return;
-    }
-
-    let active = true;
-    void fetch(apiUrl(`/api/challenges/${challengeId}`))
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Could not load this challenge.');
-        const data = await response.json() as { challenge: ChallengeContext };
-        if (active) setChallengeCtx(data.challenge);
-      })
-      .catch((error) => {
-        if (!active) return;
-        setChallengeCtx(null);
-        toast({
-          title: 'Could not load challenge',
-          description: error instanceof Error ? error.message : 'Please try again.',
-          variant: 'destructive',
-        });
-      });
-
-    return () => { active = false; };
-  }, [challengeId, toast]);
   const [originalityWarning, setOriginalityWarning] = useState<string | null>(null);
   const [originalityChecking, setOriginalityChecking] = useState(false);
   const [title, setTitle] = useState('');
@@ -164,7 +125,7 @@ export default function Write() {
 
   useEffect(() => {
     if (!quoteId || !token) return;
-    fetch(`/api/posts/${quoteId}`, { headers: { Authorization: `Bearer ${token}` } })
+    apiFetch(`/api/posts/${quoteId}`, { headers: { Authorization: `Bearer ${token}` } })
       .then((res) => res.ok ? res.json() : null)
       .then((post) => setQuotedPost(post))
       .catch(() => setQuotedPost(null));
@@ -236,7 +197,7 @@ export default function Write() {
 
   useEffect(() => {
     if (!token) return;
-    fetch('/api/series', { headers: { Authorization: `Bearer ${token}` } })
+    apiFetch('/api/series', { headers: { Authorization: `Bearer ${token}` } })
       .then(r => r.ok ? r.json() : [])
       .then((data: unknown) => { if (Array.isArray(data)) setMySeries(data as { id: number; title: string }[]); })
       .catch(() => {});
@@ -289,7 +250,7 @@ export default function Write() {
 
     let active = true;
     setIsLoadingEdit(true);
-    fetch(apiUrl(`/api/posts/${editPostId}`), {
+    apiFetch(`/api/posts/${editPostId}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(async (response) => {
@@ -320,7 +281,7 @@ export default function Write() {
         setPostAttachments(Array.isArray(attachments) ? attachments : []);
         setDraftRestored(true);
 
-        const pollResponse = await fetch(apiUrl(`/api/polls/post/${editPostId}`), {
+        const pollResponse = await apiFetch(`/api/polls/post/${editPostId}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (pollResponse.ok) {
@@ -378,7 +339,7 @@ export default function Write() {
     const timeout = window.setTimeout(async () => {
       setIsLinkPreviewLoading(true);
       try {
-        const response = await fetch(apiUrl(`/api/embed/link-preview?url=${encodeURIComponent(standaloneUrl)}`), {
+        const response = await apiFetch(`/api/embed/link-preview?url=${encodeURIComponent(standaloneUrl)}`, {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         });
@@ -415,7 +376,7 @@ export default function Write() {
     if (!id) return;
     setServerDraftId(id);
     serverDraftIdRef.current = id;
-    fetch(apiUrl(`/api/posts/draft/${id}`), {
+    apiFetch(`/api/posts/draft/${id}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(r => r.ok ? r.json() : null)
@@ -519,7 +480,7 @@ export default function Write() {
 
     const savePromise = (async () => {
       try {
-        const res = await fetch(apiUrl('/api/posts/draft'), {
+        const res = await apiFetch('/api/posts/draft', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify(body),
@@ -570,7 +531,7 @@ export default function Write() {
     if (!token || content.replace(/<[^>]+>/g, '').trim().length < 100) return { ok: true, warning: null };
     try {
       setOriginalityChecking(true);
-      const res = await fetch('/api/originality/check', {
+      const res = await apiFetch('/api/originality/check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ content }),
@@ -590,27 +551,6 @@ export default function Write() {
       return { ok: true, warning: null };
     } finally {
       setOriginalityChecking(false);
-    }
-  };
-
-  const submitChallenge = async (postId: number) => {
-    if (!challengeCtx || !token) return;
-    try {
-      const response = await fetch(`/api/challenges/${challengeCtx.id}/submit`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ postId }),
-      });
-      if (!response.ok) {
-        const data = await response.json().catch(() => null) as { error?: string } | null;
-        throw new Error(data?.error ?? 'Could not submit to challenge.');
-      }
-    } catch (error) {
-      toast({
-        title: 'Post published, but challenge submission failed',
-        description: error instanceof Error ? error.message : 'Please try again.',
-        variant: 'destructive',
-      });
     }
   };
 
@@ -649,7 +589,7 @@ export default function Write() {
       }
       setIsSavingEdit(true);
       try {
-        const response = await fetch(apiUrl(`/api/polls/${editingPollId}`), {
+        const response = await apiFetch(`/api/polls/${editingPollId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({
@@ -700,7 +640,7 @@ export default function Write() {
 
       setIsSavingEdit(true);
       try {
-        const response = await fetch(apiUrl(`/api/posts/${editPostId}`), {
+        const response = await apiFetch(`/api/posts/${editPostId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({
@@ -748,20 +688,14 @@ export default function Write() {
       seriesId: seriesId ? Number(seriesId) : undefined,
       quotedPostId: quoteTargetId || undefined,
     };
-    createPost({
-      data: payload,
-    }, {
-      onSuccess: (post) => {
-        if (challengeCtx && isPublished) void submitChallenge(post.id);
-      },
-    } as Parameters<typeof createPost>[1]);
+    createPost({ data: payload });
     if (!isPublished) {
       toast({ title: t('write.savedAsDraft'), description: t('write.savedAsDraftDesc') });
     }
   };
 
   const callAiEndpoint = async (endpoint: string, body: Record<string, string>) => {
-    const res = await fetch(`/api/ai/${endpoint}`, {
+    const res = await apiFetch(`/api/ai/${endpoint}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -849,7 +783,7 @@ export default function Write() {
     setIsAiLoading(true);
     setAiTitleSuggestions([]);
     try {
-      const res = await fetch('/api/ai/titles', {
+      const res = await apiFetch('/api/ai/titles', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ content, type }),
@@ -873,7 +807,7 @@ export default function Write() {
     setIsAiLoading(true);
     setAiHashtagSuggestions([]);
     try {
-      const res = await fetch('/api/ai/hashtags', {
+      const res = await apiFetch('/api/ai/hashtags', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ content, title }),
@@ -914,14 +848,14 @@ export default function Write() {
               </button>
             </div>
             <p className="text-sm text-muted-foreground line-clamp-3">{quotedPost.excerpt || quotedPost.content}</p>
-            {quotedPost.imageUrl && <img src={quotedPost.imageUrl} alt="" className="mt-3 h-24 w-36 rounded-lg object-cover" />}
+            {quotedPost.imageUrl && <img src={quotedPost.imageUrl} alt={quotedPost.title || "Quoted post image"} className="mt-3 h-24 w-36 rounded-lg object-cover" />}
           </div>
         )}
 
         {hasDraft && !draftRestored && (
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/40 bg-amber-50 p-4 dark:bg-amber-950/20">
             <p className="text-sm text-amber-900 dark:text-amber-200">
-              <Save className="w-4 h-4 inline mr-1" /> {t('write.unsavedDraft')}
+              <Save className="w-4 h-4 inline me-1" /> {t('write.unsavedDraft')}
             </p>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={discardDraft} className="rounded-xl">{t('write.discard')}</Button>
@@ -954,7 +888,7 @@ export default function Write() {
                 disabled={isCreating || isUploadingImage || isUploadingAttachments}
                 className="min-w-0 flex-1 rounded-xl sm:flex-none"
               >
-                <Save className="w-4 h-4 mr-2" /> {t('write.draft')}
+                <Save className="w-4 h-4 me-2" /> {t('write.draft')}
               </Button>
             )}
             <Button
@@ -964,8 +898,8 @@ export default function Write() {
               className="min-w-0 flex-1 rounded-xl bg-gradient-to-r from-primary to-violet-500 text-white shadow-lg sm:flex-none"
             >
               {isCreating || isSavingEdit || isLoadingEdit
-                ? <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                : enableSchedule ? <Calendar className="w-4 h-4 mr-2" /> : <Send className="w-4 h-4 mr-2" />}
+                ? <Loader2 className="w-4 h-4 me-2 animate-spin" />
+                : enableSchedule ? <Calendar className="w-4 h-4 me-2" /> : <Send className="w-4 h-4 me-2" />}
               {isLoadingEdit ? 'Loading post...' : isSavingEdit ? 'Saving changes...' : editingPollId ? 'Save poll changes' : editPostId ? 'Save changes' : enableSchedule ? t('write.schedule') : t('write.publish')}
             </Button>
           </div>
@@ -997,7 +931,7 @@ export default function Write() {
                       type="button"
                       onClick={() => setType(pt.value)}
                       aria-pressed={isActive}
-                      className={`flex min-w-0 items-start gap-3 rounded-xl border p-4 text-left transition-colors ${
+                      className={`flex min-w-0 items-start gap-3 rounded-xl border p-4 text-start transition-colors ${
                         isActive
                           ? `${pt.activeBg} shadow-sm`
                           : 'border-border/70 bg-background hover:border-primary/40 hover:bg-muted/30'
@@ -1193,7 +1127,7 @@ export default function Write() {
             <Button type="button" size="icon" variant="ghost" aria-label="Quote" title="Quote" onClick={() => editor.chain().focus().toggleBlockquote().run()} className={editor.isActive('blockquote') ? 'bg-muted' : ''}>
               <Quote className="w-4 h-4" />
             </Button>
-            {aiToolsAvailable && <div className="flex w-full flex-wrap items-center gap-1 border-t border-border/60 pt-2 sm:ml-auto sm:w-auto sm:border-0 sm:pt-0">
+            {aiToolsAvailable && <div className="flex w-full flex-wrap items-center gap-1 border-t border-border/60 pt-2 sm:ms-auto sm:w-auto sm:border-0 sm:pt-0">
               <Button size="sm" variant="ghost" onClick={() => { setAiPanel('titles'); setAiResult(''); }} className="rounded-full text-xs gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30">
                 <Type className="w-3.5 h-3.5" /> {t('write.aiTitles', 'Titles')}
               </Button>
@@ -1224,7 +1158,7 @@ export default function Write() {
                   <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading link preview...</div>
                 ) : linkPreview && (
                   <a href={linkPreview.url} target="_blank" rel="noreferrer" className="group flex min-h-24 items-stretch no-underline">
-                    {linkPreview.image && <img src={linkPreview.image} alt="" className="hidden w-28 object-cover sm:block" />}
+                    {linkPreview.image && <img src={linkPreview.image} alt={linkPreview.title || "Link preview"} className="hidden w-28 object-cover sm:block" />}
                     <div className="min-w-0 flex-1 p-4">
                       <p className="line-clamp-2 text-sm font-semibold text-foreground group-hover:text-primary">{linkPreview.title}</p>
                       {linkPreview.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{linkPreview.description}</p>}
@@ -1274,7 +1208,7 @@ export default function Write() {
           <DialogFooter>
             <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-xl">{t('write.cancel')}</Button>
             <Button onClick={handleAiAssist} disabled={isAiLoading || !aiPrompt} className="rounded-xl bg-amber-500 text-white hover:bg-amber-600">
-              {isAiLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2" />} {t('write.generate')}
+              {isAiLoading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Sparkles className="w-4 h-4 me-2" />} {t('write.generate')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1305,7 +1239,7 @@ export default function Write() {
           <DialogFooter>
             <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-xl">{t('write.close')}</Button>
             <Button onClick={handleAiCaption} disabled={isAiLoading || !captionTopic} className="rounded-xl bg-violet-600 text-white hover:bg-violet-700">
-              {isAiLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <MessageSquare className="w-4 h-4 mr-2" />} {t('write.generate')}
+              {isAiLoading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <MessageSquare className="w-4 h-4 me-2" />} {t('write.generate')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1341,7 +1275,7 @@ export default function Write() {
               <div className="space-y-2">
                 <div className="bg-muted/50 rounded-xl p-4 text-sm whitespace-pre-wrap border border-border/50 max-h-48 overflow-y-auto">{aiResult}</div>
                 <Button size="sm" variant="outline" onClick={applyResultToEditor} className="w-full rounded-xl">
-                  <ChevronRight className="w-4 h-4 mr-2" /> {t('write.applyToEditor')}
+                  <ChevronRight className="w-4 h-4 me-2" /> {t('write.applyToEditor')}
                 </Button>
               </div>
             )}
@@ -1349,7 +1283,7 @@ export default function Write() {
           <DialogFooter>
             <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-xl">{t('write.close')}</Button>
             <Button onClick={handleAiImprove} disabled={isAiLoading} className="rounded-xl bg-blue-600 text-white hover:bg-blue-700">
-              {isAiLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Wand2 className="w-4 h-4 mr-2" />} {t('write.aiImprove')}
+              {isAiLoading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Wand2 className="w-4 h-4 me-2" />} {t('write.aiImprove')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1386,7 +1320,7 @@ export default function Write() {
           <DialogFooter>
             <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-xl">{t('write.close')}</Button>
             <Button onClick={handleAiIdeas} disabled={isAiLoading || !ideasTheme} className="rounded-xl bg-emerald-600 text-white hover:bg-emerald-700">
-              {isAiLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Lightbulb className="w-4 h-4 mr-2" />} {t('write.generateIdeas')}
+              {isAiLoading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Lightbulb className="w-4 h-4 me-2" />} {t('write.generateIdeas')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1425,7 +1359,7 @@ export default function Write() {
           <DialogFooter>
             <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-xl">{t('write.close')}</Button>
             <Button onClick={handleAiTitles} disabled={isAiLoading} className="rounded-xl bg-rose-500 text-white hover:bg-rose-600">
-              {isAiLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Type className="w-4 h-4 mr-2" />} {t('write.generateTitles', 'Generate')}
+              {isAiLoading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Type className="w-4 h-4 me-2" />} {t('write.generateTitles', 'Generate')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1463,7 +1397,7 @@ export default function Write() {
           <DialogFooter>
             <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-xl">{t('write.close')}</Button>
             <Button onClick={handleAiHashtags} disabled={isAiLoading} className="rounded-xl bg-teal-600 text-white hover:bg-teal-700">
-              {isAiLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Hash className="w-4 h-4 mr-2" />} {t('write.generateTags', 'Generate tags')}
+              {isAiLoading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Hash className="w-4 h-4 me-2" />} {t('write.generateTags', 'Generate tags')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1497,7 +1431,7 @@ export default function Write() {
               onClick={() => { setLocation(`/post/${boostCtaPostId!}`); setBoostCtaPostId(null); }}
               className="rounded-xl bg-violet-500 text-white hover:bg-violet-600"
             >
-              <Rocket className="w-4 h-4 mr-2" /> {t('write.boostCtaAction', "Boost this post")}
+              <Rocket className="w-4 h-4 me-2" /> {t('write.boostCtaAction', "Boost this post")}
             </Button>
           </DialogFooter>
         </DialogContent>

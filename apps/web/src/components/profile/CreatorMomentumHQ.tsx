@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import {
   Trophy, Zap, Eye, TrendingUp, Star, Award, Target, Flame
 } from 'lucide-react';
@@ -80,9 +80,9 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
   useEffect(() => {
     const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
     Promise.all([
-      fetch(`/api/trust/${userId}`, { headers }).then(r => r.ok ? r.json() : null),
-      fetch(`/api/streaks/user/${userId}`, { headers }).then(r => r.ok ? r.json() : null),
-      isMe ? fetch(`/api/analytics/portfolio-views`, { headers }).then(r => r.ok ? r.json() : null) : Promise.resolve(null),
+      apiFetch(`/api/trust/${userId}`, { headers }).then(r => r.ok ? r.json() : null),
+      apiFetch(`/api/streaks/user/${userId}`, { headers }).then(r => r.ok ? r.json() : null),
+      isMe ? apiFetch(`/api/analytics/portfolio-views`, { headers }).then(r => r.ok ? r.json() : null) : Promise.resolve(null),
     ]).then(([trust, streak, views]) => {
       setData({
         uti:                trust?.uti ?? 0,
@@ -153,7 +153,7 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
         <div className="flex gap-1 mb-4">
           {LEVELS.map((lvl, i) => (
             <div key={lvl.value} className={`flex-1 text-center ${i <= levelIdx ? 'opacity-100' : 'opacity-40'}`}>
-              <div className={`text-[9px] font-semibold truncate ${i === levelIdx ? currentLvl.color : 'text-muted-foreground'}`}>
+              <div className={`text-[10px] font-semibold truncate ${i === levelIdx ? currentLvl.color : 'text-muted-foreground'}`}>
                 {lvl.subtitle}
               </div>
             </div>
@@ -213,7 +213,7 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
             <Flame className="w-4 h-4 text-orange-500" />
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Streak</span>
           </div>
-          <p className="text-2xl font-bold text-foreground">{data.streak}<span className="text-sm font-normal text-muted-foreground ml-1">days</span></p>
+          <p className="text-2xl font-bold text-foreground">{data.streak}<span className="text-sm font-normal text-muted-foreground ms-1">days</span></p>
           <p className="text-[10px] text-muted-foreground">Consistency drives discovery</p>
         </div>
 

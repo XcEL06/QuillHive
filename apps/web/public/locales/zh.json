@@ -6,7 +6,6 @@
     "groups": "群组",
     "gallery": "画廊",
     "dashboard": "仪表盘",
-    "jobs": "工作",
     "messages": "消息",
     "notifications": "通知",
     "profile": "主页",
@@ -51,9 +50,11 @@
     "creatorMember": "创作者成员",
     "homeAria": "QuillHive 首页",
     "sparks": "Sparks",
-    "challenges": "挑战",
     "pricing": "定价与推广",
-    "motion": "Motion 工作室"
+    "motion": "Motion 工作室",
+    "series": "系列",
+    "carousel": "轮播",
+    "accountMenu": "账户菜单"
   },
   "home": {
     "title": "首页",
@@ -261,7 +262,14 @@
     "verifySuccess": "你的邮箱已验证。正在跳转...",
     "emailVerification": "邮箱验证",
     "requestFailed": "请求失败",
-    "emailCheckUnavailable": "邮箱检查暂时不可用。我们将在注册时验证。"
+    "emailCheckUnavailable": "邮箱检查暂时不可用。我们将在注册时验证。",
+    "twoFactorTitle": "双重认证",
+    "twoFactorHint": "输入身份验证器应用中的六位代码。",
+    "twoFactorCode": "身份验证器代码",
+    "twoFactorVerify": "验证代码",
+    "twoFactorFailed": "该代码无效。请重试。",
+    "signInWithPasskey": "使用通行密钥登录",
+    "passkeyReregister": "此通行密钥是在验证功能存在之前注册的。请使用密码登录，然后在“设置 → 安全”中重新添加。"
   },
   "motion": {
     "title": "Motion Studio",
@@ -482,7 +490,7 @@
     "allTopics": "所有话题",
     "tabContent": "内容",
     "tabTopics": "话题",
-    "tabCreators": "创作者",
+    "tabCreators": "发现用户",
     "categoryAll": "全部",
     "categoryStories": "故事",
     "categoryPoetry": "诗歌",
@@ -1237,7 +1245,13 @@
     "step2Title": "选择你的语言",
     "step3Title": "选择你的兴趣",
     "step4Title": "设置你的头像",
-    "step5Title": "一切就绪！"
+    "step5Title": "一切就绪！",
+    "pickInterests": "选择你的兴趣",
+    "whatBringsYou": "是什么让你来到 QuillHive？",
+    "achieve": "你想在这里实现什么？",
+    "skills": "你的技能是什么？",
+    "tellStory": "讲述你的故事",
+    "buildNetwork": "建立你的机会网络"
   },
   "streak": {
     "dayStreak": "连续 {{count}} 天",
@@ -1353,14 +1367,65 @@
     "title": "工作区",
     "subtitle": "需要人手时发布。想被发现时开放机会。能帮忙时申请。",
     "safetyTitle": "在工作区保持安全：",
-    "safetyBody": "QuillHive 帮助你寻找机会——我们不处理或保管在此进行的任何付款。切勿付费申请工作。核实合作对象，并举报任何可疑情况。",
     "dismissSafety": "关闭工作区安全提示",
     "tabOpportunities": "机会",
     "tabWorkShort": "工作",
     "tabFindTalent": "寻找人才",
     "tabTalentShort": "人才",
     "tabCollaborate": "协作",
-    "tabCollabShort": "协作"
+    "tabCollabShort": "协作",
+    "tabServices": "服务",
+    "tabServicesShort": "服务",
+    "services": {
+      "loadFailed": "Could not load services.",
+      "disabled": "Services and creator payments are currently disabled.",
+      "actionFailed": "Something went wrong",
+      "created": "Service listing created",
+      "commissionSent": "Commission request sent",
+      "availabilitySaved": "Availability saved",
+      "withdrawRequested": "Withdrawal requested",
+      "withdrawNote": "Withdrawals are processed manually by the QuillHive team. You will be notified when yours is approved and paid.",
+      "search": "搜索服务…",
+      "create": "提供服务",
+      "titlePlaceholder": "Service title",
+      "descriptionPlaceholder": "Describe what you deliver (at least 20 characters)",
+      "category": "Category",
+      "price": "Fixed price",
+      "currency": "Currency",
+      "skills": "Skills, comma separated",
+      "publish": "发布服务",
+      "empty": "暂无服务。",
+      "negotiable": "Negotiable",
+      "buy": "立即购买",
+      "commission": "请求委托",
+      "commissionTitle": "Commission title",
+      "commissionBrief": "Brief (at least 20 characters)",
+      "budget": "Budget",
+      "send": "Send request",
+      "mine": "我的服务",
+      "inactive": "停用",
+      "active": "启用",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "balance": "创作者余额",
+      "balanceNote": "Earnings from paid services are held pending while work is in progress and released to your balance when the buyer completes it. Withdrawals are processed manually by the QuillHive team — there is no automatic payout yet.",
+      "noEarnings": "No earnings yet.",
+      "pending": "待处理",
+      "available": "可用",
+      "withdrawable": "可提现",
+      "amount": "Amount",
+      "method": "Payout method",
+      "bankTransfer": "Bank transfer",
+      "mobileMoney": "Mobile money",
+      "other": "Other",
+      "payoutDetails": "Payout details",
+      "requestWithdraw": "申请提现",
+      "availability": "Your availability & rate",
+      "ratePerHour": "Rate / hour",
+      "hoursPerWeek": "Hours / week",
+      "publicAvailability": "Show publicly",
+      "saveAvailability": "Save availability"
+    }
   },
   "footer": {
     "taglineQuote": "“你的羽毛笔是你的声音。你的蜂巢是它成长的地方。”",
@@ -1723,7 +1788,11 @@
   },
   "notFound": {
     "title": "404 页面未找到",
-    "desc": "你是否忘记将页面添加到路由？"
+    "desc": "你是否忘记将页面添加到路由？",
+    "heading": "此页面走丢了",
+    "body": "我们找不到你要找的页面，但蜂巢里还有很多值得探索。",
+    "goHome": "回到首页",
+    "explore": "探索 QuillHive"
   },
   "cookie": {
     "ariaLabel": "Cookie 同意",
@@ -1735,5 +1804,65 @@
     "essentialOnly": "仅必要",
     "managePreferences": "管理偏好",
     "dismiss": "关闭"
+  },
+  "feature": {
+    "unavailableTitle": "此功能目前不可用",
+    "unavailableBody": "它已被网站管理员关闭。请稍后再来。",
+    "unavailableAction": "改为探索 QuillHive"
+  },
+  "maintenance": {
+    "title": "QuillHive 暂时不可用",
+    "body": "我们正在进行一些改进。请稍后再来。",
+    "adminSignIn": "网站管理员？登录 →"
+  },
+  "network": {
+    "title": "我的人脉",
+    "subtitle": "关注塑造你蜂巢的人和想法。",
+    "followingTitle": "你关注的人",
+    "followersTitle": "关注你的人",
+    "suggestedTitle": "为你推荐",
+    "followingEmpty": "你还没有关注任何人。",
+    "followingEmptyHint": "找到创作者来建立你的蜂巢。",
+    "followersEmpty": "还没有人关注你。",
+    "followersEmptyHint": "分享你的作品，让观众找到你。",
+    "suggestedEmpty": "目前没有新推荐。",
+    "suggestedEmptyHint": "探索话题以发现更多人。",
+    "exploreCreators": "探索创作者",
+    "exploreTopics": "探索话题",
+    "shareWork": "分享你的作品",
+    "follow": "关注",
+    "unfollow": "取消关注",
+    "followFailed": "无法关注",
+    "unfollowFailed": "无法取消关注",
+    "loadError": "无法加载此列表。",
+    "loadErrorHint": "检查你的连接并重试。",
+    "showMore": "显示更多（还剩 {{count}}）"
+  },
+  "payment": {
+    "complete": "付款完成",
+    "attention": "付款需要注意",
+    "confirming": "正在确认付款",
+    "returnWorkspace": "返回工作区"
+  },
+  "support": {
+    "title": "支持中心",
+    "subtitle": "获取帮助、报告问题并管理安全偏好。"
+  },
+  "pricing": {
+    "title": "在 QuillHive 上更快成长",
+    "subtitle": "推广你的内容，触达更多人，解锁机会。一次付款，验证后活动立即上线。",
+    "boosts": "帖子曝光推广",
+    "howBoosting": "推广如何运作",
+    "spotlight": "创作者聚焦",
+    "workspaceListings": "工作区列表",
+    "getInTouch": "联系我们"
+  },
+  "createAd": {
+    "myAds": "我的广告"
+  },
+  "chains": {
+    "title": "链",
+    "subtitle": "协作创意帖。添加你的链接。一起创造。",
+    "newChain": "新建链"
   }
 }

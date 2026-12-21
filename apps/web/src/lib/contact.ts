@@ -1,6 +1,6 @@
 const fallbackHost = (() => {
-  if (typeof window === "undefined") return "quillhive.app";
-  const h = window.location.hostname || "quillhive.app";
+  if (typeof window === "undefined") return "quillhive.pages.dev";
+  const h = window.location.hostname || "quillhive.pages.dev";
   return h.replace(/^www\./, "");
 })();
 

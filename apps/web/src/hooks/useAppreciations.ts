@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getStoredToken } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { reportCaughtError } from '@/lib/reportCaughtError';
 
 export function useAppreciations(postId: string) {
@@ -7,17 +7,11 @@ export function useAppreciations(postId: string) {
   const [appreciation, setAppreciation] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
 
-  const authFetch = (path: string, options?: RequestInit) => {
-    const token = getStoredToken();
-    return fetch(path, {
+  const authFetch = (path: string, options?: RequestInit) =>
+    apiFetch(path, {
       ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(options?.headers ?? {}),
-      },
+      headers: { "Content-Type": "application/json", ...(options?.headers ?? {}) },
     });
-  };
 
   const fetchAppreciations = async () => {
     try {

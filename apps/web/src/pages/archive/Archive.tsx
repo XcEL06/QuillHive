@@ -3,7 +3,7 @@ import { Archive as ArchiveIcon, ChevronLeft, ChevronRight, Inbox } from 'lucide
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PostCard } from '@/components/post/PostCard';
 import { Skeleton } from '@/components/ui/skeleton';
-import { apiUrl, getStoredToken } from '@/lib/api';
+import { apiUrl, getStoredToken, apiFetch } from '@/lib/api';
 
 export default function Archive() {
   const [posts, setPosts] = useState<any[]>([]);
@@ -18,7 +18,7 @@ export default function Archive() {
     setError('');
     try {
       const token = getStoredToken();
-      const response = await fetch(apiUrl(`/api/posts/archived?page=${page}&limit=20`), {
+      const response = await apiFetch(`/api/posts/archived?page=${page}&limit=20`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const result = await response.json() as { posts?: any[]; total?: number; hasMore?: boolean; error?: string };

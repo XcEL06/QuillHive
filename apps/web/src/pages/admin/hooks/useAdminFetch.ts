@@ -1,9 +1,9 @@
 import { useCallback } from "react";
-import { apiUrl, getApiErrorMessage } from "@/lib/api";
+import { apiFetch, getApiErrorMessage } from "@/lib/api";
 
 export function useAdminFetch(token: string | null) {
   return useCallback(async (path: string, options?: RequestInit) => {
-    const res = await fetch(apiUrl(path), {
+    const res = await apiFetch(path, {
       ...options,
       headers: {
         "Content-Type": "application/json",

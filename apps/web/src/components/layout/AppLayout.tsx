@@ -1,12 +1,13 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePageTitle } from "@/hooks/usePageTitle";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import {
   Compass, PenLine, MessageCircle, User as UserIcon,
   Bell, Moon, Sun, LogOut, Briefcase, Film, Settings, ShieldCheck,
-  BarChart3, BookOpen, Users, Users2, Handshake,
-  Bookmark, FileText, Star, Sparkles, Megaphone, Link2, LifeBuoy, Archive,
+  BarChart3, BookOpen, Users, Handshake, Home, TrendingUp, Images,
+  Bookmark, FileText, Sparkles, Megaphone, Link2, LifeBuoy, Archive,
+  Network as NetworkIcon, Layers, LayoutTemplate,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
 import { useTheme } from "@/hooks/use-theme";
@@ -37,17 +38,20 @@ interface AppLayoutProps {
 }
 
 const MOBILE_PRIMARY = [
-  { href: "/", icon: Compass, labelKey: "nav.home", label: "Home" },
-  { href: "/network", icon: Users, labelKey: "nav.network", label: "Network" },
+  { href: "/", icon: Home, labelKey: "nav.home", label: "Home" },
+  { href: "/explore", icon: Compass, labelKey: "nav.explore", label: "Explore" },
   { href: "__create__", icon: PenLine, labelKey: "nav.create", label: "Create" },
+  { href: "/network", icon: NetworkIcon, labelKey: "nav.network", label: "Network" },
   { href: "/notifications", icon: Bell, labelKey: "nav.alerts", label: "Alerts", badge: true },
-  { href: "/groups", icon: Users2, labelKey: "nav.group", label: "Group" },
   { href: "/workspace", icon: Briefcase, labelKey: "nav.workspace", label: "Workspace" },
 ];
 
 export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
   const motionEnabled = useFeature("motion_enabled");
   const chainsEnabled = useFeature("chains_enabled");
+  const galleryEnabled = useFeature("gallery_enabled");
+  const seriesEnabled = useFeature("series_enabled");
+  const search = useSearch();
   const [location, navigate] = useLocation();
   const { user, logout } = useAuthStore();
   const canAccessStudio = !!user && motionEnabled && ["admin", "super_admin"].includes((user as any)?.role ?? "");
@@ -71,8 +75,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
 
   useEffect(() => {
     if (!user) return;
-    const token = (user as any).token ?? localStorage.getItem("qh_token");
-    fetch("/api/trust/me", { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    apiFetch("/api/trust/me")
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d?.tier) setTrustTier(d.tier); })
       .catch(() => {});
@@ -137,7 +140,16 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
 
   const isActive = (href: string, exact?: boolean) => {
     if (href === "__create__") return false;
-    return exact ? location === href : location.startsWith(href);
+    const [path, query] = href.split("?");
+    if (query) {
+      // e.g. Exchange = /workspace?tab=collaborate: active only on that tab.
+      return location === path && new URLSearchParams(search).get("tab") === new URLSearchParams(query).get("tab");
+    }
+    if (path === "/workspace" && location === "/workspace") {
+      // Plain Workspace is not active while the Exchange tab is showing.
+      return new URLSearchParams(search).get("tab") !== "collaborate";
+    }
+    return exact ? location === path : location === path || location.startsWith(`${path}/`);
   };
 
   const handleNavClick = (href: string) => {
@@ -145,14 +157,20 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
     if (href === "/messages") { setLiveMessageCount(0); setBaseMessageCount(0); }
   };
 
+  const isAdminUser = ["admin", "super_admin"].includes((user as any)?.role ?? "");
   const NAV_ITEMS = [
-    { href: "/", icon: Compass, label: t("nav.home", "Home"), exact: true },
-    { href: "/network", icon: Users, label: "Network" },
+    { href: "/", icon: Home, label: t("nav.home", "Home"), exact: true },
+    { href: "/explore", icon: Compass, label: t("nav.explore", "Explore") },
+    { href: "/trending", icon: TrendingUp, label: t("nav.trending", "Trending") },
+    ...(galleryEnabled ? [{ href: "/gallery", icon: Images, label: t("nav.gallery", "Gallery") }] : []),
+    ...(seriesEnabled ? [{ href: "/series", icon: Layers, label: t("nav.series", "Series") }] : []),
+    { href: "/network", icon: NetworkIcon, label: t("nav.network", "Network") },
     { href: "/notifications", icon: Bell, label: t("nav.alerts", "Alerts"), showBadge: "notif" as const },
     { href: "__create__", icon: PenLine, label: t("nav.create", "Create"), primary: true },
     ...(canAccessStudio ? [{ href: "/motion", icon: Film, label: t("nav.studio", "Studio") }] : []),
+    ...(isAdminUser ? [{ href: "/carousel", icon: LayoutTemplate, label: t("nav.carousel", "Carousel") }] : []),
     { href: "/groups", icon: Users, label: t("nav.groups", "Groups") },
-    { href: "/workspace", icon: Briefcase, label: "Workspace" },
+    { href: "/workspace", icon: Briefcase, label: t("nav.workspace", "Workspace") },
     { href: "/workspace?tab=collaborate", icon: Handshake, label: t("nav.exchange", "Exchange") },
     { href: "/library", icon: BookOpen, label: t("nav.library", "Library") },
     { href: "/saved", icon: Bookmark, label: t("nav.saved", "Saved") },
@@ -170,7 +188,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
       return (
         <button
           onClick={() => setCreateOpen(true)}
-          className="flex items-center gap-3 px-3 py-2.5 rounded-xl w-full text-left bg-primary text-primary-foreground hover:bg-primary/90 font-semibold transition-all"
+          className="flex items-center gap-3 px-3 py-2.5 rounded-xl w-full text-start bg-primary text-primary-foreground hover:bg-primary/90 font-semibold transition-all"
         >
           <Icon className="w-5 h-5 shrink-0" />
           <span className="text-sm">{item.label}</span>
@@ -188,7 +206,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
         <Icon className="w-5 h-5 shrink-0" />
         <span className="text-sm">{item.label}</span>
         {badge > 0 && (
-          <span className="ml-auto w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+          <span className="ms-auto w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
             {badge > 9 ? "9+" : badge}
           </span>
         )}
@@ -203,7 +221,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
           <div className="max-w-7xl mx-auto flex h-16 items-center justify-between px-4">
             <Link href="/" className="flex items-center gap-2">
               <img src="/images/logo-icon-192.png" alt="QuillHive" className="w-8 h-8 rounded-lg" />
-              <span className="font-serif text-lg font-bold"><span className="text-white">Quill</span><span className="text-primary">Hive</span></span>
+              <span className="font-serif text-lg font-bold"><span className="text-foreground">Quill</span><span className="text-primary">Hive</span></span>
             </Link>
             <div className="flex items-center gap-3 text-sm">
               {user ? <Link href="/" className="rounded-lg bg-primary px-3 py-2 font-medium text-primary-foreground">{t("nav.goToQuillHive", "Go to QuillHive")}</Link> : <>
@@ -222,12 +240,12 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
     <div className="min-h-screen bg-background text-foreground">
       <RouteProgress />
       {/* ── TOP HEADER ── */}
-      <header className="fixed top-0 left-0 right-0 z-40 h-16 bg-background/90 backdrop-blur-lg border-b border-border">
+      <header className="fixed top-0 inset-x-0 z-40 h-16 bg-background/90 backdrop-blur-lg border-b border-border">
         <div className="h-full flex items-center gap-3 px-4">
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2 group shrink-0">
             <img src="/images/logo-icon-192.png" alt="QuillHive" className="w-8 h-8 rounded-lg group-hover:scale-105 transition-transform" />
-            <span className="font-serif font-bold text-lg tracking-tight hidden sm:block"><span className="text-white">Quill</span><span className="text-primary">Hive</span></span>
+            <span className="font-serif font-bold text-lg tracking-tight hidden sm:block"><span className="text-foreground">Quill</span><span className="text-primary">Hive</span></span>
           </Link>
 
           {/* Search - fills centre */}
@@ -240,11 +258,12 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
               href="/messages"
               onClick={() => { setLiveMessageCount(0); setBaseMessageCount(0); }}
               className="relative p-2 text-muted-foreground hover:text-foreground rounded-full hover:bg-muted transition-colors"
+              aria-label={t("nav.messages", "Messages")}
               title={t("nav.messages", "Messages")}
             >
               <MessageCircle className="w-5 h-5" />
               {unreadMessageCount > 0 && (
-                <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
+                <span className="absolute top-0.5 end-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
                   {unreadMessageCount > 9 ? "9+" : unreadMessageCount}
                 </span>
               )}
@@ -253,7 +272,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
             {user && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button className="outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-full ml-1">
+                  <button type="button" aria-label={t("nav.accountMenu", "Account menu")} className="outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-full ms-1">
                     <Avatar className="h-8 w-8 border-2 border-transparent hover:border-primary transition-colors">
                       {avatarUrl ? <AvatarImage src={avatarUrl} alt={user.displayName} /> : null}
                       <AvatarFallback className="bg-primary/10 text-primary font-semibold text-xs">
@@ -369,7 +388,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
       {/* ── LAYOUT BODY ── */}
       <div className="flex pt-16">
         {/* Desktop Left Sidebar */}
-        <aside className="hidden md:flex flex-col fixed top-16 left-0 w-56 h-[calc(100vh-4rem)] border-r border-border bg-background z-30 overflow-y-auto">
+        <aside className="hidden md:flex flex-col fixed top-16 start-0 w-56 h-[calc(100vh-4rem)] border-e border-border bg-background z-30 overflow-y-auto">
           <nav className="flex flex-col gap-1 p-3 flex-1">
             {NAV_ITEMS.map(item => (
               <SidebarNavItem key={item.href} item={item} />
@@ -384,7 +403,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 md:ml-56 pb-20 md:pb-6 min-h-[calc(100vh-4rem)] w-full max-w-full">
+        <main className="flex-1 md:ms-56 pb-20 md:pb-6 min-h-[calc(100vh-4rem)] w-full max-w-full">
           {user && <StrikesBanner />}
           <PageContainer>
             {children}
@@ -393,8 +412,8 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
       </div>
 
       {/* ── MOBILE BOTTOM NAV ── */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur-xl border-t border-border pb-safe">
-        <div className="flex items-center justify-around px-1 py-1">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background/95 backdrop-blur-xl border-t border-border pb-safe">
+        <div className="flex items-center px-0.5 py-1">
           {MOBILE_PRIMARY.map(item => {
             const Icon = item.icon;
             const active = isActive(item.href, item.href === "/");
@@ -403,13 +422,16 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
 
             return (
               <button
+                type="button"
+                aria-label={t(item.labelKey, item.label)}
+                aria-current={active ? "page" : undefined}
                 key={item.href}
                 onClick={() => {
                   if (isCreate) { setCreateOpen(true); return; }
                   handleNavClick(item.href);
                   navigate(item.href);
                 }}
-                className="flex flex-col items-center justify-center p-1 min-w-[3.5rem]"
+                className="flex min-w-0 flex-1 flex-col items-center justify-center p-1"
               >
                 <div className={`relative flex items-center justify-center rounded-xl transition-all duration-200 ${
                   isCreate
@@ -419,7 +441,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                   <Icon className={isCreate ? "w-6 h-6" : "w-5 h-5"} />
                   {showAlertBadge && (
                     <span
-                      className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white ring-2 ring-background"
+                      className="absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white ring-2 ring-background"
                       aria-label={t("nav.unreadAlerts", "{{count}} unread alerts", { count: unreadNotifCount })}
                     >
                       {unreadNotifCount > 9 ? "9+" : unreadNotifCount}
@@ -427,7 +449,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                   )}
                 </div>
                 {!isCreate && (
-                  <span className={`text-[9px] mt-0.5 font-medium ${active ? "text-primary" : "text-muted-foreground"}`}>
+                  <span className={`max-w-full truncate text-[10px] mt-0.5 font-medium ${active ? "text-primary" : "text-muted-foreground"}`}>
                     {t(item.labelKey, item.label)}
                   </span>
                 )}

@@ -74,7 +74,7 @@ export default function AdminDashboard({ token, toast }: AdminProps) {
   return <div className="space-y-6">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div><h2 className="text-xl font-semibold">Platform overview</h2><p className="mt-1 text-sm text-muted-foreground">Operational totals, trust health, and activity across QuillHive.</p></div>
-      <Button size="sm" variant="outline" onClick={() => setRefreshKey((key) => key + 1)} disabled={loading}><RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />Refresh</Button>
+      <Button size="sm" variant="outline" onClick={() => setRefreshKey((key) => key + 1)} disabled={loading}><RefreshCw className={`me-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />Refresh</Button>
     </div>
 
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

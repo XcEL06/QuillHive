@@ -364,6 +364,10 @@ export default function Profile() {
   const [profileContentPosts, setProfileContentPosts] = useState<ProfilePost[]>([]);
   const [profileContentLoading, setProfileContentLoading] = useState(false);
   const [profileContentPage, setProfileContentPage] = useState(1);
+  const [profileTab, setProfileTab] = useState(() => {
+    const tab = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('tab');
+    return tab === 'sparks' ? 'sparks' : 'posts';
+  });
   const [profileContentHasMore, setProfileContentHasMore] = useState(false);
   const [profileContentLoadingMore, setProfileContentLoadingMore] = useState(false);
   const [profileContentError, setProfileContentError] = useState(false);
@@ -390,7 +394,7 @@ export default function Profile() {
   useEffect(() => {
     let creatorProfileRequestCancelled = false;
     if (creatorIncomeEnabled && data?.user?.username) {
-      fetch(`/api/users/${data.user.username}/endorsements`)
+      apiFetch(`/api/users/${data.user.username}/endorsements`)
         .then(r => r.ok ? r.json() : { endorsements: [] })
         .then((d: { endorsements: Array<{ skill: string; count: number }> }) => {
           const map: Record<string, number> = {};
@@ -405,7 +409,7 @@ export default function Profile() {
       setProfileContentError(false);
       setProfileContentPage(1);
       setProfileContentPosts([]);
-      fetch(`/api/users/${encodeURIComponent(data.user.username)}/posts?page=1&limit=30`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      apiFetch(`/api/users/${encodeURIComponent(data.user.username)}/posts?page=1&limit=30`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
         .then(r => { if (!r.ok) throw new Error('Could not load profile posts'); return r.json(); })
         .then(d => {
           const posts = Array.isArray(d?.posts) ? d.posts : [];
@@ -419,7 +423,7 @@ export default function Profile() {
     const cp = (data as { creatorProfile?: CreatorProfile })?.creatorProfile;
     if (cp) setCreatorProfile(cp);
     else if (data?.user?.username) {
-      fetch(`/api/users/${encodeURIComponent(data.user.username)}/creator`)
+      apiFetch(`/api/users/${encodeURIComponent(data.user.username)}/creator`)
         .then(response => {
           if (!response.ok) throw new Error("Could not load creator profile");
           return response.json();
@@ -457,7 +461,7 @@ export default function Profile() {
     const nextPage = profileContentPage + 1;
     setProfileContentLoadingMore(true);
     try {
-      const response = await fetch(`/api/users/${encodeURIComponent(data.user.username)}/posts?page=${nextPage}&limit=30`, {
+      const response = await apiFetch(`/api/users/${encodeURIComponent(data.user.username)}/posts?page=${nextPage}&limit=30`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!response.ok) throw new Error('Could not load more posts');
@@ -497,7 +501,7 @@ export default function Profile() {
         return { label: label.trim(), url: /^https?:\/\//i.test(cleanUrl) ? cleanUrl : `https://${cleanUrl}` };
       }).filter(Boolean) as { label: string; url: string }[];
 
-      const res = await fetch('/api/users/me/creator', {
+      const res = await apiFetch('/api/users/me/creator', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ skills, links, isAvailableForHire: creatorForm.isAvailableForHire, availableFor: creatorForm.availableFor }),
@@ -566,7 +570,7 @@ export default function Profile() {
     if (!data?.user?.id || !collaborateMsg.trim()) return;
     setIsSendingCollab(true);
     try {
-      const res = await fetch('/api/collaboration/request', {
+      const res = await apiFetch('/api/collaboration/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ receiverId: data.user.id, message: collaborateMsg }),
@@ -657,7 +661,7 @@ export default function Profile() {
               onClick={() => coverInputRef.current?.click()}
               disabled={uploadingCover}
               aria-busy={uploadingCover}
-              className="absolute bottom-3 right-3 flex min-h-11 items-center gap-1.5 text-xs font-medium bg-black/65 text-white px-3 py-2 rounded-full hover:bg-black/80 transition-colors"
+              className="absolute bottom-3 end-3 flex min-h-11 items-center gap-1.5 text-xs font-medium bg-black/65 text-white px-3 py-2 rounded-full hover:bg-black/80 transition-colors"
             >
               {uploadingCover ? <><Loader2 className="h-4 w-4 animate-spin" /> {t('profile.uploadingCover', 'Uploading cover…')}</> : <><Camera className="h-4 w-4" /> {t('profile.changeCover', 'Change cover')}</>}
             </button>
@@ -694,7 +698,7 @@ export default function Profile() {
                     aria-busy={uploadingAvatar}
                     aria-label={uploadingAvatar ? 'Uploading profile photo' : 'Change profile photo'}
                     title={uploadingAvatar ? 'Uploading profile photo' : 'Change profile photo'}
-                    className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg hover:opacity-90 transition-opacity"
+                    className="absolute bottom-0 end-0 w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg hover:opacity-90 transition-opacity"
                   >
                     {uploadingAvatar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
                   </button>
@@ -755,9 +759,7 @@ export default function Profile() {
                 <p className="text-sm font-semibold text-foreground">{t('profile.tellAboutYourself', 'Tell people a little about yourself')}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{t('profile.bioDesc', 'A short bio helps your voice stand out in the hive.')}</p>
               </div>
-              <Link href="/settings">
-                <Button variant="outline" size="sm" className="w-full rounded-xl sm:w-auto">{t('profile.addBio', 'Add a bio')}</Button>
-              </Link>
+              <Button asChild variant="outline" size="sm" className="w-full rounded-xl sm:w-auto"><Link href="/settings">{t('profile.addBio', 'Add a bio')}</Link></Button>
             </div>
           ) : null}
 
@@ -769,14 +771,14 @@ export default function Profile() {
                   <Badge variant="secondary" className="rounded-full px-3 py-1 text-sm font-medium bg-primary/8 text-primary border-primary/20">
                     {skill}
                     {(endorsements[skill] ?? 0) > 0 && (
-                      <span className="ml-1.5 text-xs font-bold text-primary/60">{endorsements[skill]}</span>
+                      <span className="ms-1.5 text-xs font-bold text-primary/60">{endorsements[skill]}</span>
                     )}
                   </Badge>
                   {!isMe && token && (
                     <button
                       onClick={async () => {
                         if (!token) return;
-                        await fetch(`/api/users/${username}/endorse`, {
+                        await apiFetch(`/api/users/${username}/endorse`, {
                           method: 'POST',
                           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
                           body: JSON.stringify({ skill }),
@@ -840,13 +842,11 @@ export default function Profile() {
         </div>
         <div className="mb-6 flex w-full max-w-md items-center gap-2">
           {isMe ? (
-            <Link href="/settings" className="min-w-0 flex-1">
-              <Button variant="outline" className="h-9 w-full rounded-lg border-border/80 px-3 text-sm"><Pencil className="h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Button>
-            </Link>
+            <Button asChild variant="outline" className="min-w-0 flex-1 h-9 w-full rounded-lg border-border/80 px-3 text-sm"><Link href="/settings"><Pencil className="h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Link></Button>
           ) : (
             <>
               <Button onClick={() => toggleFollow({ username })} disabled={isFollowing} aria-label={user.isFollowing ? t('profile.following', 'Following') : t('profile.follow', 'Follow')} className={`h-9 min-w-0 flex-1 rounded-lg px-3 text-sm ${user.isFollowing ? 'bg-secondary text-secondary-foreground hover:bg-destructive hover:text-destructive-foreground' : 'bg-primary text-primary-foreground'}`}>
-                {user.isFollowing ? <><UserCheck className="mr-2 h-4 w-4" />{t('profile.following', 'Following')}</> : <><UserPlus className="mr-2 h-4 w-4" />{t('profile.follow', 'Follow')}</>}
+                {user.isFollowing ? <><UserCheck className="me-2 h-4 w-4" />{t('profile.following', 'Following')}</> : <><UserPlus className="me-2 h-4 w-4" />{t('profile.follow', 'Follow')}</>}
               </Button>
               {currentUser && <Button onClick={() => void openDirectMessage()} disabled={isOpeningMessage} variant="outline" className="h-9 min-w-0 flex-1 rounded-lg px-3 text-sm">
                 <MessageCircle className="h-4 w-4 shrink-0" /><span className="truncate">{isOpeningMessage ? 'Opening…' : t('profile.message', 'Message')}</span>
@@ -860,20 +860,20 @@ export default function Profile() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {!isMe && creatorIncomeEnabled && creatorProfile.isAvailableForHire && <DropdownMenuItem onSelect={handleHireMe}><Zap className="mr-2 h-4 w-4" />{t('profile.inviteToCollaborate', 'Message about a project')}</DropdownMenuItem>}
-              {!isMe && <DropdownMenuItem onSelect={() => setIsCollaborateOpen(true)}><Handshake className="mr-2 h-4 w-4" />{t('profile.collaborate', 'Request collaboration')}</DropdownMenuItem>}
-              {isMe && creatorIncomeEnabled && <DropdownMenuItem onSelect={openEditCreator}><Sparkles className="mr-2 h-4 w-4" />{t('profile.creatorProfile', 'Creator Profile')}</DropdownMenuItem>}
-              {isMe && <DropdownMenuItem asChild><Link href="/inbox"><Handshake className="mr-2 h-4 w-4" />{t('profile.collabInbox', 'Collab Inbox')}</Link></DropdownMenuItem>}
+              {!isMe && creatorIncomeEnabled && creatorProfile.isAvailableForHire && <DropdownMenuItem onSelect={handleHireMe}><Zap className="me-2 h-4 w-4" />{t('profile.inviteToCollaborate', 'Message about a project')}</DropdownMenuItem>}
+              {!isMe && <DropdownMenuItem onSelect={() => setIsCollaborateOpen(true)}><Handshake className="me-2 h-4 w-4" />{t('profile.collaborate', 'Request collaboration')}</DropdownMenuItem>}
+              {isMe && creatorIncomeEnabled && <DropdownMenuItem onSelect={openEditCreator}><Sparkles className="me-2 h-4 w-4" />{t('profile.creatorProfile', 'Creator Profile')}</DropdownMenuItem>}
+              {isMe && <DropdownMenuItem asChild><Link href="/inbox"><Handshake className="me-2 h-4 w-4" />{t('profile.collabInbox', 'Collab Inbox')}</Link></DropdownMenuItem>}
               {isMe && profileCvEnabled && (
                 <DropdownMenuItem
                   disabled={profileCvPremiumOnly && !data.user.isPremium}
                   onSelect={() => void downloadCv()}
                 >
-                  <Download className="mr-2 h-4 w-4" />
+                  <Download className="me-2 h-4 w-4" />
                   {profileCvPremiumOnly ? "Download ATS-friendly CV (Premium)" : "Download ATS-friendly CV"}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onSelect={() => void shareProfile()}><Share2 className="mr-2 h-4 w-4" />{t('profile.shareProfile', 'Share profile')}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void shareProfile()}><Share2 className="me-2 h-4 w-4" />{t('profile.shareProfile', 'Share profile')}</DropdownMenuItem>
               {!isMe && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setIsReportOpen(true)} className="text-destructive focus:text-destructive">{t('profile.report', 'Report')}</DropdownMenuItem></>}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -881,7 +881,12 @@ export default function Profile() {
         </div>
 
         {/* Profile Tabs */}
-        <Tabs defaultValue="posts" className="w-full">
+        <Tabs value={profileTab} onValueChange={(tab) => {
+          setProfileTab(tab);
+          const params = new URLSearchParams(window.location.search);
+          if (tab === 'posts') params.delete('tab'); else params.set('tab', tab);
+          window.history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}`);
+        }} className="w-full">
           <TabsList className="sticky top-16 z-20 w-full justify-start border-b border-border rounded-none bg-background/95 p-0 mb-8 h-auto gap-8 overflow-x-auto hide-scrollbar backdrop-blur">
             {[
               { value: 'posts', label: t('profile.recentPosts', 'Recent Posts') },
@@ -907,7 +912,7 @@ export default function Profile() {
               <div className="rounded-2xl border border-dashed border-border bg-muted/20 px-5 py-10 text-center">
                 <p className="font-medium text-foreground">{profileContentHasMore ? 'No posts on this page yet.' : isMe ? 'Your voice starts with a post.' : t('profile.noPostsYet', 'No posts here yet.')}</p>
                 <p className="mt-2 text-sm text-muted-foreground">{profileContentHasMore ? 'There may be older posts in the hive.' : isMe ? 'Put an idea into words and let it find its people.' : 'Check back when this creator shares something new.'}</p>
-                {isMe && !profileContentHasMore && <Link href="/write"><Button className="mt-4 rounded-lg"><Pencil className="mr-2 h-4 w-4" />{t('profile.writePost', 'Write a post')}</Button></Link>}
+                {isMe && !profileContentHasMore && <Button asChild className="mt-4 rounded-lg"><Link href="/write"><Pencil className="me-2 h-4 w-4" />{t('profile.writePost', 'Write a post')}</Link></Button>}
               </div>
             ) : (
               <div className="space-y-6">
@@ -931,7 +936,7 @@ export default function Profile() {
               <div className="rounded-2xl border border-dashed border-border bg-muted/20 px-5 py-10 text-center">
                 <p className="font-medium text-foreground">{profileContentHasMore ? 'No Sparks on this page yet.' : isMe ? 'A small spark can start something big.' : 'No Sparks here yet.'}</p>
                 <p className="mt-2 text-sm text-muted-foreground">{profileContentHasMore ? 'There may be older Sparks to discover.' : isMe ? 'Share a quick thought, a work-in-progress, or a bright idea.' : 'Come back when this creator has a thought to share.'}</p>
-                {isMe && !profileContentHasMore && <Link href="/write?type=spark"><Button className="mt-4 rounded-lg"><Sparkles className="mr-2 h-4 w-4" />{t('profile.shareSpark', 'Share a Spark')}</Button></Link>}
+                {isMe && !profileContentHasMore && <Button asChild className="mt-4 rounded-lg"><Link href="/write?type=spark"><Sparkles className="me-2 h-4 w-4" />{t('profile.shareSpark', 'Share a Spark')}</Link></Button>}
               </div>
             ) : (
               <div className="space-y-6">
@@ -943,7 +948,7 @@ export default function Profile() {
                 ))}
               </div>
             )}
-            {profileContentHasMore && <div className="text-center"><Button variant="outline" size="sm" className="rounded-lg" onClick={() => void loadMoreProfilePosts()} disabled={profileContentLoadingMore}>{profileContentLoadingMore ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Loading…</> : 'Load more Sparks'}</Button></div>}
+            {profileContentHasMore && <div className="text-center"><Button variant="outline" size="sm" className="rounded-lg" onClick={() => void loadMoreProfilePosts()} disabled={profileContentLoadingMore}>{profileContentLoadingMore ? <><Loader2 className="me-2 h-4 w-4 animate-spin" />Loading…</> : 'Load more Sparks'}</Button></div>}
           </TabsContent>
 
 

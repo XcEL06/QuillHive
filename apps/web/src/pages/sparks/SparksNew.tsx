@@ -55,7 +55,7 @@ export default function SparksNew() {
     setMakingPunchier(true);
     try {
       const token = getStoredToken();
-      const res = await fetch('/api/ai/improve', {
+      const res = await apiFetch('/api/ai/improve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ content: content.trim(), focus: 'punchy' }),
@@ -140,7 +140,7 @@ export default function SparksNew() {
                 disabled={(!content.trim() && attachments.length === 0) || publishing || content.length > MAX_CHARS}
                 className="h-8 rounded-xl bg-amber-500 px-5 text-white hover:bg-amber-600"
               >
-                {publishing ? <><Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />Publishing</> : '⚡ Spark'}
+                {publishing ? <><Loader2 className="w-3.5 h-3.5 animate-spin me-1.5" />Publishing</> : '⚡ Spark'}
               </Button>
             </div>
           </div>

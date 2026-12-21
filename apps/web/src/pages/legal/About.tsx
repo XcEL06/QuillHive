@@ -14,7 +14,7 @@ export function About() {
       <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:py-20">
         <BackButton />
         <section className="relative overflow-hidden rounded-3xl border border-border/60 bg-gradient-to-br from-primary/10 via-background to-violet-500/10 px-6 py-14 text-center sm:px-12">
-          <div className="absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-3xl" />
+          <div className="absolute -end-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-3xl" />
           <div className="relative mx-auto max-w-3xl">
             <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20">
               <QuillHiveLogo size={40} showWordmark={false} />
@@ -74,12 +74,8 @@ export function About() {
             Start with a thought, follow a few voices, and let your hive grow from there.
           </p>
           <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link href={user ? "/" : "/signup"}>
-              <Button className="w-full rounded-xl sm:w-auto">{user ? "Go to QuillHive" : "Join QuillHive"}</Button>
-            </Link>
-            <Link href="/explore">
-              <Button variant="outline" className="w-full rounded-xl sm:w-auto">Explore</Button>
-            </Link>
+            <Button asChild className="w-full rounded-xl sm:w-auto"><Link href={user ? "/" : "/signup"}>{user ? "Go to QuillHive" : "Join QuillHive"}</Link></Button>
+            <Button asChild variant="outline" className="w-full rounded-xl sm:w-auto"><Link href="/explore">Explore</Link></Button>
           </div>
         </section>
       </main>

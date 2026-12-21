@@ -14,12 +14,17 @@ import { AdminOverviewStats } from "./AdminOverviewStats";
 export default function AdminRevenue({ token, toast }: AdminProps) {
   const fetchAdmin = useAdminFetch(token);
   const [boosts, setBoosts] = useState<any[]>([]);
+  const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [previewPost, setPreviewPost] = useState<any | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const load = async () => {
     setLoading(true);
-    try { const data = await fetchAdmin("/api/boost/admin"); setBoosts(Array.isArray(data?.requests) ? data.requests : []); }
+    try {
+      const data = await fetchAdmin("/api/boost/admin"); setBoosts(Array.isArray(data?.requests) ? data.requests : []);
+      const withdrawData = await fetchAdmin("/api/payments/earnings/withdrawals/admin").catch(() => null);
+      setWithdrawals(Array.isArray(withdrawData?.requests) ? withdrawData.requests : []);
+    }
     catch (err) { toast({ title: "Could not load boost requests", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
     finally { setLoading(false); }
   };
@@ -48,6 +53,12 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
     }
     return [];
   })();
+  const actWithdraw = async (id: number, action: "approved" | "paid" | "rejected") => {
+    try {
+      await fetchAdmin(`/api/payments/earnings/withdrawals/${id}`, { method: "PATCH", body: JSON.stringify({ action }) });
+      await load();
+    } catch (err) { toast({ title: `Could not ${action} withdrawal`, description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
+  };
   const pendingBoosts = boosts.filter(boost => boost.status === "pending").length;
   const approvedBoosts = boosts.filter(boost => boost.status === "approved").length;
   const paidCents = boosts.reduce((total, boost) => total + (Number(boost.paidAmountCents) || 0), 0);
@@ -69,6 +80,18 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
       </div>
       {b.status === "approved" && <button onClick={() => void act(b.id, "revoke")} className="text-xs text-destructive hover:underline">Revoke</button>}</div>
     </div>)}</div>}
+    </section>
+    <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
+      <div className="border-b border-border/70 px-5 py-4"><h2 className="text-sm font-semibold">Creator withdrawal requests</h2><p className="text-xs text-muted-foreground">Manual payout: approve, pay out-of-band using the payout details, then mark paid.</p></div>
+      {withdrawals.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No withdrawal requests.</p> : <div className="divide-y divide-border/60">{withdrawals.map((w) => <div key={w.id} className="flex flex-wrap items-center gap-3 px-5 py-4 text-sm">
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">#{w.id} · {w.currency} {Number(w.amount).toFixed(2)} · {w.method}</p>
+          <p className="truncate text-xs text-muted-foreground">Creator #{w.creatorId} · {w.payoutDetails} · <Timestamp value={w.createdAt} mode="date" /></p>
+        </div>
+        <Badge variant="outline" className="text-[10px] capitalize">{w.status}</Badge>
+        {w.status === "pending" && <><Button size="sm" variant="outline" onClick={() => void actWithdraw(w.id, "approved")}>Approve</Button><Button size="sm" variant="outline" onClick={() => void actWithdraw(w.id, "rejected")}>Reject</Button></>}
+        {w.status === "approved" && <><Button size="sm" onClick={() => void actWithdraw(w.id, "paid")}>Mark paid</Button><Button size="sm" variant="outline" onClick={() => void actWithdraw(w.id, "rejected")}>Reject</Button></>}
+      </div>)}</div>}
     </section>
     <Dialog open={!!previewPost} onOpenChange={(open) => { if (!open) setPreviewPost(null); }}>
       <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">

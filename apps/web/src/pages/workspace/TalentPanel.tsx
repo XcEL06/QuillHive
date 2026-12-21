@@ -153,6 +153,7 @@ export function TalentPanel() {
 
   const [skillFilter, setSkillFilter] = useState('');
   const [availableForFilter, setAvailableForFilter] = useState('all');
+  const [maxRate, setMaxRate] = useState('');
   const [messagingUserId, setMessagingUserId] = useState<number | null>(null);
   const requestSequence = useRef(0);
 
@@ -190,6 +191,7 @@ export function TalentPanel() {
     });
     if (skillFilter.trim()) params.set('skill', skillFilter.trim());
     if (availableForFilter !== 'all') params.set('availableFor', availableForFilter);
+    if (maxRate) { params.set('maxRate', maxRate); params.set('maxRateCurrency', 'USD'); }
 
     try {
       const res = await fetch(apiUrl(`/api/opportunities?${params}`), {
@@ -215,7 +217,7 @@ export function TalentPanel() {
     } finally {
       if (requestId === requestSequence.current) setLoading(false);
     }
-  }, [skillFilter, availableForFilter, offset, token]);
+  }, [skillFilter, availableForFilter, maxRate, offset, token]);
 
   useEffect(() => {
     requestSequence.current += 1;
@@ -226,7 +228,7 @@ export function TalentPanel() {
     setLoading(true);
     const debounce = window.setTimeout(() => void fetchCreators(true), 250);
     return () => window.clearTimeout(debounce);
-  }, [skillFilter, availableForFilter, token]);
+  }, [skillFilter, availableForFilter, maxRate, token]);
 
   const hasMore = creators.length < total;
 
@@ -242,6 +244,12 @@ export function TalentPanel() {
             className="pl-9 h-9 text-sm"
           />
         </div>
+        <Input
+          value={maxRate}
+          onChange={e => setMaxRate(e.target.value)}
+          type="number" min="0" placeholder="Max $/hr"
+          className="h-9 w-28 text-sm"
+        />
         <Select value={availableForFilter} onValueChange={setAvailableForFilter}>
           <SelectTrigger className="w-36 h-9 text-xs">
             <SelectValue placeholder="Available for…" />

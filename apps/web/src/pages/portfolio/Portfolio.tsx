@@ -109,7 +109,7 @@ export default function Portfolio() {
     setLoading(true);
     setNotFound(false);
     const token = getStoredToken();
-    fetch(`/api/users/${encodeURIComponent(username)}/portfolio`, {
+    apiFetch(`/api/users/${encodeURIComponent(username)}/portfolio`, {
       headers: token ? { Authorization: ["Bearer", token].join(" ") } : {},
     })
       .then((r) => {
@@ -178,9 +178,7 @@ export default function Portfolio() {
           <Briefcase className="w-16 h-16 text-muted-foreground mx-auto mb-4 opacity-30" />
           <h1 className="text-2xl font-serif font-semibold mb-2">Portfolio not found</h1>
           <p className="text-muted-foreground mb-6">We couldn&apos;t find a portfolio for that username.</p>
-          <Link href="/">
-            <Button>Back to home</Button>
-          </Link>
+          <Button asChild><Link href="/">Back to home</Link></Button>
         </div>
       </AppLayout>
     );
@@ -234,11 +232,9 @@ export default function Portfolio() {
                   <Mail className="w-4 h-4" /> Work Together
                 </Button>
               )}
-              <Link href={`/profile/${user.username}`}>
-                <Button variant="outline" className="rounded-xl gap-2" data-testid="button-back-to-profile">
+              <Button asChild variant="outline" className="rounded-xl gap-2" data-testid="button-back-to-profile"><Link href={`/profile/${user.username}`}>
                   View full profile
-                </Button>
-              </Link>
+                </Link></Button>
             </div>
           </div>
 
@@ -341,13 +337,13 @@ export default function Portfolio() {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {portfolioItems.map(item => (
                   <article key={item.id} className="overflow-hidden rounded-2xl border border-border bg-card">
-                    <img src={mediaUrl(item.mediaUrl)} alt="" className="aspect-video w-full object-cover" />
+                    <img src={mediaUrl(item.mediaUrl)} alt={item.title || "Portfolio item"} className="aspect-video w-full object-cover" />
                     <div className="space-y-2 p-4">
                       <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" className="capitalize">{item.category}</Badge><Badge variant="secondary">{item.evidenceStatus === "evidence_attached" ? "Evidence attached · unreviewed" : "Self-reported"}</Badge></div>
                       <h3 className="font-semibold">{item.title}</h3>
                       {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}
                       {isMe && item.evidenceUrl && <a href={item.evidenceUrl} target="_blank" rel="noreferrer" className="text-xs text-primary underline">View your supporting evidence</a>}
-                      {!isMe && viewer && <Link href={`/messages?userId=${user.id}&contextType=project&contextId=${item.id}`}><Button type="button" size="sm" variant="outline">Discuss this project</Button></Link>}
+                      {!isMe && viewer && <Button asChild size="sm" variant="outline"><Link href={`/messages?userId=${user.id}&contextType=project&contextId=${item.id}`}>Discuss this project</Link></Button>}
                     </div>
                   </article>
                 ))}
@@ -381,11 +377,9 @@ export default function Portfolio() {
           <section className="mt-12 mb-16">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-serif font-semibold">Featured Works</h2>
-              <Link href={`/profile/${user.username}`}>
-                <Button variant="ghost" size="sm" className="gap-1">
+              <Button asChild variant="ghost" size="sm" className="gap-1"><Link href={`/profile/${user.username}`}>
                   See all <ArrowRight className="w-3 h-3" />
-                </Button>
-              </Link>
+                </Link></Button>
             </div>
 
             {featuredPosts.length === 0 ? (

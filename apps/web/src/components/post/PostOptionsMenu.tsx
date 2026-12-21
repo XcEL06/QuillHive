@@ -283,7 +283,7 @@ export function PostOptionsMenu({
         <Drawer open={open} onOpenChange={setOpen}>
           <DrawerTrigger asChild>{trigger}</DrawerTrigger>
           <DrawerContent className="max-h-[88vh] rounded-t-3xl px-4 pb-4">
-            <DrawerHeader className="px-3 pb-2 text-left">
+            <DrawerHeader className="px-3 pb-2 text-start">
               <DrawerTitle>Post Options</DrawerTitle>
               <DrawerDescription>Choose an action for this {post.type.replace('_', ' ')}.</DrawerDescription>
             </DrawerHeader>
@@ -309,7 +309,7 @@ export function PostOptionsMenu({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-0">
-            {confirmation === 'archive' && <Button variant="ghost" className="mr-auto rounded-xl text-destructive" onClick={() => setConfirmation('delete')} disabled={isWorking}><Trash2 className="mr-2 h-4 w-4" /> Delete Post</Button>}
+            {confirmation === 'archive' && <Button variant="ghost" className="me-auto rounded-xl text-destructive" onClick={() => setConfirmation('delete')} disabled={isWorking}><Trash2 className="me-2 h-4 w-4" /> Delete Post</Button>}
             <Button variant="outline" className="rounded-xl" onClick={() => setConfirmation(null)} disabled={isWorking}>Cancel</Button>
             <Button variant={confirmation === 'delete' ? 'destructive' : 'default'} className="rounded-xl" onClick={() => void confirmAction()} disabled={isWorking}>{isWorking ? 'Working...' : confirmation === 'archive' ? 'Archive Post' : 'Delete Post'}</Button>
           </DialogFooter>

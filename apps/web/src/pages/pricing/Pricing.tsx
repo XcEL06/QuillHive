@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useT } from '@/lib/i18n';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -12,7 +13,7 @@ import { Link } from 'wouter';
 import { useAuthStore } from '@/store/auth';
 import { useGetUserPosts, getGetUserPostsQueryKey } from '@workspace/api-client-react';
 import { useToast } from '@/hooks/use-toast';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import { contactEmail } from '@/lib/contact';
 import { BoostModal } from '@/components/boost/BoostModal';
 
@@ -91,7 +92,7 @@ interface UserPost {
 function PricingBadge({ featured }: { featured?: boolean }) {
   if (!featured) return null;
   return (
-    <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-violet-600 to-purple-500 text-white border-0 px-4 py-1 text-xs font-semibold shadow-lg">
+    <Badge className="absolute -top-3 start-1/2 -translate-x-1/2 bg-gradient-to-r from-violet-600 to-purple-500 text-white border-0 px-4 py-1 text-xs font-semibold shadow-lg">
       Most Popular
     </Badge>
   );
@@ -216,6 +217,7 @@ function BoostRequestDialog({
 }
 
 export default function Pricing() {
+  const t = useT();
   const { user } = useAuthStore();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [checkout, setCheckout] = useState<{ postId: number; postTitle: string; plan: BoostPlan } | null>(null);
@@ -261,7 +263,7 @@ export default function Pricing() {
             Visibility Engine
           </Badge>
           <h1 className="text-4xl font-serif font-bold mb-4">
-            Grow faster on QuillHive
+            {t('pricing.title', 'Grow faster on QuillHive')}
           </h1>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
             Boost your content, reach more people, and unlock opportunities.
@@ -271,7 +273,7 @@ export default function Pricing() {
 
         {/* Boost Tiers */}
         <section className="mb-16">
-          <h2 className="text-2xl font-serif font-bold mb-2">Post Visibility Boosts</h2>
+          <h2 className="text-2xl font-serif font-bold mb-2">{t('pricing.boosts', 'Post Visibility Boosts')}</h2>
           <p className="text-muted-foreground mb-8">
             Choose a boost for your best work and watch it reach the right audience.
           </p>
@@ -310,12 +312,12 @@ export default function Pricing() {
                         variant={plan.featured ? 'default' : 'outline'}
                         onClick={() => openDialog(plan.key)}
                       >
-                        <Rocket className="w-4 h-4 mr-2" /> Boost a post
+                        <Rocket className="w-4 h-4 me-2" /> Boost a post
                       </Button>
                     ) : (
                       <Button className="w-full rounded-xl" variant="outline" asChild>
                         <Link href="/login">
-                          <ArrowRight className="w-4 h-4 mr-2" /> Sign in to boost
+                          <ArrowRight className="w-4 h-4 me-2" /> Sign in to boost
                         </Link>
                       </Button>
                     )}
@@ -328,7 +330,7 @@ export default function Pricing() {
 
         {/* How boosting works */}
         <section className="mb-16">
-          <h2 className="text-2xl font-serif font-bold mb-2">How boosting works</h2>
+          <h2 className="text-2xl font-serif font-bold mb-2">{t('pricing.howBoosting', 'How boosting works')}</h2>
           <p className="text-muted-foreground mb-8">
             Boosting is straightforward: choose a plan, pay, and your campaign starts without a manual approval gate.
           </p>
@@ -365,7 +367,7 @@ export default function Pricing() {
 
         {/* Creator Spotlight */}
         <section className="mb-16">
-          <h2 className="text-2xl font-serif font-bold mb-2">Creator Spotlight</h2>
+          <h2 className="text-2xl font-serif font-bold mb-2">{t('pricing.spotlight', 'Creator Spotlight')}</h2>
           <p className="text-muted-foreground mb-8">
             Amplify your entire profile - great for creators launching a new project or growing their audience.
           </p>
@@ -400,7 +402,7 @@ export default function Pricing() {
                   </ul>
                   <Button className="w-full rounded-xl" variant="outline" asChild>
                     <a href={`mailto:${contactEmail()}?subject=Creator Spotlight Request`}>
-                      <ArrowRight className="w-4 h-4 mr-2" /> Request Slot
+                      <ArrowRight className="w-4 h-4 me-2" /> Request Slot
                     </a>
                   </Button>
                 </CardContent>
@@ -411,7 +413,7 @@ export default function Pricing() {
 
         {/* Job Listings */}
         <section className="mb-16">
-          <h2 className="text-2xl font-serif font-bold mb-2">Job Listings</h2>
+          <h2 className="text-2xl font-serif font-bold mb-2">{t('pricing.workspaceListings', 'Workspace listings')}</h2>
           <p className="text-muted-foreground mb-8">
             Reach skilled creators. Post an opportunity and connect with the right person.
           </p>
@@ -447,8 +449,8 @@ export default function Pricing() {
                     ))}
                   </ul>
                   <Button className="w-full rounded-xl" variant={plan.featured ? 'default' : 'outline'} asChild>
-                    <Link href="/jobs">
-                      <ArrowRight className="w-4 h-4 mr-2" /> Post Opportunity
+                    <Link href="/workspace?tab=work">
+                      <ArrowRight className="w-4 h-4 me-2" /> Post Opportunity
                     </Link>
                   </Button>
                 </CardContent>
@@ -473,7 +475,7 @@ export default function Pricing() {
 
         {/* Contact / General Enquiry Form */}
         <section className="mb-8">
-          <h2 className="text-2xl font-serif font-bold mb-2">Get in touch</h2>
+          <h2 className="text-2xl font-serif font-bold mb-2">{t('pricing.getInTouch', 'Get in touch')}</h2>
           <p className="text-muted-foreground mb-8">
             Have a custom requirement or want to learn more? Send us a message and we'll get back to you within one business day.
           </p>
@@ -530,7 +532,7 @@ export default function Pricing() {
                   }
                   setSubmitting(true);
                   try {
-                    const res = await fetch('/api/support/contact', {
+                    const res = await apiFetch('/api/support/contact', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify({ name: requestForm.name, email: requestForm.email, message: requestForm.message, category: 'boost_request' }),

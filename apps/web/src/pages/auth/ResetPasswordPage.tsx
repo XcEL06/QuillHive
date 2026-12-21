@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api";
 import { useLocation, Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -30,7 +31,7 @@ export default function ResetPasswordPage() {
     if (!token) { toast.error(t("auth.missingToken", "Missing reset token")); return; }
     setIsLoading(true);
     try {
-      const res = await fetch("/api/auth/reset-password", {
+      const res = await apiFetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, password }),
@@ -50,7 +51,7 @@ export default function ResetPasswordPage() {
   return (
     <div className="min-h-screen flex items-center justify-center p-6 bg-background">
       <Toaster position="top-center" />
-      <div className="absolute top-4 right-4">
+      <div className="absolute top-4 end-4">
         <LanguageSwitcher />
       </div>
       <Card className="max-w-md w-full">
@@ -68,10 +69,10 @@ export default function ResetPasswordPage() {
                 <div>
                   <Label htmlFor="pw">{t("auth.newPassword", "New password")}</Label>
                   <div className="relative mt-1.5">
-                    <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <Lock className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input id="pw" type="password" required value={password}
                       onChange={e => setPassword(e.target.value)} minLength={8}
-                      className="pl-10 rounded-xl" data-testid="input-password" />
+                      className="ps-10 rounded-xl" data-testid="input-password" />
                   </div>
                 </div>
                 <div>

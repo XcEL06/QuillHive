@@ -41,7 +41,7 @@ export function CopyrightPolicy() {
             <p className="mb-3 leading-relaxed">
               You must not publish content that infringes the copyright of others. This includes:
             </p>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Reproducing substantial portions of another person's work without permission.</li>
               <li>Publishing copyrighted images, videos, or audio without a valid licence.</li>
               <li>Presenting others' work as your own (plagiarism).</li>
@@ -58,7 +58,7 @@ export function CopyrightPolicy() {
               <a href={`mailto:${email}`} className="text-primary hover:underline">{email}</a>
             </p>
             <p className="mb-3 leading-relaxed">Your notice must include:</p>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Identification of the copyrighted work you claim has been infringed.</li>
               <li>The URL of the allegedly infringing content on {brand}.</li>
               <li>Your contact information (name, address, email).</li>

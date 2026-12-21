@@ -8,7 +8,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { apiUrl, getStoredToken } from "@/lib/api";
+import { apiUrl, getStoredToken, apiFetch } from "@/lib/api";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Sparkles, RefreshCw, Download, ChevronLeft, ChevronRight,
@@ -84,7 +84,7 @@ export default function CarouselGenerator() {
     if (topics) return;
     setLoadingTopics(true);
     try {
-      const r = await fetch(apiUrl("/api/carousel/topics"));
+      const r = await apiFetch("/api/carousel/topics");
       if (r.ok) setTopics(await r.json().then((d: any) => d.categories));
     } finally {
       setLoadingTopics(false);
@@ -99,7 +99,7 @@ export default function CarouselGenerator() {
     setGenerating(true);
     try {
       const token = getStoredToken();
-      const r = await fetch(apiUrl("/api/carousel/generate"), {
+      const r = await apiFetch("/api/carousel/generate", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -157,13 +157,13 @@ export default function CarouselGenerator() {
             <div className="space-y-2">
               <label className="text-sm font-medium">Topic</label>
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && generate()}
                   placeholder="e.g. content creator, morning routine…"
-                  className="pl-9"
+                  className="ps-9"
                 />
               </div>
             </div>
@@ -177,7 +177,7 @@ export default function CarouselGenerator() {
                 {loadingTopics ? "Loading…" : topics ? "Browse topics ▾" : "Browse curated topics →"}
               </button>
               {topics && (
-                <div className="space-y-3 max-h-48 overflow-y-auto pr-1">
+                <div className="space-y-3 max-h-48 overflow-y-auto pe-1">
                   {Object.entries(topics).map(([cat, items]) => (
                     <div key={cat}>
                       <p className="text-xs text-muted-foreground font-medium mb-1.5">{cat}</p>
@@ -215,7 +215,7 @@ export default function CarouselGenerator() {
                     key={s.value}
                     onClick={() => setStyle(s.value)}
                     className={cn(
-                      "text-left p-2.5 rounded-xl border transition-all",
+                      "text-start p-2.5 rounded-xl border transition-all",
                       style === s.value
                         ? "bg-violet-500/15 border-violet-500/50"
                         : "border-border hover:border-violet-500/30",
@@ -291,12 +291,12 @@ export default function CarouselGenerator() {
             >
               {generating ? (
                 <>
-                  <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                  <RefreshCw className="w-4 h-4 me-2 animate-spin" />
                   Generating…
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4 mr-2" />
+                  <Sparkles className="w-4 h-4 me-2" />
                   {carousel ? "Regenerate" : "Generate Carousel"}
                 </>
               )}
@@ -361,7 +361,7 @@ export default function CarouselGenerator() {
                             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
 
                             {/* Slide info overlay */}
-                            <div className="absolute bottom-0 left-0 right-0 p-4">
+                            <div className="absolute bottom-0 start-0 end-0 p-4">
                               <div className="flex items-center justify-between">
                                 <Badge
                                   variant="secondary"
@@ -384,7 +384,7 @@ export default function CarouselGenerator() {
                             </div>
 
                             {/* Slide number */}
-                            <div className="absolute top-3 right-3 bg-black/50 backdrop-blur-sm rounded-full px-2.5 py-1 text-xs text-white font-medium">
+                            <div className="absolute top-3 end-3 bg-black/50 backdrop-blur-sm rounded-full px-2.5 py-1 text-xs text-white font-medium">
                               {currentSlide + 1} / {carousel.slides.length}
                             </div>
                           </>
@@ -396,7 +396,7 @@ export default function CarouselGenerator() {
                     {currentSlide > 0 && (
                       <button
                         onClick={prev}
-                        className="absolute left-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/50 backdrop-blur-sm text-white opacity-100 transition-opacity hover:bg-black/70 sm:opacity-0 sm:group-hover:opacity-100"
+                        className="absolute start-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/50 backdrop-blur-sm text-white opacity-100 transition-opacity hover:bg-black/70 sm:opacity-0 sm:group-hover:opacity-100"
                       >
                         <ChevronLeft className="w-5 h-5" />
                       </button>
@@ -404,7 +404,7 @@ export default function CarouselGenerator() {
                     {currentSlide < carousel.slides.length - 1 && (
                       <button
                         onClick={next}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/50 backdrop-blur-sm text-white opacity-100 transition-opacity hover:bg-black/70 sm:opacity-0 sm:group-hover:opacity-100"
+                        className="absolute end-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/50 backdrop-blur-sm text-white opacity-100 transition-opacity hover:bg-black/70 sm:opacity-0 sm:group-hover:opacity-100"
                       >
                         <ChevronRight className="w-5 h-5" />
                       </button>

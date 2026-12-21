@@ -162,7 +162,7 @@ function CommissionCard({
                   <Calendar className="w-3 h-3" />By {formatDeadline()}
                 </span>
               )}
-              <span className="text-xs text-muted-foreground ml-auto">
+              <span className="text-xs text-muted-foreground ms-auto">
                 <Timestamp value={commission.createdAt} mode="date" />
               </span>
             </div>
@@ -171,7 +171,7 @@ function CommissionCard({
 
         {/* Expand toggle */}
         <button
-          className="mt-3 w-full text-left text-xs text-muted-foreground flex items-center gap-1 hover:text-foreground transition-colors"
+          className="mt-3 w-full text-start text-xs text-muted-foreground flex items-center gap-1 hover:text-foreground transition-colors"
           onClick={() => setExpanded(v => !v)}
         >
           {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -197,7 +197,7 @@ function CommissionCard({
                 <MessageSquare className="w-3 h-3" />
                 Creator Response
                 {commission.respondedAt && (
-                  <span className="ml-1 font-normal">· <Timestamp value={commission.respondedAt} mode="date" /></span>
+                  <span className="ms-1 font-normal">· <Timestamp value={commission.respondedAt} mode="date" /></span>
                 )}
               </p>
               <div className={`rounded-xl p-3 text-sm whitespace-pre-wrap border ${COMMISSION_STATUS[commission.status]?.cls ?? "bg-muted/40 border-border"}`}>
@@ -476,7 +476,7 @@ export default function Inbox() {
                         aria-label="Project room title"
                       />
                       <p className="text-[11px] text-muted-foreground mt-1">Updated <Timestamp value={room.updatedAt} mode="date" /></p>
-                      {room.opportunity && <Link className="mt-1 inline-block text-xs text-primary underline" href={`/opportunities/${room.opportunity.jobId}`}>Opportunity: {room.opportunity.title}</Link>}
+                      {room.opportunity && <Link className="mt-1 inline-block text-xs text-primary underline" href="/workspace?tab=work">Opportunity: {room.opportunity.title}</Link>}
                     </div>
                     <Button size="sm" variant="outline" className="gap-1.5 text-xs shrink-0" onClick={() => saveRoom(room)} disabled={savingRoomId === room.id}>
                       {savingRoomId === room.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
@@ -585,7 +585,7 @@ export default function Inbox() {
                 <p className="text-sm text-muted-foreground">No commission requests yet.</p>
                 <p className="text-xs text-muted-foreground mt-1">
                   Set up your availability on the{" "}
-                  <Link href="/opportunities" className="text-primary hover:underline">Opportunity Board</Link>{" "}
+                  <Link href="/workspace?tab=work" className="text-primary hover:underline">Workspace</Link>{" "}
                   to attract clients.
                 </p>
               </Card>
@@ -604,7 +604,7 @@ export default function Inbox() {
                 <p className="text-sm text-muted-foreground">No commissions sent yet.</p>
                 <p className="text-xs text-muted-foreground mt-1">
                   Browse the{" "}
-                  <Link href="/opportunities" className="text-primary hover:underline">Opportunity Board</Link>{" "}
+                  <Link href="/workspace?tab=work" className="text-primary hover:underline">Workspace</Link>{" "}
                   to hire a creator.
                 </p>
               </Card>

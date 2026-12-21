@@ -178,7 +178,7 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
           <p className="mt-1 text-sm text-muted-foreground">Feed announcements, all-user broadcasts, and current announcement engagement.</p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => void loadAnnouncements()} disabled={announcementsLoading}>
-          <RefreshCw className={`mr-2 h-3.5 w-3.5 ${announcementsLoading ? "animate-spin" : ""}`} />
+          <RefreshCw className={`me-2 h-3.5 w-3.5 ${announcementsLoading ? "animate-spin" : ""}`} />
           Refresh
         </Button>
       </header>
@@ -204,7 +204,7 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
                   type="button"
                   aria-expanded={isExpanded}
                   onClick={() => setExpandedAnnouncementId(isExpanded ? null : announcement.historyId)}
-                  className="flex w-full min-w-0 flex-col gap-3 text-left sm:flex-row sm:items-center sm:justify-between"
+                  className="flex w-full min-w-0 flex-col gap-3 text-start sm:flex-row sm:items-center sm:justify-between"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{announcement.title}</span>
@@ -286,10 +286,10 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
         <div className="space-y-2">
           <Label htmlFor="communication-user-search">Recipient</Label>
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Search className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
               id="communication-user-search"
-              className="pl-9"
+              className="ps-9"
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
@@ -316,7 +316,7 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
                 <button
                   key={user.id}
                   type="button"
-                  className="flex w-full flex-col items-start border-b border-border/60 px-3 py-2 text-left last:border-b-0 hover:bg-muted"
+                  className="flex w-full flex-col items-start border-b border-border/60 px-3 py-2 text-start last:border-b-0 hover:bg-muted"
                   onClick={() => {
                     setSelectedUser(user);
                     setSearch("");
@@ -358,7 +358,7 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
           rows={7}
           placeholder={isAnnouncement ? "Write the announcement to publish in the feed..." : isBroadcast ? "Write the notification for all users..." : "Write a message from QuillHive..."}
         />
-        <p className="text-right text-xs text-muted-foreground">{content.length}/5000</p>
+        <p className="text-end text-xs text-muted-foreground">{content.length}/5000</p>
       </div>
 
       {isAnnouncement && (
@@ -391,11 +391,11 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
           variant={isBroadcast ? "destructive" : "default"}
           className="w-full sm:w-auto"
         >
-          <Megaphone className="mr-2 h-4 w-4" />{isAnnouncement ? "Review announcement" : "Review broadcast"}
+          <Megaphone className="me-2 h-4 w-4" />{isAnnouncement ? "Review announcement" : "Review broadcast"}
         </Button>
       ) : (
         <Button type="button" onClick={() => void send(mode)} disabled={sending || !selectedUser || !content.trim()} className="w-full sm:w-auto">
-          <Send className="mr-2 h-4 w-4" />
+          <Send className="me-2 h-4 w-4" />
           {sending ? "Sending..." : mode === "message" ? "Send platform message" : "Send notification"}
         </Button>
       )}

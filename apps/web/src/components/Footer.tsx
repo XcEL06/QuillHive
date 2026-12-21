@@ -1,9 +1,6 @@
 import { Link } from 'wouter';
 import { useT } from "@/lib/i18n";
 import {
-  Twitter,
-  Github,
-  Instagram,
   Heart,
   Globe,
   Headphones,
@@ -33,17 +30,6 @@ export function Footer() {
                 {t("footer.taglineSub", "Grow, get discovered, and find real opportunities - for everyone.")}
               </span>
             </p>
-            <div className="flex gap-3 mt-4">
-              <a href="https://x.com/quillhive" target="_blank" rel="noreferrer" aria-label={t("footer.onX", "QuillHive on X")} className="p-2 rounded-full bg-muted/50 hover:bg-primary/10 transition-colors">
-                <Twitter className="w-4 h-4" />
-              </a>
-              <a href="https://www.instagram.com/quillhive" target="_blank" rel="noreferrer" aria-label={t("footer.onInstagram", "QuillHive on Instagram")} className="p-2 rounded-full bg-muted/50 hover:bg-primary/10 transition-colors">
-                <Instagram className="w-4 h-4" />
-              </a>
-              <a href="https://github.com/quillhive" target="_blank" rel="noreferrer" aria-label={t("footer.onGitHub", "QuillHive on GitHub")} className="p-2 rounded-full bg-muted/50 hover:bg-primary/10 transition-colors">
-                <Github className="w-4 h-4" />
-              </a>
-            </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 mb-8">

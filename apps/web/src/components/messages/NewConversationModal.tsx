@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Search, Loader2 } from 'lucide-react';
-import { getApiErrorMessage, getStoredToken } from '@/lib/api';
+import { getApiErrorMessage, getStoredToken, apiFetch } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
 interface SearchUser {
@@ -55,7 +55,7 @@ export default function NewConversationModal({ open, onClose, onConversationStar
     debounceRef.current = setTimeout(async () => {
       try {
         const token = getStoredToken();
-        const res = await fetch(`/api/users/search?q=${encodeURIComponent(query.trim())}`, {
+        const res = await apiFetch(`/api/users/search?q=${encodeURIComponent(query.trim())}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         const data = await res.json();
@@ -79,7 +79,7 @@ export default function NewConversationModal({ open, onClose, onConversationStar
     setIsStarting(true);
     try {
       const token = getStoredToken();
-      const res = await fetch('/api/messages/start', {
+      const res = await apiFetch('/api/messages/start', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -115,16 +115,16 @@ export default function NewConversationModal({ open, onClose, onConversationStar
         </DialogHeader>
 
         <div className="relative mt-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+          <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
           {isSearching && (
-            <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground animate-spin" />
+            <Loader2 className="absolute end-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground animate-spin" />
           )}
           <Input
             ref={inputRef}
             placeholder="Search users..."
             value={query}
             onChange={e => setQuery(e.target.value)}
-            className="pl-9 pr-9 rounded-xl"
+            className="ps-9 pe-9 rounded-xl"
             disabled={isStarting}
           />
         </div>
@@ -135,7 +135,7 @@ export default function NewConversationModal({ open, onClose, onConversationStar
               key={user.id}
               onClick={() => handleSelectUser(user.id)}
               disabled={isStarting}
-              className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-muted/60 active:bg-muted/80 transition-colors text-left disabled:opacity-50"
+              className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-muted/60 active:bg-muted/80 transition-colors text-start disabled:opacity-50"
             >
               <Avatar className="w-10 h-10 shrink-0 border border-border/50">
                 <AvatarImage src={user.avatarUrl || ''} />

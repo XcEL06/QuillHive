@@ -3,7 +3,7 @@ import { Timestamp } from '@/lib/postTimestamp';
 import { History } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 
 interface VersionRow {
   id: number;
@@ -34,7 +34,7 @@ export function EditHistoryModal({
     let cancelled = false;
     setLoading(true);
     setError(null);
-    fetch(`/api/posts/${postId}/versions`, {
+    apiFetch(`/api/posts/${postId}/versions`, {
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     })
       .then(async (r) => {
@@ -85,7 +85,7 @@ export function EditHistoryModal({
         )}
 
         {!loading && !error && versions.length > 0 && (
-          <ul className="space-y-2 max-h-72 overflow-y-auto pr-1">
+          <ul className="space-y-2 max-h-72 overflow-y-auto pe-1">
             {versions.map((v) => (
               <li
                 key={v.id}

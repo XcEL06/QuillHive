@@ -6,7 +6,6 @@
     "groups": "グループ",
     "gallery": "ギャラリー",
     "dashboard": "ダッシュボード",
-    "jobs": "求人",
     "messages": "メッセージ",
     "notifications": "通知",
     "profile": "プロフィール",
@@ -51,9 +50,11 @@
     "creatorMember": "クリエイターメンバー",
     "homeAria": "QuillHive ホーム",
     "sparks": "Spark",
-    "challenges": "チャレンジ",
     "pricing": "料金とブースト",
-    "motion": "Motion スタジオ"
+    "motion": "Motion スタジオ",
+    "series": "シリーズ",
+    "carousel": "カルーセル",
+    "accountMenu": "アカウントメニュー"
   },
   "home": {
     "title": "ホーム",
@@ -261,7 +262,14 @@
     "verifySuccess": "メールが確認されました。リダイレクト中...",
     "emailVerification": "メール認証",
     "requestFailed": "リクエストに失敗しました",
-    "emailCheckUnavailable": "メール確認は一時的に利用できません。登録時に確認します。"
+    "emailCheckUnavailable": "メール確認は一時的に利用できません。登録時に確認します。",
+    "twoFactorTitle": "二要素認証",
+    "twoFactorHint": "認証アプリの6桁コードを入力してください。",
+    "twoFactorCode": "認証コード",
+    "twoFactorVerify": "コードを確認",
+    "twoFactorFailed": "そのコードは使えませんでした。再試行してください。",
+    "signInWithPasskey": "パスキーでサインイン",
+    "passkeyReregister": "このパスキーは検証機能が存在する前に登録されました。パスワードでサインインし、設定 → セキュリティで再追加してください。"
   },
   "motion": {
     "title": "Motion Studio",
@@ -482,7 +490,7 @@
     "allTopics": "すべてのトピック",
     "tabContent": "コンテンツ",
     "tabTopics": "トピック",
-    "tabCreators": "クリエイター",
+    "tabCreators": "人を見つける",
     "categoryAll": "すべて",
     "categoryStories": "物語",
     "categoryPoetry": "詩",
@@ -1237,7 +1245,13 @@
     "step2Title": "言語を選んでください",
     "step3Title": "興味を選んでください",
     "step4Title": "アバターを設定",
-    "step5Title": "準備完了！"
+    "step5Title": "準備完了！",
+    "pickInterests": "興味を選んでください",
+    "whatBringsYou": "QuillHiveに来た理由は？",
+    "achieve": "ここで何を達成したいですか？",
+    "skills": "あなたのスキルは？",
+    "tellStory": "あなたの物語を聞かせてください",
+    "buildNetwork": "機会のネットワークを作りましょう"
   },
   "streak": {
     "dayStreak": "{{count}}日間連続",
@@ -1353,14 +1367,65 @@
     "title": "ワークスペース",
     "subtitle": "誰かが必要なときに投稿。見つけてもらいたいときは機会にオープンに。手伝えるときに応募。",
     "safetyTitle": "ワークスペースで安全に：",
-    "safetyBody": "QuillHive は機会探しを支援します。ここでの支払いを処理・保管することはありません。仕事への応募に料金を払わないでください。相手を確認し、不審な点は報告してください。",
     "dismissSafety": "ワークスペースの安全通知を閉じる",
     "tabOpportunities": "機会",
     "tabWorkShort": "仕事",
     "tabFindTalent": "人材を探す",
     "tabTalentShort": "人材",
     "tabCollaborate": "コラボ",
-    "tabCollabShort": "コラボ"
+    "tabCollabShort": "コラボ",
+    "tabServices": "サービス",
+    "tabServicesShort": "サービス",
+    "services": {
+      "loadFailed": "Could not load services.",
+      "disabled": "Services and creator payments are currently disabled.",
+      "actionFailed": "Something went wrong",
+      "created": "Service listing created",
+      "commissionSent": "Commission request sent",
+      "availabilitySaved": "Availability saved",
+      "withdrawRequested": "Withdrawal requested",
+      "withdrawNote": "Withdrawals are processed manually by the QuillHive team. You will be notified when yours is approved and paid.",
+      "search": "サービスを検索…",
+      "create": "サービスを提供",
+      "titlePlaceholder": "Service title",
+      "descriptionPlaceholder": "Describe what you deliver (at least 20 characters)",
+      "category": "Category",
+      "price": "Fixed price",
+      "currency": "Currency",
+      "skills": "Skills, comma separated",
+      "publish": "掲載する",
+      "empty": "まだサービスがありません。",
+      "negotiable": "Negotiable",
+      "buy": "今すぐ購入",
+      "commission": "依頼する",
+      "commissionTitle": "Commission title",
+      "commissionBrief": "Brief (at least 20 characters)",
+      "budget": "Budget",
+      "send": "Send request",
+      "mine": "自分の掲載",
+      "inactive": "無効",
+      "active": "有効",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "balance": "クリエイター残高",
+      "balanceNote": "Earnings from paid services are held pending while work is in progress and released to your balance when the buyer completes it. Withdrawals are processed manually by the QuillHive team — there is no automatic payout yet.",
+      "noEarnings": "No earnings yet.",
+      "pending": "保留中",
+      "available": "利用可能",
+      "withdrawable": "出金可能",
+      "amount": "Amount",
+      "method": "Payout method",
+      "bankTransfer": "Bank transfer",
+      "mobileMoney": "Mobile money",
+      "other": "Other",
+      "payoutDetails": "Payout details",
+      "requestWithdraw": "出金をリクエスト",
+      "availability": "Your availability & rate",
+      "ratePerHour": "Rate / hour",
+      "hoursPerWeek": "Hours / week",
+      "publicAvailability": "Show publicly",
+      "saveAvailability": "Save availability"
+    }
   },
   "footer": {
     "taglineQuote": "「あなたの羽ペンはあなたの声。あなたの巣はそれが育つ場所。」",
@@ -1723,7 +1788,11 @@
   },
   "notFound": {
     "title": "404 ページが見つかりません",
-    "desc": "ページをルーターに追加し忘れましたか？"
+    "desc": "ページをルーターに追加し忘れましたか？",
+    "heading": "このページは迷子になりました",
+    "body": "お探しのページは見つかりませんでしたが、他にもたくさんあります。",
+    "goHome": "ホームへ",
+    "explore": "QuillHiveを探索"
   },
   "cookie": {
     "ariaLabel": "Cookie の同意",
@@ -1735,5 +1804,65 @@
     "essentialOnly": "必須のみ",
     "managePreferences": "設定を管理",
     "dismiss": "閉じる"
+  },
+  "feature": {
+    "unavailableTitle": "この機能は現在利用できません",
+    "unavailableBody": "管理者によって無効化されています。後でもう一度確認してください。",
+    "unavailableAction": "代わりにQuillHiveを探索"
+  },
+  "maintenance": {
+    "title": "QuillHiveは一時的に利用できません",
+    "body": "改善を行っています。しばらくしてから確認してください。",
+    "adminSignIn": "管理者ですか？サインイン →"
+  },
+  "network": {
+    "title": "マイネットワーク",
+    "subtitle": "あなたのハイブを作る人々とアイデアをフォローしましょう。",
+    "followingTitle": "フォロー中の人",
+    "followersTitle": "フォロワー",
+    "suggestedTitle": "おすすめ",
+    "followingEmpty": "まだ誰もフォローしていません。",
+    "followingEmptyHint": "ハイブを作るクリエイターを見つけましょう。",
+    "followersEmpty": "まだフォロワーがいません。",
+    "followersEmptyHint": "作品を共有して、観客に見つけてもらいましょう。",
+    "suggestedEmpty": "現在新しいおすすめはありません。",
+    "suggestedEmptyHint": "トピックを探索して、もっと多くの人を見つけましょう。",
+    "exploreCreators": "クリエイターを探索",
+    "exploreTopics": "トピックを探索",
+    "shareWork": "作品を共有",
+    "follow": "フォロー",
+    "unfollow": "フォロー解除",
+    "followFailed": "フォローできませんでした",
+    "unfollowFailed": "フォロー解除できませんでした",
+    "loadError": "このリストを読み込めませんでした。",
+    "loadErrorHint": "接続を確認して再試行してください。",
+    "showMore": "もっと表示（残り{{count}}）"
+  },
+  "payment": {
+    "complete": "支払い完了",
+    "attention": "支払いに注意が必要です",
+    "confirming": "支払いを確認中",
+    "returnWorkspace": "ワークスペースに戻る"
+  },
+  "support": {
+    "title": "サポートハブ",
+    "subtitle": "ヘルプ、問題の報告、安全設定の管理ができます。"
+  },
+  "pricing": {
+    "title": "QuillHiveでより速く成長",
+    "subtitle": "コンテンツをブーストし、より多くの人に届け、機会を開きましょう。一度の支払いで、確認後すぐにキャンペーンが開始します。",
+    "boosts": "投稿の可視性ブースト",
+    "howBoosting": "ブーストの仕組み",
+    "spotlight": "クリエイタースポットライト",
+    "workspaceListings": "ワークスペースの掲載",
+    "getInTouch": "お問い合わせ"
+  },
+  "createAd": {
+    "myAds": "マイアド"
+  },
+  "chains": {
+    "title": "チェーン",
+    "subtitle": "コラボレーション・スレッド。リンクを追加して、一緒に作りましょう。",
+    "newChain": "新しいチェーン"
   }
 }

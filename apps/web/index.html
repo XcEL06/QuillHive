@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>QuillHive - Your Voice. Your Hive.</title>
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/images/logo-icon.png" />
@@ -17,30 +17,18 @@
     <meta property="og:type" content="website" />
     <meta property="og:title" content="QuillHive - Your Voice. Your Hive." />
     <meta property="og:description" content="Your quill is your voice. Your hive is where it grows. For everyone with something to share." />
-    <meta property="og:image" content="https://quillhive.app/opengraph.jpg" />
-    <meta property="og:url" content="https://quillhive.app" />
+    <meta property="og:image" content="https://quillhive.pages.dev/opengraph.jpg" />
+    <meta property="og:url" content="https://quillhive.pages.dev" />
     <meta property="og:site_name" content="QuillHive" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="QuillHive - Your Voice. Your Hive." />
     <meta name="twitter:description" content="Your quill is your voice. Your hive is where it grows. For everyone." />
-    <meta name="twitter:image" content="https://quillhive.app/opengraph.jpg" />
-    <link rel="canonical" href="https://quillhive.app" />
+    <meta name="twitter:image" content="https://quillhive.pages.dev/opengraph.jpg" />
+    <link rel="canonical" href="https://quillhive.pages.dev" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="QuillHive" />
-    <script>
-      (() => {
-        try {
-          const stored = localStorage.getItem('quillhive_theme');
-          const theme = stored === 'dark' || stored === 'light'
-            ? stored
-            : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-          document.documentElement.classList.add(theme);
-        } catch {
-          document.documentElement.classList.add('light');
-        }
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   </head>
   <body>

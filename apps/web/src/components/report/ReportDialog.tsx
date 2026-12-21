@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { apiUrl, getStoredToken } from '@/lib/api';
+import { apiUrl, getStoredToken, apiFetch } from '@/lib/api';
 
 type ReportTarget = 'post' | 'comment' | 'user' | 'message' | 'job' | 'other';
 
@@ -43,7 +43,7 @@ export function ReportDialog({
   const submit = async () => {
     setSending(true);
     try {
-      const response = await fetch(apiUrl('/api/support/report'), {
+      const response = await apiFetch('/api/support/report', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -65,7 +65,7 @@ export function ReportDialog({
   return (
     <>
       {!hideTrigger && <Button type="button" variant="outline" size="sm" className={className} onClick={() => setOpen(true)}>
-        <Flag className="mr-1.5 h-3.5 w-3.5" /> {label}
+        <Flag className="me-1.5 h-3.5 w-3.5" /> {label}
       </Button>}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">

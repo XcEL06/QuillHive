@@ -107,7 +107,7 @@ export function ChainCard({ chain }: ChainCardProps) {
                 <Eye className="w-3 h-3" />
                 {(chain.totalViews ?? 0).toLocaleString()}
               </span>
-              <span className="flex items-center gap-1 ml-auto">
+              <span className="flex items-center gap-1 ms-auto">
                 <Clock className="w-3 h-3" />
                 <Timestamp value={chain.createdAt} />
               </span>

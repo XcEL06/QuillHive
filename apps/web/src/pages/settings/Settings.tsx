@@ -31,6 +31,14 @@ import {
   CheckCircle2, Clock, XCircle,
 } from 'lucide-react';
 
+const SECTION_IDS: Section[] = ['profile', 'account', 'security', 'privacy', 'experience', 'education', 'notifications', 'appearance', 'connectedApps', 'language', 'invites', 'warnings', 'blocked', 'billing', 'apiKeys', 'sessions', 'creatorTools', 'danger'];
+function sectionFromHash(): Section {
+  if (typeof window === 'undefined') return 'account';
+  const raw = window.location.hash.replace(/^#/, '');
+  const aliases: Record<string, Section> = { invite: 'invites', 'invite-friends': 'invites', 'connected-apps': 'connectedApps', 'creator-tools': 'creatorTools', 'api-keys': 'apiKeys' };
+  if (aliases[raw]) return aliases[raw];
+  return (SECTION_IDS as string[]).includes(raw) ? (raw as Section) : 'account';
+}
 type Section = 'profile' | 'account' | 'security' | 'privacy' | 'experience' | 'education' | 'notifications' | 'appearance' | 'connectedApps' | 'language' | 'invites' | 'warnings' | 'blocked' | 'billing' | 'apiKeys' | 'sessions' | 'creatorTools' | 'danger';
 
 interface WorkEntry { id: number; title: string; organization: string; startYear: number; endYear?: number | null; description?: string | null; }
@@ -99,7 +107,16 @@ export default function Settings() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const token = getStoredToken();
-  const [activeSection, setActiveSection] = useState<Section>('account');
+  const [activeSection, setActiveSectionState] = useState<Section>(() => sectionFromHash());
+  const setActiveSection = (section: Section) => {
+    setActiveSectionState(section);
+    window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}#${section}`);
+  };
+  useEffect(() => {
+    const onHashChange = () => setActiveSectionState(sectionFromHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
   const { lang: currentLang, setLang } = useI18n();
   const t = useT();
   const [language, setLanguage] = useState((user as any)?.lang || localStorage.getItem('qh_lang') || currentLang || 'en');
@@ -329,7 +346,8 @@ export default function Settings() {
       if (!cred) throw new Error('Cancelled');
       const bufToB64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       const credentialId = bufToB64u(cred.rawId);
-      const publicKey = bufToB64u(cred.response.getPublicKey ? cred.response.getPublicKey() : cred.response.attestationObject);
+      const attestationObject = bufToB64u(cred.response.attestationObject);
+      const clientDataJSON = bufToB64u(cred.response.clientDataJSON);
       const transports = Array.isArray(cred.response.getTransports?.())
         ? cred.response.getTransports()
         : [];
@@ -337,7 +355,7 @@ export default function Settings() {
       const reg = await apiFetch('/api/auth/passkey/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ challengeId, credentialId, publicKey, transports, deviceName }),
+        body: JSON.stringify({ challengeId, credentialId, attestationObject, clientDataJSON, transports, deviceName }),
       });
       if (!reg.ok) {
         const err = await reg.json().catch(() => ({}));
@@ -815,7 +833,7 @@ export default function Settings() {
             const isActive = activeGroup.id === group.id;
             return (
               <button key={group.id} onClick={() => setActiveSection(group.defaultSection)} aria-current={isActive ? 'page' : undefined}
-                className={`min-h-12 flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm font-medium ${isActive ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border/60 bg-card text-muted-foreground'}`}>
+                className={`min-h-12 flex items-center gap-2 rounded-xl border px-3 py-2 text-start text-sm font-medium ${isActive ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border/60 bg-card text-muted-foreground'}`}>
                 <Icon className="w-4 h-4 shrink-0" />{group.label}
               </button>
             );
@@ -830,10 +848,10 @@ export default function Settings() {
                 const isActive = activeGroup.id === group.id;
                 return (
                   <button key={group.id} onClick={() => setActiveSection(group.defaultSection)} aria-current={isActive ? 'page' : undefined}
-                    className={`w-full min-h-12 flex items-center gap-3 rounded-xl px-4 py-3 text-left transition-colors ${isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}>
+                    className={`w-full min-h-12 flex items-center gap-3 rounded-xl px-4 py-3 text-start transition-colors ${isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}>
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="font-medium text-sm">{group.label}</span>
-                    <ChevronRight className={`w-3 h-3 ml-auto ${isActive ? 'opacity-100' : 'opacity-40'}`} />
+                    <ChevronRight className={`w-3 h-3 ms-auto ${isActive ? 'opacity-100' : 'opacity-40'}`} />
                   </button>
                 );
               })}
@@ -882,7 +900,7 @@ export default function Settings() {
                           <AvatarImage src={mediaUrl(profileForm.avatarUrl)} />
                           <AvatarFallback className="text-xl font-serif bg-primary/10 text-primary">{profileForm.displayName.substring(0, 2).toUpperCase() || 'QH'}</AvatarFallback>
                         </Avatar>
-                        <button onClick={() => avatarInputRef.current?.click()} className="absolute -bottom-1 -right-1 bg-primary text-primary-foreground rounded-full p-1.5 shadow-md hover:bg-primary/90">
+                        <button onClick={() => avatarInputRef.current?.click()} className="absolute -bottom-1 -end-1 bg-primary text-primary-foreground rounded-full p-1.5 shadow-md hover:bg-primary/90">
                           {isUploadingAvatar ? <Loader2 className="w-3 h-3 animate-spin" /> : <Camera className="w-3 h-3" />}
                         </button>
                         <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
@@ -970,7 +988,7 @@ export default function Settings() {
                   <Separator />
 
                   <Button onClick={() => { const { username: _username, ...profileData } = profileForm; updateProfile({ data: { ...profileData, dateOfBirth: profileForm.dateOfBirth || null } as any }); }} disabled={isSaving || !user} className="rounded-xl">
-                    {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} {t('settings.saveProfile')}
+                    {isSaving ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} {t('settings.saveProfile')}
                   </Button>
                 </div>
               )}
@@ -992,7 +1010,7 @@ export default function Settings() {
                     </div>
                     <div><Label>{t('settings.displayNameLabel', 'Display Name')}</Label><Input value={profileForm.displayName} onChange={e => setProfileForm(f => ({ ...f, displayName: e.target.value }))} className="mt-1.5 rounded-xl" /></div>
                     <Button onClick={handleSaveAccountInfo} disabled={isSavingAccountInfo} className="rounded-xl">
-                      {isSavingAccountInfo ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} Save changes
+                      {isSavingAccountInfo ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} Save changes
                     </Button>
                     <div className="rounded-xl border border-border/60 p-4">
                       <Label htmlFor="account-email">{t('settings.email')}</Label>
@@ -1050,7 +1068,7 @@ export default function Settings() {
                         }
                       }}
                     >
-                      {isSavingCreatorSettings ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+                      {isSavingCreatorSettings ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />}
                       Save creator settings
                     </Button>
                   </div>
@@ -1077,7 +1095,7 @@ export default function Settings() {
                       <div><Label>{t('settings.confirmNewPassword')}</Label><Input type="password" autoComplete="new-password" value={passwordForm.confirmPassword} onChange={e => setPasswordForm(f => ({ ...f, confirmPassword: e.target.value }))} className="mt-1.5 rounded-xl" /></div>
                     </div>
                     <Button className="rounded-xl" onClick={handleChangePassword} disabled={isChangingPassword || !passwordForm.currentPassword || passwordForm.newPassword.length < 8 || !passwordForm.confirmPassword}>
-                      {isChangingPassword ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} {t('settings.changePassword')}
+                      {isChangingPassword ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} {t('settings.changePassword')}
                     </Button>
                   </div>
 
@@ -1109,7 +1127,7 @@ export default function Settings() {
 
                     {!twofaStatus?.enabled && !twofaSecret && (
                       <Button onClick={setup2fa} disabled={twofaBusy} className="rounded-xl">
-                        {twofaBusy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <KeyRound className="w-4 h-4 mr-2" />}
+                        {twofaBusy ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <KeyRound className="w-4 h-4 me-2" />}
                         {t('settings.setup2fa')}
                       </Button>
                     )}
@@ -1132,7 +1150,7 @@ export default function Settings() {
                           />
                         </div>
                         <Button onClick={enable2fa} disabled={twofaBusy} className="rounded-xl">
-                          {twofaBusy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                          {twofaBusy ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : null}
                           {t('settings.verifyEnable')}
                         </Button>
                       </div>
@@ -1152,7 +1170,7 @@ export default function Settings() {
                           />
                         </div>
                         <Button variant="destructive" onClick={disable2fa} disabled={twofaBusy} className="rounded-xl">
-                          {twofaBusy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                          {twofaBusy ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : null}
                           {t('settings.disable2fa')}
                         </Button>
                       </div>
@@ -1629,7 +1647,7 @@ export default function Settings() {
                       toast({ title: error instanceof Error ? error.message : t('settings.errSavingPreferences'), variant: 'destructive' });
                     }
                   }}>
-                    <Save className="w-4 h-4 mr-2" /> {t('settings.saveLanguage', 'Save Language')}
+                    <Save className="w-4 h-4 me-2" /> {t('settings.saveLanguage', 'Save Language')}
                   </Button>
                 </div>
               )}
@@ -1669,7 +1687,7 @@ export default function Settings() {
                       </div>
                     </div>
                     <Button onClick={handleExportData} disabled={isExporting} variant="outline" className="rounded-xl">
-                      {isExporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
+                      {isExporting ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Download className="w-4 h-4 me-2" />}
                       {t('settings.exportMyData')}
                     </Button>
                   </div>
@@ -1701,7 +1719,7 @@ export default function Settings() {
                       className="rounded-xl"
                       onClick={handleDeleteAccount}
                     >
-                      {isDeletingAccount ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Trash2 className="w-4 h-4 mr-2" />}
+                      {isDeletingAccount ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Trash2 className="w-4 h-4 me-2" />}
                       {t('settings.permanentlyDeleteAccount')}
                     </Button>
                   </div>
@@ -1728,7 +1746,7 @@ export default function Settings() {
           <DialogFooter>
             <Button variant="ghost" onClick={() => setWorkDialog(p => ({ ...p, open: false }))} className="rounded-xl">{t('settings.cancel')}</Button>
             <Button onClick={handleSaveWork} disabled={isSavingWork} className="rounded-xl">
-              {isSavingWork ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} {t('settings.saveBtn')}
+              {isSavingWork ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} {t('settings.saveBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1753,7 +1771,7 @@ export default function Settings() {
           <DialogFooter>
             <Button variant="ghost" onClick={() => setEduDialog(p => ({ ...p, open: false }))} className="rounded-xl">{t('settings.cancel')}</Button>
             <Button onClick={handleSaveEdu} disabled={isSavingEdu} className="rounded-xl">
-              {isSavingEdu ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} {t('settings.saveBtn')}
+              {isSavingEdu ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} {t('settings.saveBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2004,7 +2022,7 @@ function InvitesSection() {
           <p className="mt-1 text-sm text-muted-foreground">You have one reusable referral code. Share your link to invite creators.</p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <code className="min-w-0 flex-1 break-all rounded-lg bg-muted px-3 py-2 text-sm">{summary.referral.code}</code>
-            <Button variant="outline" onClick={() => void copyLink(summary.referral!.shareUrl)}><Copy className="mr-2 h-4 w-4" />Copy link</Button>
+            <Button variant="outline" onClick={() => void copyLink(summary.referral!.shareUrl)}><Copy className="me-2 h-4 w-4" />Copy link</Button>
           </div>
           <p className="mt-2 break-all text-xs text-muted-foreground">{summary.referral.shareUrl}</p>
         </section>
@@ -2054,6 +2072,9 @@ interface BoostHistoryRow {
   boostEndsAt: string | null;
   createdAt: string;
   adminNote: string | null;
+  paidAmountCents: number | null;
+  refundCreditCents: number | null;
+  refundStatus: string | null;
 }
 
 const PLAN_LABELS: Record<string, { label: string; amount: string }> = {
@@ -2063,14 +2084,14 @@ const PLAN_LABELS: Record<string, { label: string; amount: string }> = {
 };
 
 function BoostStatusBadge({ status }: { status: string }) {
-  if (status === 'active')
+  if (status === 'approved')
     return <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30 px-2 py-0.5 rounded-full"><CheckCircle2 className="w-3 h-3" /> Active</span>;
   if (status === 'pending' || status === 'pending_payment')
     return <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 px-2 py-0.5 rounded-full"><Clock className="w-3 h-3" /> Pending</span>;
   if (status === 'rejected')
     return <span className="inline-flex items-center gap-1 text-xs font-medium text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/30 px-2 py-0.5 rounded-full"><XCircle className="w-3 h-3" /> Declined</span>;
-  if (status === 'completed')
-    return <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full"><CheckCircle2 className="w-3 h-3" /> Completed</span>;
+  if (status === 'expired' || status === 'completed')
+    return <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full"><CheckCircle2 className="w-3 h-3" /> Finished</span>;
   return <span className="text-xs text-muted-foreground capitalize">{status}</span>;
 }
 
@@ -2096,10 +2117,12 @@ function BillingSection() {
       .finally(() => setLoading(false));
   }, [token, retryCount]);
 
-  const activeCount = boosts.filter(b => b.status === 'active').length;
-  const totalSpent = boosts
-    .filter(b => b.status === 'active' || b.status === 'completed')
-    .reduce((sum, b) => sum + (PLAN_LABELS[b.plan]?.amount ? parseInt(PLAN_LABELS[b.plan].amount.replace('$', ''), 10) : 0), 0);
+  // Real boost statuses are approved/expired/rejected/pending_payment;
+  // the old active/completed checks always counted zero.
+  const activeCount = boosts.filter(b => b.status === 'approved' && (!b.boostEndsAt || new Date(b.boostEndsAt) > new Date())).length;
+  const totalSpentCents = boosts
+    .reduce((sum, b) => sum + Math.max(0, (b.paidAmountCents ?? 0) - (b.refundCreditCents ?? 0)), 0);
+  const totalSpent = totalSpentCents / 100;
 
   return (
     <div className="space-y-6">
@@ -2120,7 +2143,7 @@ function BillingSection() {
         </div>
         <div className="rounded-2xl border border-border/60 bg-card p-4">
           <p className="text-xs text-muted-foreground mb-1">Total Spent</p>
-          <p className="text-2xl font-bold">${totalSpent}</p>
+          <p className="text-2xl font-bold">${totalSpent.toFixed(2)}</p>
         </div>
       </div>}
 
@@ -2150,7 +2173,10 @@ function BillingSection() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-sm">{planInfo.label}</span>
-                      <span className="text-xs font-semibold text-primary">{planInfo.amount}</span>
+                      <span className="text-xs font-semibold text-primary">{b.paidAmountCents != null ? `$${(b.paidAmountCents / 100).toFixed(2)}` : planInfo.amount}</span>
+                      {b.refundStatus === 'credit_owed' && b.refundCreditCents ? (
+                        <span className="text-xs font-medium text-amber-600">Refund credit ${(b.refundCreditCents / 100).toFixed(2)} owed</span>
+                      ) : null}
                       <BoostStatusBadge status={b.status} />
                     </div>
                     {b.postTitle && (
@@ -2158,7 +2184,7 @@ function BillingSection() {
                     )}
                     <p className="text-xs text-muted-foreground mt-0.5">
                       <Timestamp value={b.createdAt} mode="date" />
-                      {b.boostEndsAt && b.status === 'active' && (
+                      {b.boostEndsAt && b.status === 'approved' && (
                         <> · ends {new Date(b.boostEndsAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</>
                       )}
                     </p>
@@ -2302,7 +2328,7 @@ function ApiKeysSection() {
             data-testid="input-new-api-key-name"
           />
           <Button onClick={create} disabled={creating} data-testid="button-create-api-key">
-            {creating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
+            {creating ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Plus className="w-4 h-4 me-2" />}
             {t('settings.generate')}
           </Button>
         </div>
@@ -2333,7 +2359,7 @@ function ApiKeysSection() {
                 </p>
               </div>
               <Button size="sm" variant="ghost" onClick={() => revoke(k.id)} data-testid={`button-revoke-key-${k.id}`}>
-                <X className="w-4 h-4 mr-1" /> {t('settings.revoke')}
+                <X className="w-4 h-4 me-1" /> {t('settings.revoke')}
               </Button>
             </div>
           ))}

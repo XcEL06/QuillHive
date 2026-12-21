@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { ChevronLeft, ChevronRight, Eye, Heart, MessageCircle, Send, X } from "lucide-react";
-import { apiRequest, apiUrl, getStoredToken, mediaUrl } from "@/lib/api";
+import { apiRequest, apiUrl, getStoredToken, mediaUrl, apiFetch } from "@/lib/api";
 import { formatPostTimestamp } from "@/lib/postTimestamp";
 import { useAuthStore } from "@/store/auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -132,7 +132,7 @@ export function StoryViewer({
     const refreshViewCount = async () => {
       const token = getStoredToken();
       try {
-        const response = await fetch(apiUrl(`/api/sparks/${current.id}/view`), {
+        const response = await apiFetch(`/api/sparks/${current.id}/view`, {
           method: "POST",
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
@@ -327,7 +327,7 @@ export function StoryViewer({
       onPointerLeave={endPress}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <div className="absolute left-3 right-3 top-3 z-10 flex gap-1">
+      <div className="absolute start-3 end-3 top-3 z-10 flex gap-1">
         {group.sparks.map((spark, sparkIndex) => (
           <div key={spark.id} className="h-[2px] flex-1 overflow-hidden rounded-full bg-white/30">
             <div
@@ -344,13 +344,13 @@ export function StoryViewer({
         type="button"
         onClick={onClose}
         data-spark-controls
-        className="absolute right-4 top-8 z-10 text-white"
+        className="absolute end-4 top-8 z-10 text-white"
         aria-label="Close story viewer"
       >
         <X className="h-6 w-6" />
       </button>
 
-      <div className="absolute left-4 top-8 z-10 flex items-center gap-2 text-white" style={palette ? { color: palette.textColor } : undefined}>
+      <div className="absolute start-4 top-8 z-10 flex items-center gap-2 text-white" style={palette ? { color: palette.textColor } : undefined}>
         <Avatar className="h-8 w-8">
           <AvatarImage src={group.authorAvatarUrl || undefined} alt={group.authorDisplayName} />
           <AvatarFallback>{group.authorDisplayName.slice(0, 2).toUpperCase()}</AvatarFallback>
@@ -373,7 +373,7 @@ export function StoryViewer({
       <button
         type="button"
         onClick={tapGuard(goPrevious)}
-        className="absolute bottom-0 left-0 top-0 flex w-1/3 items-center justify-start pl-2"
+        className="absolute bottom-0 start-0 top-0 flex w-1/3 items-center justify-start ps-2"
         aria-label="Previous story"
       >
         {(index > 0 || groupIndex > 0) && <ChevronLeft className="h-6 w-6 text-white/50" />}
@@ -381,14 +381,14 @@ export function StoryViewer({
       <button
         type="button"
         onClick={tapGuard(goNext)}
-        className="absolute bottom-0 right-0 top-0 flex w-1/3 items-center justify-end pr-2"
+        className="absolute bottom-0 end-0 top-0 flex w-1/3 items-center justify-end pe-2"
         aria-label="Next story"
       >
         <ChevronRight className="h-6 w-6 text-white/50" />
       </button>
 
       {holding && (
-        <span className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-black/50 px-3 py-1 text-xs text-white" aria-live="polite">
+        <span className="absolute start-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-black/50 px-3 py-1 text-xs text-white" aria-live="polite">
           Paused
         </span>
       )}
@@ -420,7 +420,7 @@ export function StoryViewer({
         </div>
       </div>
 
-      <div data-spark-controls className="absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3">
+      <div data-spark-controls className="absolute bottom-6 start-1/2 z-20 flex -translate-x-1/2 items-center gap-3">
         <Button
           type="button"
           variant="secondary"

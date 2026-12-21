@@ -273,5 +273,9 @@ button:active, [role="button"]:active {
 [dir="rtl"] input[type="email"],
 [dir="rtl"] input[type="password"],
 [dir="rtl"] textarea { direction: rtl; }
-[dir="rtl"] .flex-row { flex-direction: row-reverse; }
 [dir="rtl"] .sidebar { right: 0; left: auto; }
+
+/* Safe-area utilities (notch / home indicator) */
+.pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.pt-safe { padding-top: env(safe-area-inset-top, 0px); }
+.mb-safe { margin-bottom: env(safe-area-inset-bottom, 0px); }

@@ -133,7 +133,7 @@ function GroupPostAttribution({ groupId }: { groupId: number }) {
       <Link href={`/g/${groupId}`} className="flex min-w-0 items-center gap-2 hover:text-primary">
         <Avatar className="h-5 w-5 shrink-0">
           <AvatarImage src={group.avatarUrl ? mediaUrl(group.avatarUrl) : undefined} alt="" />
-          <AvatarFallback className="text-[9px]">{group.name.slice(0, 1)}</AvatarFallback>
+          <AvatarFallback className="text-[10px]">{group.name.slice(0, 1)}</AvatarFallback>
         </Avatar>
         <span className="truncate font-semibold text-foreground/90">{group.name}</span>
       </Link>
@@ -269,7 +269,7 @@ function OfficialPostBanner({ category }: { category: string | null | undefined 
 function OfficialCtaButtons({ buttons, postId }: { buttons: CtaButton[]; postId: number }) {
   const token = getStoredToken();
   const trackClick = (label: string) => {
-    fetch(`/api/posts/${postId}/cta-click`, {
+    apiFetch(`/api/posts/${postId}/cta-click`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ label }),
@@ -476,7 +476,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
 
   const handleAbClickTrack = () => {
     if (!abVariant || post.abSelectedTitle) return;
-    fetch(`/api/posts/${post.id}/ab-click/${abVariant}`, {
+    apiFetch(`/api/posts/${post.id}/ab-click/${abVariant}`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     }).catch(() => { /* non-fatal */ });
@@ -485,7 +485,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   const handlePinToGroup = async () => {
     if (!canPinToGroup || !post.groupId) return;
     try {
-      const res = await fetch(`/api/groups/${post.groupId}/posts/${post.id}/pin`, {
+      const res = await apiFetch(`/api/groups/${post.groupId}/posts/${post.id}/pin`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
@@ -625,7 +625,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
     if (!currentUser) { toast({ title: t('post.signInToRepost', 'Sign in to repost'), variant: 'destructive' }); return; }
     setIsReposting(true);
     try {
-      const res = await fetch(`/api/posts/${post.id}/repost`, {
+      const res = await apiFetch(`/api/posts/${post.id}/repost`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -656,7 +656,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
     setIsSaving(true);
     try {
       const method = post.isSaved ? 'DELETE' : 'POST';
-      const res = await fetch(apiUrl(`/api/posts/${post.id}/save`), {
+      const res = await apiFetch(`/api/posts/${post.id}/save`, {
         method,
         headers: {
           Authorization: `Bearer ${token}`,
@@ -690,7 +690,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
     if (!currentUser || !token) { toast({ title: t('post.signInToBoost', 'Sign in to boost'), variant: 'destructive' }); return; }
     setIsBoosting(true);
     try {
-      const res = await fetch(apiUrl('/api/boost/init-payment'), {
+      const res = await apiFetch('/api/boost/init-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ postId: post.id, plan: boostPlan }),
@@ -739,8 +739,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         },
         callback: async (result) => {
           if (result.status === 'successful') {
-            const vRes = await fetch(
-              apiUrl(`/api/boost/verify-payment?tx_ref=${encodeURIComponent(result.tx_ref)}&transaction_id=${encodeURIComponent(result.transaction_id)}`),
+            const vRes = await apiFetch(`/api/boost/verify-payment?tx_ref=${encodeURIComponent(result.tx_ref)}&transaction_id=${encodeURIComponent(result.transaction_id)}`,
               { headers: { Authorization: `Bearer ${token}` } }
             );
             const vData = await vRes.json() as { ok?: boolean; message?: string; error?: string };
@@ -829,7 +828,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         break;
       }
       case 'mute': {
-        const res = await fetch(apiUrl(`/api/blocks/mute/${optionPost.authorId}`), {
+        const res = await apiFetch(`/api/blocks/mute/${optionPost.authorId}`, {
           method: 'POST',
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
@@ -851,7 +850,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
       case 'archive':
       case 'restore': {
         const archived = action === 'archive';
-        const response = await fetch(apiUrl(`/api/posts/${post.id}/archive`), {
+        const response = await apiFetch(`/api/posts/${post.id}/archive`, {
           method: archived ? 'POST' : 'DELETE',
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
@@ -966,7 +965,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           >
             <Avatar className="h-11 w-11 border border-border/70 ring-2 ring-primary/10">
-              <AvatarImage src={post.author.avatarUrl || ''} alt="" />
+              <AvatarImage src={post.author.avatarUrl || ''} alt={post.author.displayName || post.author.username || "Author"} />
               <AvatarFallback className="bg-primary/10 font-semibold text-primary">{post.author.displayName.substring(0, 2)}</AvatarFallback>
             </Avatar>
           </Link>
@@ -1468,7 +1467,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               <button
                 key={plan.key}
                 onClick={() => setBoostPlan(plan.key)}
-                className={`w-full text-left rounded-xl border p-4 transition-all ${
+                className={`w-full text-start rounded-xl border p-4 transition-all ${
                   boostPlan === plan.key
                     ? 'border-orange-500 bg-orange-500/10'
                     : 'border-border/60 bg-card hover:border-orange-500/50'
@@ -1490,7 +1489,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
           <DialogFooter>
             <Button variant="ghost" onClick={() => setBoostOpen(false)} className="rounded-xl">{t('common.cancel', 'Cancel')}</Button>
             <Button onClick={handleBoost} disabled={isBoosting} className="rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 text-white border-0">
-              {isBoosting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Rocket className="w-4 h-4 mr-2" />}
+              {isBoosting ? <Loader2 className="w-4 h-4 animate-spin me-2" /> : <Rocket className="w-4 h-4 me-2" />}
               {t('post.payAndBoost', 'Pay & Boost')}
             </Button>
           </DialogFooter>

@@ -283,7 +283,7 @@ export default function AddToLibrary() {
           <div className="space-y-1.5">
             <Label htmlFor="summary">
               Summary <span className="text-destructive">*</span>
-              <span className="text-xs text-muted-foreground ml-2">(used as meta description by search engines)</span>
+              <span className="text-xs text-muted-foreground ms-2">(used as meta description by search engines)</span>
             </Label>
             <Textarea
               id="summary"
@@ -397,7 +397,7 @@ export default function AddToLibrary() {
                 {form.tags.map(tag => (
                   <Badge key={tag} variant="secondary" className="gap-1">
                     #{tag}
-                    <button type="button" onClick={() => removeTag(tag)} className="ml-0.5 hover:text-destructive">
+                    <button type="button" onClick={() => removeTag(tag)} className="ms-0.5 hover:text-destructive">
                       <X className="w-3 h-3" />
                     </button>
                   </Badge>

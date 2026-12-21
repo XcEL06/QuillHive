@@ -31,7 +31,7 @@ function OptionCard({ opt, onClose }: { opt: CreateOption; onClose: () => void }
       whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
       onClick={() => { onClose(); navigate(opt.href); }}
-      className={`w-full flex items-center gap-4 p-4 rounded-2xl border ${opt.border} ${opt.lightBg} hover:shadow-sm transition-all text-left`}
+      className={`w-full flex items-center gap-4 p-4 rounded-2xl border ${opt.border} ${opt.lightBg} hover:shadow-sm transition-all text-start`}
     >
       <div className={`w-11 h-11 rounded-xl ${opt.color} flex items-center justify-center shrink-0 shadow-sm`}>
         <Icon className="w-5 h-5 text-white" />

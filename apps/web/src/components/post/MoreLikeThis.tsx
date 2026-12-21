@@ -47,7 +47,7 @@ export function MoreLikeThis({ postId }: { postId: number }) {
           >
             {post.imageUrl && (
               <div className="aspect-video rounded-lg overflow-hidden mb-3 bg-muted">
-                <img src={post.imageUrl} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                <img src={post.imageUrl} alt={post.title || "Post image"} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
               </div>
             )}
             <h4 className="font-serif font-medium text-foreground line-clamp-2 mb-1.5">

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiFetch } from "@/lib/api";
 import { Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,7 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     setIsLoading(true);
     try {
-      const res = await fetch("/api/auth/forgot-password", {
+      const res = await apiFetch("/api/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
@@ -39,7 +40,7 @@ export default function ForgotPasswordPage() {
   return (
     <div className="min-h-screen flex items-center justify-center p-6 bg-background">
       <Toaster position="top-center" />
-      <div className="absolute top-4 right-4">
+      <div className="absolute top-4 end-4">
         <LanguageSwitcher />
       </div>
       <Card className="max-w-md w-full">
@@ -58,9 +59,9 @@ export default function ForgotPasswordPage() {
               <div>
                 <Label htmlFor="email">{t("auth.email", "Email")}</Label>
                 <div className="relative mt-1.5">
-                  <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Mail className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input id="email" type="email" required value={email} onChange={e => setEmail(e.target.value)}
-                    className="pl-10 rounded-xl" placeholder="you@example.com" data-testid="input-email" />
+                    className="ps-10 rounded-xl" placeholder="you@example.com" data-testid="input-email" />
                 </div>
               </div>
               <Button type="submit" disabled={isLoading || !email} className="w-full rounded-xl" data-testid="button-submit">

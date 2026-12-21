@@ -160,7 +160,7 @@ export function InlineTranslate({
     <div className={className}>
       <InlineTranslateButton translation={translation} />
       {translation.showTranslated && translation.translatedText && (
-        <p className="mt-1.5 text-sm text-foreground/90 whitespace-pre-wrap border-l-2 border-primary/30 pl-2.5">
+        <p className="mt-1.5 text-sm text-foreground/90 whitespace-pre-wrap border-s-2 border-primary/30 ps-2.5">
           {translation.translatedText}
         </p>
       )}

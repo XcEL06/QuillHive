@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useAuthStore } from '@/store/auth';
-import { apiRequest } from '@/lib/api';
+import { apiRequest, apiFetch } from '@/lib/api';
 import { Timestamp } from '@/lib/postTimestamp';
 import {
   Link2, ArrowLeft, Plus, CheckCircle2, Eye, Users,
@@ -76,14 +76,14 @@ function EntryCard({ entry, index }: { entry: ChainEntry; index: number }) {
             <div className="flex items-center gap-2 mb-2">
               <Avatar className="w-6 h-6">
                 <AvatarImage src={entry.authorAvatar ?? undefined} />
-                <AvatarFallback className="text-[9px]">
+                <AvatarFallback className="text-[10px]">
                   {(entry.authorName ?? entry.authorUsername ?? '?')[0]?.toUpperCase()}
                 </AvatarFallback>
               </Avatar>
               <span className="text-xs font-medium text-foreground">
                 {entry.authorName ?? entry.authorUsername}
               </span>
-              <span className="text-xs text-muted-foreground ml-auto">
+              <span className="text-xs text-muted-foreground ms-auto">
                 <Timestamp value={entry.addedAt} />
               </span>
             </div>
@@ -124,7 +124,7 @@ function AddLinkDialog({
     queryKey: ['/api/posts/mine/simple'],
     enabled: open,
     queryFn: async () => {
-      const res = await fetch('/api/posts?authorId=me&limit=30', {
+      const res = await apiFetch('/api/posts?authorId=me&limit=30', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const d = await res.json();
@@ -157,7 +157,7 @@ function AddLinkDialog({
           Choose one of your published posts to add as the next link in this chain.
         </p>
 
-        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+        <div className="space-y-2 max-h-64 overflow-y-auto pe-1">
           {loadingPosts ? (
             <Skeleton className="h-24 w-full rounded-xl" />
           ) : !myPosts?.length ? (
@@ -170,7 +170,7 @@ function AddLinkDialog({
               <button
                 key={post.id}
                 onClick={() => setSelectedPostId(post.id)}
-                className={`w-full text-left p-3 rounded-xl border transition-all ${
+                className={`w-full text-start p-3 rounded-xl border transition-all ${
                   selectedPostId === post.id
                     ? 'border-primary bg-primary/5'
                     : 'border-border hover:border-primary/40'
@@ -249,11 +249,9 @@ export default function ChainView() {
     <AppLayout>
       <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
         {/* Back */}
-        <Link href="/chains">
-          <Button variant="ghost" size="sm" className="rounded-xl gap-1.5 -ml-2 text-xs">
+        <Button asChild variant="ghost" size="sm" className="rounded-xl gap-1.5 -ms-2 text-xs"><Link href="/chains">
             <ArrowLeft className="w-3 h-3" /> All Chains
-          </Button>
-        </Link>
+          </Link></Button>
 
         {/* Chain header */}
         <div className="bg-card border border-border/60 rounded-2xl p-5 space-y-4">
@@ -342,9 +340,7 @@ export default function ChainView() {
               </div>
             )}
             {user && !isOwner && chain.creatorId && (
-              <Link href={`/messages?userId=${chain.creatorId}&contextType=chain&contextId=${chain.id}`}>
-                <Button type="button" variant="outline" className="rounded-xl">Discuss this Chain</Button>
-              </Link>
+              <Button asChild variant="outline" className="rounded-xl"><Link href={`/messages?userId=${chain.creatorId}&contextType=chain&contextId=${chain.id}`}>Discuss this Chain</Link></Button>
             )}
             {chain.isComplete && !chain.hasJoined && (
               <p className="text-sm text-muted-foreground">This chain is complete.</p>
@@ -358,11 +354,9 @@ export default function ChainView() {
               <Share2 className="w-3 h-3" /> Share
             </Button>
             {isOwner && (
-              <Link href={`/chains/${chain.id}/analytics`}>
-                <Button variant="outline" size="sm" className="rounded-xl gap-1.5 text-xs">
+              <Button asChild variant="outline" size="sm" className="rounded-xl gap-1.5 text-xs"><Link href={`/chains/${chain.id}/analytics`}>
                   <BarChart3 className="w-3 h-3" /> Analytics
-                </Button>
-              </Link>
+                </Link></Button>
             )}
           </div>
         </div>

@@ -82,7 +82,7 @@ export class ErrorBoundary extends Component<Props, State> {
             </p>
           </div>
           {this.state.error && !chunkLoadFailed && (
-            <div className="text-left">
+            <div className="text-start">
               <pre className="text-xs bg-muted p-3 rounded-lg overflow-auto max-h-40 text-destructive whitespace-pre-wrap break-words">
                 {this.state.error.name}: {this.state.error.message}
               </pre>

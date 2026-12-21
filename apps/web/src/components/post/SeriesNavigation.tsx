@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ChevronLeft, ChevronRight, Library } from "lucide-react";
-import { getStoredToken } from "@/lib/api";
+import { getStoredToken, apiFetch } from "@/lib/api";
 
 interface SeriesNavData {
   series: { id: number; title: string } | null;
@@ -23,7 +23,7 @@ export function SeriesNavigation({ postId }: SeriesNavigationProps) {
     (async () => {
       try {
         const token = getStoredToken();
-        const res = await fetch(`/api/posts/${postId}/series-nav`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+        const res = await apiFetch(`/api/posts/${postId}/series-nav`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
         if (!res.ok) return;
         const json = (await res.json()) as SeriesNavData;
         if (!aborted) setData(json);
@@ -47,7 +47,7 @@ export function SeriesNavigation({ postId }: SeriesNavigationProps) {
         {data.prev ? (
           <Link
             href={`/post/${data.prev.id}`}
-            className="flex items-center gap-2 p-3 rounded-xl hover:bg-muted transition-colors text-left min-w-0"
+            className="flex items-center gap-2 p-3 rounded-xl hover:bg-muted transition-colors text-start min-w-0"
             data-testid="link-series-prev"
           >
             <ChevronLeft className="w-4 h-4 shrink-0 text-muted-foreground" />
@@ -60,7 +60,7 @@ export function SeriesNavigation({ postId }: SeriesNavigationProps) {
         {data.next ? (
           <Link
             href={`/post/${data.next.id}`}
-            className="flex items-center gap-2 p-3 rounded-xl hover:bg-muted transition-colors text-right min-w-0 justify-end"
+            className="flex items-center gap-2 p-3 rounded-xl hover:bg-muted transition-colors text-end min-w-0 justify-end"
             data-testid="link-series-next"
           >
             <div className="min-w-0">

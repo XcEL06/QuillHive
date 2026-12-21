@@ -17,7 +17,7 @@ import { safeHtml } from '@/lib/sanitize';
 import { linkifyHashtags } from '@/lib/hashtags';
 import { readingTimeLabel } from '@/lib/readingTime';
 import { useToast } from '@/hooks/use-toast';
-import { apiUrl, getStoredToken } from '@/lib/api';
+import { apiUrl, getStoredToken, apiFetch } from '@/lib/api';
 import { apiRequest } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { clsx } from 'clsx';
@@ -61,7 +61,7 @@ function CuratingExperts({ postId }: { postId: number }) {
 
   useEffect(() => {
     const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-    fetch(`/api/posts/${postId}/curators`, { headers })
+    apiFetch(`/api/posts/${postId}/curators`, { headers })
       .then(r => r.ok ? r.json() : { curators: [], total: 0 })
       .then((d: { curators?: CuratorEntry[]; total?: number }) => {
         setCurators(Array.isArray(d?.curators) ? d.curators : []);
@@ -78,7 +78,7 @@ function CuratingExperts({ postId }: { postId: number }) {
       <div className="flex items-center gap-2 mb-4">
         <Award className="w-4 h-4 text-primary" />
         <h3 className="text-sm font-semibold">Curating Experts</h3>
-        <span className="text-xs text-muted-foreground ml-auto">
+        <span className="text-xs text-muted-foreground ms-auto">
           {total > curators.length ? `${total} total curations · top verified shown` : `${total} curation${total !== 1 ? 's' : ''}`}
         </span>
       </div>
@@ -96,7 +96,7 @@ function CuratingExperts({ postId }: { postId: number }) {
             <div className="min-w-0">
               <p className="text-xs font-semibold leading-none group-hover:text-primary transition-colors">{c.displayName}</p>
               {c.creatorLevel && LEVEL_LABELS[c.creatorLevel] && (
-                <p className="text-[9px] text-muted-foreground mt-0.5">{LEVEL_LABELS[c.creatorLevel]}</p>
+                <p className="text-[10px] text-muted-foreground mt-0.5">{LEVEL_LABELS[c.creatorLevel]}</p>
               )}
             </div>
             {c.tier === 'trusted' && <ShieldCheck className="w-3 h-3 text-emerald-500 shrink-0" />}
@@ -164,7 +164,7 @@ function CommentNode({
     if (repliesLoaded) { setShowReplies(true); return; }
     setLoadingReplies(true);
     try {
-      const res = await fetch(`/api/comments/${comment.id}/replies`, {
+      const res = await apiFetch(`/api/comments/${comment.id}/replies`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new Error('Could not load replies');
@@ -201,7 +201,7 @@ function CommentNode({
     if (isLiking) return;
     setIsLiking(true);
     try {
-      const res = await fetch(`/api/comments/${comment.id}/like`, {
+      const res = await apiFetch(`/api/comments/${comment.id}/like`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -225,7 +225,7 @@ function CommentNode({
     if (!user) { toast({ title: 'Sign in to reply', variant: 'destructive' }); return; }
     setIsReplying(true);
     try {
-      const res = await fetch(`/api/comments/${comment.id}/reply`, {
+      const res = await apiFetch(`/api/comments/${comment.id}/reply`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -249,11 +249,11 @@ function CommentNode({
     }
   };
 
-  const indentClass = depth === 0 ? '' : depth === 1 ? 'ml-8' : 'ml-14';
+  const indentClass = depth === 0 ? '' : depth === 1 ? 'ms-8' : 'ms-14';
   const hasReplies = (comment.replyCount ?? 0) > 0 || replies.length > 0;
 
   return (
-    <div id={`comment-${comment.id}`} className={clsx(indentClass, depth > 0 && 'border-l-2 border-border/40 pl-4 mt-3')}>
+    <div id={`comment-${comment.id}`} className={clsx(indentClass, depth > 0 && 'border-s-2 border-border/40 ps-4 mt-3')}>
       <div className="flex gap-3">
         <Link href={`/u/${encodeURIComponent(comment.author.username)}`}>
           <Avatar className="h-8 w-8 shrink-0">
@@ -278,7 +278,7 @@ function CommentNode({
             <InlineTranslate entityType="comment" entityId={comment.id} text={comment.content} className="mt-1" />
           </div>
 
-          <div className="flex items-center gap-3 mt-1.5 ml-1">
+          <div className="flex items-center gap-3 mt-1.5 ms-1">
             {likesEnabled && <button
               onClick={handleLike}
               disabled={isLiking}
@@ -324,7 +324,7 @@ function CommentNode({
           </div>
 
           {commentsEnabled && showReplyBox && (
-            <div className="mt-2 ml-1">
+            <div className="mt-2 ms-1">
               <MentionInput
                 placeholder={`Reply to ${comment.author.displayName}...`}
                 value={replyText}
@@ -413,7 +413,7 @@ export default function PostDetail() {
     const sessionId = new URLSearchParams(window.location.search).get('stripe_session_id');
     if (!sessionId || !user) return;
     const token = getStoredToken();
-    void fetch(apiUrl(`/api/boost/stripe/session/${encodeURIComponent(sessionId)}`), {
+    void apiFetch(`/api/boost/stripe/session/${encodeURIComponent(sessionId)}`, {
       credentials: 'include',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
@@ -574,9 +574,7 @@ export default function PostDetail() {
               </div>
             </Link>
             {user && !isOwner && (
-              <Link href={`/messages?userId=${post.author.id}&contextType=post&contextId=${post.id}`}>
-                <Button type="button" size="sm" variant="outline" className="shrink-0">Message about this post</Button>
-              </Link>
+              <Button asChild size="sm" variant="outline" className="shrink-0"><Link href={`/messages?userId=${post.author.id}&contextType=post&contextId=${post.id}`}>Message about this post</Link></Button>
             )}
 
             <div className="flex gap-2 items-center flex-wrap justify-end">
@@ -740,7 +738,7 @@ export default function PostDetail() {
                 disabled={!user || !commentText.trim() || isCommenting}
                 className="rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground"
               >
-                <Send className="w-4 h-4 mr-2" /> Post Comment
+                <Send className="w-4 h-4 me-2" /> Post Comment
               </Button>
             </div>
           </div>}

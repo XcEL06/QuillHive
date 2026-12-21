@@ -12,7 +12,9 @@ import {
 import { Link, useLocation } from 'wouter';
 import { Timestamp } from '@/lib/postTimestamp';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { apiUrl, getStoredToken } from '@/lib/api';
+import { apiFetch, apiUrl, getStoredToken } from '@/lib/api';
+import { PostJobDialog, type EditableJob } from './PostJobDialog';
+import { Input } from '@/components/ui/input';
 import { useAuthStore } from '@/store/auth';
 import { ReportDialog } from '@/components/report/ReportDialog';
 import { ApplyOpportunityActions } from '@/components/opportunities/ApplyOpportunityActions';
@@ -74,7 +76,7 @@ function BestMatchesSection({ matchMap }: { matchMap: Map<number, { score: numbe
     if (!token) { setLoading(false); return; }
     setLoading(true);
     setError(null);
-    fetch('/api/jobs/my-matches', { headers: { Authorization: `Bearer ${token}` } })
+    apiFetch('/api/jobs/my-matches')
       .then(async response => {
         if (!response.ok) throw new Error('Could not load your best matches.');
         return response.json();
@@ -156,15 +158,30 @@ export function JobsPanel() {
   const { user } = useAuthStore();
   const token = getStoredToken();
   const [typeFilter, setTypeFilter] = useState<JobType>('all');
+  const [search, setSearch] = useState('');
+  const [remoteOnly, setRemoteOnly] = useState(false);
+  const [budgetMax, setBudgetMax] = useState('');
+  const [page, setPage] = useState(1);
   const [showClosed, setShowClosed] = useState(false);
   const [shareJobId, setShareJobId] = useState<number | null>(null);
+  const [postJobOpen, setPostJobOpen] = useState(false);
+  const [editJob, setEditJob] = useState<EditableJob | null>(null);
   const [reportJobId, setReportJobId] = useState<number | null>(null);
   const matchMap = new Map<number, { score: number; reasons: string[] }>();
 
   const { data, isLoading, isError, refetch } = useGetJobs(
-    { type: typeFilter === 'all' ? undefined : typeFilter as any },
+    {
+      type: typeFilter === 'all' ? undefined : typeFilter as any,
+      q: search.trim() || undefined,
+      remote: remoteOnly ? 'true' : undefined,
+      budgetMax: budgetMax ? Number(budgetMax) : undefined,
+      budgetCurrency: 'USD',
+      page,
+      limit: 20,
+    } as any,
     { request: { headers: token ? { Authorization: `Bearer ${token}` } : {} } }
   );
+  const totalJobs = Number((data as any)?.total ?? 0);
   const jobs = Array.isArray(data?.jobs) ? data.jobs : [];
   const closedOwnedJobsCount = jobs.filter(job =>
     !(job as any).isActive && Number(job.author?.id ?? (job as any).authorId) === Number(user?.id),
@@ -190,13 +207,10 @@ export function JobsPanel() {
         </Tabs>
         {user && (
           <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-            <Link href="/jobs/post">
-              <Button aria-label="Post a need" title="Post a need" className="h-9 shrink-0 gap-1.5 px-3 text-sm">
-                <Plus className="w-4 h-4" />
-                <span className="sm:hidden">Post a need</span>
-                <span className="hidden sm:inline">Post a need</span>
-              </Button>
-            </Link>
+            <Button type="button" aria-label="Post a need" title="Post a need" className="h-9 shrink-0 gap-1.5 px-3 text-sm" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
+              <Plus className="w-4 h-4" />
+              <span>Post a need</span>
+            </Button>
             {closedOwnedJobsCount > 0 && (
               <Button
                 type="button"
@@ -210,6 +224,26 @@ export function JobsPanel() {
             )}
           </div>
         )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          value={search}
+          onChange={e => { setSearch(e.target.value); setPage(1); }}
+          placeholder="Search opportunities…"
+          className="h-9 min-w-48 flex-1 text-sm"
+        />
+        <Input
+          value={budgetMax}
+          onChange={e => { setBudgetMax(e.target.value); setPage(1); }}
+          type="number" min="0" placeholder="Max budget (USD)"
+          className="h-9 w-36 text-sm"
+        />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={remoteOnly} onChange={e => { setRemoteOnly(e.target.checked); setPage(1); }} />
+          Remote only
+        </label>
+        {totalJobs > 0 && <span className="text-xs text-muted-foreground">{totalJobs} opportunities</span>}
       </div>
 
       <BestMatchesSection matchMap={matchMap} />
@@ -363,7 +397,7 @@ export function JobsPanel() {
                             {j.isActive ? 'Close opportunity' : 'Reopen opportunity'}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => setLocation(`/jobs/post?edit=${job.id}`)}>
+                          <DropdownMenuItem onSelect={() => { setEditJob(job as unknown as EditableJob); setPostJobOpen(true); }}>
                             <Pencil className="h-4 w-4" /> Edit
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => setShareJobId(job.id)}>
@@ -400,18 +434,25 @@ export function JobsPanel() {
           );
         })}
 
+        {totalJobs > 20 && (
+          <div className="flex items-center justify-center gap-2 pt-2">
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Previous</Button>
+            <span className="text-xs text-muted-foreground">Page {page} of {Math.ceil(totalJobs / 20)}</span>
+            <Button variant="outline" size="sm" disabled={page >= Math.ceil(totalJobs / 20)} onClick={() => setPage(p => p + 1)}>Next</Button>
+          </div>
+        )}
+
         {!isLoading && !isError && visibleJobs.length === 0 && (
           <div className="text-center py-12">
             <Briefcase className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">No jobs found in this category.</p>
-            <Link href="/jobs/post">
-              <Button variant="outline" size="sm" className="mt-3 gap-1.5">
-                <Plus className="w-3.5 h-3.5" /> Post the first one
-              </Button>
-            </Link>
+            <Button type="button" variant="outline" size="sm" className="mt-3 gap-1.5" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
+              <Plus className="w-3.5 h-3.5" /> Post the first one
+            </Button>
           </div>
         )}
       </div>
+      <PostJobDialog open={postJobOpen} onOpenChange={setPostJobOpen} job={editJob} onSaved={() => void refetch()} />
     </div>
   );
 }

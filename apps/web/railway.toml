@@ -1,6 +1,8 @@
+# Alternative web host (canonical: Cloudflare Pages, quillhive.pages.dev).
+# serve-dist.mjs honors $PORT and does SPA fallback + /api proxy.
 [build]
 builder = "nixpacks"
 buildCommand = "pnpm install --frozen-lockfile && pnpm --filter @workspace/quillhive build"
 
 [deploy]
-startCommand = "npx serve dist -s -l 5000"
+startCommand = "node serve-dist.mjs"

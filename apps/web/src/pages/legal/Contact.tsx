@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { apiFetch } from "@/lib/api";
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { contactEmail } from '@/lib/contact';
 import { useT } from '@/lib/i18n';
@@ -22,7 +23,7 @@ export function Contact() {
     setIsSubmitting(true);
     setError('');
     try {
-      const res = await fetch('/api/support/contact', {
+      const res = await apiFetch('/api/support/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),

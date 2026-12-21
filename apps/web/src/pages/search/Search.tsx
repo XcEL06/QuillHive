@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Search as SearchIcon, Users, FileText, Hash, SlidersHorizontal, X } from 'lucide-react';
 import { Link } from 'wouter';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { BackButton } from '@/components/ui/BackButton';
 
@@ -44,7 +44,7 @@ export default function Search() {
     setServerPostsLoading(true);
     const timeout = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}&type=post&limit=30`, {
+        const res = await apiFetch(`/api/search?q=${encodeURIComponent(query)}&type=post&limit=30`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         const data = await res.json();
@@ -74,7 +74,7 @@ export default function Search() {
       if (skillFilter) params.set('skills', skillFilter);
       if (countryFilter) params.set('country', countryFilter);
       if (categoryFilter) params.set('category', categoryFilter);
-      const res = await fetch(`/api/users/search?${params.toString()}`, {
+      const res = await apiFetch(`/api/users/search?${params.toString()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const data = await res.json();
@@ -108,18 +108,18 @@ export default function Search() {
         <h1 className="text-3xl font-serif font-bold mb-6">{t('search.title')}</h1>
 
         <div className="relative mb-4">
-          <SearchIcon className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <SearchIcon className="w-5 h-5 absolute start-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder={t('search.placeholder')}
-            className="pl-12 pr-12 rounded-2xl h-12 text-base bg-card border-border/60 focus:border-primary/50"
+            className="ps-12 pe-12 rounded-2xl h-12 text-base bg-card border-border/60 focus:border-primary/50"
             autoFocus
           />
           {tab === 'people' && (
             <button
               onClick={() => setShowFilters(s => !s)}
-              className={`absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg transition-colors ${
+              className={`absolute end-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg transition-colors ${
                 showFilters || hasFilters ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-primary hover:bg-primary/10'
               }`}
             >
@@ -176,21 +176,21 @@ export default function Search() {
             {hasFilters && (
               <div className="flex flex-wrap gap-2">
                 {skillFilter && (
-                  <Badge variant="secondary" className="gap-1 pr-1">
+                  <Badge variant="secondary" className="gap-1 pe-1">
                     {t('search.skillsLabel')}: {skillFilter}
-                    <button onClick={() => setSkillFilter('')} className="ml-1 hover:text-destructive"><X className="w-3 h-3" /></button>
+                    <button onClick={() => setSkillFilter('')} className="ms-1 hover:text-destructive"><X className="w-3 h-3" /></button>
                   </Badge>
                 )}
                 {countryFilter && (
-                  <Badge variant="secondary" className="gap-1 pr-1">
+                  <Badge variant="secondary" className="gap-1 pe-1">
                     {t('search.countryLabel')}: {countryFilter}
-                    <button onClick={() => setCountryFilter('')} className="ml-1 hover:text-destructive"><X className="w-3 h-3" /></button>
+                    <button onClick={() => setCountryFilter('')} className="ms-1 hover:text-destructive"><X className="w-3 h-3" /></button>
                   </Badge>
                 )}
                 {categoryFilter && (
-                  <Badge variant="secondary" className="gap-1 pr-1 capitalize">
+                  <Badge variant="secondary" className="gap-1 pe-1 capitalize">
                     {t('search.categoryLabel')}: {categoryFilter}
-                    <button onClick={() => setCategoryFilter('')} className="ml-1 hover:text-destructive"><X className="w-3 h-3" /></button>
+                    <button onClick={() => setCategoryFilter('')} className="ms-1 hover:text-destructive"><X className="w-3 h-3" /></button>
                   </Badge>
                 )}
               </div>
@@ -262,7 +262,7 @@ export default function Search() {
                     {(u as any).headline && <p className="text-xs text-primary/80 truncate mt-0.5">{(u as any).headline}</p>}
                     {u.country && <p className="text-xs text-muted-foreground mt-0.5">📍 {u.country}</p>}
                   </div>
-                  <div className="text-right shrink-0">
+                  <div className="text-end shrink-0">
                     <p className="text-sm font-medium">{u.followersCount}</p>
                     <p className="text-xs text-muted-foreground">{t('search.followers')}</p>
                   </div>

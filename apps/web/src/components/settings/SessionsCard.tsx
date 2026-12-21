@@ -174,11 +174,11 @@ export function SessionsCard({
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={revokeOthers} disabled={revokingOthers || sessions.every(session => session.isCurrent)} className="min-h-11 rounded-xl">
-            {revokingOthers ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <LogOut className="w-4 h-4 mr-2" />}
+            {revokingOthers ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <LogOut className="w-4 h-4 me-2" />}
             Sign out other devices
           </Button>
           <Button variant="outline" onClick={revokeAll} disabled={revoking || sessions.length === 0} className="min-h-11 rounded-xl">
-            {revoking ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <LogOut className="w-4 h-4 mr-2" />}
+            {revoking ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <LogOut className="w-4 h-4 me-2" />}
             Revoke all sessions
           </Button>
         </div>
@@ -244,7 +244,7 @@ export function SessionsCard({
                     {e.ipHash || ''}
                   </p>
                 </div>
-                <div className="text-right">
+                <div className="text-end">
                   <p className="text-xs text-muted-foreground">
                     <Timestamp value={e.createdAt} mode="datetime" />
                   </p>

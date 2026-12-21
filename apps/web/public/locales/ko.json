@@ -6,7 +6,6 @@
     "groups": "그룹",
     "gallery": "갤러리",
     "dashboard": "대시보드",
-    "jobs": "채용",
     "messages": "메시지",
     "notifications": "알림",
     "profile": "프로필",
@@ -51,9 +50,11 @@
     "creatorMember": "크리에이터 멤버",
     "homeAria": "QuillHive 홈",
     "sparks": "Spark",
-    "challenges": "챌린지",
     "pricing": "요금 및 부스트",
-    "motion": "Motion 스튜디오"
+    "motion": "Motion 스튜디오",
+    "series": "시리즈",
+    "carousel": "캐러셀",
+    "accountMenu": "계정 메뉴"
   },
   "home": {
     "title": "홈",
@@ -261,7 +262,14 @@
     "verifySuccess": "이메일이 인증되었습니다. 이동 중...",
     "emailVerification": "이메일 인증",
     "requestFailed": "요청 실패",
-    "emailCheckUnavailable": "이메일 확인을 일시적으로 사용할 수 없습니다. 가입 시 확인합니다."
+    "emailCheckUnavailable": "이메일 확인을 일시적으로 사용할 수 없습니다. 가입 시 확인합니다.",
+    "twoFactorTitle": "2단계 인증",
+    "twoFactorHint": "인증 앱의 6자리 코드를 입력하세요.",
+    "twoFactorCode": "인증 코드",
+    "twoFactorVerify": "코드 확인",
+    "twoFactorFailed": "코드가 맞지 않습니다. 다시 시도하세요.",
+    "signInWithPasskey": "패스키로 로그인",
+    "passkeyReregister": "이 패스키는 검증 기능이 생기기 전에 등록되었습니다. 비밀번호로 로그인한 뒤 설정 → 보안에서 다시 추가하세요."
   },
   "motion": {
     "title": "Motion Studio",
@@ -482,7 +490,7 @@
     "allTopics": "모든 주제",
     "tabContent": "콘텐츠",
     "tabTopics": "주제",
-    "tabCreators": "크리에이터",
+    "tabCreators": "사람 찾기",
     "categoryAll": "전체",
     "categoryStories": "이야기",
     "categoryPoetry": "시",
@@ -1237,7 +1245,13 @@
     "step2Title": "언어를 선택하세요",
     "step3Title": "관심사를 선택하세요",
     "step4Title": "아바타를 설정하세요",
-    "step5Title": "준비가 완료되었습니다!"
+    "step5Title": "준비가 완료되었습니다!",
+    "pickInterests": "관심사를 선택하세요",
+    "whatBringsYou": "QuillHive에 온 이유는?",
+    "achieve": "여기서 무엇을 이루고 싶나요?",
+    "skills": "당신의 기술은 무엇인가요?",
+    "tellStory": "당신의 이야기를 들려주세요",
+    "buildNetwork": "기회 네트워크를 만드세요"
   },
   "streak": {
     "dayStreak": "{{count}}일 연속",
@@ -1353,14 +1367,65 @@
     "title": "워크스페이스",
     "subtitle": "사람이 필요할 때 게시하세요. 발견되고 싶을 때 기회에 열려 있으세요. 도울 수 있을 때 지원하세요.",
     "safetyTitle": "워크스페이스에서 안전하게:",
-    "safetyBody": "QuillHive는 기회를 찾는 데 도움을 줍니다. 여기서 이루어진 결제를 처리하거나 보관하지 않습니다. 지원에 수수료를 내지 마세요. 함께 일하는 사람을 확인하고 이상한 점은 신고하세요.",
     "dismissSafety": "워크스페이스 안전 안내 닫기",
     "tabOpportunities": "기회",
     "tabWorkShort": "일",
     "tabFindTalent": "인재 찾기",
     "tabTalentShort": "인재",
     "tabCollaborate": "협업",
-    "tabCollabShort": "협업"
+    "tabCollabShort": "협업",
+    "tabServices": "서비스",
+    "tabServicesShort": "서비스",
+    "services": {
+      "loadFailed": "Could not load services.",
+      "disabled": "Services and creator payments are currently disabled.",
+      "actionFailed": "Something went wrong",
+      "created": "Service listing created",
+      "commissionSent": "Commission request sent",
+      "availabilitySaved": "Availability saved",
+      "withdrawRequested": "Withdrawal requested",
+      "withdrawNote": "Withdrawals are processed manually by the QuillHive team. You will be notified when yours is approved and paid.",
+      "search": "서비스 검색…",
+      "create": "서비스 제공",
+      "titlePlaceholder": "Service title",
+      "descriptionPlaceholder": "Describe what you deliver (at least 20 characters)",
+      "category": "Category",
+      "price": "Fixed price",
+      "currency": "Currency",
+      "skills": "Skills, comma separated",
+      "publish": "등록 게시",
+      "empty": "아직 서비스가 없습니다.",
+      "negotiable": "Negotiable",
+      "buy": "지금 구매",
+      "commission": "의뢰 요청",
+      "commissionTitle": "Commission title",
+      "commissionBrief": "Brief (at least 20 characters)",
+      "budget": "Budget",
+      "send": "Send request",
+      "mine": "내 등록",
+      "inactive": "비활성",
+      "active": "활성",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "balance": "크리에이터 잔액",
+      "balanceNote": "Earnings from paid services are held pending while work is in progress and released to your balance when the buyer completes it. Withdrawals are processed manually by the QuillHive team — there is no automatic payout yet.",
+      "noEarnings": "No earnings yet.",
+      "pending": "대기 중",
+      "available": "사용 가능",
+      "withdrawable": "출금 가능",
+      "amount": "Amount",
+      "method": "Payout method",
+      "bankTransfer": "Bank transfer",
+      "mobileMoney": "Mobile money",
+      "other": "Other",
+      "payoutDetails": "Payout details",
+      "requestWithdraw": "출금 요청",
+      "availability": "Your availability & rate",
+      "ratePerHour": "Rate / hour",
+      "hoursPerWeek": "Hours / week",
+      "publicAvailability": "Show publicly",
+      "saveAvailability": "Save availability"
+    }
   },
   "footer": {
     "taglineQuote": "\"당신의 깃펜은 당신의 목소리입니다. 당신의 벌집은 그것이 자라는 곳입니다.\"",
@@ -1723,7 +1788,11 @@
   },
   "notFound": {
     "title": "404 페이지를 찾을 수 없습니다",
-    "desc": "페이지를 라우터에 추가하는 것을 잊으셨나요?"
+    "desc": "페이지를 라우터에 추가하는 것을 잊으셨나요?",
+    "heading": "이 페이지를 찾을 수 없습니다",
+    "body": "찾으시는 페이지를 찾을 수 없지만, 탐색할 것이 많습니다.",
+    "goHome": "홈으로",
+    "explore": "QuillHive 탐색"
   },
   "cookie": {
     "ariaLabel": "쿠키 동의",
@@ -1735,5 +1804,65 @@
     "essentialOnly": "필수만",
     "managePreferences": "환경설정 관리",
     "dismiss": "닫기"
+  },
+  "feature": {
+    "unavailableTitle": "이 기능은 현재 사용할 수 없습니다",
+    "unavailableBody": "사이트 관리자가 비활성화했습니다. 나중에 다시 확인하세요.",
+    "unavailableAction": "대신 QuillHive 탐색하기"
+  },
+  "maintenance": {
+    "title": "QuillHive를 일시적으로 사용할 수 없습니다",
+    "body": "개선 작업을 하고 있습니다. 곧 다시 확인하세요.",
+    "adminSignIn": "사이트 관리자이신가요? 로그인 →"
+  },
+  "network": {
+    "title": "내 네트워크",
+    "subtitle": "당신의 하이브를 만드는 사람들과 아이디어를 따라가세요.",
+    "followingTitle": "팔로우 중인 사람",
+    "followersTitle": "나를 팔로우하는 사람",
+    "suggestedTitle": "추천",
+    "followingEmpty": "아직 아무도 팔로우하지 않았습니다.",
+    "followingEmptyHint": "하이브를 만들 크리에이터를 찾아보세요.",
+    "followersEmpty": "아직 팔로워가 없습니다.",
+    "followersEmptyHint": "작품을 공유하고 관객이 당신을 찾게 하세요.",
+    "suggestedEmpty": "지금은 새 추천이 없습니다.",
+    "suggestedEmptyHint": "주제를 탐색해 더 많은 사람을 발견하세요.",
+    "exploreCreators": "크리에이터 탐색",
+    "exploreTopics": "주제 탐색",
+    "shareWork": "작품 공유",
+    "follow": "팔로우",
+    "unfollow": "언팔로우",
+    "followFailed": "팔로우할 수 없습니다",
+    "unfollowFailed": "언팔로우할 수 없습니다",
+    "loadError": "이 목록을 불러올 수 없습니다.",
+    "loadErrorHint": "연결을 확인하고 다시 시도하세요.",
+    "showMore": "더 보기 ({{count}}개 남음)"
+  },
+  "payment": {
+    "complete": "결제 완료",
+    "attention": "결제 확인이 필요합니다",
+    "confirming": "결제 확인 중",
+    "returnWorkspace": "워크스페이스로 돌아가기"
+  },
+  "support": {
+    "title": "지원 허브",
+    "subtitle": "도움을 받고, 문제를 신고하고, 안전 설정을 관리하세요."
+  },
+  "pricing": {
+    "title": "QuillHive에서 더 빠르게 성장하세요",
+    "subtitle": "콘텐츠를 부스트하고 더 많은 사람에게 도달해 기회를 여세요. 한 번 결제하면 확인 후 캠페인이 바로 시작됩니다.",
+    "boosts": "게시물 노출 부스트",
+    "howBoosting": "부스트 작동 방식",
+    "spotlight": "크리에이터 스포트라이트",
+    "workspaceListings": "워크스페이스 목록",
+    "getInTouch": "문의하기"
+  },
+  "createAd": {
+    "myAds": "내 광고"
+  },
+  "chains": {
+    "title": "체인",
+    "subtitle": "협업 창작 스레드. 링크를 추가하고 함께 만들어 보세요.",
+    "newChain": "새 체인"
   }
 }

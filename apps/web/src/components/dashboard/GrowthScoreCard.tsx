@@ -5,7 +5,7 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TrendingUp, TrendingDown, Minus, Zap, Star, Flame, Rocket, Crown, ArrowUpRight, Share2 } from "lucide-react";
 import toast from "react-hot-toast";
-import { getStoredToken } from "@/lib/api";
+import { getStoredToken, apiFetch } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 
 type GrowthTier = "getting_started" | "building_momentum" | "growing_creator" | "accelerating" | "creator_elite";
@@ -85,7 +85,7 @@ export function GrowthScoreCard() {
   const token = getStoredToken();
 
   useEffect(() => {
-    fetch("/api/analytics/growth-score", {
+    apiFetch("/api/analytics/growth-score", {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(r => r.json())
@@ -178,8 +178,8 @@ export function GrowthScoreCard() {
                     style={{ width: `${val}%`, backgroundColor: cfg.ringColor, opacity: 0.85 }}
                   />
                 </div>
-                <span className="text-xs font-semibold w-8 text-right tabular-nums" style={{ color: cfg.ringColor }}>{Math.round(val)}</span>
-                <span className="text-[10px] text-muted-foreground w-6 text-right">×{COMPONENT_WEIGHTS[key] / 100}</span>
+                <span className="text-xs font-semibold w-8 text-end tabular-nums" style={{ color: cfg.ringColor }}>{Math.round(val)}</span>
+                <span className="text-[10px] text-muted-foreground w-6 text-end">×{COMPONENT_WEIGHTS[key] / 100}</span>
               </div>
             ))}
           </div>

@@ -107,7 +107,7 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant={severityVariant(event.severity)} className="capitalize">{event.severity || "Information"}</Badge>
                   <h3 className="text-sm font-medium">{EVENT_LABELS[event.type] || "System event"}</h3>
-                  <Timestamp value={event.timestamp} mode="datetime" className="ml-auto text-xs text-muted-foreground" />
+                  <Timestamp value={event.timestamp} mode="datetime" className="ms-auto text-xs text-muted-foreground" />
                 </div>
                 <p className="text-sm leading-relaxed text-muted-foreground">{event.message || "No additional description."}</p>
                 {event.metadata && Object.entries(event.metadata).length > 0 && (

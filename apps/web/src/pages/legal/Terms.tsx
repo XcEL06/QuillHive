@@ -31,7 +31,7 @@ export function Terms() {
 
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">2. Eligibility</h2>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>You must provide accurate registration information.</li>
               <li>You are responsible for maintaining the security of your account credentials.</li>
               <li>You may not create accounts on behalf of others without explicit authorisation.</li>
@@ -44,7 +44,7 @@ export function Terms() {
             <p className="mb-3 leading-relaxed">
               <strong>You are solely responsible for all content you publish on {brand}.</strong> By posting content, you confirm that:
             </p>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>You own the content or have all necessary rights and licences to publish it.</li>
               <li>Your content does not infringe the intellectual property, privacy, or legal rights of any third party.</li>
               <li>Your content does not contain illegal material, including but not limited to content that promotes violence, exploitation, harassment, discrimination, or illegal activity.</li>
@@ -78,7 +78,7 @@ export function Terms() {
 
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">6. Paid Services & Payments</h2>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Boost, Spotlight, and Featured Placement purchases are non-refundable once activated.</li>
               <li>Payments are processed securely via Flutterwave. We do not store full payment card details.</li>
               <li>Boost activations are contingent on successful payment verification. Failed payments will not activate any boost.</li>
@@ -90,7 +90,7 @@ export function Terms() {
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">7. Prohibited Conduct</h2>
             <p className="mb-3 leading-relaxed">You agree not to:</p>
-            <ul className="list-disc pl-6 space-y-2 leading-relaxed">
+            <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Post content that is illegal, harmful, defamatory, abusive, threatening, or fraudulent.</li>
               <li>Scrape, harvest, or extract data from the platform using automated means.</li>
               <li>Attempt to gain unauthorised access to other accounts, systems, or data.</li>

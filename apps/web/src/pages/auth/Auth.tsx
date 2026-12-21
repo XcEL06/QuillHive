@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useAuthStore } from "@/store/auth";
-import { apiUrl, setStoredRefreshToken, setStoredToken } from "@/lib/api";
+import { apiUrl, setStoredRefreshToken, setStoredToken, apiFetch } from "@/lib/api";
 import { postLoginPath } from "@/lib/auth-redirect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,7 +72,7 @@ export default function Auth() {
       setInviteCode(inv);
       setIsLogin(false);
       setInviteStatus("checking");
-      fetch(apiUrl(`/api/invites/validate/${encodeURIComponent(inv)}`))
+      apiFetch(`/api/invites/validate/${encodeURIComponent(inv)}`)
         .then(async response => {
           if (!response.ok) throw new Error("Invite validation failed");
           return response.json() as Promise<{ valid?: boolean }>;
@@ -103,6 +103,12 @@ export default function Auth() {
   const [loginChallengeId, setLoginChallengeId] = useState<number | null>(null);
   const [loginChallengeEmail, setLoginChallengeEmail] = useState("");
   const [loginChallengeCode, setLoginChallengeCode] = useState("");
+  // TOTP 2FA login challenge: any primary login may return HTTP 202
+  // { requiresTwoFactor: true, twoFactor: { challengeToken, expiresIn } }
+  // with no tokens; finish via POST /api/auth/2fa/login-verify
+  // { challengeToken, token } which returns the normal token payload.
+  const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
 
   // Countdown timer for magic link resend
   useEffect(() => {
@@ -143,12 +149,37 @@ export default function Auth() {
     if (url.pathname === "/auth/oauth-complete") {
       if (oauthHandled.current) return;
       oauthHandled.current = true;
+      // Preferred flow: one-time code exchanged server-side (assumed contract:
+      // POST /api/auth/oauth/exchange { code } -> { user, token, refreshToken }
+      // or a 2FA challenge). Legacy token-in-URL flow kept working below.
+      const code = url.searchParams.get("code");
       const tok = url.searchParams.get("token");
       const ref = url.searchParams.get("refreshToken");
+      // Never leave credentials sitting in the address bar / history.
+      url.searchParams.delete("code");
+      url.searchParams.delete("token");
+      url.searchParams.delete("refreshToken");
+      window.history.replaceState({}, "", url.toString());
+      if (code) {
+        apiFetch("/api/auth/oauth/exchange", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+        })
+          .then(async (r) => {
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(data?.error || "Sign-in failed. Please try again.");
+            if (beginTwoFactorIfNeeded(data)) return;
+            storeAuth(data);
+            setLocation(postLoginPath(window.location.search));
+          })
+          .catch((err: any) => toast.error(friendlyError(err?.message || "Sign-in failed. Please try again.")));
+        return;
+      }
       if (tok) {
         setStoredToken(tok);
         if (ref) setStoredRefreshToken(ref);
-        fetch(apiUrl("/api/auth/me"), { headers: { Authorization: `Bearer ${tok}` } })
+        apiFetch("/api/auth/me", { headers: { Authorization: `Bearer ${tok}` } })
           .then((r) => r.ok ? r.json() : null)
           .then((u) => {
             if (u) { setAuth(u, tok); setLocation(postLoginPath(window.location.search)); }
@@ -166,13 +197,14 @@ export default function Auth() {
       if (!token) { toast.error(t("auth.missingSignInToken", "Missing sign-in token.")); return; }
       (async () => {
         try {
-          const res = await fetch(apiUrl("/api/auth/magic-link/consume"), {
+          const res = await apiFetch("/api/auth/magic-link/consume", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ token }),
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data?.error || t("auth.invalidLink", "Invalid or expired link"));
+          if (beginTwoFactorIfNeeded(data)) return;
           storeAuth(data);
           toast.success(t("auth.signedIn", "Signed in successfully!"));
           setLocation(postLoginPath(window.location.search));
@@ -192,7 +224,7 @@ export default function Auth() {
 
     setMagicLinkLoading(true);
     try {
-      const res = await fetch(apiUrl("/api/auth/magic-link/request"), {
+      const res = await apiFetch("/api/auth/magic-link/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
@@ -227,7 +259,7 @@ export default function Auth() {
     const timeout = window.setTimeout(async () => {
       setIsCheckingEmail(true);
       try {
-        const res = await fetch(apiUrl(`/api/email/check?email=${encodeURIComponent(email)}`));
+        const res = await apiFetch(`/api/email/check?email=${encodeURIComponent(email)}`);
         const data = await res.json();
         setEmailStatus({ allowed: Boolean(data.allowed), reason: data.reason });
       } catch {
@@ -245,8 +277,20 @@ export default function Auth() {
     setAuth(data.user, data.token);
   };
 
+  /** Returns true when the response is a 2FA challenge (no tokens issued). */
+  const beginTwoFactorIfNeeded = (data: any): boolean => {
+    const challengeToken = data?.twoFactor?.challengeToken ?? data?.challengeToken;
+    if (data?.requiresTwoFactor && typeof challengeToken === "string" && challengeToken) {
+      setTwoFactorToken(challengeToken);
+      setTwoFactorCode("");
+      setPassword("");
+      return true;
+    }
+    return false;
+  };
+
   const verifyEmail = async (token: string) => {
-    const res = await fetch(apiUrl("/api/auth/verify-email"), {
+    const res = await apiFetch("/api/auth/verify-email", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token }),
@@ -265,7 +309,7 @@ export default function Auth() {
     }
     setResendVerificationLoading(true);
     try {
-      const res = await fetch(apiUrl("/api/auth/resend-verification"), {
+      const res = await apiFetch("/api/auth/resend-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
@@ -280,6 +324,50 @@ export default function Auth() {
     }
   };
 
+
+  const signInWithPasskey = async () => {
+    if (!('credentials' in navigator) || typeof window.PublicKeyCredential === 'undefined') {
+      toast.error(t("auth.passkeyNotSupported", "Passkeys are not supported on this device."));
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const optsRes = await apiFetch("/api/auth/passkey/authentication-options");
+      if (!optsRes.ok) throw new Error("Could not start passkey sign-in");
+      const { challengeId, publicKeyOptions } = await optsRes.json();
+      const b64uToBuf = (v: string) => Uint8Array.from(atob(v.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
+      const cred = (await navigator.credentials.get({
+        publicKey: { ...publicKeyOptions, challenge: b64uToBuf(publicKeyOptions.challenge) },
+      })) as any;
+      if (!cred) throw new Error("Cancelled");
+      const bufToB64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const res = await apiFetch("/api/auth/passkey/authenticate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challengeId,
+          credentialId: bufToB64u(cred.rawId),
+          authenticatorData: bufToB64u(cred.response.authenticatorData),
+          clientDataJSON: bufToB64u(cred.response.clientDataJSON),
+          signature: bufToB64u(cred.response.signature),
+          ...(cred.response.userHandle ? { userHandle: bufToB64u(cred.response.userHandle) } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (beginTwoFactorIfNeeded(data)) return;
+      if (!res.ok) throw new Error(data.error === 'passkey_reregister_required'
+        ? t("auth.passkeyReregister", "This passkey was registered before verification existed. Sign in with your password, then re-add it in Settings → Security.")
+        : (data.error || "Passkey sign-in failed"));
+      storeAuth(data);
+      toast.success(t("auth.welcomeBackToast", "Welcome back!"));
+      setLocation(postLoginPath(window.location.search));
+    } catch (err: any) {
+      toast.error(friendlyError(err?.message || "Passkey sign-in failed"));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // Prevent double-submission (race condition protection)
@@ -289,8 +377,23 @@ export default function Auth() {
 
     try {
       if (isLogin) {
+        if (twoFactorToken) {
+          const res = await apiFetch("/api/auth/2fa/login-verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ challengeToken: twoFactorToken, token: twoFactorCode }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || t("auth.twoFactorFailed", "That code didn't work. Please try again."));
+          storeAuth(data);
+          setTwoFactorToken(null);
+          setTwoFactorCode("");
+          toast.success(t("auth.welcomeBackToast", "Welcome back!"));
+          setLocation(postLoginPath(window.location.search));
+          return;
+        }
         if (loginChallengeId) {
-          const res = await fetch(apiUrl("/api/auth/login/verify-email-code"), {
+          const res = await apiFetch("/api/auth/login/verify-email-code", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ challengeId: loginChallengeId, code: loginChallengeCode }),
@@ -305,7 +408,7 @@ export default function Auth() {
           return;
         }
 
-        const res = await fetch(apiUrl("/api/auth/login"), {
+        const res = await apiFetch("/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email, password }),
@@ -317,6 +420,7 @@ export default function Auth() {
           data = { error: `Something went wrong (status ${res.status}). Please try again.` };
         }
         if (!res.ok) throw new Error(data.error || t("auth.loginFailed", "Login failed"));
+        if (beginTwoFactorIfNeeded(data)) return;
         if (data.requiresEmailCode && Number.isInteger(Number(data.challengeId)) && Number(data.challengeId) > 0) {
           setLoginChallengeId(Number(data.challengeId));
           setLoginChallengeEmail(data.email || email);
@@ -342,7 +446,7 @@ export default function Auth() {
           return;
         }
         const turnstileToken = (document.querySelector('[name="cf-turnstile-response"]') as HTMLInputElement | null)?.value ?? "";
-        const res = await fetch(apiUrl("/api/auth/register"), {
+        const res = await apiFetch("/api/auth/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -419,7 +523,7 @@ export default function Auth() {
           ))}
         </div>
         <div className="absolute inset-0 bg-gradient-to-t from-violet-950/80 via-transparent to-transparent" />
-        <div className="absolute bottom-16 left-16 max-w-lg z-10">
+        <div className="absolute bottom-16 start-16 max-w-lg z-10">
           <div className="flex items-center gap-3 mb-6">
             <div className="w-12 h-12 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center border border-white/20">
               <PenTool className="w-6 h-6 text-white" />
@@ -437,7 +541,7 @@ export default function Auth() {
 
       {/* Form Side */}
       <div className="flex-1 flex flex-col justify-center items-center p-6 sm:p-12 relative">
-        <div className="lg:hidden absolute top-8 left-8 flex items-center gap-2">
+        <div className="lg:hidden absolute top-8 start-8 flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
             <PenTool className="w-4 h-4 text-white" />
           </div>
@@ -494,11 +598,11 @@ export default function Auth() {
                       <div className="space-y-2">
                         <Label htmlFor="username">{t("auth.username", "Username")}</Label>
                         <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">@</span>
+                          <span className="absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground">@</span>
                           <Input
                             id="username" autoComplete="username" placeholder="janeausten" required
                             value={username} onChange={e => setUsername(e.target.value.replace(/[^a-z0-9_]/gi, ""))}
-                            className="rounded-xl h-12 bg-muted/30 pl-7"
+                            className="rounded-xl h-12 bg-muted/30 ps-7"
                             disabled={isLoading}
                           />
                         </div>
@@ -512,7 +616,7 @@ export default function Auth() {
                       id="email" type="email" autoComplete="email" placeholder="name@example.com" required
                       value={email} onChange={e => setEmail(e.target.value)}
                       className="rounded-xl h-12 bg-muted/30"
-                      disabled={isLoading || loginChallengeId !== null}
+                      disabled={isLoading || loginChallengeId !== null || twoFactorToken !== null}
                     />
                     {!isLogin && (isCheckingEmail || emailStatus) && (
                       <div className={`flex items-center gap-2 text-xs ${emailStatus?.allowed ? "text-emerald-600" : "text-destructive"}`} role="status" aria-live="polite">
@@ -532,7 +636,31 @@ export default function Auth() {
                     )}
                   </div>
 
-                  {loginChallengeId ? (
+                  {twoFactorToken ? (
+                    <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
+                      <div>
+                        <p className="text-sm font-semibold">{t("auth.twoFactorTitle", "Two-factor authentication")}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{t("auth.twoFactorHint", "Enter the six-digit code from your authenticator app.")}</p>
+                      </div>
+                      <Label htmlFor="two-factor-code">{t("auth.twoFactorCode", "Authenticator code")}</Label>
+                      <Input
+                        id="two-factor-code"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        pattern="[0-9]{6}"
+                        required
+                        autoFocus
+                        value={twoFactorCode}
+                        onChange={event => setTwoFactorCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                        className="h-12 rounded-xl bg-background text-center font-mono text-lg"
+                        disabled={isLoading}
+                      />
+                      <Button type="button" variant="ghost" className="w-full rounded-xl" disabled={isLoading} onClick={() => { setTwoFactorToken(null); setTwoFactorCode(""); }}>
+                        {t("auth.backToSignIn", "Back to sign in")}
+                      </Button>
+                    </div>
+                  ) : loginChallengeId ? (
                     <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
                       <div>
                         <p className="text-sm font-semibold">{t("auth.verifyItsYou", "Verify it's you")}</p>
@@ -569,13 +697,13 @@ export default function Auth() {
                         id="password" type={showPassword ? "text" : "password"} autoComplete={isLogin ? "current-password" : "new-password"} required
                         minLength={isLogin ? undefined : 8}
                         value={password} onChange={e => setPassword(e.target.value)}
-                        className="rounded-xl h-12 bg-muted/30 pr-11"
+                        className="rounded-xl h-12 bg-muted/30 pe-11"
                         disabled={isLoading}
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword(s => !s)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                         tabIndex={-1}
                         aria-label={showPassword ? "Hide password" : "Show password"}
                       >
@@ -591,13 +719,13 @@ export default function Auth() {
                         <Input
                           id="confirmPassword" type={showConfirmPassword ? "text" : "password"} autoComplete="new-password" required minLength={8}
                           value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
-                          className="rounded-xl h-12 bg-muted/30 pr-11"
+                          className="rounded-xl h-12 bg-muted/30 pe-11"
                           disabled={isLoading}
                         />
                         <button
                           type="button"
                           onClick={() => setShowConfirmPassword(s => !s)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                          className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                           tabIndex={-1}
                           aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
                         >
@@ -636,12 +764,12 @@ export default function Auth() {
 
                   <Button
                     type="submit"
-                    disabled={isLoading || (!isLogin && !termsAccepted) || (loginChallengeId !== null && loginChallengeCode.length !== 6)}
+                    disabled={isLoading || (!isLogin && !termsAccepted) || (loginChallengeId !== null && loginChallengeCode.length !== 6) || (twoFactorToken !== null && twoFactorCode.length !== 6)}
                     className="w-full h-12 rounded-xl text-base font-semibold bg-gradient-to-r from-primary to-violet-500 hover:-translate-y-0.5 shadow-lg shadow-primary/25 transition-all mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isLoading
-                      ? <><Loader2 className="w-5 h-5 animate-spin mr-2" />{isLogin ? "Signing in…" : "Creating account…"}</>
-                      : loginChallengeId ? "Verify code" : isLogin ? t("auth.login", "Sign In") : t("auth.register", "Create Account")
+                      ? <><Loader2 className="w-5 h-5 animate-spin me-2" />{isLogin ? "Signing in…" : "Creating account…"}</>
+                      : twoFactorToken ? t("auth.twoFactorVerify", "Verify code") : loginChallengeId ? "Verify code" : isLogin ? t("auth.login", "Sign In") : t("auth.register", "Create Account")
                     }
                   </Button>
 
@@ -673,7 +801,7 @@ export default function Auth() {
                         onClick={resendVerification}
                       >
                         {resendVerificationLoading
-                          ? <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                          ? <Loader2 className="w-4 h-4 animate-spin me-2" />
                           : null}
                         {t("auth.resendVerification", "Resend verification email")}
                       </Button>
@@ -759,9 +887,11 @@ export default function Auth() {
                     </a>
                   </div>}
 
-                  {isLogin && passkeyEnabled && <p className="text-[11px] text-muted-foreground text-center">
-                    {t("auth.passkeyHint", "Passkey sign-in is available in Settings → Security after you sign in once.")}
-                  </p>}
+                  {isLogin && passkeyEnabled && (
+                    <Button type="button" variant="outline" className="w-full" disabled={isLoading} onClick={signInWithPasskey}>
+                      {t("auth.signInWithPasskey", "Sign in with a passkey")}
+                    </Button>
+                  )}
                 </div>
                 </>}
               </CardContent>

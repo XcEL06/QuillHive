@@ -154,7 +154,7 @@ export default function Messages() {
 
     const markSeen = async () => {
       try {
-        await fetch(`/api/messages/conversations/${activeConvId}/seen`, {
+        await apiFetch(`/api/messages/conversations/${activeConvId}/seen`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${localStorage.getItem('auth_token') ?? ''}` },
         });
@@ -374,7 +374,7 @@ export default function Messages() {
         : 'flex h-[calc(100dvh-8rem)] min-h-0 overflow-hidden rounded-2xl border border-border/50 bg-card shadow-sm md:h-[calc(100dvh-6rem)]'}`}>
 
         {/* Sidebar List */}
-        <div className={`${activeConvId ? 'hidden' : 'flex'} min-h-0 w-full flex-col border-r border-border/50 bg-muted/10 md:w-80`}>
+        <div className={`${activeConvId ? 'hidden md:flex' : 'flex'} min-h-0 w-full flex-col border-e border-border/50 bg-muted/10 md:w-80 md:shrink-0`}>
           <div className="p-4 border-b border-border/50">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold font-serif">{t('messages.title')}</h2>
@@ -389,8 +389,8 @@ export default function Messages() {
               </Button>
             </div>
             <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input placeholder={t('messages.searchPlaceholder')} className="pl-9 bg-background rounded-xl border-border/60" />
+              <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input placeholder={t('messages.searchPlaceholder')} className="ps-9 bg-background rounded-xl border-border/60" />
             </div>
             <div className="mt-3 flex gap-1" role="tablist" aria-label={t('messages.folder', 'Message folder')}>
               {(['inbox', 'requests'] as const).map((folder) => (
@@ -402,7 +402,7 @@ export default function Messages() {
                   onClick={() => setConversationFolder(folder)}
                   className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${conversationFolder === folder ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                 >
-                  {folder === 'inbox' ? t('messages.inbox', 'Inbox') : <>{t('messages.requests', 'Requests')}{messageRequests.length > 0 && <span className="ml-1.5">{messageRequests.length}</span>}</>}
+                  {folder === 'inbox' ? t('messages.inbox', 'Inbox') : <>{t('messages.requests', 'Requests')}{messageRequests.length > 0 && <span className="ms-1.5">{messageRequests.length}</span>}</>}
                 </button>
               ))}
             </div>
@@ -481,7 +481,7 @@ export default function Messages() {
                 <p className="font-medium text-sm">{t('messages.noConversations', 'No conversations yet')}</p>
                 <p className="text-xs mt-1">{t('messages.startFirstConversation', 'Start a conversation with a creator you follow')}</p>
                 <Button size="sm" className="mt-4 rounded-xl" onClick={() => setIsNewConvOpen(true)}>
-                  <PenSquare className="w-3.5 h-3.5 mr-1.5" />
+                  <PenSquare className="w-3.5 h-3.5 me-1.5" />
                   {t('messages.newConversation', 'New Conversation')}
                 </Button>
               </div>
@@ -507,7 +507,7 @@ export default function Messages() {
                   }}
                   role="button"
                   tabIndex={0}
-                  className={`w-full text-left p-4 flex items-center gap-3 hover:bg-muted/50 transition-colors border-b border-border/30 ${isActive ? 'bg-muted/80 border-l-4 border-l-primary' : 'border-l-4 border-l-transparent'}`}
+                  className={`w-full text-start p-4 flex items-center gap-3 hover:bg-muted/50 transition-colors border-b border-border/30 ${isActive ? 'bg-muted/80 border-s-4 border-l-primary' : 'border-s-4 border-l-transparent'}`}
                 >
                   {conv.isGroup ? (
                     <Avatar className="w-12 h-12 border border-border/50">
@@ -536,7 +536,7 @@ export default function Messages() {
                         </Link>
                       )}
                       {conv.lastMessage && (
-                        <span className="text-[10px] text-muted-foreground whitespace-nowrap ml-2">
+                        <span className="text-[10px] text-muted-foreground whitespace-nowrap ms-2">
                           <Timestamp value={conv.lastMessage.createdAt} />
                         </span>
                       )}
@@ -576,7 +576,7 @@ export default function Messages() {
                   type="button"
                   aria-label={t('messages.backToConversations', 'Back to conversations')}
                   title={t('messages.backToConversations', 'Back to conversations')}
-                  className="rounded-full p-2 -ml-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="rounded-full p-2 -ms-2 text-muted-foreground md:hidden hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => {
                     setActiveConvId(null);
                     setLocalMessages([]);
@@ -618,7 +618,7 @@ export default function Messages() {
                   )}
                 </div>
                 {(isOutgoingRequest || isClosedOutgoingRequest) && (
-                  <p className="min-w-0 basis-full text-xs text-muted-foreground sm:ml-auto sm:basis-auto sm:text-right">
+                  <p className="min-w-0 basis-full text-xs text-muted-foreground sm:ms-auto sm:basis-auto sm:text-end">
                     {isOutgoingRequest ? 'Your message request is awaiting acceptance.' : 'This conversation is unavailable.'}
                   </p>
                 )}
@@ -650,17 +650,17 @@ export default function Messages() {
                     const showSeenLabel = isMine && msg.id === latestSeenMessage?.id && !!messageSeenAt;
 
                     return (
-                      <div key={msg.id} className={`flex max-w-[88%] ${isMine ? 'ml-auto justify-end' : 'mr-auto justify-start'}`}>
+                      <div key={msg.id} className={`flex max-w-[88%] ${isMine ? 'ms-auto justify-end' : 'me-auto justify-start'}`}>
                         {!isMine && sender && (
                           sender.username ? (
-                            <Link href={`/profile/${sender.username}`} className="shrink-0 mr-2 self-end rounded-full focus-visible:ring-2 focus-visible:ring-ring">
+                            <Link href={`/profile/${sender.username}`} className="shrink-0 me-2 self-end rounded-full focus-visible:ring-2 focus-visible:ring-ring">
                               <Avatar className="w-7 h-7 border border-border/50">
                                 <AvatarImage src={sender.avatarUrl || ''} />
                                 <AvatarFallback className="text-[10px]">{sender.displayName?.substring(0, 2)}</AvatarFallback>
                               </Avatar>
                             </Link>
                           ) : (
-                            <Avatar className="w-7 h-7 border border-border/50 shrink-0 mr-2 self-end">
+                            <Avatar className="w-7 h-7 border border-border/50 shrink-0 me-2 self-end">
                               <AvatarImage src={sender.avatarUrl || ''} />
                               <AvatarFallback className="text-[10px]">{sender.displayName?.substring(0, 2)}</AvatarFallback>
                             </Avatar>
@@ -688,17 +688,17 @@ export default function Messages() {
                             )}
                           </div>
                           {showSeenLabel && messageSeenAt && (
-                            <div className="mt-1 text-[10px] text-primary-foreground/80 text-right">
+                            <div className="mt-1 text-[10px] text-primary-foreground/80 text-end">
                               {t('messages.seen', 'Seen')} <Timestamp value={messageSeenAt} />
                             </div>
                           )}
-                          {!isMine && <ReportDialog targetType="message" targetId={msg.id} label={t('messages.report', 'Report')} className="mt-1 h-5 px-1 text-[9px]" />}
+                          {!isMine && <ReportDialog targetType="message" targetId={msg.id} label={t('messages.report', 'Report')} className="mt-1 h-5 px-1 text-[10px]" />}
                         </div>
                       </div>
                     );
                   })}
                   {typingUsers.size > 0 && (
-                    <div className="flex justify-start mr-auto">
+                    <div className="flex justify-start me-auto">
                       <div className="bg-muted/60 border border-border/50 rounded-2xl rounded-tl-sm px-4 py-3">
                         <div className="flex gap-1 items-center h-3">
                           <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground animate-bounce [animation-delay:0ms]" />

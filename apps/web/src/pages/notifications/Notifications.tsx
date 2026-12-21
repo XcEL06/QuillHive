@@ -92,7 +92,7 @@ export default function Notifications() {
   };
 
   const getIcon = (type: string) => {
-    const cls = 'p-1.5 text-white rounded-full absolute -bottom-1 -right-1 ring-2 ring-background';
+    const cls = 'p-1.5 text-white rounded-full absolute -bottom-1 -end-1 ring-2 ring-background';
     switch (type) {
       case 'like': return <div className={`${cls} bg-rose-500`}><Heart className="w-3 h-3 fill-current" /></div>;
       case 'comment': return <div className={`${cls} bg-blue-500`}><MessageCircle className="w-3 h-3 fill-current" /></div>;
@@ -157,7 +157,7 @@ export default function Notifications() {
               disabled={isMarkingAllRead}
               className="max-w-full whitespace-normal text-primary hover:text-primary/80 hover:bg-primary/10"
             >
-              <CheckCheck className="w-4 h-4 mr-2" /> {t('notifications.markAllRead')}
+              <CheckCheck className="w-4 h-4 me-2" /> {t('notifications.markAllRead')}
             </Button>
           )}
         </div>
@@ -193,7 +193,7 @@ export default function Notifications() {
               className={clsx(
                 'flex items-start gap-3 p-3 sm:gap-4 sm:p-5 hover:bg-muted/50 transition-colors group',
                 !notif.isRead && 'bg-primary/5',
-                notif.type === 'official_notice' && 'border-l-4 border-l-amber-500 bg-amber-50/60 ring-1 ring-inset ring-amber-500/15 dark:bg-amber-950/20',
+                notif.type === 'official_notice' && 'border-s-4 border-l-amber-500 bg-amber-50/60 ring-1 ring-inset ring-amber-500/15 dark:bg-amber-950/20',
                 notif.type === 'official_notice' && String(notif.id) === requestedNoticeId && 'outline outline-2 outline-offset-2 outline-amber-500'
               )}
             >

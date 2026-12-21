@@ -69,7 +69,7 @@ export function OriginalityPanel({ postId }: { postId: number }) {
       <div className="flex items-center gap-2 font-medium text-sm">
         <Icon className="w-4 h-4" />
         <span>{label}</span>
-        <span className="ml-2 text-[11px] opacity-80">Top text overlap {((data.topSimilarity ?? 1 - data.score) * 100).toFixed(0)}%</span>
+        <span className="ms-2 text-[11px] opacity-80">Top text overlap {((data.topSimilarity ?? 1 - data.score) * 100).toFixed(0)}%</span>
       </div>
       <p className="mt-2 text-xs opacity-80">
         {data.interpretation || "This compares phrases with indexed published posts; overlap can come from quotations, common phrases, or shared sources."}

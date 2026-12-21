@@ -87,7 +87,7 @@ export function SponsoredAdCard({ ad }: { ad: SponsoredAd }) {
       {ad.mediaUrl && (
         <img
           src={mediaUrl(ad.mediaUrl)}
-          alt=""
+          alt={ad.headline || "Sponsored image"}
           className="mt-3 max-h-80 w-full rounded-lg object-cover"
           loading="lazy"
         />

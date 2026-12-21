@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { getInitials } from "@/lib/utils";
-import { getStoredToken } from "@/lib/api";
+import { getStoredToken, apiFetch } from "@/lib/api";
 
 interface LibraryEntryCard {
   id: number;
@@ -121,7 +121,7 @@ export default function Library() {
     if (opts.q) params.set("q", opts.q);
 
     const token = getStoredToken();
-    const res = await fetch(`/api/library?${params.toString()}`, {
+    const res = await apiFetch(`/api/library?${params.toString()}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     }).catch(() => null);
 
@@ -171,9 +171,9 @@ export default function Library() {
           <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
             <form onSubmit={handleSearch} className="flex gap-2 flex-1 max-w-md">
               <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
-                  className="pl-9"
+                  className="ps-9"
                   placeholder="Search the library..."
                   value={searchInput}
                   onChange={e => setSearchInput(e.target.value)}

@@ -216,7 +216,7 @@ export default function PollNew() {
             disabled={!canPublish || publishing}
             className="rounded-xl flex-1 bg-blue-600 hover:bg-blue-700 text-white"
           >
-            {publishing ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Publishing...</> : 'Publish Poll'}
+            {publishing ? <><Loader2 className="w-4 h-4 animate-spin me-2" />Publishing...</> : 'Publish Poll'}
           </Button>
         </div>
       </div>

@@ -151,8 +151,8 @@ function GroupPoll({ groupId, postId, poll }: { groupId: number; postId: number;
     {poll.options.map((option, index) => {
       const count = poll.voteCounts[index] ?? 0;
       const percentage = totalVotes ? Math.round(count / totalVotes * 100) : 0;
-      return <button key={`${index}-${option}`} type="button" disabled={ended || isVoting} onClick={() => toggleChoice(index)} className={`relative flex min-h-10 w-full items-center justify-between overflow-hidden rounded-md border px-3 text-left text-sm ${choices.includes(index) ? 'border-primary' : 'border-border'}`}>
-        <span className="absolute inset-y-0 left-0 bg-primary/10" style={{ width: `${percentage}%` }} />
+      return <button key={`${index}-${option}`} type="button" disabled={ended || isVoting} onClick={() => toggleChoice(index)} className={`relative flex min-h-10 w-full items-center justify-between overflow-hidden rounded-md border px-3 text-start text-sm ${choices.includes(index) ? 'border-primary' : 'border-border'}`}>
+        <span className="absolute inset-y-0 start-0 bg-primary/10" style={{ width: `${percentage}%` }} />
         <span className="relative min-w-0 truncate">{option}</span>
         <span className="relative shrink-0 text-xs text-muted-foreground">{percentage}% · {count}</span>
       </button>;
@@ -313,7 +313,7 @@ function GroupQuestion({ groupId, postId, question, canChooseAnswer }: {
       {canChooseAnswer && !question.isAnswered && <Button type="button" variant="ghost" size="sm" onClick={() => void loadAnswers()}>Choose best answer</Button>}
     </div>
     {isOpen && <div className="space-y-2 rounded-lg border border-border p-3">
-      {answers.length === 0 ? <p className="text-xs text-muted-foreground">No answers yet.</p> : [...answers].sort((a, b) => Number(b.id === question.bestAnswerId) - Number(a.id === question.bestAnswerId)).map(answer => <div key={answer.id} className={`flex items-start justify-between gap-3 border-b border-border/60 pb-2 last:border-0 last:pb-0 ${answer.id === question.bestAnswerId ? 'rounded-md border-l-2 border-emerald-600 bg-emerald-600/5 pl-3' : ''}`}>
+      {answers.length === 0 ? <p className="text-xs text-muted-foreground">No answers yet.</p> : [...answers].sort((a, b) => Number(b.id === question.bestAnswerId) - Number(a.id === question.bestAnswerId)).map(answer => <div key={answer.id} className={`flex items-start justify-between gap-3 border-b border-border/60 pb-2 last:border-0 last:pb-0 ${answer.id === question.bestAnswerId ? 'rounded-md border-s-2 border-emerald-600 bg-emerald-600/5 ps-3' : ''}`}>
         <div className="min-w-0 space-y-1"><p className="text-sm">{answer.content}</p>{answer.id === question.bestAnswerId && <Badge className="border-emerald-600/30 bg-emerald-600/10 text-emerald-700 dark:text-emerald-300">Best answer</Badge>}</div>
         {canChooseAnswer && !question.isAnswered && <Button type="button" size="sm" variant="outline" onClick={() => void selectAnswer(answer.id)}>Best answer</Button>}
       </div>)}
@@ -539,7 +539,7 @@ function GroupDetail({ id }: { id: number }) {
   const removePost = async (postId: number) => {
     if (!token) return;
     if (!window.confirm('Permanently delete this group post? This cannot be undone.')) return;
-    const res = await fetch(`/api/groups/${id}/posts/${postId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    const res = await apiFetch(`/api/groups/${id}/posts/${postId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
     if (res.ok) {
       toast({ title: 'Post removed' });
       void queryClient.invalidateQueries({ queryKey: ['/api/groups', id, 'posts'] });
@@ -824,7 +824,7 @@ function GroupDetail({ id }: { id: number }) {
       <div className="mx-auto max-w-xl px-4 py-20 text-center">
         <h1 className="font-serif text-2xl font-bold">{group.name}</h1>
         <p className="mt-2 text-sm text-muted-foreground">This group is invite-only. Sign in with an account that has an invitation to continue.</p>
-        <Link href="/login"><Button className="mt-5">Sign in</Button></Link>
+        <Button asChild className="mt-5"><Link href="/login">Sign in</Link></Button>
       </div>
     </AppLayout>;
   }
@@ -856,7 +856,7 @@ function GroupDetail({ id }: { id: number }) {
   }
 
   const renderGroupPost = (post: any) => <div key={post.id} className="relative">
-    {post.groupDetails?.type === 'opportunity_reshare' && <div className="mb-3 rounded-r-lg border-l-4 border-primary bg-primary/5 px-4 py-3">
+    {post.groupDetails?.type === 'opportunity_reshare' && <div className="mb-3 rounded-e-lg border-s-4 border-primary bg-primary/5 px-4 py-3">
       <div className="flex items-center gap-2 text-xs font-semibold text-primary"><Share2 className="h-3.5 w-3.5" />Opportunity reshared</div>
       <p className="mt-1 font-medium">{post.groupDetails?.opportunitySnapshot?.title}</p>
       {post.groupDetails?.opportunitySnapshot?.budget != null && <p className="mt-1 text-xs text-muted-foreground">Budget {post.groupDetails.opportunitySnapshot.budget}</p>}
@@ -917,12 +917,12 @@ function GroupDetail({ id }: { id: number }) {
 
         <div className="relative aspect-[16/5] w-full">
           <div className="absolute inset-0 overflow-hidden rounded-xl bg-muted">
-            {(groupView.coverImage || group.coverUrl) ? <img src={groupView.coverImage || group.coverUrl || ''} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center bg-primary/10 text-6xl font-serif font-bold text-primary/35">{group.name[0]}</div>}
+            {(groupView.coverImage || group.coverUrl) ? <img src={groupView.coverImage || group.coverUrl || ''} alt={`${group.name} cover`} className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center bg-primary/10 text-6xl font-serif font-bold text-primary/35">{group.name[0]}</div>}
             <div className="absolute inset-0 bg-gradient-to-t from-black/35 to-transparent" />
-            {groupView.isPromoted && <Badge variant="secondary" className="absolute right-3 top-3">{t('groups.featuredCommunity', 'Featured community')}</Badge>}
+            {groupView.isPromoted && <Badge variant="secondary" className="absolute end-3 top-3">{t('groups.featuredCommunity', 'Featured community')}</Badge>}
           </div>
-          <div className="absolute -bottom-8 left-4 z-10 flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl border-4 border-background bg-primary/10 text-3xl font-serif font-bold text-primary shadow-sm">
-            {(groupView.iconImage || group.avatarUrl) ? <img src={groupView.iconImage || group.avatarUrl || ''} alt="" className="h-full w-full object-cover" /> : group.name[0]}
+          <div className="absolute -bottom-8 start-4 z-10 flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl border-4 border-background bg-primary/10 text-3xl font-serif font-bold text-primary shadow-sm">
+            {(groupView.iconImage || group.avatarUrl) ? <img src={groupView.iconImage || group.avatarUrl || ''} alt={`${group.name} icon`} className="h-full w-full object-cover" /> : group.name[0]}
           </div>
         </div>
 
@@ -946,17 +946,17 @@ function GroupDetail({ id }: { id: number }) {
               ? <Button size="sm" variant="outline" disabled className="h-8 shrink-0 px-3"><span className="sm:hidden">{t('groups.pending', 'Pending')}</span><span className="hidden sm:inline">{t('groups.requestPending', 'Request pending')}</span></Button>
               : groupView.privacy === 'private' || groupView.type === 'secret'
                 ? inviteCode ? <Button size="sm" onClick={() => void acceptGroupInvite(inviteCode)} className="h-8 shrink-0 px-3">{t('groups.acceptInvite', 'Accept invite')}</Button> : <Badge variant="outline" className="flex h-8 shrink-0 items-center">{t('groups.inviteOnly', 'Invite-only')}</Badge>
-                : !user ? <Link href="/login"><Button size="sm" className="h-8 shrink-0 px-3"><span className="sm:hidden">{t('groups.joinShort', 'Join')}</span><span className="hidden sm:inline">{groupView.privacy === 'public' ? t('groups.requestToJoin', 'Request to join') : t('groups.join', 'Join group')}</span></Button></Link>
+                : !user ? <Button asChild size="sm" className="h-8 shrink-0 px-3"><Link href="/login"><span className="sm:hidden">{t('groups.joinShort', 'Join')}</span><span className="hidden sm:inline">{groupView.privacy === 'public' ? t('groups.requestToJoin', 'Request to join') : t('groups.join', 'Join group')}</span></Link></Button>
                 : <Button size="sm" onClick={() => toggleJoin({ id })} disabled={isJoining} className="h-8 shrink-0 px-3">{isJoining ? <Loader2 className="h-4 w-4 animate-spin" /> : <><span className="sm:hidden">{t('groups.joinShort', 'Join')}</span><span className="hidden sm:inline">{groupView.privacy === 'public' ? t('groups.requestToJoin', 'Request to join') : t('groups.join', 'Join group')}</span></>}</Button>)}
             {group.isMember && <Button variant="outline" size="sm" aria-label={t('groups.inviteMembers', 'Invite members')} onClick={() => setInviteOpen(true)} className="h-8 shrink-0 gap-1.5 px-2.5"><UserPlus className="h-4 w-4" /><span>{t('groups.invite', 'Invite')}</span></Button>}
             <Button variant="outline" size="sm" aria-label={t('groups.shareGroup', 'Share group')} title={t('groups.shareGroup', 'Share group')} onClick={() => void shareGroup()} className="h-8 w-8 shrink-0 gap-1.5 px-0 sm:w-auto sm:px-2.5"><Share2 className="h-4 w-4" /><span className="hidden sm:inline">{t('common.share', 'Share')}</span></Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label={t('groups.moreActions', 'More group actions')} title={t('groups.moreActions', 'More group actions')} className="h-8 w-8 shrink-0"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-              {(myRole === 'owner' || myRole === 'admin' || user?.role === 'super_admin') && <DropdownMenuItem onSelect={() => setActiveTab('settings')}><Settings className="mr-2 h-4 w-4" />{t('groups.groupSettings', 'Group settings')}</DropdownMenuItem>}
-              {myRole === 'moderator' && <DropdownMenuItem onSelect={() => setActiveTab('pending')}><Settings className="mr-2 h-4 w-4" />{t('groups.moderationTools', 'Moderation tools')}</DropdownMenuItem>}
-              {group.isMember && <DropdownMenuItem onSelect={() => toggleJoin({ id })}><LogOut className="mr-2 h-4 w-4" />{t('groups.leaveCommunity', 'Leave community')}</DropdownMenuItem>}
-              {myRole === 'owner' && <DropdownMenuItem onSelect={() => setLifecycleAction('delete')} className="text-destructive focus:text-destructive"><Trash2 className="mr-2 h-4 w-4" />{t('groups.deleteGroup', 'Delete group')}</DropdownMenuItem>}
+              {(myRole === 'owner' || myRole === 'admin' || user?.role === 'super_admin') && <DropdownMenuItem onSelect={() => setActiveTab('settings')}><Settings className="me-2 h-4 w-4" />{t('groups.groupSettings', 'Group settings')}</DropdownMenuItem>}
+              {myRole === 'moderator' && <DropdownMenuItem onSelect={() => setActiveTab('pending')}><Settings className="me-2 h-4 w-4" />{t('groups.moderationTools', 'Moderation tools')}</DropdownMenuItem>}
+              {group.isMember && <DropdownMenuItem onSelect={() => toggleJoin({ id })}><LogOut className="me-2 h-4 w-4" />{t('groups.leaveCommunity', 'Leave community')}</DropdownMenuItem>}
+              {myRole === 'owner' && <DropdownMenuItem onSelect={() => setLifecycleAction('delete')} className="text-destructive focus:text-destructive"><Trash2 className="me-2 h-4 w-4" />{t('groups.deleteGroup', 'Delete group')}</DropdownMenuItem>}
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => setReportOpen(true)}>{t('groups.reportCommunity', 'Report community')}</DropdownMenuItem>
               </DropdownMenuContent>
@@ -1027,7 +1027,7 @@ function GroupDetail({ id }: { id: number }) {
               {activeTab === 'feed' && featuredAnnouncements.length > 0 && <section aria-label="Featured announcements" className="mb-5 border-y border-amber-500/40 bg-amber-500/5 py-3">
                 <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase text-amber-700 dark:text-amber-300"><Megaphone className="h-4 w-4" />Featured</div>
                 <div className="flex gap-3 overflow-x-auto pb-1">
-                  {featuredAnnouncements.map(post => <button key={post.id} type="button" onClick={() => setActiveTab('announcements')} className="min-w-56 max-w-72 flex-1 border-l-2 border-amber-500 px-3 py-1 text-left hover:bg-amber-500/5">
+                  {featuredAnnouncements.map(post => <button key={post.id} type="button" onClick={() => setActiveTab('announcements')} className="min-w-56 max-w-72 flex-1 border-s-2 border-amber-500 px-3 py-1 text-start hover:bg-amber-500/5">
                     <span className="line-clamp-1 text-sm font-semibold">{post.title || 'Group announcement'}</span>
                     <span className="mt-1 line-clamp-2 text-xs text-muted-foreground">{post.excerpt || 'Read the latest from your group admins.'}</span>
                   </button>)}
@@ -1037,7 +1037,7 @@ function GroupDetail({ id }: { id: number }) {
               {activeTab === 'feed' && <PinnedPosts groupId={id} myRole={myRole ?? null} refreshKey={pinnedRefreshKey} />}
 
               {activeTab === 'feed' && group.isMember && <section className="mb-5 space-y-3 rounded-lg border border-border/70 bg-card p-3 sm:p-4">
-                {!isComposerExpanded ? <button type="button" onClick={() => setIsComposerExpanded(true)} className="flex min-h-11 w-full items-center rounded-md bg-muted/60 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                {!isComposerExpanded ? <button type="button" onClick={() => setIsComposerExpanded(true)} className="flex min-h-11 w-full items-center rounded-md bg-muted/60 px-3 text-start text-sm text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   {t('groups.writeSomething', 'Write something…')}
                 </button> : <>
                 <div className="flex items-center justify-between gap-3">
@@ -1055,8 +1055,8 @@ function GroupDetail({ id }: { id: number }) {
                     {richEditor}
                     <input ref={groupImageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={event => void uploadPostImages(event.target.files)} />
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button type="button" variant="outline" size="sm" disabled={isUploadingImages || postAttachments.length >= 4} onClick={() => groupImageInputRef.current?.click()}><ImagePlus className="mr-2 h-4 w-4" />{isUploadingImages ? 'Uploading...' : `Images ${postAttachments.length}/4`}</Button>
-                      {postAttachments.map((image, index) => <div key={image.url} className="relative h-12 w-12 overflow-hidden rounded-md border border-border"><img src={mediaUrl(image.url)} alt={image.filename} className="h-full w-full object-cover" /><button type="button" aria-label="Remove image" onClick={() => setPostAttachments(items => items.filter((_, itemIndex) => itemIndex !== index))} className="absolute right-0 top-0 bg-background/90 px-1 text-xs">×</button></div>)}
+                      <Button type="button" variant="outline" size="sm" disabled={isUploadingImages || postAttachments.length >= 4} onClick={() => groupImageInputRef.current?.click()}><ImagePlus className="me-2 h-4 w-4" />{isUploadingImages ? 'Uploading...' : `Images ${postAttachments.length}/4`}</Button>
+                      {postAttachments.map((image, index) => <div key={image.url} className="relative h-12 w-12 overflow-hidden rounded-md border border-border"><img src={mediaUrl(image.url)} alt={image.filename} className="h-full w-full object-cover" /><button type="button" aria-label="Remove image" onClick={() => setPostAttachments(items => items.filter((_, itemIndex) => itemIndex !== index))} className="absolute end-0 top-0 bg-background/90 px-1 text-xs">×</button></div>)}
                     </div>
                   </TabsContent>
                   <TabsContent value="poll" className="mt-3 space-y-3">
@@ -1091,7 +1091,7 @@ function GroupDetail({ id }: { id: number }) {
                     <Link href={`/u/${encodeURIComponent(request.username)}`} aria-label={`View ${request.displayName || request.username}'s profile`} className="shrink-0"><Avatar className="h-10 w-10"><AvatarImage src={request.avatarUrl ?? undefined} /><AvatarFallback>{(request.displayName || request.username).slice(0, 1).toUpperCase()}</AvatarFallback></Avatar></Link>
                     <div className="min-w-0"><Link href={`/u/${encodeURIComponent(request.username)}`} className="block truncate text-sm font-semibold hover:underline">{request.displayName || request.username}</Link><p className="truncate text-xs text-muted-foreground"><Link href={`/u/${encodeURIComponent(request.username)}`} className="hover:underline">@{request.username}</Link> · requested <Timestamp value={request.createdAt} mode="date" /></p>{request.trustScore != null && <p className="mt-0.5 text-xs text-muted-foreground">Trust score {request.trustScore}</p>}{request.reviewReason && request.reviewReason !== 'member_request' && <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">Manual review: platform reputation is {request.reviewReason.replace('reputation_', '').replace(/_/g, ' ')}.</p>}</div>
                   </div>
-                  <div className="flex gap-2"><Button size="sm" onClick={() => void reviewJoinRequest(request.id, 'approve')}><Check className="mr-1.5 h-4 w-4" />Approve</Button><Button size="sm" variant="outline" onClick={() => void reviewJoinRequest(request.id, 'deny')}><X className="mr-1.5 h-4 w-4" />Deny</Button></div>
+                  <div className="flex gap-2"><Button size="sm" onClick={() => void reviewJoinRequest(request.id, 'approve')}><Check className="me-1.5 h-4 w-4" />Approve</Button><Button size="sm" variant="outline" onClick={() => void reviewJoinRequest(request.id, 'deny')}><X className="me-1.5 h-4 w-4" />Deny</Button></div>
                 </article>)}
               </div> : activeTab === 'archived-posts' && archivedError ? <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-center text-sm text-destructive" role="alert">{archivedError}</div> : activeTab === 'archived-posts' && archivedLoading ? <div className="space-y-4">{Array.from({ length: 3 }, (_, index) => <Skeleton key={index} className="h-44 rounded-xl" />)}</div> : activeTab === 'reports' ? <div className="divide-y divide-border border-y">
                 {moderationReports.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No reports need group review.</p> : moderationReports.map(report => <article key={report.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
@@ -1102,7 +1102,7 @@ function GroupDetail({ id }: { id: number }) {
                 {visiblePosts.length === 0 ? <div className="flex min-h-64 flex-col items-center justify-center border-y border-dashed border-border px-6 text-center">
                   <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 text-primary"><EmptyIcon className="h-7 w-7" /></div>
                   <h3 className="font-semibold">{emptyStates[activeTab]?.title}</h3><p className="mt-1 max-w-sm text-sm text-muted-foreground">{emptyStates[activeTab]?.body}</p>
-                </div> : activeTab === 'announcements' ? <div className="space-y-5 border-l border-amber-500/40 pl-4">{visiblePosts.map(renderGroupPost)}</div> : <div className="space-y-5">{visiblePosts.map(renderGroupPost)}</div>}
+                </div> : activeTab === 'announcements' ? <div className="space-y-5 border-s border-amber-500/40 ps-4">{visiblePosts.map(renderGroupPost)}</div> : <div className="space-y-5">{visiblePosts.map(renderGroupPost)}</div>}
                 {hasMorePosts && activeTab !== 'pending' && <div className="flex justify-center pt-2"><Button type="button" variant="outline" size="sm" disabled={postsLoading} onClick={() => setPostsPage(page => page + 1)}>{postsLoading ? 'Loading...' : 'Load more posts'}</Button></div>}
                 {postsError && loadedPosts.length > 0 && <div className="text-center"><Button type="button" size="sm" variant="outline" onClick={() => void refetchPosts()}>Could not load more posts · Retry</Button></div>}
               </>}
@@ -1117,7 +1117,7 @@ function GroupDetail({ id }: { id: number }) {
               {groupView.tags?.length ? <div className="flex flex-wrap gap-1">{groupView.tags.map(tag => <Badge variant="secondary" key={tag} className="text-[10px]">{tag}</Badge>)}</div> : null}
               <details className="group border-t border-border/60 pt-3">
                 <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium">Community rules <span className="text-muted-foreground group-open:rotate-180">⌄</span></summary>
-                {(groupView.rules?.length ?? 0) > 0 ? <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">{groupView.rules?.map((rule, index) => <li key={`${index}-${rule}`}>{rule}</li>)}</ol> : <p className="mt-2 text-xs text-muted-foreground">No rules have been added.</p>}
+                {(groupView.rules?.length ?? 0) > 0 ? <ol className="mt-2 list-decimal space-y-1 ps-5 text-xs leading-relaxed text-muted-foreground">{groupView.rules?.map((rule, index) => <li key={`${index}-${rule}`}>{rule}</li>)}</ol> : <p className="mt-2 text-xs text-muted-foreground">No rules have been added.</p>}
               </details>
             </section>
 
@@ -1126,17 +1126,17 @@ function GroupDetail({ id }: { id: number }) {
             <section className="space-y-3 border-b border-border/70 pb-4">
               <div className="flex items-center justify-between"><h2 className="text-sm font-semibold">Members</h2>{onlineCount > 0 && (groupView.type === 'public' || groupView.type == null || group.isMember) && <span className="text-xs text-muted-foreground">{onlineCount} online now</span>}</div>
               <div className="flex items-center">
-                {membersPreview.slice(0, 6).map((member, index) => <Link key={member.userId} href={`/u/${encodeURIComponent(member.username)}`} aria-label={`View ${member.displayName || member.username}'s profile`} className={`rounded-full border-2 border-background ${index ? '-ml-2' : ''}`}>
+                {membersPreview.slice(0, 6).map((member, index) => <Link key={member.userId} href={`/u/${encodeURIComponent(member.username)}`} aria-label={`View ${member.displayName || member.username}'s profile`} className={`rounded-full border-2 border-background ${index ? '-ms-2' : ''}`}>
                   <Avatar className="h-8 w-8"><AvatarImage src={member.avatarUrl ?? undefined} /><AvatarFallback className="text-[10px]">{(member.displayName || member.username).slice(0, 1).toUpperCase()}</AvatarFallback></Avatar>
                 </Link>)}
                 {membersPreview.length === 0 && <span className="text-xs text-muted-foreground">Members will appear here.</span>}
               </div>
-              <Link href={`/g/${groupView.slug || id}/members`}><Button variant="ghost" size="sm" className="px-0">View all members</Button></Link>
+              <Button asChild variant="ghost" size="sm" className="px-0"><Link href={`/g/${groupView.slug || id}/members`}>View all members</Link></Button>
             </section>
 
             <section className="space-y-2 border-b border-border/70 pb-4">
               <h2 className="text-sm font-semibold">Opportunity reshares</h2>
-              {allGroupPosts.filter(post => post.groupDetails?.type === 'opportunity_reshare').slice(0, 3).map(post => <div key={post.id} className="border-l-2 border-primary/50 py-1 pl-3">
+              {allGroupPosts.filter(post => post.groupDetails?.type === 'opportunity_reshare').slice(0, 3).map(post => <div key={post.id} className="border-s-2 border-primary/50 py-1 ps-3">
                 <p className="line-clamp-2 text-sm font-medium">{post.groupDetails.opportunitySnapshot?.title}</p>
                 {post.groupDetails.opportunitySnapshot?.budget != null && <p className="text-xs text-muted-foreground">Budget {post.groupDetails.opportunitySnapshot.budget}</p>}
               </div>)}
@@ -1153,7 +1153,7 @@ function GroupDetail({ id }: { id: number }) {
         <DialogContent className="sm:max-w-md"><DialogHeader><DialogTitle>Mention a member</DialogTitle></DialogHeader>
           <Input autoFocus value={mentionQuery} onChange={event => void searchMentionCandidates(event.target.value)} placeholder="Search by name or username" />
           <div className="max-h-64 space-y-1 overflow-y-auto">
-            {mentionCandidates.map(candidate => <button key={candidate.id} type="button" onClick={() => insertMention(candidate)} className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-muted/60"><Avatar className="h-8 w-8"><AvatarImage src={candidate.avatarUrl ?? undefined} /><AvatarFallback>{(candidate.displayName || candidate.username).slice(0, 1)}</AvatarFallback></Avatar><span className="min-w-0"><span className="block truncate text-sm font-medium">{candidate.displayName}</span><span className="block truncate text-xs text-muted-foreground">@{candidate.username}</span></span></button>)}
+            {mentionCandidates.map(candidate => <button key={candidate.id} type="button" onClick={() => insertMention(candidate)} className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-start hover:bg-muted/60"><Avatar className="h-8 w-8"><AvatarImage src={candidate.avatarUrl ?? undefined} /><AvatarFallback>{(candidate.displayName || candidate.username).slice(0, 1)}</AvatarFallback></Avatar><span className="min-w-0"><span className="block truncate text-sm font-medium">{candidate.displayName}</span><span className="block truncate text-xs text-muted-foreground">@{candidate.username}</span></span></button>)}
             {mentionQuery.trim() && mentionCandidates.length === 0 && <p className="py-5 text-center text-sm text-muted-foreground">No members found.</p>}
           </div>
         </DialogContent>
@@ -1166,7 +1166,7 @@ function GroupDetail({ id }: { id: number }) {
               {inviteUsers.map(candidate => <div key={candidate.id} className="flex items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-muted/60"><div className="min-w-0"><Link href={`/u/${encodeURIComponent(candidate.username)}`} className="block truncate text-sm font-medium hover:underline">{candidate.displayName || candidate.username}</Link><Link href={`/u/${encodeURIComponent(candidate.username)}`} className="block truncate text-xs text-muted-foreground hover:underline">@{candidate.username}</Link></div><Button size="sm" disabled={isInviting} onClick={() => void inviteMember(candidate.id)}>Invite</Button></div>)}
               {inviteSearch.trim().length >= 2 && inviteUsers.length === 0 && <p className="py-5 text-center text-sm text-muted-foreground">No matching members.</p>}
             </div>
-            {groupView.privacy === 'private' && <div className="border-t border-border pt-3"><p className="mb-2 text-sm text-muted-foreground">Or create a single-use invite link that expires in seven days.</p><Button variant="outline" size="sm" onClick={() => void createGroupInvite()}><Copy className="mr-2 h-4 w-4" />Create invite link</Button></div>}
+            {groupView.privacy === 'private' && <div className="border-t border-border pt-3"><p className="mb-2 text-sm text-muted-foreground">Or create a single-use invite link that expires in seven days.</p><Button variant="outline" size="sm" onClick={() => void createGroupInvite()}><Copy className="me-2 h-4 w-4" />Create invite link</Button></div>}
           </div>
         </DialogContent>
       </Dialog>
@@ -1259,7 +1259,7 @@ function GroupsList() {
     <AppLayout>
       <div className="max-w-5xl mx-auto px-4 md:px-0 py-4">
         <section className="relative mb-7 overflow-hidden rounded-3xl border border-primary/15 bg-gradient-to-br from-primary/10 via-card to-accent/10 p-5 sm:p-8">
-          <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
+          <div className="pointer-events-none absolute -end-10 -top-16 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
           <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="max-w-xl">
               <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-background/70 px-3 py-1 text-xs font-medium text-primary">
@@ -1276,21 +1276,21 @@ function GroupsList() {
 
         <div className="mb-4 flex flex-col gap-3 sm:flex-row">
           <div className="relative min-w-0 flex-1">
-            <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
               onChange={e => { setSearch(e.target.value); setPage(1); }}
               placeholder={t('groups.searchPlaceholder', 'Search names, topics, tags, or descriptions')}
               aria-label={t('groups.searchAria', 'Search groups by name, topic, tag, or description')}
-              className="h-11 rounded-xl border-border/60 bg-card pl-11"
+              className="h-11 rounded-xl border-border/60 bg-card ps-11"
             />
           </div>
           <div className="flex min-w-0 flex-wrap gap-2 sm:shrink-0" role="group" aria-label={t('groups.directoryView', 'Group directory view')}>
             <Button type="button" variant={scope === 'discover' ? 'default' : 'outline'} aria-pressed={scope === 'discover'} onClick={() => { setScope('discover'); setPage(1); }} className="h-11 min-w-0 flex-1 justify-center rounded-xl whitespace-nowrap">
-              <Compass className="mr-2 h-4 w-4" /> {t('groups.discover', 'Discover')}
+              <Compass className="me-2 h-4 w-4" /> {t('groups.discover', 'Discover')}
             </Button>
             <Button type="button" variant={scope === 'joined' ? 'default' : 'outline'} aria-pressed={scope === 'joined'} onClick={() => { setScope('joined'); setPage(1); }} className="h-11 min-w-0 flex-1 justify-center rounded-xl whitespace-nowrap">
-              <Users className="mr-2 h-4 w-4" /> {t('groups.yourGroups', 'Your groups')}
+              <Users className="me-2 h-4 w-4" /> {t('groups.yourGroups', 'Your groups')}
             </Button>
           </div>
         </div>
@@ -1319,11 +1319,11 @@ function GroupsList() {
             <h3 className="mb-2 text-xl font-serif font-medium">{scope === 'joined' ? t('groups.yourCommunitiesHere', 'Your communities will show up here') : search || category ? t('groups.noMatchFilters', 'No communities match those filters') : t('groups.noGroupsYet', 'No groups yet')}</h3>
             <p className="mb-6 text-sm">{scope === 'joined' ? t('groups.joinCommunityDesc', 'Join a community to keep its conversations close.') : search || category ? t('groups.tryAnotherKeyword', 'Try another keyword or clear a filter to explore more groups.') : t('groups.startFirstGroup', 'Start the first group for creatives like you.')}</p>
             {scope === 'joined' ? (
-              <Button type="button" onClick={() => { setScope('discover'); setPage(1); }} className="rounded-xl"><Compass className="mr-2 h-4 w-4" />{t('groups.exploreCommunities', 'Explore communities')}</Button>
+              <Button type="button" onClick={() => { setScope('discover'); setPage(1); }} className="rounded-xl"><Compass className="me-2 h-4 w-4" />{t('groups.exploreCommunities', 'Explore communities')}</Button>
             ) : search || category ? (
               <Button type="button" variant="outline" onClick={() => { setSearch(''); setCategory(''); setPage(1); }} className="rounded-xl">{t('groups.clearFilters', 'Clear filters')}</Button>
             ) : (
-              <Button onClick={() => setCreateOpen(true)} className="rounded-xl"><Plus className="mr-2 h-4 w-4" />{t('groups.createGroup', 'Create Group')}</Button>
+              <Button onClick={() => setCreateOpen(true)} className="rounded-xl"><Plus className="me-2 h-4 w-4" />{t('groups.createGroup', 'Create Group')}</Button>
             )}
           </div>
         ) : (
@@ -1336,16 +1336,16 @@ function GroupsList() {
               <article key={group.id} className="group flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-lg">
                 <div className="relative h-32 bg-gradient-to-br from-primary/20 via-accent/15 to-primary/5">
                   {group.coverUrl ? (
-                    <img src={group.coverUrl} alt="" className="h-full w-full object-cover" />
+                    <img src={group.coverUrl} alt={`${group.name} cover`} className="h-full w-full object-cover" />
                   ) : (
                     <div className="flex h-full items-center justify-center text-5xl font-bold text-primary/30 font-serif" aria-hidden="true">
                       {group.name[0]?.toUpperCase()}
                     </div>
                   )}
-                  <div className="absolute -bottom-5 left-4 flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border-2 border-card bg-primary/10 text-lg font-bold text-primary shadow-sm">
-                    {group.avatarUrl ? <img src={group.avatarUrl} alt="" className="h-full w-full object-cover" /> : group.name[0]?.toUpperCase()}
+                  <div className="absolute -bottom-5 start-4 flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border-2 border-card bg-primary/10 text-lg font-bold text-primary shadow-sm">
+                    {group.avatarUrl ? <img src={group.avatarUrl} alt={`${group.name} icon`} className="h-full w-full object-cover" /> : group.name[0]?.toUpperCase()}
                   </div>
-                  {(group as GroupView).isPromoted && <Badge className="absolute right-3 top-3 border border-amber-500/30 bg-background/90 text-amber-700 dark:text-amber-300"><Megaphone className="mr-1 h-3 w-3" />{t('groups.featured', 'Featured')}</Badge>}
+                  {(group as GroupView).isPromoted && <Badge className="absolute end-3 top-3 border border-amber-500/30 bg-background/90 text-amber-700 dark:text-amber-300"><Megaphone className="me-1 h-3 w-3" />{t('groups.featured', 'Featured')}</Badge>}
                 </div>
                 <div className="flex flex-1 flex-col p-4 pt-8">
                   <h3 className="mb-1 flex items-center gap-1.5 font-serif text-lg font-bold transition-colors group-hover:text-primary">
@@ -1368,9 +1368,7 @@ function GroupsList() {
                       <span aria-hidden="true">·</span>{t('groups.postsCount', '{{count}} posts', { count: group.postsCount })}
                     </span>
                     <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-                      <Link href={`/g/${(group as GroupView).slug || group.id}`}>
-                        <Button variant="ghost" size="sm" className="h-8 rounded-xl px-2 text-xs">{t('groups.view', 'View')}</Button>
-                      </Link>
+                      <Button asChild variant="ghost" size="sm" className="h-8 rounded-xl px-2 text-xs"><Link href={`/g/${(group as GroupView).slug || group.id}`}>{t('groups.view', 'View')}</Link></Button>
                       {(group as GroupView).privacy === 'private' || (group as GroupView).type === 'secret' ? group.isMember ? <Button size="sm" disabled className="h-8 rounded-xl text-xs">{t('groups.joined', 'Joined')}</Button> : <Badge variant="outline">{t('groups.inviteOnly', 'Invite-only')}</Badge> : group.isMember ? <Button
                         size="sm"
                         disabled
@@ -1423,7 +1421,7 @@ function GroupsList() {
             <ImageUploadField value={form.iconUrl} onChange={iconUrl => setForm(f => ({ ...f, iconUrl }))} onUploadingChange={setIsUploadingIcon} category="group" label={t('groups.communityIcon', 'Community icon')} />
             <div>
               <Label>{t('groups.coverPhoto', 'Cover photo')}</Label>
-              <Input ref={fileInputRef} type="file" accept="image/*" onChange={handleCoverUpload} className="mt-1.5 rounded-xl file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2 file:text-sm" />
+              <Input ref={fileInputRef} type="file" accept="image/*" onChange={handleCoverUpload} className="mt-1.5 rounded-xl file:me-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2 file:text-sm" />
               {isUploadingCover && <p className="mt-2 text-xs text-muted-foreground">{t('groups.uploadingCover', 'Uploading cover photo...')}</p>}
               {form.coverUrl && <img src={form.coverUrl} alt={t('groups.coverPreview', 'Cover preview')} className="mt-3 h-28 w-full rounded-xl object-cover border border-border" />}
             </div>
@@ -1469,7 +1467,7 @@ function GroupsList() {
               disabled={isCreating || isUploadingCover || isUploadingIcon || !form.name.trim()}
               className="w-full rounded-xl"
             >
-              {isCreating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
+              {isCreating ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Plus className="w-4 h-4 me-2" />}
               {t('groups.createGroup', 'Create Group')}
             </Button>
           </div>

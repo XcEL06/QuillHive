@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import { Briefcase, CheckCircle2, Circle, ExternalLink, Sparkles, Target } from "lucide-react";
-import { getStoredToken } from "@/lib/api";
+import { getStoredToken, apiFetch } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 
 interface Factor {
@@ -42,7 +42,7 @@ export function OpportunityPanel() {
   const token = getStoredToken();
 
   useEffect(() => {
-    fetch("/api/analytics/opportunity-readiness", {
+    apiFetch("/api/analytics/opportunity-readiness", {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(r => r.json())
@@ -101,7 +101,7 @@ export function OpportunityPanel() {
                 {factor.label}
               </span>
               {!factor.done && (
-                <Badge variant="outline" className={`text-[9px] px-1.5 py-0 border ${
+                <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${
                   factor.impact === "high" ? "border-rose-400/40 text-rose-500" :
                   factor.impact === "medium" ? "border-amber-400/40 text-amber-500" :
                   "border-slate-400/40 text-slate-400"
@@ -127,11 +127,9 @@ export function OpportunityPanel() {
         )}
 
         <div className="grid grid-cols-1 gap-2">
-          <Link href="/settings">
-            <Button size="sm" variant="outline" className="w-full h-8 text-xs rounded-xl gap-1.5">
+          <Button asChild size="sm" variant="outline" className="w-full h-8 text-xs rounded-xl gap-1.5"><Link href="/settings">
               <ExternalLink className="w-3.5 h-3.5" /> {t("dashboard.editProfile", "Edit Profile")}
-            </Button>
-          </Link>
+            </Link></Button>
         </div>
       </CardContent>
     </Card>

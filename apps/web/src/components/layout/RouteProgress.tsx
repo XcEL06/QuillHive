@@ -33,7 +33,7 @@ export function RouteProgress() {
   return (
     <div
       aria-hidden="true"
-      className="fixed top-0 left-0 z-[9999] h-[3px] bg-primary pointer-events-none"
+      className="fixed top-0 start-0 z-[9999] h-[3px] bg-primary pointer-events-none"
       style={{
         width: `${progress}%`,
         transition: "width 200ms ease-out, opacity 300ms",

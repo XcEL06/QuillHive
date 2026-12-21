@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { getStoredToken } from '@/lib/api';
+import { getStoredToken, apiFetch } from '@/lib/api';
 import { clsx } from 'clsx';
 
 interface User {
@@ -47,7 +47,7 @@ export function MentionInput({
     }
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/mentions/search?q=${encodeURIComponent(query)}`, {
+      const res = await apiFetch(`/api/mentions/search?q=${encodeURIComponent(query)}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const users = await res.json();
@@ -155,7 +155,7 @@ export function MentionInput({
       />
 
       {showSuggestions && (
-        <div className="absolute z-50 bottom-full mb-1 left-0 w-64 bg-popover border border-border rounded-xl shadow-lg overflow-hidden">
+        <div className="absolute z-50 bottom-full mb-1 start-0 w-64 bg-popover border border-border rounded-xl shadow-lg overflow-hidden">
           {isLoading ? (
             <div className="px-3 py-2 text-sm text-muted-foreground">Searching...</div>
           ) : suggestions.length === 0 ? (
@@ -167,7 +167,7 @@ export function MentionInput({
                 type="button"
                 onMouseDown={(e) => { e.preventDefault(); insertMention(user); }}
                 className={clsx(
-                  'w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted transition-colors text-left',
+                  'w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted transition-colors text-start',
                   idx === selectedIndex && 'bg-muted'
                 )}
               >

@@ -14,7 +14,7 @@ import {
 import { useT } from "@/lib/i18n";
 import { useAuthStore } from "@/store/auth";
 import { safeHtml } from "@/lib/sanitize";
-import { getStoredToken } from "@/lib/api";
+import { getStoredToken, apiFetch } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { BackButton } from "@/components/ui/BackButton";
 import { getInitials } from "@/lib/utils";
@@ -104,7 +104,7 @@ export default function LibraryEntry() {
     if (!slug) return;
     setLoading(true);
     const token = getStoredToken();
-    fetch(`/api/library/${slug}`, {
+    apiFetch(`/api/library/${slug}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
@@ -137,7 +137,7 @@ export default function LibraryEntry() {
     if (!entry || savingToggle) return;
     setSavingToggle(true);
     const token = getStoredToken();
-    const res = await fetch(`/api/library/${entry.id}/save`, {
+    const res = await apiFetch(`/api/library/${entry.id}/save`, {
       method: "POST",
       headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     }).catch(() => null);

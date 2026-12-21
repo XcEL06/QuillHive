@@ -210,7 +210,7 @@ export default function MotionUpload() {
                 disabled={!title.trim() || publishing || uploading || !uploadedUrl}
                 className="rounded-xl flex-1 bg-pink-600 hover:bg-pink-700 text-white"
               >
-                {publishing ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Publishing...</> : 'Publish Motion'}
+                {publishing ? <><Loader2 className="w-4 h-4 animate-spin me-2" />Publishing...</> : 'Publish Motion'}
               </Button>
             </div>
           </div>

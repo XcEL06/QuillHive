@@ -66,7 +66,7 @@ export function TableOfContents({ headings }: { headings: Heading[] }) {
         <List className="w-3.5 h-3.5" />
         <span>Chapters</span>
       </div>
-      <ul className="space-y-1.5 text-sm border-l border-border pl-4">
+      <ul className="space-y-1.5 text-sm border-s border-border ps-4">
         {headings.map((h) => (
           <li key={h.id} style={{ paddingLeft: `${(h.level - 1) * 10}px` }}>
             <a

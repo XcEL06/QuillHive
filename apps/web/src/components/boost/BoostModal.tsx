@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { X, Zap, TrendingUp, Star, Check, Loader2 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
-import { apiUrl, getStoredToken } from "@/lib/api";
+import { useModalFocus } from "@/hooks/useModalFocus";
+import { apiUrl, getStoredToken, apiFetch } from "@/lib/api";
 
 type FlwResult = { status: string; transaction_id: string; tx_ref: string };
 interface FlwConfig {
@@ -118,9 +119,10 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
   const [gateway, setGateway] = useState<Gateway>("flutterwave");
   const [availableGateways, setAvailableGateways] = useState<{ flutterwave: boolean; stripe: boolean }>({ flutterwave: true, stripe: false });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const dialogRef = useModalFocus<HTMLDivElement>(onClose);
 
   useEffect(() => {
-    void fetch(apiUrl("/api/boost/payment-methods"), { credentials: "include" })
+    void apiFetch("/api/boost/payment-methods", { credentials: "include" })
       .then(res => res.ok ? res.json() as Promise<{ flutterwave?: boolean; stripe?: boolean }> : null)
       .then(data => {
         if (!data) return;
@@ -138,8 +140,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
   const verifyPayment = useCallback(async (txRef: string, transactionId: string) => {
     try {
       const token = getStoredToken();
-      const res = await fetch(
-        apiUrl(`/api/boost/verify-payment?tx_ref=${encodeURIComponent(txRef)}&transaction_id=${encodeURIComponent(transactionId)}`),
+      const res = await apiFetch(`/api/boost/verify-payment?tx_ref=${encodeURIComponent(txRef)}&transaction_id=${encodeURIComponent(transactionId)}`,
         { credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : {} }
       );
       const data = await res.json() as { ok?: boolean; boostEndsAt?: string; error?: string };
@@ -166,7 +167,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
     try {
       const token = getStoredToken();
       if (gateway === "stripe") {
-        const initRes = await fetch(apiUrl("/api/boost/stripe/init-payment"), {
+        const initRes = await apiFetch("/api/boost/stripe/init-payment", {
           method: "POST",
           headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           credentials: "include",
@@ -184,7 +185,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
 
       await loadFlutterwaveScript();
 
-      const initRes = await fetch(apiUrl("/api/boost/init-payment"), {
+      const initRes = await apiFetch("/api/boost/init-payment", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         credentials: "include",
@@ -253,27 +254,35 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
   }, [user, selectedPlan, postId, postTitle, gateway, verifyPayment, isSubmitting]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="bg-[#111] border border-white/10 rounded-2xl w-[95vw] max-w-lg sm:w-full shadow-2xl">
-        <div className="flex items-center justify-between p-5 border-b border-white/10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="boost-modal-title"
+        tabIndex={-1}
+        onClick={event => event.stopPropagation()}
+        className="max-h-[90dvh] overflow-y-auto rounded-2xl border border-border bg-card text-card-foreground shadow-2xl w-[95vw] max-w-lg sm:w-full"
+      >
+        <div className="flex items-center justify-between p-5 border-b border-border">
           <div className="flex items-center gap-2">
             <div className="p-1.5 bg-amber-500/20 rounded-lg">
               <Zap className="w-4 h-4 text-amber-400" />
             </div>
             <div>
-              <h2 className="font-bold text-white">Boost this Post</h2>
-              <p className="text-xs text-white/50 line-clamp-1">{postTitle}</p>
+              <h2 id="boost-modal-title" className="font-bold">Boost this Post</h2>
+              <p className="text-xs text-muted-foreground line-clamp-1">{postTitle}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-lg transition-colors">
-            <X className="w-4 h-4 text-white/60" />
+          <button type="button" onClick={onClose} aria-label="Close boost dialog" className="p-2 hover:bg-muted rounded-lg transition-colors">
+            <X className="w-4 h-4 text-muted-foreground" />
           </button>
         </div>
 
         <div className="p-5">
           {step === "select" && (
             <>
-              <p className="text-sm text-white/60 mb-4">
+              <p className="text-sm text-muted-foreground mb-4">
                 Amplify your post reach with a 3.5× visibility multiplier in the discovery feed.
               </p>
               <div className="space-y-3 mb-5">
@@ -284,14 +293,14 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                     <button
                       key={plan.key}
                       onClick={() => setSelectedPlan(plan.key)}
-                      className={`w-full text-left rounded-xl border p-4 transition-all relative ${
+                      className={`w-full text-start rounded-xl border p-4 transition-all relative ${
                         isSelected
                           ? `bg-gradient-to-r ${plan.color} bg-opacity-10 ${plan.border} border-2`
-                          : "border-white/10 bg-white/5 hover:bg-white/10"
+                          : "border-border bg-muted/40 hover:bg-muted"
                       }`}
                     >
                       {plan.popular && (
-                        <span className="absolute top-2 right-2 text-[10px] bg-purple-500 text-white px-2 py-0.5 rounded-full font-semibold">
+                        <span className="absolute top-2 end-2 text-[10px] bg-purple-500 text-white px-2 py-0.5 rounded-full font-semibold">
                           POPULAR
                         </span>
                       )}
@@ -300,17 +309,17 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                           <div className={`p-1.5 bg-gradient-to-br ${plan.color} rounded-lg`}>
                             <Icon className="w-3.5 h-3.5 text-white" />
                           </div>
-                          <span className="font-semibold text-white text-sm">{plan.label}</span>
+                          <span className="font-semibold text-sm">{plan.label}</span>
                         </div>
-                        <div className="text-right">
-                          <span className="text-white font-bold">${plan.price}</span>
-                          <span className="text-white/40 text-xs ml-1">USD</span>
+                        <div className="text-end">
+                          <span className="font-bold">${plan.price}</span>
+                          <span className="text-muted-foreground text-xs ms-1">USD</span>
                         </div>
                       </div>
-                      <div className="text-xs text-white/50 mb-2">{plan.duration}</div>
+                      <div className="text-xs text-muted-foreground mb-2">{plan.duration}</div>
                       <div className="flex flex-wrap gap-1">
                         {plan.features.map((f) => (
-                          <span key={f} className="text-[10px] bg-white/10 text-white/70 px-2 py-0.5 rounded-full">
+                          <span key={f} className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full">
                             {f}
                           </span>
                         ))}
@@ -321,13 +330,13 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
               </div>
               {(availableGateways.flutterwave || availableGateways.stripe) && (
                 <div className="mb-5">
-                  <p className="text-xs text-white/50 mb-2">Payment method</p>
+                  <p className="text-xs text-muted-foreground mb-2">Payment method</p>
                   <div className="grid grid-cols-2 gap-2">
                     {availableGateways.flutterwave && (
                       <button
                         type="button"
                         onClick={() => setGateway("flutterwave")}
-                        className={`rounded-lg border px-3 py-2 text-sm ${gateway === "flutterwave" ? "border-amber-400 bg-amber-400/10 text-white" : "border-white/10 text-white/60"}`}
+                        className={`rounded-lg border px-3 py-2 text-sm ${gateway === "flutterwave" ? "border-amber-400 bg-amber-400/10 text-foreground" : "border-border text-muted-foreground"}`}
                       >
                         Pay with Flutterwave
                       </button>
@@ -336,7 +345,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                       <button
                         type="button"
                         onClick={() => setGateway("stripe")}
-                        className={`rounded-lg border px-3 py-2 text-sm ${gateway === "stripe" ? "border-amber-400 bg-amber-400/10 text-white" : "border-white/10 text-white/60"}`}
+                        className={`rounded-lg border px-3 py-2 text-sm ${gateway === "stripe" ? "border-amber-400 bg-amber-400/10 text-foreground" : "border-border text-muted-foreground"}`}
                       >
                         Pay with Card (Stripe)
                       </button>
@@ -352,7 +361,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                 {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
                 {isSubmitting ? "Starting payment..." : `Pay $${PLANS.find(p => p.key === selectedPlan)?.price} · Boost Now`}
               </button>
-              <p className="text-center text-xs text-white/30 mt-3">
+              <p className="text-center text-xs text-muted-foreground mt-3">
                 Secured by {gateway === "stripe" ? "Stripe" : "Flutterwave"} · Instant activation · Cancel anytime
               </p>
             </>
@@ -361,7 +370,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
           {step === "processing" && (
             <div className="py-12 flex flex-col items-center gap-4">
               <Loader2 className="w-10 h-10 text-amber-400 animate-spin" />
-              <p className="text-white/70 text-sm">Processing your payment…</p>
+              <p className="text-muted-foreground text-sm">Processing your payment…</p>
             </div>
           )}
 
@@ -370,18 +379,18 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
               <div className="w-16 h-16 bg-green-500/20 rounded-full flex items-center justify-center">
                 <Check className="w-8 h-8 text-green-400" />
               </div>
-              <h3 className="text-white font-bold text-lg">Your boost is live! 🚀</h3>
-              <p className="text-white/60 text-sm max-w-xs">
+              <h3 className="font-bold text-lg">Your boost is live! 🚀</h3>
+              <p className="text-muted-foreground text-sm max-w-xs">
                 Your post is now receiving a 3.5× visibility boost. A receipt has been sent to your email.
               </p>
               {boostEndsAt && (
-                <p className="text-xs text-white/40">
+                <p className="text-xs text-muted-foreground">
                   Campaign ends: {new Date(boostEndsAt).toLocaleDateString()}
                 </p>
               )}
               <button
                 onClick={onClose}
-                className="mt-2 px-6 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl transition-colors font-medium"
+                className="mt-2 px-6 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-xl transition-colors font-medium"
               >
                 Done
               </button>
@@ -393,18 +402,18 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
               <div className="w-16 h-16 bg-red-500/20 rounded-full flex items-center justify-center">
                 <X className="w-8 h-8 text-red-400" />
               </div>
-              <h3 className="text-white font-bold">Something went wrong</h3>
-              <p className="text-white/60 text-sm max-w-xs">{errorMsg}</p>
+              <h3 className="font-bold">Something went wrong</h3>
+              <p className="text-muted-foreground text-sm max-w-xs">{errorMsg}</p>
               <div className="flex gap-2 mt-2">
                 <button
                   onClick={() => setStep("select")}
-                  className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl transition-colors"
+                  className="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-xl transition-colors"
                 >
                   Try Again
                 </button>
                 <button
                   onClick={onClose}
-                  className="px-4 py-2 text-white/50 hover:text-white rounded-xl transition-colors"
+                  className="px-4 py-2 text-muted-foreground hover:text-foreground rounded-xl transition-colors"
                 >
                   Cancel
                 </button>

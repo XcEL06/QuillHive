@@ -25,7 +25,6 @@ const Profile = lazy(() => import("@/pages/profile/Profile"));
 const PostDetail = lazy(() => import("@/pages/post/PostDetail"));
 const Messages = lazy(() => import("@/pages/messages/Messages"));
 const Groups = lazy(() => import("@/pages/groups/Groups"));
-const Jobs = lazy(() => import("@/pages/jobs/Jobs"));
 const Workspace = lazy(() => import("@/pages/workspace/Workspace"));
 const Notifications = lazy(() => import("@/pages/notifications/Notifications"));
 const Settings = lazy(() => import("@/pages/settings/Settings"));
@@ -49,7 +48,6 @@ const CommunityGuidelines = lazy(() => import("./pages/legal/CommunityGuidelines
 const CopyrightPolicy = lazy(() => import("./pages/legal/CopyrightPolicy").then(m => ({ default: m.CopyrightPolicy })));
 const Onboarding = lazy(() => import("@/pages/onboarding/Onboarding"));
 const TopicFeed = lazy(() => import("@/pages/topics/TopicFeed"));
-const Collections = lazy(() => import("@/pages/collections/Collections"));
 const Series = lazy(() => import("@/pages/series/Series"));
 const IncomePage = lazy(() => import("@/pages/income/IncomePage"));
 const PromotionsPage = lazy(() => import("@/pages/promotions/PromotionsPage"));
@@ -58,13 +56,8 @@ const InvitePage = lazy(() => import("@/pages/invite/InvitePage"));
 const Portfolio = lazy(() => import("@/pages/portfolio/Portfolio"));
 const Inbox = lazy(() => import("@/pages/collaboration/Inbox"));
 const Motion = lazy(() => import("@/pages/motion/Motion"));
-const Challenges = lazy(() => import("@/pages/challenges/Challenges"));
 const Pricing = lazy(() => import("@/pages/pricing/Pricing"));
 const Drafts = lazy(() => import("@/pages/drafts/Drafts"));
-const Opportunities = lazy(() => import("@/pages/opportunities/Opportunities"));
-const OpportunityDetail = lazy(() => import("@/pages/opportunities/OpportunityDetail"));
-const TalentScout = lazy(() => import("@/pages/opportunities/TalentScout"));
-const PostJob = lazy(() => import("@/pages/jobs/PostJob"));
 const Library = lazy(() => import("@/pages/library/Library"));
 const LibraryEntry = lazy(() => import("@/pages/library/LibraryEntry"));
 const AddToLibrary = lazy(() => import("@/pages/library/AddToLibrary"));
@@ -96,13 +89,18 @@ const PUBLIC_ROUTES = [
   "/terms",
   "/safety",
   "/verify-email",
-  "/copyright",
   "/auth/oauth-complete",
+  "/explore",
+  "/trending",
+  "/series",
+  "/gallery",
+  "/u",
 ];
 
 function isPublicRoute(location: string) {
   const pathname = location.split("?", 1)[0].replace(/\/$/, "") || "/";
   return /^\/groups\/\d+$/.test(pathname)
+    || /^\/profile\/[^/]+$/.test(pathname)
     || PUBLIC_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
 }
 
@@ -266,15 +264,34 @@ function AdminGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+export function FeatureUnavailable({ title }: { title?: string }) {
+  const t = useT();
+  return (
+    <div className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center px-6 text-center">
+      <h1 className="text-xl font-serif font-bold text-foreground">
+        {title ?? t("feature.unavailableTitle", "This feature is currently unavailable")}
+      </h1>
+      <p className="mt-2 text-muted-foreground">
+        {t("feature.unavailableBody", "It has been turned off by the site administrators. Please check back later.")}
+      </p>
+      <a href="/explore" className="mt-4 text-sm font-medium text-primary hover:underline">
+        {t("feature.unavailableAction", "Explore QuillHive instead")}
+      </a>
+    </div>
+  );
+}
+
 function FeatureRoute({
   flag,
+  title,
   children,
 }: {
   flag: string;
+  title?: string;
   children: React.ReactNode;
 }) {
   const enabled = useFeature(flag);
-  if (!enabled) return <Redirect to="/" />;
+  if (!enabled) return <FeatureUnavailable title={title} />;
   return <>{children}</>;
 }
 
@@ -286,22 +303,23 @@ function StudioRoute({ children }: { children: React.ReactNode }) {
   if (status === "unknown") return null;
   if (status === "unavailable") return <AuthUnavailable />;
   if (!enabled || !["admin", "super_admin"].includes(role ?? "")) {
-    return <Redirect to="/" />;
+    return <FeatureUnavailable />;
   }
 
   return <>{children}</>;
 }
 
 function MaintenanceNotice() {
+  const t = useT();
   return (
     <div className="min-h-screen flex items-center justify-center bg-background px-6">
       <div className="max-w-md text-center space-y-3">
-        <h1 className="text-2xl font-serif font-bold text-foreground">QuillHive is temporarily unavailable</h1>
+        <h1 className="text-2xl font-serif font-bold text-foreground">{t("maintenance.title", "QuillHive is temporarily unavailable")}</h1>
         <p className="text-muted-foreground">
-          We’re making a few improvements. Please check back shortly.
+          {t("maintenance.body", "We’re making a few improvements. Please check back shortly.")}
         </p>
         <a href="/login" className="inline-block pt-4 text-sm text-primary hover:underline">
-          Site admin? Sign in →
+          {t("maintenance.adminSignIn", "Site admin? Sign in →")}
         </a>
       </div>
     </div>
@@ -381,9 +399,13 @@ function Router() {
       <Route path="/profile">
         <AuthGuard><Profile /></AuthGuard>
       </Route>
-      <Route path="/jobs">
-        <Redirect to="/workspace?tab=work" />
-      </Route>
+      {/* Jobs/Opportunities/Talent standalone surfaces removed: Workspace only */}
+      <Route path="/jobs/post"><Redirect to="/workspace?tab=work" /></Route>
+      <Route path="/jobs/:id"><Redirect to="/workspace?tab=work" /></Route>
+      <Route path="/jobs"><Redirect to="/workspace?tab=work" /></Route>
+      <Route path="/talent-scout"><Redirect to="/workspace?tab=talent" /></Route>
+      <Route path="/talent/:id"><Redirect to="/workspace?tab=talent" /></Route>
+      <Route path="/talent"><Redirect to="/workspace?tab=talent" /></Route>
       <Route path="/motion/upload">
         <AuthGuard><FeatureRoute flag="motion_enabled"><MotionUpload /></FeatureRoute></AuthGuard>
       </Route>
@@ -417,9 +439,9 @@ function Router() {
       <Route path="/sparks/new">
         <AuthGuard><FeatureRoute flag="quick_posts_enabled"><SparksNew /></FeatureRoute></AuthGuard>
       </Route>
-      <Route path="/challenges">
-        <AuthGuard><Challenges /></AuthGuard>
-      </Route>
+      <Route path="/challenges/:id"><Redirect to="/explore" /></Route>
+      <Route path="/challenges"><Redirect to="/explore" /></Route>
+      <Route path="/highlights"><Redirect to="/trending" /></Route>
       <Route path="/inbox">
         <Redirect to="/workspace?tab=collaborate" />
       </Route>
@@ -441,12 +463,8 @@ function Router() {
       <Route path="/topics/:slug">
         <AuthGuard><TopicFeed /></AuthGuard>
       </Route>
-      <Route path="/collections/:id">
-        <FeatureRoute flag="collections_enabled"><Collections /></FeatureRoute>
-      </Route>
-      <Route path="/collections">
-        <AuthGuard><FeatureRoute flag="collections_enabled"><Collections /></FeatureRoute></AuthGuard>
-      </Route>
+      <Route path="/collections/:id"><Redirect to="/library" /></Route>
+      <Route path="/collections"><Redirect to="/library" /></Route>
       <Route path="/series/:id">
         <AuthGuard><FeatureRoute flag="series_enabled"><Series /></FeatureRoute></AuthGuard>
       </Route>
@@ -478,25 +496,16 @@ function Router() {
             ? <AuthUnavailable />
             : user?.role === 'admin' || user?.role === 'super_admin'
               ? <Suspense fallback={<PageLoader />}><CarouselGenerator /></Suspense>
-              : <Redirect to="/" />
+              : <FeatureUnavailable />
         }
       </Route>
       <Route path="/invite">
         <AuthGuard><InvitePage /></AuthGuard>
       </Route>
 
-      <Route path="/opportunities/:id">
-        <OpportunityDetail />
-      </Route>
-      <Route path="/opportunities/search">
-        <Redirect to="/workspace?tab=talent" />
-      </Route>
-      <Route path="/opportunities">
-        <Redirect to="/workspace?tab=talent" />
-      </Route>
-      <Route path="/jobs/post">
-        <AuthGuard><PostJob /></AuthGuard>
-      </Route>
+      <Route path="/opportunities/search"><Redirect to="/workspace?tab=talent" /></Route>
+      <Route path="/opportunities/:id"><Redirect to="/workspace?tab=work" /></Route>
+      <Route path="/opportunities"><Redirect to="/workspace?tab=work" /></Route>
 
       <Route path="/portfolio/:username"><Portfolio /></Route>
       <Route path="/portfolio"><Portfolio /></Route>
