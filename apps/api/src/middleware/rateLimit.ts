@@ -2,21 +2,25 @@ import type { RequestHandler } from "express";
 import { getRedis } from "../lib/redis";
 import { logger } from "../lib/logger";
 
-const isDev = process.env.NODE_ENV !== "production";
 
 // In-memory fallback when Redis is unavailable
 const memBuckets = new Map<string, { count: number; resetAt: number }>();
 
 function getClientIp(req: Parameters<RequestHandler>[0]): string {
-  // Only trust x-forwarded-for if behind a known proxy (Railway/Render/Fly)
+  // app.ts sets Express "trust proxy" in production, so req.ip already
+  // resolves the real client behind Render/Railway/Fly. Keying on the
+  // socket address instead put every user in one shared bucket.
+  if (req.ip) return req.ip;
   if (process.env.TRUST_PROXY === "1") {
     const forwarded = req.headers["x-forwarded-for"];
     if (typeof forwarded === "string" && forwarded.length > 0) {
       return forwarded.split(",")[0].trim();
     }
   }
-  return req.socket.remoteAddress ?? req.ip ?? "unknown";
+  return req.socket.remoteAddress ?? "unknown";
 }
+
+let limiterSeq = 0;
 
 export function rateLimit(
   options: { windowMs?: number; max?: number; prefix?: string } = {}
@@ -25,8 +29,12 @@ export function rateLimit(
   const baseMax = options.max ?? 300;
   // In dev / preview, apply 10× headroom to avoid false positives from HMR,
   // React StrictMode double-renders, and Replit's shared proxy IPs.
-  const max = isDev ? baseMax * 10 : baseMax;
-  const prefix = options.prefix ?? "rl";
+  const max = process.env.NODE_ENV !== "production" ? baseMax * 10 : baseMax;
+  // Each limiter gets its own bucket namespace. Previously every limiter
+  // shared one counter per IP, so the strict 2FA (10/min) and auth
+  // (30/15min) limits tripped after normal browsing and Settings saves
+  // (change-password, resend-verification, 2FA) returned 429.
+  const prefix = options.prefix ?? `rl${++limiterSeq}`;
 
   return async (req, res, next) => {
     // Skip health checks and CORS preflight
@@ -58,8 +66,10 @@ export function rateLimit(
           });
         }
 
-        // Increment; set expiry only on first request in window
-        await redis.set(key, String(count + 1), { ex: windowSec });
+        // Increment; set expiry only on first request in window so the
+        // window does not slide forever under load.
+        const nextCount = await redis.incr(key);
+        if (nextCount === 1) await redis.expire(key, windowSec);
         res.setHeader("X-RateLimit-Limit", String(max));
         res.setHeader("X-RateLimit-Remaining", String(max - count - 1));
         return next();
@@ -70,7 +80,7 @@ export function rateLimit(
 
     // ── In-memory fallback ───────────────────────────────────────────────────
     const now = Date.now();
-    const key = ip;
+    const key = `${prefix}:${ip}`;
     const bucket = memBuckets.get(key);
 
     if (!bucket || now > bucket.resetAt) {

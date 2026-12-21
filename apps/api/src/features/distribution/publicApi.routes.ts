@@ -151,7 +151,7 @@ apiKeysAdminRouter.get("/", async (req: Request, res: Response) => {
       createdAt: apiKeysTable.createdAt,
     })
     .from(apiKeysTable)
-    .where(eq(apiKeysTable.userId, userId))
+    .where(and(eq(apiKeysTable.userId, userId), eq(apiKeysTable.isActive, true), isNull(apiKeysTable.revokedAt)))
     .orderBy(desc(apiKeysTable.createdAt));
   res.json({ data: rows });
 });

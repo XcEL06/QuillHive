@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { apiUrl } from "./api";
 
 export type FeatureFlags = Record<string, boolean>;
 
@@ -6,7 +7,7 @@ export function useFeatureFlags(): FeatureFlags {
   const { data } = useQuery<FeatureFlags>({
     queryKey: ["feature-flags"],
     queryFn: async () => {
-      const res = await fetch("/api/features");
+      const res = await fetch(apiUrl("/api/features"));
       if (!res.ok) return {};
       return res.json();
     },

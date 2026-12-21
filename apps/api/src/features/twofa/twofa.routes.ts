@@ -14,6 +14,10 @@ const strictLimit = rateLimit({ windowMs: 60_000, max: 10 });
 
 
 twofaRouter.post("/setup", requireAuth, strictLimit, async (req: any, res) => {
+  const [existing] = await db.select({ twoFactorEnabled: usersTable.twoFactorEnabled }).from(usersTable).where(eq(usersTable.id, req.currentUser.id));
+  if (existing?.twoFactorEnabled) {
+    return res.status(400).json({ error: "2FA is already enabled. Disable it before setting up a new secret." });
+  }
   const secret = generateTotpSecret();
   await db.update(usersTable).set({ twoFactorSecret: secret }).where(eq(usersTable.id, req.currentUser.id));
   const account = req.currentUser.email || req.currentUser.username || `user-${req.currentUser.id}`;
