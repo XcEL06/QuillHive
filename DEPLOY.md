@@ -57,9 +57,12 @@ Run in this order (the migrate script does it for you):
    (exact cents; idempotent, rounds stored floats to the nearest cent).
 8. `0056_users_is_ai` — `users.is_ai` + backfill from the reserved
    `@ai-agents.invalid` AI email domain.
-9. `0057_drop_challenges_collections` — drops Challenges/Collections
-   tables (feature removed). Deploy code without those routes first or in
-   the same release (migrations run before the new API starts).
+9. `0057_drop_challenges_collections` — **non-destructive no-op**.
+   Challenges/Collections were removed as code/routes/nav only; their
+   tables and existing data are deliberately left untouched in the
+   database. No migration in this set drops tables or deletes data.
+10. `0058_money_workspace_payments` — commission/earnings/withdrawal/
+    project-draft columns and tables (additive, idempotent).
 
 Also journaled in this pass (previously missing from the journal, so the
 migrator never ran them): `0006`, `0018`, `0021`, `0036`. On a database
