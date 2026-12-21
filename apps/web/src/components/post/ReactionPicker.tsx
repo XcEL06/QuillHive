@@ -44,7 +44,7 @@ export function ReactionPicker({
       ref={ref}
       role="radiogroup"
       aria-label={t("post.chooseReaction", "Choose a reaction")}
-      className="absolute bottom-full left-0 z-30 mb-1 flex items-center gap-0.5 rounded-full border border-border bg-popover px-1.5 py-1 shadow-lg"
+      className="absolute bottom-full start-0 z-30 mb-1 flex items-center gap-0.5 rounded-full border border-border bg-popover px-1.5 py-1 shadow-lg"
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       data-testid="reaction-picker"

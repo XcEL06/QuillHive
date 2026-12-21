@@ -4,13 +4,14 @@ import { Plus } from "lucide-react";
 import { apiUrl, getStoredToken } from "@/lib/api";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { sortSparkGroups } from "./sparksOrdering";
+import { sparkBackgroundFor } from "./sparkBackgrounds";
 
 interface StoryGroup {
   authorId: number;
   authorUsername: string;
   authorDisplayName: string;
   authorAvatarUrl?: string | null;
-  sparks: Array<{ id: number; content: string; mediaUrl?: string | null; createdAt?: string; viewCount?: number; viewed?: boolean }>;
+  sparks: Array<{ id: number; content: string; sparkBackground?: string | null; mediaUrl?: string | null; createdAt?: string; viewCount?: number; viewed?: boolean }>;
   hasUnviewed: boolean;
 }
 
@@ -80,6 +81,11 @@ export function StoriesRow({
                 ? "bg-gradient-to-tr from-violet-700 via-primary to-amber-400"
                 : "bg-muted"
             }`}
+            style={(() => {
+              const latest = group.sparks[group.sparks.length - 1];
+              const palette = latest && !latest.mediaUrl ? sparkBackgroundFor(latest.sparkBackground) : null;
+              return palette ? { background: palette.background } : undefined;
+            })()}
           >
             <Avatar className="h-full w-full rounded-full border-2 border-background">
               <AvatarImage src={group.authorAvatarUrl || undefined} alt={group.authorDisplayName} />

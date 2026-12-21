@@ -28,6 +28,8 @@ export const postsTable = pgTable("posts", {
   repostsEnabled: boolean("reposts_enabled").notNull().default(true),
   sharingEnabled: boolean("sharing_enabled").notNull().default(true),
   visibility: text("visibility").notNull().default("public"),
+  // Spark background palette key (see sparkBackgrounds); null = default look.
+  sparkBackground: text("spark_background"),
   scheduledAt: timestamp("scheduled_at"),
   expiresAt: timestamp("expires_at"),
   viewedBy: jsonb("viewed_by").default(sql`'[]'::jsonb`),

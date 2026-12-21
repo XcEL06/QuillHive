@@ -1164,7 +1164,24 @@
     "posted": "Spark posted!",
     "failed": "Could not post your spark.",
     "feeling": "Feeling",
-    "clearFeeling": "Clear feeling"
+    "clearFeeling": "Clear feeling",
+    "background": "Fondo del Spark",
+    "backgroundDefault": "Predeterminado",
+    "backgroundPreview": "Tu Spark se verá así",
+    "backgrounds": {
+      "quillInk": "Quill Ink",
+      "hiveEmber": "Hive Ember",
+      "lagoonVerse": "Lagoon Verse",
+      "violetMargin": "Violet Margin",
+      "forestDraft": "Forest Draft",
+      "plumProse": "Plum Prose",
+      "slateSonnet": "Slate Sonnet",
+      "crimsonChapter": "Crimson Chapter",
+      "parchment": "Parchment",
+      "mintNote": "Mint Note",
+      "skyMargin": "Sky Margin",
+      "roseDraft": "Rose Draft"
+    }
   },
   "strikes": {
     "title": "Avisos y advertencias",

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Heart, MessageCircle, Share2, Bookmark, Copy, Check, Repeat2, ShieldCheck, AlertTriangle, HelpCircle, Code2, Clock, Zap, History, Pin, Rocket, Loader2, TrendingUp, BadgeCheck, Eye, Megaphone, Star, Lightbulb, Trophy, Sparkles, Bell, Users, ExternalLink, Quote as QuoteIcon } from 'lucide-react';
+import { Heart, MessageCircle, Share2, Bookmark, Copy, Check, Repeat2, ShieldCheck, AlertTriangle, HelpCircle, Code2, Clock, Zap, History, Pin, Rocket, Loader2, TrendingUp, BadgeCheck, Eye, Megaphone, Star, Lightbulb, Trophy, Sparkles, Bell, Users, Globe, Lock, ExternalLink, Quote as QuoteIcon } from 'lucide-react';
 import { EditHistoryModal } from './EditHistoryModal';
 import type { TrustTier } from './TrustIndicator';
 import { AttachmentList } from './AttachmentList';
@@ -115,7 +115,7 @@ function OfficialBadge({ isOfficial }: { isOfficial?: boolean }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex items-center ml-1">
+        <span className="inline-flex items-center ms-1">
           <BadgeCheck className="w-3.5 h-3.5 text-blue-500" />
         </span>
       </TooltipTrigger>
@@ -129,13 +129,13 @@ function GroupPostAttribution({ groupId }: { groupId: number }) {
   if (!group) return null;
 
   return (
-    <div className="mb-2 flex items-center gap-2 text-sm">
+    <div className="mb-3 flex items-center gap-2 text-[13px] text-muted-foreground">
       <Link href={`/g/${groupId}`} className="flex min-w-0 items-center gap-2 hover:text-primary">
         <Avatar className="h-5 w-5 shrink-0">
           <AvatarImage src={group.avatarUrl ? mediaUrl(group.avatarUrl) : undefined} alt="" />
           <AvatarFallback className="text-[9px]">{group.name.slice(0, 1)}</AvatarFallback>
         </Avatar>
-        <span className="truncate font-semibold text-foreground">{group.name}</span>
+        <span className="truncate font-semibold text-foreground/90">{group.name}</span>
       </Link>
     </div>
   );
@@ -147,7 +147,7 @@ function SuperUserBadge({ isSuperUser }: { isSuperUser?: boolean }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex items-center ml-1"><BadgeCheck className="w-3.5 h-3.5 text-blue-500" /></span>
+        <span className="inline-flex items-center ms-1"><BadgeCheck className="w-3.5 h-3.5 text-blue-500" /></span>
       </TooltipTrigger>
       <TooltipContent side="top" className="text-xs">{t('post.superUser', 'Super User')}</TooltipContent>
     </Tooltip>
@@ -251,7 +251,7 @@ function OfficialPostBanner({ category }: { category: string | null | undefined 
   const t = useT();
   const cfg = CATEGORY_CONFIG[category ?? ""] ?? CATEGORY_CONFIG["announcement"];
   return (
-    <div className={`-mx-4 -mt-4 mb-4 rounded-t-xl px-4 py-3 bg-gradient-to-r ${cfg.gradient} border-b ${cfg.borderColor} flex items-center justify-between`}>
+    <div className={`-mx-4 -mt-4 mb-4 px-4 py-3 sm:-mx-5 sm:px-5 bg-gradient-to-r ${cfg.gradient} border-b ${cfg.borderColor} flex items-center justify-between`}>
       <div className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-wider ${cfg.textColor}`}>
         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${cfg.accent}`}>
           {cfg.icon}
@@ -355,7 +355,7 @@ function TrustBadge({ tier, isAdmin }: { tier?: string; isAdmin?: boolean }) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="inline-flex items-center ml-1">
+          <span className="inline-flex items-center ms-1">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
           </span>
         </TooltipTrigger>
@@ -367,7 +367,7 @@ function TrustBadge({ tier, isAdmin }: { tier?: string; isAdmin?: boolean }) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="inline-flex items-center ml-1">
+          <span className="inline-flex items-center ms-1">
             <AlertTriangle className="w-3.5 h-3.5 text-yellow-500" />
           </span>
         </TooltipTrigger>
@@ -936,69 +936,121 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         data-card
-        className={feedStyle
-          ? `border-b-2 border-border pb-5 ${post.isOfficialPost ? 'border-l-2 border-l-blue-500/50 pl-3' : ''}`
-          : `rounded-xl border border-border/70 bg-card p-4 shadow-sm transition-colors duration-200 hover:border-border ${
-              post.isOfficialPost ? 'border-l-2 border-l-blue-500/50 bg-blue-500/[0.025]' : ''
-            }`}
+        data-variant={feedStyle ? 'feed' : 'card'}
+        className={`overflow-hidden rounded-[1.25rem] border bg-card px-4 py-4 text-card-foreground transition-[border-color,box-shadow] duration-200 sm:px-5 ${
+          post.isOfficialPost
+            ? 'border-blue-500/30 bg-blue-500/[0.025] shadow-sm'
+            : 'border-border/70 shadow-[0_1px_2px_hsl(var(--foreground)/0.05)] hover:border-primary/25 hover:shadow-[0_10px_30px_-18px_hsl(var(--primary)/0.45)]'
+        }`}
       >
         {/* Official Post Banner */}
         {post.isOfficialPost && <OfficialPostBanner category={post.postCategory} />}
 
+        {/* Context lines: group, then who reshared this into the feed */}
         {post.groupId != null && <GroupPostAttribution groupId={post.groupId} />}
 
         {post.repostedBy && (
-          <div className="mb-2 flex items-center gap-1.5 pl-1 text-xs text-muted-foreground">
-            <Repeat2 className="h-3.5 w-3.5" />
-            <Link href={`/u/${encodeURIComponent(post.repostedBy.username)}`} className="font-medium hover:text-primary hover:underline">
+          <div className="mb-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Repeat2 className="h-3.5 w-3.5 shrink-0 text-primary/70" aria-hidden="true" />
+            <Link href={`/u/${encodeURIComponent(post.repostedBy.username)}`} className="min-w-0 break-words font-medium hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
               {post.repostedBy.displayName || `@${post.repostedBy.username}`}
             </Link>
-            <span>{t('post.reshared', 'reshared')}</span>
+            <span className="shrink-0">{t('post.reshared', 'reshared')}</span>
           </div>
         )}
 
-        {/* Header */}
-        <div className={`flex min-w-0 items-center gap-3 ${feedStyle ? 'mb-3' : 'mb-4'}`}>
-          <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="shrink-0">
-            <Avatar className="h-10 w-10 border border-border transition-colors group-hover:border-primary">
-              <AvatarImage src={post.author.avatarUrl || ''} />
-              <AvatarFallback className="bg-primary/10 text-primary">{post.author.displayName.substring(0, 2)}</AvatarFallback>
+        {/* Header: avatar, name + badges, meta line, menu pinned to the end */}
+        <header className="flex min-w-0 items-start gap-3">
+          <Link
+            href={`/u/${encodeURIComponent(post.author.username)}`}
+            className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+          >
+            <Avatar className="h-11 w-11 border border-border/70 ring-2 ring-primary/10">
+              <AvatarImage src={post.author.avatarUrl || ''} alt="" />
+              <AvatarFallback className="bg-primary/10 font-semibold text-primary">{post.author.displayName.substring(0, 2)}</AvatarFallback>
             </Avatar>
           </Link>
 
-          <div className="min-w-0 flex-1">
-            {/* Name always shows in full: it wraps, and badges/timestamp wrap
-                around it instead of squeezing it into a truncation. */}
-            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
-              <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="min-w-0 break-words font-semibold text-foreground hover:text-primary transition-colors">
+          <div className="min-w-0 flex-1 pt-0.5">
+            {/* Name always shows in full: it wraps, and badges wrap around it
+                instead of squeezing it into a truncation. */}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="min-w-0 break-words text-[15px] font-semibold leading-snug text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
                 {post.author.displayName}
               </Link>
 
               <OfficialBadge isOfficial={post.authorIsOfficial} />
               <SuperUserBadge isSuperUser={post.authorIsSuperUser} />
+              {!hideReputation && <TrustBadge tier={post.authorTrustTier} isAdmin={isAdmin} />}
               {post.groupId != null && post.authorGroupRole && (
                 <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px]">
                   {post.authorGroupRole === 'owner' || post.authorGroupRole === 'admin' ? t('post.groupAdmin', 'Group Admin') : t('post.moderator', 'Moderator')}
                 </Badge>
               )}
+              {feeling && (
+                <span className="shrink-0 text-xs font-normal text-muted-foreground">
+                  <span aria-hidden="true">{feeling.emoji}</span> {feeling.label}
+                </span>
+              )}
+            </div>
 
-              <span className="shrink-0 text-muted-foreground">•</span>
+            {/* Meta line: username, timestamp, reading time, visibility, edited */}
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-relaxed text-muted-foreground">
+              <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="max-w-full truncate transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
+                @{post.author.username}
+              </Link>
               {postTimestamp && (
-                <time className="shrink-0 whitespace-nowrap text-xs text-muted-foreground" dateTime={postTimestamp.dateTime} title={postTimestamp.title}>{postTimestamp.label}</time>
+                <>
+                  <span aria-hidden="true" className="shrink-0 text-accent">·</span>
+                  <time className="shrink-0 whitespace-nowrap" dateTime={postTimestamp.dateTime} title={postTimestamp.title}>{postTimestamp.label}</time>
+                </>
+              )}
+              <span aria-hidden="true" className="shrink-0 text-accent">·</span>
+              <span className="shrink-0 whitespace-nowrap">
+                {readingTimeLabel(post.content || post.excerpt || '') || t('post.minRead', '{{count}} min read', { count: 1 })}
+              </span>
+              {post.visibility && (
+                <>
+                  <span aria-hidden="true" className="shrink-0 text-accent">·</span>
+                  <span
+                    className="inline-flex shrink-0 items-center"
+                    title={post.visibility === 'private'
+                      ? t('collections.private', 'Private')
+                      : post.visibility === 'followers'
+                        ? t('profile.followers', 'Followers')
+                        : t('collections.public', 'Public')}
+                  >
+                    {post.visibility === 'private'
+                      ? <Lock className="h-3 w-3" aria-hidden="true" />
+                      : post.visibility === 'followers'
+                        ? <Users className="h-3 w-3" aria-hidden="true" />
+                        : <Globe className="h-3 w-3" aria-hidden="true" />}
+                    <span className="sr-only">
+                      {post.visibility === 'private'
+                        ? t('collections.private', 'Private')
+                        : post.visibility === 'followers'
+                          ? t('profile.followers', 'Followers')
+                          : t('collections.public', 'Public')}
+                    </span>
+                  </span>
+                </>
               )}
               {(post.isEdited || (post.editedCount ?? 0) > 0) && (
-                isOwner ? (
-                  <button type="button" onClick={(event) => { event.stopPropagation(); setShowHistoryModal(true); }} className="text-xs font-medium text-primary hover:underline" aria-label={t('post.viewEditHistory', 'View edit history')}>
-                    {t('post.edited', 'Edited')}
-                  </button>
-                ) : (
-                  <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px]">{t('post.edited', 'Edited')}</Badge>
-                )
+                <>
+                  <span aria-hidden="true" className="shrink-0 text-accent">·</span>
+                  {isOwner ? (
+                    <button type="button" onClick={(event) => { event.stopPropagation(); setShowHistoryModal(true); }} className="shrink-0 font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm" aria-label={t('post.viewEditHistory', 'View edit history')}>
+                      {t('post.edited', 'Edited')}
+                    </button>
+                  ) : (
+                    <span className="shrink-0">{t('post.edited', 'Edited')}</span>
+                  )}
+                </>
               )}
             </div>
           </div>
 
-          <div className="shrink-0">
+          <div className="-me-1.5 -mt-1 shrink-0">
             <PostOptionsMenu
               post={optionPost}
               isOwner={isOwner}
@@ -1012,153 +1064,125 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               extraActions={extraActions}
             />
           </div>
-        </div>
+        </header>
 
-        {/* Content */}
-        <Link href={`/post/${post.id}`} className="block group" onClick={handleAbClickTrack}>
-          {!isSpark && (post.title || abDisplayedTitle) && (
-            <h2 className="mb-2 text-lg font-bold text-foreground line-clamp-2 group-hover:text-primary transition-colors">
-              {abDisplayedTitle || post.title}
-            </h2>
-          )}
-
-          {duplicatePollCopy ? null : isSpark ? (
-            <p className="mb-3 text-sm leading-6 text-foreground whitespace-pre-wrap">
-              {renderHashtags(showTranslated && translatedContent ? translatedContent : post.content || '')}
-            </p>
-          ) : (
-            <div className="mb-3 text-sm leading-6 text-muted-foreground">
-              <AnimatePresence mode="wait">
-                {showTranslated && translatedContent ? (
-                  <motion.p
-                    key="translated"
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    className={bodyExpanded ? 'whitespace-pre-wrap' : 'line-clamp-3'}
-                  >
-                    {renderHashtags(translatedContent)}
-                  </motion.p>
-                ) : (
-                  <motion.div
-                    key="original"
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    className={bodyExpanded ? 'whitespace-pre-wrap' : 'line-clamp-3'}
-                  >
-                    {post.excerpt && !(bodyExpanded && post.content)
-                      ? renderHashtags(post.excerpt)
-                      : <span dangerouslySetInnerHTML={{ __html: linkifyHashtags(safeHtml(post.content ?? '')) }} />}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          )}
-
-          {post.imageUrl && (
-            <div className="relative mb-4 overflow-hidden rounded-lg bg-muted aspect-[16/9]">
-              <ImageLightbox
-                src={post.imageUrl}
-                alt={post.title || t('post.imageAlt', 'Post image')}
-                className="h-full w-full"
-                imageClassName="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
-              />
-              {isBoostActive && !hideBoost && (
-                <div className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/15 px-2 py-1 backdrop-blur-sm">
-                  <Sparkles className="h-3 w-3 text-violet-400" />
-                  <span className="text-[10px] font-medium text-violet-200">{t('post.boosted', 'Boosted')}</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {parsedAttachments.length > 0 && (
-            <AttachmentList attachments={parsedAttachments} />
-          )}
-          {post.quotedPost && (
-            <Link
-              href={`/post/${post.quotedPost.id}`}
-              onClick={(e) => e.stopPropagation()}
-              className="mt-3 block rounded-xl border border-border/70 bg-muted/20 p-3 hover:border-primary/40 transition-colors"
-            >
-              <div className="flex items-center gap-2 mb-2">
-                {post.quotedPost.author?.username ? (
-                  <Link href={`/u/${encodeURIComponent(post.quotedPost.author.username)}`} onClick={(event) => event.stopPropagation()} className="flex items-center gap-2 min-w-0 hover:text-primary transition-colors">
-                    <Avatar className="h-6 w-6">
-                      <AvatarImage src={post.quotedPost.author?.avatarUrl || ''} />
-                      <AvatarFallback className="text-[10px]">{post.quotedPost.author?.displayName?.slice(0, 2)}</AvatarFallback>
-                    </Avatar>
-                    <span className="text-xs font-semibold break-words">{post.quotedPost.author?.displayName || 'Original post'}</span>
-                    <span className="text-xs text-muted-foreground truncate">@{post.quotedPost.author.username}</span>
-                  </Link>
-                ) : (
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Avatar className="h-6 w-6">
-                      <AvatarImage src={post.quotedPost.author?.avatarUrl || ''} />
-                      <AvatarFallback className="text-[10px]">{post.quotedPost.author?.displayName?.slice(0, 2)}</AvatarFallback>
-                    </Avatar>
-                    <span className="text-xs font-semibold break-words">{post.quotedPost.author?.displayName || 'Original post'}</span>
-                  </div>
-                )}
-              </div>
-              <p className="text-sm text-muted-foreground line-clamp-3">{post.quotedPost.excerpt || post.quotedPost.content}</p>
-              {post.quotedPost.imageUrl && (
-                <ImageLightbox
-                  src={post.quotedPost.imageUrl}
-                  alt="Quoted post image"
-                  className="mt-2 h-20 w-28 overflow-hidden rounded-lg"
-                  imageClassName="h-full w-full object-cover"
-                />
-              )}
-            </Link>
-          )}
-        </Link>
-
-        {canExpandPostBody && (
-          <button
-            type="button"
-            aria-expanded={bodyExpanded}
-            onClick={(event) => {
-              // Expand/collapse inline in place (Facebook-style); never navigate.
-              event.preventDefault();
-              event.stopPropagation();
-              setBodyExpanded((expanded) => !expanded);
-            }}
-            className="-mt-2 mb-3 text-sm font-semibold text-primary hover:text-primary/80 hover:underline"
-            data-testid={`button-post-body-expand-${post.id}`}
+        {/* Sponsored disclosure sits directly under the header */}
+        {post.isSponsored && post.sponsorName && (
+          <div
+            className="mt-3 flex items-center gap-2.5 rounded-2xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-xs text-foreground/80"
+            data-testid="strip-sponsor"
           >
-            {bodyExpanded ? t('post.seeLess', 'See less') : t('post.seeMore', 'See more')}
-          </button>
-        )}
-
-        {post.hasPoll && (
-          <div className="mt-3" onClick={e => e.stopPropagation()}>
-            <PollBlock postId={post.id} postTitle={post.title} postContent={post.content} />
+            {post.sponsorLogoUrl ? (
+              <img
+                src={post.sponsorLogoUrl}
+                alt={post.sponsorName}
+                className="h-5 w-5 shrink-0 rounded object-cover"
+                loading="lazy"
+              />
+            ) : (
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-amber-500/20 text-[10px] font-bold text-amber-600 dark:text-amber-300">
+                {post.sponsorName.slice(0, 1).toUpperCase()}
+              </span>
+            )}
+            <span className="shrink-0 text-muted-foreground">{t('post.presentedBy', 'Presented by')}</span>
+            {post.sponsorUrl ? (
+              <a
+                href={post.sponsorUrl}
+                target="_blank"
+                rel="noopener noreferrer sponsored"
+                onClick={(e) => e.stopPropagation()}
+                className="truncate font-medium text-amber-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm dark:text-amber-300"
+                data-testid="link-sponsor"
+              >
+                {post.sponsorName}
+              </a>
+            ) : (
+              <span className="truncate font-medium text-foreground">{post.sponsorName}</span>
+            )}
           </div>
         )}
 
-        <Link href={`/post/${post.id}`} className="block group" onClick={handleAbClickTrack}>
+        {/* Body: title, text, See more/less, Translate, tags */}
+        <div className="mt-3">
+          <Link href={`/post/${post.id}`} className="group block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={handleAbClickTrack}>
+            {!isSpark && (post.title || abDisplayedTitle) && (
+              <h2 className="mb-1.5 line-clamp-2 text-[17px] font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:text-lg">
+                {abDisplayedTitle || post.title}
+              </h2>
+            )}
+
+            {duplicatePollCopy ? null : isSpark ? (
+              <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-foreground">
+                {renderHashtags(showTranslated && translatedContent ? translatedContent : post.content || '')}
+              </p>
+            ) : (
+              <div className="text-[15px] leading-relaxed text-foreground/90">
+                <AnimatePresence mode="wait">
+                  {showTranslated && translatedContent ? (
+                    <motion.p
+                      key="translated"
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      className={bodyExpanded ? 'whitespace-pre-wrap' : 'line-clamp-3'}
+                    >
+                      {renderHashtags(translatedContent)}
+                    </motion.p>
+                  ) : (
+                    <motion.div
+                      key="original"
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      className={bodyExpanded ? 'whitespace-pre-wrap' : 'line-clamp-3'}
+                    >
+                      {post.excerpt && !(bodyExpanded && post.content)
+                        ? renderHashtags(post.excerpt)
+                        : <span dangerouslySetInnerHTML={{ __html: linkifyHashtags(safeHtml(post.content ?? '')) }} />}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+          </Link>
+
+          {canExpandPostBody && (
+            <button
+              type="button"
+              aria-expanded={bodyExpanded}
+              onClick={(event) => {
+                // Expand/collapse inline in place; never navigate.
+                event.preventDefault();
+                event.stopPropagation();
+                setBodyExpanded((expanded) => !expanded);
+              }}
+              className="-ms-1 mt-1 inline-flex min-h-8 items-center rounded-md px-1 text-sm font-semibold text-primary transition-colors hover:text-primary/80 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              data-testid={`button-post-body-expand-${post.id}`}
+            >
+              {bodyExpanded ? t('post.seeLess', 'See less') : t('post.seeMore', 'See more')}
+            </button>
+          )}
 
           {translation.offer && (
-            <div className="mt-2 mb-3">
+            <div className="mt-1.5">
               <InlineTranslateButton translation={translation} />
             </div>
           )}
 
-          {post.tags && post.tags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mt-2 mb-2">
-              {post.tags.slice(0, 5).map((tag: string) => {
+          {post.tags && post.tags.filter((tag: string) => !tag.startsWith('feeling:')).length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {post.tags.filter((tag: string) => !tag.startsWith('feeling:')).slice(0, 5).map((tag: string) => {
                 const cleanTag = tag.replace(/^#/, '').toLowerCase();
                 return (
                   <Link
                     key={cleanTag}
                     href={`/topics/${cleanTag}`}
                     onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                    className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <Badge
                       variant="outline"
-                      className="text-[10px] cursor-pointer hover:bg-primary/10 hover:border-primary/40 hover:text-primary transition-all"
+                      className="cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
                     >
                       #{cleanTag}
                     </Badge>
@@ -1167,7 +1191,83 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               })}
             </div>
           )}
-        </Link>
+        </div>
+
+        {/* Media block: cover image, attachments, poll, quoted post.
+            Kept outside the post link so lightbox/attachment/poll/quote
+            clicks do their own thing instead of also navigating. */}
+        {(post.imageUrl || parsedAttachments.length > 0 || post.hasPoll || post.quotedPost) && (
+          <div className="mt-3.5 space-y-3" data-testid={`post-media-${post.id}`}>
+            {post.imageUrl && (
+              <div className="relative -mx-2 aspect-[16/9] overflow-hidden rounded-2xl bg-muted ring-1 ring-inset ring-border/50 sm:-mx-3">
+                <ImageLightbox
+                  src={post.imageUrl}
+                  alt={post.title || t('post.imageAlt', 'Post image')}
+                  className="h-full w-full"
+                  imageClassName="h-full w-full object-cover transition-transform duration-500 hover:scale-[1.03]"
+                />
+                {isBoostActive && !hideBoost && (
+                  <div className="absolute bottom-3 end-3 inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/15 px-2 py-1 backdrop-blur-sm">
+                    <Sparkles className="h-3 w-3 text-violet-400" aria-hidden="true" />
+                    <span className="text-[10px] font-medium text-violet-200">{t('post.boosted', 'Boosted')}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {parsedAttachments.length > 0 && (
+              <AttachmentList attachments={parsedAttachments} />
+            )}
+
+            {post.hasPoll && (
+              <div onClick={e => e.stopPropagation()}>
+                <PollBlock postId={post.id} postTitle={post.title} postContent={post.content} />
+              </div>
+            )}
+
+            {post.quotedPost && (
+              <Link
+                href={`/post/${post.quotedPost.id}`}
+                onClick={(e) => e.stopPropagation()}
+                className="block rounded-2xl border border-border/70 bg-muted/25 p-3.5 transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <div className="mb-2 flex items-center gap-2">
+                  <QuoteIcon className="h-3.5 w-3.5 shrink-0 text-primary/60" aria-hidden="true" />
+                  {post.quotedPost.author?.username ? (
+                    <Link href={`/u/${encodeURIComponent(post.quotedPost.author.username)}`} onClick={(event) => event.stopPropagation()} className="flex min-w-0 items-center gap-2 transition-colors hover:text-primary">
+                      <Avatar className="h-6 w-6">
+                        <AvatarImage src={post.quotedPost.author?.avatarUrl || ''} alt="" />
+                        <AvatarFallback className="text-[10px]">{post.quotedPost.author?.displayName?.slice(0, 2)}</AvatarFallback>
+                      </Avatar>
+                      <span className="break-words text-xs font-semibold">{post.quotedPost.author?.displayName || 'Original post'}</span>
+                      <span className="truncate text-xs text-muted-foreground">@{post.quotedPost.author.username}</span>
+                    </Link>
+                  ) : (
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Avatar className="h-6 w-6">
+                        <AvatarImage src={post.quotedPost.author?.avatarUrl || ''} alt="" />
+                        <AvatarFallback className="text-[10px]">{post.quotedPost.author?.displayName?.slice(0, 2)}</AvatarFallback>
+                      </Avatar>
+                      <span className="break-words text-xs font-semibold">{post.quotedPost.author?.displayName || 'Original post'}</span>
+                    </div>
+                  )}
+                </div>
+                {post.quotedPost.title && (
+                  <p className="mb-1 line-clamp-1 text-sm font-semibold text-foreground">{post.quotedPost.title}</p>
+                )}
+                <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">{post.quotedPost.excerpt || post.quotedPost.content}</p>
+                {post.quotedPost.imageUrl && (
+                  <ImageLightbox
+                    src={post.quotedPost.imageUrl}
+                    alt="Quoted post image"
+                    className="mt-2.5 h-20 w-28 overflow-hidden rounded-xl"
+                    imageClassName="h-full w-full object-cover"
+                  />
+                )}
+              </Link>
+            )}
+          </div>
+        )}
 
         {/* Official post CTA buttons */}
         {post.isOfficialPost && post.ctaButtons && post.ctaButtons.length > 0 && (
@@ -1183,46 +1283,11 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
           />
         )}
 
-        {post.isSponsored && post.sponsorName && (
-          <div
-            className="mb-3 flex items-center gap-2.5 px-3 py-2 rounded-xl bg-amber-500/5 border border-amber-500/20 text-xs text-foreground/80"
-            data-testid="strip-sponsor"
-          >
-            {post.sponsorLogoUrl ? (
-              <img
-                src={post.sponsorLogoUrl}
-                alt={post.sponsorName}
-                className="w-5 h-5 rounded object-cover shrink-0"
-                loading="lazy"
-              />
-            ) : (
-              <span className="w-5 h-5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-300 text-[10px] font-bold flex items-center justify-center shrink-0">
-                {post.sponsorName.slice(0, 1).toUpperCase()}
-              </span>
-            )}
-            <span className="text-muted-foreground">{t('post.presentedBy', 'Presented by')}</span>
-            {post.sponsorUrl ? (
-              <a
-                href={post.sponsorUrl}
-                target="_blank"
-                rel="noopener noreferrer sponsored"
-                onClick={(e) => e.stopPropagation()}
-                className="font-medium text-amber-700 dark:text-amber-300 hover:underline truncate"
-                data-testid="link-sponsor"
-              >
-                {post.sponsorName}
-              </a>
-            ) : (
-              <span className="font-medium text-foreground truncate">{post.sponsorName}</span>
-            )}
-          </div>
-        )}
-
-        {/* Actions */}
-        <div className={`${feedStyle ? 'mt-3 pt-2' : 'mt-4 pt-3'} flex flex-wrap items-center justify-between gap-2 border-t border-border/40 text-sm text-muted-foreground`}>
-          <div className="flex flex-wrap items-center gap-1">
+        {/* Action row: hairline-separated, evenly distributed icon actions */}
+        <footer className="mt-3.5 border-t border-border/60 pt-1.5">
+          <div className="flex items-stretch gap-1 text-muted-foreground">
             {post.likesEnabled !== false && (
-              <div className="relative">
+              <div className="relative flex-1">
                 {pickerOpen && (
                   <ReactionPicker
                     current={viewerReaction}
@@ -1272,7 +1337,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                   aria-pressed={optimisticLiked}
                   aria-haspopup="true"
                   aria-expanded={pickerOpen}
-                  className={`flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs transition-all select-none [-webkit-touch-callout:none] ${
+                  className={`flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[13px] font-medium tabular-nums transition-colors select-none [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     optimisticLiked
                       ? 'text-rose-500 bg-rose-500/10'
                       : 'hover:text-rose-500 hover:bg-rose-500/10'
@@ -1282,7 +1347,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                   {viewerReaction && viewerReaction !== 'like' ? (
                     <span aria-hidden="true" className="text-base leading-none">{reactionEmoji(viewerReaction)}</span>
                   ) : (
-                    <Heart className={`h-4 w-4 ${optimisticLiked ? 'fill-current' : ''}`} />
+                    <Heart className={`h-5 w-5 ${optimisticLiked ? 'fill-current' : ''}`} aria-hidden="true" />
                   )}
                   {optimisticLikes > 0 && (
                     <>
@@ -1303,9 +1368,9 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               onClick={() => setShowComments(s => !s)}
               title={t('post.comment', 'Comment')}
               aria-label={`${t('post.comment', 'Comment')}${post.commentsCount > 0 ? ` (${post.commentsCount})` : ''}`}
-              className="flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs transition-all hover:text-primary hover:bg-primary/10"
+              className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[13px] font-medium tabular-nums transition-colors hover:text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <MessageCircle className={`h-4 w-4 ${showComments ? 'fill-primary/20 text-primary' : ''}`} />
+              <MessageCircle className={`h-5 w-5 ${showComments ? 'fill-primary/20 text-primary' : ''}`} aria-hidden="true" />
               {post.commentsCount > 0 && <span>{post.commentsCount}</span>}
             </button>}
 
@@ -1316,14 +1381,14 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               title={post.isReposted ? t('post.undoRepost', 'Undo repost') : t('post.repost', 'Repost')}
               aria-label={`${post.isReposted ? t('post.undoRepost', 'Undo repost') : t('post.repost', 'Repost')}${(post.repostsCount ?? 0) > 0 ? ` (${post.repostsCount})` : ''}`}
               aria-pressed={Boolean(post.isReposted)}
-              className={`flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs transition-all ${
+              className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[13px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 post.isReposted
                   ? 'text-primary bg-primary/10'
                   : 'hover:text-primary hover:bg-primary/10'
               }`}
               data-testid={`button-repost-${post.id}`}
             >
-              <Repeat2 className={`h-4 w-4 ${post.isReposted ? 'stroke-[2.5]' : ''}`} />
+              <Repeat2 className={`h-5 w-5 ${post.isReposted ? 'stroke-[2.5]' : ''}`} aria-hidden="true" />
               {(post.repostsCount ?? 0) > 0 && <span>{post.repostsCount}</span>}
             </button>}
 
@@ -1334,24 +1399,20 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               title={post.isSaved ? t('post.removeFromSaved', 'Remove from saved') : t('post.savePost', 'Save post')}
               aria-label={post.isSaved ? t('post.removeBookmark', 'Remove bookmark') : t('post.bookmark', 'Bookmark')}
               aria-pressed={Boolean(post.isSaved)}
-              className={`flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs transition-all ${
+              className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[13px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 post.isSaved
                   ? 'text-primary bg-primary/10'
                   : 'hover:text-primary hover:bg-primary/10'
               }`}
             >
-              <Bookmark className={`h-4 w-4 ${post.isSaved ? 'fill-current' : ''}`} />
+              <Bookmark className={`h-5 w-5 ${post.isSaved ? 'fill-current' : ''}`} aria-hidden="true" />
             </button>
           </div>
-
-          <span className={`shrink-0 whitespace-nowrap text-muted-foreground ${feedStyle ? 'hidden text-[11px] sm:inline' : 'text-[11px]'}`}>
-            {readingTimeLabel(post.content || post.excerpt || '') || t('post.minRead', '{{count}} min read', { count: 1 })}
-          </span>
-        </div>
+        </footer>
 
         {/* Visibility signal (owner only or if viewsCount available) */}
         {((isOwner && isFirst24h && !hideBoost) || (post.viewsCount ?? 0) > 0) && (
-          <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border/30">
+          <div className="mt-2 flex items-center gap-2 border-t border-border/50 pt-2.5">
             <Eye className="w-3.5 h-3.5 text-muted-foreground" />
             {(post.viewsCount ?? 0) > 0 ? (
               <span className="text-xs text-muted-foreground">
@@ -1370,7 +1431,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              className="mt-4 pt-4 border-t border-border/40"
+              className="mt-3 border-t border-border/50 pt-3"
             >
               <Link href={`/post/${post.id}`} className="block text-center py-3 text-sm text-primary hover:underline">
                 View all {post.commentsCount} comment{post.commentsCount !== 1 ? 's' : ''} →

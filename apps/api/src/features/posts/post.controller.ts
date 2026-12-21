@@ -352,6 +352,7 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       authorAvatarUrl: usersTable.avatarUrl,
       authorEmail: usersTable.email,
       content: postsTable.content,
+      sparkBackground: postsTable.sparkBackground,
       mediaUrl: postsTable.imageUrl,
       createdAt: postsTable.createdAt,
       expiresAt: postsTable.expiresAt,
@@ -395,7 +396,7 @@ export const listRecentSparks = async (req: Request, res: Response) => {
     authorUsername: string;
     authorDisplayName: string;
     authorAvatarUrl: string | null;
-    sparks: Array<{ id: number; content: string; mediaUrl: string | null; createdAt: Date; expiresAt: Date | null; viewed: boolean; viewCount?: number; likesCount: number; isLiked: boolean }>;
+    sparks: Array<{ id: number; content: string; sparkBackground: string | null; mediaUrl: string | null; createdAt: Date; expiresAt: Date | null; viewed: boolean; viewCount?: number; likesCount: number; isLiked: boolean }>;
     hasUnviewed: boolean;
   }>();
 
@@ -414,6 +415,7 @@ export const listRecentSparks = async (req: Request, res: Response) => {
     story.sparks.push({
       id: row.id,
       content: row.content,
+      sparkBackground: row.sparkBackground ?? null,
       mediaUrl: row.mediaUrl,
       createdAt: row.createdAt,
       expiresAt: row.expiresAt,
@@ -492,12 +494,13 @@ export const createPost = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
 
-  const { title, titleA, titleB, content, excerpt, type, visibility, imageUrl, externalUrl, attachments, tags, isPublished, groupId, seriesId, quotedPostId, scheduledAt } = req.body;
+  const { title, titleA, titleB, content, excerpt, type, visibility, sparkBackground, imageUrl, externalUrl, attachments, tags, isPublished, groupId, seriesId, quotedPostId, scheduledAt } = req.body;
   if (!content || !type) return res.status(400).json({ error: "Content and type are required" });
   if (groupId !== undefined && groupId !== null) {
     return res.status(400).json({ error: "Create community content inside its Group. Workspace opportunities can only be reshared into Groups." });
   }
   if (visibility !== undefined && type !== "spark") return res.status(400).json({ error: "Visibility settings are only available for Sparks" });
+  if (sparkBackground !== undefined && sparkBackground !== null && type !== "spark") return res.status(400).json({ error: "Spark backgrounds are only available for Sparks" });
   if (!(await isFeatureEnabled("post_creation_enabled"))) {
     return res.status(403).json({ error: "post_creation_disabled", message: "Post creation is temporarily disabled." });
   }
@@ -515,7 +518,7 @@ export const createPost = async (req: Request, res: Response) => {
   if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
 
   try {
-    const post = await PostService.createPost(viewerId, { title, titleA, titleB, content, excerpt, type, visibility, imageUrl, externalUrl, attachments, tags, isPublished, groupId, seriesId, quotedPostId, scheduledAt });
+    const post = await PostService.createPost(viewerId, { title, titleA, titleB, content, excerpt, type, visibility, sparkBackground, imageUrl, externalUrl, attachments, tags, isPublished, groupId, seriesId, quotedPostId, scheduledAt });
     refreshTrustForUsers(viewerId);
     void deleteCachePattern(`feed:*`);
     void deleteCachePattern(`trending:*`); memDeletePattern("trending:");

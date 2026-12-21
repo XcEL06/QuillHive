@@ -36,7 +36,11 @@ export function translationCacheKey(
     .digest("hex");
 }
 
-/** Split long text on paragraph boundaries for provider calls. */
+/**
+ * Split long text on paragraph boundaries. Retained for compatibility;
+ * provider calls now use segmentText in ./providers, which also preserves
+ * the exact separators between chunks.
+ */
 export function chunkText(text: string, maxChars = 6000): string[] {
   if (text.length <= maxChars) return [text];
   const chunks: string[] = [];

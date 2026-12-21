@@ -8,6 +8,11 @@ import { getRedis } from "../lib/redis";
 import { logger } from "../lib/logger";
 import { isFeatureEnabled } from "../lib/featureFlags";
 import { requireAdmin } from "../middleware/admin";
+import { detectLanguage } from "../features/translation/languageDetect";
+import {
+  TranslationUnavailableError,
+  translateWithProviders,
+} from "../features/translation/providers";
 
 const router = Router();
 const AI_DAILY_LIMIT = Number.parseInt(process.env.AI_DAILY_LIMIT ?? "50", 10);
@@ -97,15 +102,23 @@ export function logAiConfiguration(): void {
     logger.info("AI features enabled via AI_INTEGRATIONS_ANTHROPIC_API_KEY");
     return;
   }
-  logger.warn("AI features disabled: ANTHROPIC_API_KEY missing");
+  logger.warn(
+    "Generative AI features disabled: ANTHROPIC_API_KEY missing (translation still available via free providers)",
+  );
 }
 
-export async function callAnthropic(system: string, user: string, maxTokens = 1024): Promise<string> {
+export async function callAnthropic(
+  system: string,
+  user: string,
+  maxTokens = 1024,
+  signal?: AbortSignal,
+): Promise<string> {
   const config = getAnthropicConfig();
   if (!config) throw new Error("AI service not configured");
 
   const response = await fetch(`${config.baseUrl}/v1/messages`, {
     method: "POST",
+    signal,
     headers: {
       "x-api-key": config.apiKey,
       "anthropic-version": "2023-06-01",
@@ -248,7 +261,7 @@ router.post("/assist", async (req, res) => {
 
 router.post("/translate", async (req, res) => {
   const { text, targetLang } = req.body;
-  if (!text || !targetLang) return res.status(400).json({ error: "text and targetLang are required" });
+  if (!text || typeof text !== "string" || !targetLang) return res.status(400).json({ error: "text and targetLang are required" });
   if (text.length > 8000) return res.status(400).json({ error: "Text too long (max 8000 chars)" });
 
   const supportedLangs = ["en", "es", "ar", "fr", "de", "pt", "hi", "zh", "ja", "ko"];
@@ -256,8 +269,10 @@ router.post("/translate", async (req, res) => {
     return res.status(400).json({ error: "Unsupported target language" });
   }
 
-  if (!getAnthropicConfig()) return res.status(503).json({ error: "AI service not configured" });
-
+  // No Anthropic gate here: translation runs through the free-first
+  // provider chain (MyMemory -> LibreTranslate -> Anthropic), so this
+  // endpoint works without an Anthropic key. Cache is checked first and
+  // a hit calls no provider.
   const hash = createHash("sha256").update(text + ":" + targetLang).digest("hex").slice(0, 32);
 
   try {
@@ -272,29 +287,45 @@ router.post("/translate", async (req, res) => {
         .update(translationCacheTable)
         .set({ hitCount: cached.hitCount + 1, updatedAt: new Date() })
         .where(eq(translationCacheTable.id, cached.id));
-      return res.json({ translatedText: cached.translatedText, cached: true, targetLang });
+      return res.json({ translatedText: cached.translatedText, cached: true, targetLang, provider: null });
     }
   } catch {
     /* proceed without cache */
   }
 
-  const langNames: Record<string, string> = {
-    en: "English", es: "Spanish", ar: "Arabic", fr: "French",
-    de: "German", pt: "Portuguese", hi: "Hindi", zh: "Chinese (Simplified)",
-    ja: "Japanese", ko: "Korean",
-  };
+  // Raw-text endpoint: detect the source language for providers that need
+  // an explicit langpair (MyMemory). When detection is inconclusive the
+  // chain skips MyMemory and LibreTranslate uses source "auto" /
+  // Anthropic needs no source.
+  const detected = detectLanguage(text);
+  if (detected && detected.lang === targetLang) {
+    return res.json({
+      translatedText: text,
+      cached: false,
+      targetLang,
+      provider: null,
+      skipped: true,
+      reason: "same-language",
+      detectedLang: detected.lang,
+    });
+  }
 
   try {
-    const translated = await callAnthropic(
-      `You are a professional translator. Translate the given text to ${langNames[targetLang] || targetLang}. Return ONLY the translated text, no explanations or metadata.`,
-      text,
-      Math.min(text.length * 3, 4096)
+    const { translatedText: translated, provider } = await translateWithProviders(
+      { text, sourceLang: detected?.lang ?? null, targetLang },
+      {
+        anthropic: {
+          configured: Boolean(getAnthropicConfig()),
+          translateChunk: (system, chunk, maxTokens, signal) =>
+            callAnthropic(system, chunk, maxTokens, signal),
+        },
+      },
     );
 
     try {
       await db.insert(translationCacheTable).values({
         originalHash: hash,
-        sourceLang: "auto",
+        sourceLang: detected?.lang ?? "auto",
         targetLang,
         translatedText: translated,
       });
@@ -302,8 +333,18 @@ router.post("/translate", async (req, res) => {
       /* ignore cache write failure */
     }
 
-    return res.json({ translatedText: translated, cached: false, targetLang });
+    return res.json({
+      translatedText: translated,
+      cached: false,
+      targetLang,
+      provider,
+      detectedLang: detected?.lang ?? null,
+    });
   } catch (err) {
+    if (err instanceof TranslationUnavailableError) {
+      req.log.warn({ attempts: err.attempts }, "All translation providers failed");
+      return res.status(503).json({ error: "translation_unavailable", message: "Translation is temporarily unavailable. Please try again later." });
+    }
     req.log.error({ err }, "AI translate failed");
     return res.status(500).json({ error: "Translation service unavailable" });
   }

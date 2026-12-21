@@ -21,11 +21,13 @@ import {
 } from "./languageDetect";
 import {
   canViewPostForTranslation,
-  chunkText,
   htmlToPlainText,
   translationCacheKey,
-  translationSystemPrompt,
 } from "./translate.service";
+import {
+  TranslationUnavailableError,
+  translateWithProviders,
+} from "./providers";
 
 export const translateRouter = Router();
 
@@ -48,7 +50,9 @@ interface AuthedReq extends Request {
  * is), accepts raw client-supplied text, and has no visibility check, so it
  * cannot serve this feature. Here the server resolves the entity, enforces
  * the same visibility as reading it, detects the source language, and
- * caches per entity + target language + content hash.
+ * caches per entity + target language + content hash. Translation itself
+ * runs through the provider chain in ./providers (free providers first,
+ * Anthropic last); no Anthropic key is required for this endpoint.
  */
 translateRouter.post(
   "/",
@@ -173,31 +177,41 @@ translateRouter.post(
             detectedLang: detected.lang,
             targetLang,
             cached: true,
+            // The cache does not record which provider produced the entry.
+            provider: null,
           });
         }
       } catch (err) {
         logger.warn({ err }, "Translation cache lookup failed; proceeding without cache");
       }
 
-      if (!getAnthropicConfig()) {
-        return res.status(503).json({
-          error: "translation_unavailable",
-          message: "Translation is not configured on the server (ANTHROPIC_API_KEY missing).",
-        });
-      }
-
-      const chunks = chunkText(text);
-      const translatedChunks: string[] = [];
-      for (const chunk of chunks) {
-        translatedChunks.push(await callAnthropic(
-          translationSystemPrompt(targetLang),
-          chunk,
-          Math.min(Math.max(512, chunk.length * 2), 8192),
-        ));
-      }
-      const translatedText = translatedChunks.join("\n\n").trim();
-      if (!translatedText) {
-        return res.status(502).json({ error: "Translation service returned an empty result" });
+      // Free providers first (MyMemory, then LibreTranslate when
+      // configured), Anthropic as final fallback. A cache hit above calls
+      // no provider. 503 only when every provider fails/unconfigured.
+      let translatedText: string;
+      let provider: string;
+      try {
+        const result = await translateWithProviders(
+          { text, sourceLang: detected.lang, targetLang },
+          {
+            anthropic: {
+              configured: Boolean(getAnthropicConfig()),
+              translateChunk: (system, chunk, maxTokens, signal) =>
+                callAnthropic(system, chunk, maxTokens, signal),
+            },
+          },
+        );
+        translatedText = result.translatedText;
+        provider = result.provider;
+      } catch (err) {
+        if (err instanceof TranslationUnavailableError) {
+          logger.warn({ attempts: err.attempts }, "All translation providers failed");
+          return res.status(503).json({
+            error: "translation_unavailable",
+            message: "Translation is temporarily unavailable. Please try again later.",
+          });
+        }
+        throw err;
       }
 
       try {
@@ -216,6 +230,7 @@ translateRouter.post(
         detectedLang: detected.lang,
         targetLang,
         cached: false,
+        provider,
       });
     } catch (err) {
       logger.error({ err }, "Inline translation failed");

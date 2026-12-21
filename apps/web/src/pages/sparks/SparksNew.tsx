@@ -9,6 +9,8 @@ import { apiFetch, getApiErrorMessage, getStoredToken } from '@/lib/api';
 import { Loader2, Zap, Wand2 } from 'lucide-react';
 import { AttachmentPicker, type Attachment } from '@/components/post/AttachmentPicker';
 import { BackButton } from '@/components/ui/BackButton';
+import { SparkBackgroundPicker } from '@/components/sparks/SparkBackgroundPicker';
+import { useT } from '@/lib/i18n';
 
 const MAX_CHARS = 280;
 
@@ -16,10 +18,12 @@ export default function SparksNew() {
   const [, navigate] = useLocation();
   const { user } = useAuthStore();
   const { toast } = useToast();
+  const t = useT();
 
   const [content, setContent] = useState('');
   const [visibility, setVisibility] = useState<'public' | 'followers' | 'private'>('public');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [sparkBackground, setSparkBackground] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [makingPunchier, setMakingPunchier] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -34,7 +38,7 @@ export default function SparksNew() {
       const res = await apiFetch('/api/posts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: content.trim() || ' ', type: 'spark', visibility, attachments, isPublished: true }),
+        body: JSON.stringify({ content: content.trim() || ' ', type: 'spark', visibility, sparkBackground, attachments, isPublished: true }),
       });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Failed to publish'));
       toast({ title: 'Spark posted' });
@@ -96,6 +100,11 @@ export default function SparksNew() {
             <div className={`flex justify-end px-3 pb-2 text-xs font-mono font-medium tabular-nums ${counterColor}`}>
               {remaining}
             </div>
+          </div>
+
+          <div className="border-t border-border/50 px-4 py-3">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">{t('spark.background', 'Spark background')}</p>
+            <SparkBackgroundPicker value={sparkBackground} onChange={setSparkBackground} previewText={content} />
           </div>
 
           {/* Toolbar */}

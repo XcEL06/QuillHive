@@ -68,6 +68,12 @@ Optional verification providers:
 - `IDENTITY_VERIFICATION_PROVIDER_KEY` - required only when `identity_verification_enabled` is enabled
 - `SMS_PROVIDER_API_KEY` - required only when `phone_verification_enabled` is enabled
 
+Translation (post/comment Translate and `/api/ai/translate`) needs no API key: it uses a free-first provider chain — MyMemory (no key; ~5,000 chars/day anonymous), then LibreTranslate (only if configured), then Anthropic (only if `ANTHROPIC_API_KEY` is set, which the generative AI writing tools still require). All of these are optional:
+- `MYMEMORY_EMAIL` - contact email sent to MyMemory; raises its free quota to ~50,000 chars/day. Recommended in production.
+- `LIBRETRANSLATE_URL` - base URL of a self-hosted/public LibreTranslate instance (no trailing `/translate`); unset = provider skipped. `LIBRETRANSLATE_API_KEY` only if that instance requires one.
+- `TRANSLATE_PROVIDERS` - chain order, comma-separated (default `mymemory,libretranslate,anthropic`); unknown names are ignored and logged.
+- `TRANSLATE_PROVIDER_TIMEOUT_MS` - per-request provider timeout (default `8000`).
+
 ## Error monitoring
 
 Create Sentry projects for the API and browser, then set these in production:

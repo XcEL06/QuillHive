@@ -20,23 +20,23 @@ export function AttachmentList({ attachments }: AttachmentListProps) {
   const docs = attachments.filter((a) => !a.mimeType.startsWith('image/') && !a.mimeType.startsWith('video/') && !a.mimeType.startsWith('audio/'));
 
   return (
-    <div className="space-y-3 mt-3">
+    <div className="space-y-3">
       {images.length > 0 && (
         <div className={`grid gap-2 ${images.length === 1 ? 'grid-cols-1' : images.length === 2 ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-3'}`}>
           {images.map((a, i) => (
-            <a key={`img-${i}`} href={resolveUrl(a.url)} target="_blank" rel="noopener noreferrer" className="block rounded-xl overflow-hidden bg-muted">
+            <a key={`img-${i}`} href={resolveUrl(a.url)} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-2xl bg-muted ring-1 ring-inset ring-border/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <img src={resolveUrl(a.url)} alt={a.filename || 'attachment'} className="w-full h-full object-cover max-h-96" />
             </a>
           ))}
         </div>
       )}
       {videos.map((a, i) => (
-        <video key={`vid-${i}`} controls preload="metadata" className="w-full max-h-96 rounded-xl bg-black">
+        <video key={`vid-${i}`} controls preload="metadata" className="max-h-96 w-full rounded-2xl bg-black ring-1 ring-inset ring-border/50">
           <source src={resolveUrl(a.url)} type={a.mimeType} />
         </video>
       ))}
       {audios.map((a, i) => (
-        <div key={`aud-${i}`} className="bg-muted rounded-xl p-3">
+        <div key={`aud-${i}`} className="rounded-2xl bg-muted/60 p-3 ring-1 ring-inset ring-border/50">
           <p className="text-xs text-muted-foreground mb-1.5 truncate">{a.filename || 'Audio'}</p>
           <audio controls preload="metadata" className="w-full">
             <source src={resolveUrl(a.url)} type={a.mimeType} />
@@ -53,7 +53,7 @@ export function AttachmentList({ attachments }: AttachmentListProps) {
                 href={resolveUrl(a.url)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-muted hover:bg-muted/70 transition-colors border border-border"
+                className="flex items-center gap-2.5 rounded-2xl border border-border/70 bg-muted/40 p-2.5 transition-colors hover:border-primary/40 hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
                   <Icon className="w-4 h-4" />

@@ -9,10 +9,12 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { sparkPlaybackSequence } from "./sparksOrdering";
 import { InlineTranslate } from "@/components/post/InlineTranslate";
+import { sparkBackgroundFor } from "./sparkBackgrounds";
 
 interface StorySpark {
   id: number;
   content: string;
+  sparkBackground?: string | null;
   mediaUrl?: string | null;
   createdAt?: string | Date | null;
   viewCount?: number;
@@ -309,9 +311,13 @@ export function StoryViewer({
     }
   };
 
+  const palette = !current.mediaUrl ? sparkBackgroundFor(current.sparkBackground) : null;
+
   return (
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black"
+      style={palette ? { background: palette.background } : undefined}
+      data-spark-background={palette?.key ?? "default"}
       role="dialog"
       aria-modal="true"
       aria-label={`Stories from ${group.authorDisplayName}`}
@@ -344,7 +350,7 @@ export function StoryViewer({
         <X className="h-6 w-6" />
       </button>
 
-      <div className="absolute left-4 top-8 z-10 flex items-center gap-2 text-white">
+      <div className="absolute left-4 top-8 z-10 flex items-center gap-2 text-white" style={palette ? { color: palette.textColor } : undefined}>
         <Avatar className="h-8 w-8">
           <AvatarImage src={group.authorAvatarUrl || undefined} alt={group.authorDisplayName} />
           <AvatarFallback>{group.authorDisplayName.slice(0, 2).toUpperCase()}</AvatarFallback>
@@ -352,12 +358,12 @@ export function StoryViewer({
         <div>
           <span className="block text-sm font-medium">{group.authorDisplayName}</span>
           {currentTimestamp && (
-            <time className="block text-xs text-white/70" dateTime={currentTimestamp.dateTime} title={currentTimestamp.title}>
+            <time className="block text-xs text-white/70" style={palette ? { color: palette.textColor, opacity: 0.75 } : undefined} dateTime={currentTimestamp.dateTime} title={currentTimestamp.title}>
               {currentTimestamp.label}
             </time>
           )}
           {isOwner && (
-            <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-white/70" aria-label={`${viewCount} viewers`}>
+            <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-white/70" style={palette ? { color: palette.textColor, opacity: 0.75 } : undefined} aria-label={`${viewCount} viewers`}>
               <Eye className="h-3 w-3" /> {viewCount} viewer{viewCount === 1 ? '' : 's'}
             </span>
           )}
@@ -407,10 +413,10 @@ export function StoryViewer({
             draggable={false}
           />
         ) : (
-          <p className="text-xl font-medium leading-relaxed text-white">{current.content}</p>
+          <p className="text-xl font-medium leading-relaxed text-white" style={palette ? { color: palette.textColor } : undefined}>{current.content}</p>
         )}
         <div data-spark-controls>
-          <InlineTranslate entityType="post" entityId={current.id} text={current.content} className="mt-3 [&>p]:text-white" />
+          <InlineTranslate entityType="post" entityId={current.id} text={current.content} className={palette ? "mt-3" : "mt-3 [&>p]:text-white"} />
         </div>
       </div>
 

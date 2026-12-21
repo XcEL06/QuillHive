@@ -77,6 +77,7 @@ export const stablePostSelection = {
   excerpt: postsTable.excerpt,
   type: postsTable.type,
   visibility: postsTable.visibility,
+  sparkBackground: postsTable.sparkBackground,
   imageUrl: postsTable.imageUrl,
   attachments: postsTable.attachments,
   tags: postsTable.tags,
@@ -523,6 +524,7 @@ export async function createPost(
     excerpt?: string;
     type: string;
     visibility?: SparkVisibility;
+    sparkBackground?: string | null;
     imageUrl?: string;
     externalUrl?: string | null;
     attachments?: PostAttachment[];
@@ -572,6 +574,7 @@ export async function createPost(
       excerpt: data.excerpt ? sanitizePlain(data.excerpt).slice(0, 500) : null,
       type: data.type,
       visibility: isSpark ? data.visibility ?? "public" : "public",
+      sparkBackground: isSpark ? data.sparkBackground ?? null : null,
       imageUrl: data.imageUrl || null,
       externalUrl: data.externalUrl || null,
       attachments: JSON.stringify(sanitizeAttachments(data.attachments)),
@@ -698,6 +701,7 @@ export async function updatePost(id: number, authorId: number, data: Record<stri
   if (data.isPublished !== undefined) updates.isPublished = data.isPublished;
   if (post.moderationHiddenAt) updates.isPublished = false;
   if (data.visibility !== undefined) updates.visibility = data.visibility;
+  if (data.sparkBackground !== undefined && post.type === "spark") updates.sparkBackground = data.sparkBackground;
 
   const contentFields = [
     "title", "content", "excerpt", "imageUrl", "externalUrl", "attachments",

@@ -1164,7 +1164,24 @@
     "posted": "Spark posted!",
     "failed": "Could not post your spark.",
     "feeling": "Feeling",
-    "clearFeeling": "Clear feeling"
+    "clearFeeling": "Clear feeling",
+    "background": "Spark 배경",
+    "backgroundDefault": "기본값",
+    "backgroundPreview": "Spark가 이렇게 보입니다",
+    "backgrounds": {
+      "quillInk": "Quill Ink",
+      "hiveEmber": "Hive Ember",
+      "lagoonVerse": "Lagoon Verse",
+      "violetMargin": "Violet Margin",
+      "forestDraft": "Forest Draft",
+      "plumProse": "Plum Prose",
+      "slateSonnet": "Slate Sonnet",
+      "crimsonChapter": "Crimson Chapter",
+      "parchment": "Parchment",
+      "mintNote": "Mint Note",
+      "skyMargin": "Sky Margin",
+      "roseDraft": "Rose Draft"
+    }
   },
   "strikes": {
     "title": "경고 및 제재",

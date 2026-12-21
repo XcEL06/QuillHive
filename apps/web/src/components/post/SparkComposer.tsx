@@ -10,6 +10,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useT } from '@/lib/i18n';
 import { AttachmentPicker, type Attachment } from './AttachmentPicker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SparkBackgroundPicker } from '@/components/sparks/SparkBackgroundPicker';
 
 const SPARK_MAX = 280;
 
@@ -36,6 +37,7 @@ export function SparkComposer({ onPosted, prompt, placeholder }: { onPosted?: ()
   const [feelingOpen, setFeelingOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [sparkBackground, setSparkBackground] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -53,6 +55,7 @@ export function SparkComposer({ onPosted, prompt, placeholder }: { onPosted?: ()
         setFeeling(null);
         setVisibility('public');
         setAttachments([]);
+        setSparkBackground(null);
         setExpanded(false);
         queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
         if (isFirstPost) {
@@ -90,7 +93,7 @@ export function SparkComposer({ onPosted, prompt, placeholder }: { onPosted?: ()
         tags,
         visibility,
         isPublished: true,
-        ...({ attachments } as object),
+        ...({ attachments, sparkBackground } as object),
       },
     });
   };
@@ -129,8 +132,10 @@ export function SparkComposer({ onPosted, prompt, placeholder }: { onPosted?: ()
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
-                className="flex flex-col gap-2 pt-3 mt-2 border-t border-border/50 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 pt-3 mt-2 border-t border-border/50"
               >
+                <SparkBackgroundPicker value={sparkBackground} onChange={setSparkBackground} previewText={content} />
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="relative z-50 flex min-w-0 flex-wrap items-center gap-2">
                   <AttachmentPicker
                     attachments={attachments}
@@ -219,6 +224,7 @@ export function SparkComposer({ onPosted, prompt, placeholder }: { onPosted?: ()
                     )}
                     {t('spark.post', 'Spark')}
                   </Button>
+                </div>
                 </div>
               </motion.div>
             )}

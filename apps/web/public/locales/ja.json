@@ -1164,7 +1164,24 @@
     "posted": "Spark posted!",
     "failed": "Could not post your spark.",
     "feeling": "Feeling",
-    "clearFeeling": "Clear feeling"
+    "clearFeeling": "Clear feeling",
+    "background": "Sparkの背景",
+    "backgroundDefault": "デフォルト",
+    "backgroundPreview": "Sparkはこのように表示されます",
+    "backgrounds": {
+      "quillInk": "Quill Ink",
+      "hiveEmber": "Hive Ember",
+      "lagoonVerse": "Lagoon Verse",
+      "violetMargin": "Violet Margin",
+      "forestDraft": "Forest Draft",
+      "plumProse": "Plum Prose",
+      "slateSonnet": "Slate Sonnet",
+      "crimsonChapter": "Crimson Chapter",
+      "parchment": "Parchment",
+      "mintNote": "Mint Note",
+      "skyMargin": "Sky Margin",
+      "roseDraft": "Rose Draft"
+    }
   },
   "strikes": {
     "title": "警告とストライク",

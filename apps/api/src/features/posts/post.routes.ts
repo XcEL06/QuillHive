@@ -10,6 +10,7 @@ import { db } from "@workspace/db";
 import { postsTable, usersTable, userTrustScoresTable } from "@workspace/db/schema";
 import { getSessionUserId } from "../../lib/auth";
 import { attachmentsSchema, mediaUrlSchema } from "../uploads/upload.logic";
+import { SPARK_BACKGROUND_KEYS } from "./sparkBackgrounds";
 
 const idParamsSchema = z.object({ id: z.coerce.number().int().positive() });
 const resolvePostPublicId = async (req: Request, res: Response, next: NextFunction, id: string) => {
@@ -78,6 +79,8 @@ export const postBodySchema = z.object({
   excerpt: z.string().max(500).nullable().optional(),
   type: z.enum(VALID_POST_TYPES),
   visibility: z.enum(["public", "followers", "private"]).optional(),
+  // Palette key only; arbitrary CSS/URLs are rejected by the enum.
+  sparkBackground: z.enum(SPARK_BACKGROUND_KEYS).nullable().optional(),
   imageUrl: mediaUrlSchema.nullable().optional(),
   externalUrl: z.string().url().nullable().optional(),
   tags: z.array(z.string().min(1).max(40)).max(12).optional(),
