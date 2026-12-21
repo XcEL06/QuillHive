@@ -412,7 +412,14 @@
     "imageAlt": "投稿画像",
     "translate": "翻訳",
     "showTranslation": "翻訳を表示",
-    "machineTranslatedNote": "機械翻訳です。「原文を表示」で原文に戻れます。"
+    "machineTranslatedNote": "機械翻訳です。「原文を表示」で原文に戻れます。",
+    "reactionLike": "いいね",
+    "reactionLove": "大好き",
+    "reactionCelebrate": "お祝い",
+    "reactionSupport": "応援",
+    "reactionInsightful": "参考になる",
+    "reactionFunny": "面白い",
+    "chooseReaction": "リアクションを選ぶ"
   },
   "notifications": {
     "title": "通知",

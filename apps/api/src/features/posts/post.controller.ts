@@ -24,6 +24,7 @@ import { isFeatureEnabled } from "../../lib/featureFlags";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { hasPermission } from "../../middleware/admin";
 import { assessGroupReputation, groupReputationDeniedMessage } from "../groups/groupReputation";
+import { parseReactionType } from "./reactions";
 
 function refreshTrustForUsers(...userIds: Array<number | null | undefined>) {
   for (const userId of [...new Set(userIds.filter(Boolean) as number[])]) {
@@ -634,11 +635,15 @@ export const likePost = async (req: Request, res: Response) => {
     .from(postsTable).where(eq(postsTable.id, id));
   if (!post) return res.status(404).json({ error: "Post not found" });
   if (!post.likesEnabled) return res.status(403).json({ error: "Likes are turned off for this post" });
-  const result = await PostService.toggleLike(id, viewerId);
+  const parsed = parseReactionType(req.body);
+  if (!parsed.ok) return res.status(400).json({ error: "Invalid reaction type" });
+  const result = await PostService.toggleLike(id, viewerId, parsed.reactionType);
   refreshTrustForUsers(viewerId, post?.authorId);
   void deleteCachePattern(`feed:${viewerId}:*`);
   void deleteCachePattern(`trending:*`); memDeletePattern("trending:");
-  if (result.liked && post?.authorId && post.authorId !== viewerId) {
+  // Reputation/curation only on a brand-new like — switching reaction type
+  // must not re-award (and reactions count exactly like likes for trust).
+  if (result.created && post?.authorId && post.authorId !== viewerId) {
     void addReputationEvent(post.authorId, "post_like", "Someone liked your post", undefined, `like:${viewerId}:${id}`);
     // Weighted curation karma: trusted/established curators signal higher-quality content
     db.select({ tier: userTrustScoresTable.tier, creatorLevel: userTrustScoresTable.creatorLevel })

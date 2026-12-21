@@ -412,7 +412,14 @@
     "imageAlt": "पोस्ट छवि",
     "translate": "अनुवाद करें",
     "showTranslation": "अनुवाद दिखाएँ",
-    "machineTranslatedNote": "मशीन-अनुवादित। मूल देखने के लिए «मूल दिखाएँ» का उपयोग करें।"
+    "machineTranslatedNote": "मशीन-अनुवादित। मूल देखने के लिए «मूल दिखाएँ» का उपयोग करें।",
+    "reactionLike": "पसंद",
+    "reactionLove": "प्रेम",
+    "reactionCelebrate": "बधाई",
+    "reactionSupport": "समर्थन",
+    "reactionInsightful": "जानकारीपूर्ण",
+    "reactionFunny": "मज़ेदार",
+    "chooseReaction": "प्रतिक्रिया चुनें"
   },
   "notifications": {
     "title": "सूचनाएँ",

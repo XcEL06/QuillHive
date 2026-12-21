@@ -412,7 +412,14 @@
     "imageAlt": "帖子图片",
     "translate": "翻译",
     "showTranslation": "显示译文",
-    "machineTranslatedNote": "机器翻译。使用“显示原文”可恢复原文。"
+    "machineTranslatedNote": "机器翻译。使用“显示原文”可恢复原文。",
+    "reactionLike": "点赞",
+    "reactionLove": "喜爱",
+    "reactionCelebrate": "庆祝",
+    "reactionSupport": "支持",
+    "reactionInsightful": "有见地",
+    "reactionFunny": "有趣",
+    "chooseReaction": "选择表情反应"
   },
   "notifications": {
     "title": "通知",

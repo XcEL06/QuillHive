@@ -412,7 +412,14 @@
     "imageAlt": "게시물 이미지",
     "translate": "번역",
     "showTranslation": "번역 보기",
-    "machineTranslatedNote": "기계 번역입니다. \"원문 보기\"로 원문을 복원할 수 있습니다."
+    "machineTranslatedNote": "기계 번역입니다. \"원문 보기\"로 원문을 복원할 수 있습니다.",
+    "reactionLike": "좋아요",
+    "reactionLove": "사랑해요",
+    "reactionCelebrate": "축하해요",
+    "reactionSupport": "응원해요",
+    "reactionInsightful": "유익해요",
+    "reactionFunny": "재미있어요",
+    "chooseReaction": "반응 선택"
   },
   "notifications": {
     "title": "알림",

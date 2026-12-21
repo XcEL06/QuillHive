@@ -16,6 +16,7 @@ import { eq, and, lte, isNull, or, sql } from "drizzle-orm";
 import { getCache, setCache, deleteCache } from "../../lib/cache";
 import { visiblePostExpiryCondition } from "../posts/postExpiry";
 import { getUserTrustScore } from "../trust/trust.service";
+import { isReactionType, summarizeReactionCounts } from "../posts/reactions";
 
 export async function getUserWithCounts(userId: number, viewerId: number | null) {
   const cacheKey = `user:${userId}:viewer:${viewerId ?? "anon"}`;
@@ -121,10 +122,13 @@ export async function enrichPost(post: any, viewerId: number | null) {
     .from(pollsTable)
     .where(eq(pollsTable.postId, post.id))
     .limit(1);
-  const [likesResult] = await db
-    .select({ count: sql<number>`count(*)::int` })
+  const reactionRows = await db
+    .select({ reactionType: likesTable.reactionType, count: sql<number>`count(*)::int` })
     .from(likesTable)
-    .where(eq(likesTable.postId, post.id));
+    .where(eq(likesTable.postId, post.id))
+    .groupBy(likesTable.reactionType);
+  const reactionCounts = summarizeReactionCounts(reactionRows);
+  const likesCount = Object.values(reactionCounts).reduce((sum, n) => sum + n, 0);
   const [commentsResult] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(commentsTable)
@@ -139,6 +143,7 @@ export async function enrichPost(post: any, viewerId: number | null) {
     .where(eq(repostsTable.postId, post.id));
 
   let isLiked = false;
+  let viewerReaction: string | null = null;
   let isReposted = false;
   let isSaved = false;
   if (viewerId) {
@@ -147,6 +152,7 @@ export async function enrichPost(post: any, viewerId: number | null) {
       .from(likesTable)
       .where(and(eq(likesTable.postId, post.id), eq(likesTable.userId, viewerId)));
     isLiked = !!like;
+    viewerReaction = like ? (isReactionType(like.reactionType) ? like.reactionType : "like") : null;
 
     const [repost] = await db
       .select()
@@ -281,7 +287,9 @@ export async function enrichPost(post: any, viewerId: number | null) {
     authorIsSuperUser: (authorWithCounts as any)?.role === "super_admin",
     authorCreatorLevel,
     authorHireEnabled: (authorWithCounts as any)?.hireMeEnabled ?? false,
-    likesCount: likesResult?.count ?? 0,
+    likesCount,
+    reactionCounts,
+    viewerReaction,
     commentsCount: commentsResult?.count ?? 0,
     sharesCount: sharesResult?.count ?? 0,
     repostsCount: repostsResult?.count ?? 0,

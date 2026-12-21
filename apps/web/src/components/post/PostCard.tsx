@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Heart, MessageCircle, Share2, Bookmark, Copy, Check, Repeat2, ShieldCheck, AlertTriangle, HelpCircle, Code2, Clock, Zap, History, Pin, Rocket, Loader2, TrendingUp, BadgeCheck, Eye, Megaphone, Star, Lightbulb, Trophy, Sparkles, Bell, Users, ExternalLink, Quote as QuoteIcon } from 'lucide-react';
 import { EditHistoryModal } from './EditHistoryModal';
 import type { TrustTier } from './TrustIndicator';
 import { AttachmentList } from './AttachmentList';
 import { readingTimeLabel } from '@/lib/readingTime';
-import { useLikePost, useDeletePost, useGetGroup, type Post } from '@workspace/api-client-react';
+import { useDeletePost, useGetGroup, type Post } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/auth';
 import { apiFetch, apiUrl, mediaUrl, copyTextToClipboard, getPostShareUrl } from '@/lib/api';
@@ -28,12 +28,16 @@ import { ReportDialog } from '@/components/report/ReportDialog';
 import { ImageLightbox } from './ImageLightbox';
 import { formatPostTimestamp } from '@/lib/postTimestamp';
 import { InlineTranslateButton, useInlineTranslation } from './InlineTranslate';
+import { ReactionPicker } from './ReactionPicker';
+import { isReactionType, optimisticReaction, reactionEmoji, topReactionEmojis, REACTIONS, type ReactionType } from './reactions';
 
 type CtaButton = { label: string; url: string; style: 'primary' | 'secondary' | 'outline' };
 
 type EnrichedPost = Post & {
   repostsCount?: number;
   isReposted?: boolean;
+  viewerReaction?: string | null;
+  reactionCounts?: Partial<Record<ReactionType, number>> | null;
   repostedBy?: { id: number; username: string; displayName: string; avatarUrl?: string | null };
   isSaved?: boolean;
   authorTrustTier?: string;
@@ -399,8 +403,19 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   const [isBoostActive, setIsBoostActive] = useState(() => Boolean(
     post.isBoosted && post.boostEndsAt && new Date(post.boostEndsAt as string).getTime() > Date.now(),
   ));
-  const [optimisticLiked, setOptimisticLiked] = useState<boolean>(Boolean(initialPost.isLiked));
+  const [viewerReaction, setViewerReaction] = useState<ReactionType | null>(
+    isReactionType(initialPost.viewerReaction) ? initialPost.viewerReaction : initialPost.isLiked ? 'like' : null,
+  );
   const [optimisticLikes, setOptimisticLikes] = useState<number>(Number(initialPost.likesCount ?? 0));
+  const [reactionCounts, setReactionCounts] = useState<Partial<Record<ReactionType, number>> | null>(
+    initialPost.reactionCounts ?? null,
+  );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [isLiking, setIsLiking] = useState(false);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdTriggeredRef = useRef(false);
+  const holdStartRef = useRef<{ x: number; y: number } | null>(null);
+  const optimisticLiked = viewerReaction !== null;
   const isOwner = currentUser?.id === post.author.id;
   const isModerator = currentUser?.role === 'moderator' || isAdmin;
   const canPinToGroup = !!post.groupId && (isOwner || isModerator);
@@ -413,6 +428,11 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   useEffect(() => {
     setPost(initialPost);
     setIsFollowingAuthor(Boolean(initialPost.author.isFollowing));
+    setViewerReaction(
+      isReactionType(initialPost.viewerReaction) ? initialPost.viewerReaction : initialPost.isLiked ? 'like' : null,
+    );
+    setOptimisticLikes(Number(initialPost.likesCount ?? 0));
+    setReactionCounts(initialPost.reactionCounts ?? null);
   }, [initialPost]);
 
   // Inline "See more" expansion is per-post; reset when the card is reused
@@ -480,11 +500,85 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   };
 
 
-  const { mutate: toggleLike, isPending: isLiking } = useLikePost({
-    mutation: {
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: ['/api/posts'] }),
+  // Quick tap = plain like toggle; picking from the hold-picker sends a type.
+  const handleReact = async (requested?: ReactionType) => {
+    if (!currentUser) {
+      toast({ title: t('post.signInToLike', 'Sign in to like posts'), variant: 'destructive' });
+      return;
     }
-  });
+    if (isLiking) return;
+    const previousReaction = viewerReaction;
+    const previousCount = optimisticLikes;
+    const previousCounts = reactionCounts;
+    const next = optimisticReaction(previousReaction, previousCount, requested);
+    setViewerReaction(next.reaction);
+    setOptimisticLikes(next.count);
+    setIsLiking(true);
+    try {
+      const res = await apiFetch(`/api/posts/${post.id}/like`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requested ? { reactionType: requested } : {}),
+      });
+      const result = await res.json().catch(() => null) as {
+        liked?: boolean;
+        likesCount?: number;
+        reactionType?: string | null;
+        reactionCounts?: Partial<Record<ReactionType, number>>;
+        error?: string;
+      } | null;
+      if (!res.ok || !result) throw new Error(result?.error || `Request failed (HTTP ${res.status})`);
+      const serverReaction = isReactionType(result.reactionType) ? result.reactionType : null;
+      setViewerReaction(serverReaction);
+      setOptimisticLikes(Number(result.likesCount ?? next.count));
+      if (result.reactionCounts) setReactionCounts(result.reactionCounts);
+      setPost(current => ({
+        ...current,
+        isLiked: Boolean(result.liked),
+        likesCount: Number(result.likesCount ?? next.count),
+        viewerReaction: serverReaction,
+        reactionCounts: result.reactionCounts ?? current.reactionCounts,
+      }));
+      queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
+    } catch (error) {
+      setViewerReaction(previousReaction);
+      setOptimisticLikes(previousCount);
+      setReactionCounts(previousCounts);
+      toast({
+        title: t('post.couldNotLike', 'Could not like post'),
+        description: error instanceof Error ? error.message : t('post.pleaseTryAgain', 'Please try again.'),
+        variant: 'destructive',
+      });
+    } finally {
+      setIsLiking(false);
+    }
+  };
+
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
+
+  const handleLikePointerDown = (event: React.PointerEvent) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    holdTriggeredRef.current = false;
+    holdStartRef.current = { x: event.clientX, y: event.clientY };
+    clearHoldTimer();
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTriggeredRef.current = true;
+      setPickerOpen(true);
+      navigator.vibrate?.(10);
+    }, 450);
+  };
+
+  const handleLikePointerMove = (event: React.PointerEvent) => {
+    const start = holdStartRef.current;
+    if (!start) return;
+    // Moving (scrolling) cancels the long-press.
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) clearHoldTimer();
+  };
 
   const { mutateAsync: deletePost } = useDeletePost({
     mutation: {
@@ -873,22 +967,24 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
           </Link>
 
           <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-1.5 text-sm">
-              <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="min-w-0 truncate font-semibold text-foreground hover:text-primary transition-colors">
+            {/* Name always shows in full: it wraps, and badges/timestamp wrap
+                around it instead of squeezing it into a truncation. */}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
+              <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="min-w-0 break-words font-semibold text-foreground hover:text-primary transition-colors">
                 {post.author.displayName}
               </Link>
 
               <OfficialBadge isOfficial={post.authorIsOfficial} />
               <SuperUserBadge isSuperUser={post.authorIsSuperUser} />
               {post.groupId != null && post.authorGroupRole && (
-                <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px]">
                   {post.authorGroupRole === 'owner' || post.authorGroupRole === 'admin' ? t('post.groupAdmin', 'Group Admin') : t('post.moderator', 'Moderator')}
                 </Badge>
               )}
 
-              <span className="text-muted-foreground">•</span>
+              <span className="shrink-0 text-muted-foreground">•</span>
               {postTimestamp && (
-                <time className="text-xs text-muted-foreground" dateTime={postTimestamp.dateTime} title={postTimestamp.title}>{postTimestamp.label}</time>
+                <time className="shrink-0 whitespace-nowrap text-xs text-muted-foreground" dateTime={postTimestamp.dateTime} title={postTimestamp.title}>{postTimestamp.label}</time>
               )}
               {(post.isEdited || (post.editedCount ?? 0) > 0) && (
                 isOwner ? (
@@ -896,7 +992,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                     {t('post.edited', 'Edited')}
                   </button>
                 ) : (
-                  <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">{t('post.edited', 'Edited')}</Badge>
+                  <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px]">{t('post.edited', 'Edited')}</Badge>
                 )
               )}
             </div>
@@ -993,7 +1089,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                       <AvatarImage src={post.quotedPost.author?.avatarUrl || ''} />
                       <AvatarFallback className="text-[10px]">{post.quotedPost.author?.displayName?.slice(0, 2)}</AvatarFallback>
                     </Avatar>
-                    <span className="text-xs font-semibold truncate">{post.quotedPost.author?.displayName || 'Original post'}</span>
+                    <span className="text-xs font-semibold break-words">{post.quotedPost.author?.displayName || 'Original post'}</span>
                     <span className="text-xs text-muted-foreground truncate">@{post.quotedPost.author.username}</span>
                   </Link>
                 ) : (
@@ -1002,7 +1098,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                       <AvatarImage src={post.quotedPost.author?.avatarUrl || ''} />
                       <AvatarFallback className="text-[10px]">{post.quotedPost.author?.displayName?.slice(0, 2)}</AvatarFallback>
                     </Avatar>
-                    <span className="text-xs font-semibold">{post.quotedPost.author?.displayName || 'Original post'}</span>
+                    <span className="text-xs font-semibold break-words">{post.quotedPost.author?.displayName || 'Original post'}</span>
                   </div>
                 )}
               </div>
@@ -1125,61 +1221,91 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         {/* Actions */}
         <div className={`${feedStyle ? 'mt-3 pt-2' : 'mt-4 pt-3'} flex flex-wrap items-center justify-between gap-2 border-t border-border/40 text-sm text-muted-foreground`}>
           <div className="flex flex-wrap items-center gap-1">
-            {post.likesEnabled !== false && <button
-              onClick={() => {
-                if (!currentUser) {
-                  toast({ title: t('post.signInToLike', 'Sign in to like posts'), variant: 'destructive' });
-                  return;
-                }
-                const wasLiked = optimisticLiked;
-                const previousCount = optimisticLikes;
-                setOptimisticLiked(!wasLiked);
-                setOptimisticLikes(Math.max(0, previousCount + (wasLiked ? -1 : 1)));
-                toggleLike({ id: post.id }, {
-                  onSuccess: (result) => {
-                    setOptimisticLiked(result.liked);
-                    setOptimisticLikes(result.likesCount);
-                    setPost(current => ({
-                      ...current,
-                      isLiked: result.liked,
-                      likesCount: result.likesCount,
-                    }));
-                  },
-                  onError: (error) => {
-                    setOptimisticLiked(wasLiked);
-                    setOptimisticLikes(previousCount);
-                    toast({
-                      title: t('post.couldNotLike', 'Could not like post'),
-                      description: error instanceof Error ? error.message : t('post.pleaseTryAgain', 'Please try again.'),
-                      variant: 'destructive',
-                    });
-                  },
-                });
-              }}
-              disabled={isLiking}
-              title={optimisticLiked ? t('post.unlikePost', 'Unlike post') : t('post.likePost', 'Like post')}
-              aria-pressed={optimisticLiked}
-              className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all ${
-                optimisticLiked
-                  ? 'text-rose-500 bg-rose-500/10'
-                  : 'hover:text-rose-500 hover:bg-rose-500/10'
-              }`}
-              data-testid={`button-like-${post.id}`}
-            >
-              <Heart className={`h-4 w-4 ${optimisticLiked ? 'fill-current' : ''}`} />
-              {feedStyle && <span>{t('post.like', 'Like')}</span>}
-              {optimisticLikes > 0 && <span>{optimisticLikes}</span>}
-            </button>}
+            {post.likesEnabled !== false && (
+              <div className="relative">
+                {pickerOpen && (
+                  <ReactionPicker
+                    current={viewerReaction}
+                    onPick={(type) => {
+                      setPickerOpen(false);
+                      void handleReact(type);
+                    }}
+                    onClose={() => setPickerOpen(false)}
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    // A long-press opened the picker; swallow the click that
+                    // follows pointer-up so it doesn't also toggle the like.
+                    if (holdTriggeredRef.current) {
+                      holdTriggeredRef.current = false;
+                      return;
+                    }
+                    void handleReact();
+                  }}
+                  onPointerDown={handleLikePointerDown}
+                  onPointerMove={handleLikePointerMove}
+                  onPointerUp={clearHoldTimer}
+                  onPointerCancel={clearHoldTimer}
+                  onPointerLeave={clearHoldTimer}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    clearHoldTimer();
+                    holdTriggeredRef.current = true;
+                    setPickerOpen(true);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                      event.preventDefault();
+                      setPickerOpen(true);
+                    }
+                  }}
+                  disabled={isLiking}
+                  title={optimisticLiked
+                    ? t('post.unlikePost', 'Unlike post')
+                    : `${t('post.likePost', 'Like post')} · ${t('post.chooseReaction', 'Choose a reaction')}`}
+                  aria-label={viewerReaction
+                    ? `${t(REACTIONS.find(r => r.type === viewerReaction)?.labelKey ?? 'post.like', 'Like')}${optimisticLikes > 0 ? ` (${optimisticLikes})` : ''}`
+                    : `${t('post.like', 'Like')}${optimisticLikes > 0 ? ` (${optimisticLikes})` : ''}`}
+                  aria-pressed={optimisticLiked}
+                  aria-haspopup="true"
+                  aria-expanded={pickerOpen}
+                  className={`flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs transition-all select-none [-webkit-touch-callout:none] ${
+                    optimisticLiked
+                      ? 'text-rose-500 bg-rose-500/10'
+                      : 'hover:text-rose-500 hover:bg-rose-500/10'
+                  }`}
+                  data-testid={`button-like-${post.id}`}
+                >
+                  {viewerReaction && viewerReaction !== 'like' ? (
+                    <span aria-hidden="true" className="text-base leading-none">{reactionEmoji(viewerReaction)}</span>
+                  ) : (
+                    <Heart className={`h-4 w-4 ${optimisticLiked ? 'fill-current' : ''}`} />
+                  )}
+                  {optimisticLikes > 0 && (
+                    <>
+                      {topReactionEmojis(reactionCounts).length > 0 && (
+                        <span aria-hidden="true" className="text-[11px] leading-none tracking-[-2px]">
+                          {topReactionEmojis(reactionCounts).join('')}
+                        </span>
+                      )}
+                      <span>{optimisticLikes}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
 
             {post.commentsEnabled !== false && <button
               type="button"
               onClick={() => setShowComments(s => !s)}
               title={t('post.comment', 'Comment')}
               aria-label={`${t('post.comment', 'Comment')}${post.commentsCount > 0 ? ` (${post.commentsCount})` : ''}`}
-              className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all hover:text-primary hover:bg-primary/10"
+              className="flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs transition-all hover:text-primary hover:bg-primary/10"
             >
               <MessageCircle className={`h-4 w-4 ${showComments ? 'fill-primary/20 text-primary' : ''}`} />
-              {feedStyle && <span>{t('post.comment', 'Comment')}</span>}
               {post.commentsCount > 0 && <span>{post.commentsCount}</span>}
             </button>}
 
@@ -1188,8 +1314,9 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               onClick={() => void handleRepost()}
               disabled={isReposting}
               title={post.isReposted ? t('post.undoRepost', 'Undo repost') : t('post.repost', 'Repost')}
+              aria-label={`${post.isReposted ? t('post.undoRepost', 'Undo repost') : t('post.repost', 'Repost')}${(post.repostsCount ?? 0) > 0 ? ` (${post.repostsCount})` : ''}`}
               aria-pressed={Boolean(post.isReposted)}
-              className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all ${
+              className={`flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs transition-all ${
                 post.isReposted
                   ? 'text-primary bg-primary/10'
                   : 'hover:text-primary hover:bg-primary/10'
@@ -1197,23 +1324,23 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               data-testid={`button-repost-${post.id}`}
             >
               <Repeat2 className={`h-4 w-4 ${post.isReposted ? 'stroke-[2.5]' : ''}`} />
-              {feedStyle && <span>{t('post.repost', 'Repost')}</span>}
               {(post.repostsCount ?? 0) > 0 && <span>{post.repostsCount}</span>}
             </button>}
 
             <button
+              type="button"
               onClick={handleSave}
               disabled={isSaving}
               title={post.isSaved ? t('post.removeFromSaved', 'Remove from saved') : t('post.savePost', 'Save post')}
               aria-label={post.isSaved ? t('post.removeBookmark', 'Remove bookmark') : t('post.bookmark', 'Bookmark')}
-              className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all ${
+              aria-pressed={Boolean(post.isSaved)}
+              className={`flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs transition-all ${
                 post.isSaved
                   ? 'text-primary bg-primary/10'
                   : 'hover:text-primary hover:bg-primary/10'
               }`}
             >
               <Bookmark className={`h-4 w-4 ${post.isSaved ? 'fill-current' : ''}`} />
-              {feedStyle && <span>{t('post.bookmark', 'Bookmark')}</span>}
             </button>
           </div>
 

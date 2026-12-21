@@ -415,7 +415,14 @@
     "imageAlt": "Post image",
     "translate": "Translate",
     "showTranslation": "Show translation",
-    "machineTranslatedNote": "Machine-translated. Use \"Show original\" to restore the original."
+    "machineTranslatedNote": "Machine-translated. Use \"Show original\" to restore the original.",
+    "reactionLike": "Like",
+    "reactionLove": "Love",
+    "reactionCelebrate": "Celebrate",
+    "reactionSupport": "Support",
+    "reactionInsightful": "Insightful",
+    "reactionFunny": "Funny",
+    "chooseReaction": "Choose a reaction"
   },
   "notifications": {
     "title": "Notifications",

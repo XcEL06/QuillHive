@@ -412,7 +412,14 @@
     "imageAlt": "Imagem da publicação",
     "translate": "Traduzir",
     "showTranslation": "Mostrar tradução",
-    "machineTranslatedNote": "Tradução automática. Use «Mostrar original» para ver o original."
+    "machineTranslatedNote": "Tradução automática. Use «Mostrar original» para ver o original.",
+    "reactionLike": "Curtir",
+    "reactionLove": "Amei",
+    "reactionCelebrate": "Celebrar",
+    "reactionSupport": "Apoio",
+    "reactionInsightful": "Interessante",
+    "reactionFunny": "Engraçado",
+    "chooseReaction": "Escolher uma reação"
   },
   "notifications": {
     "title": "Notificações",

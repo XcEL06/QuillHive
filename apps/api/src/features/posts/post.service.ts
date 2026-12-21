@@ -33,6 +33,12 @@ import { calculateRankingScore } from "./ranking.service";
 import { logger } from "../../lib/logger";
 import { SPARK_LIFETIME_MS, visiblePostExpiryCondition } from "./postExpiry";
 import { postVisibilityCondition, type SparkVisibility } from "./postVisibility";
+import {
+  isReactionType,
+  nextReactionAction,
+  summarizeReactionCounts,
+  type ReactionType,
+} from "./reactions";
 
 async function getBlockedUserIds(viewerId: number | null): Promise<number[]> {
   if (!viewerId) return [];
@@ -781,21 +787,35 @@ export async function deletePost(id: number, requesterId: number, canDeleteAny =
   });
 }
 
-export async function toggleLike(postId: number, userId: number) {
-  const existing = await db
+export async function toggleLike(postId: number, userId: number, requestedReaction?: ReactionType) {
+  const [existing] = await db
     .select()
     .from(likesTable)
     .where(and(eq(likesTable.postId, postId), eq(likesTable.userId, userId)));
 
+  const existingType: ReactionType | null = existing
+    ? (isReactionType(existing.reactionType) ? existing.reactionType : "like")
+    : null;
+  const { action, reactionType } = nextReactionAction(existingType, requestedReaction);
+
   let liked: boolean;
-  if (existing.length > 0) {
+  // True only when a brand-new like row was created — the only case that
+  // notifies / awards reputation. Switching reaction type never re-notifies.
+  let created = false;
+  if (action === "remove") {
     await db.delete(likesTable).where(and(eq(likesTable.postId, postId), eq(likesTable.userId, userId)));
     liked = false;
+  } else if (action === "switch") {
+    await db.update(likesTable)
+      .set({ reactionType: reactionType! })
+      .where(and(eq(likesTable.postId, postId), eq(likesTable.userId, userId)));
+    liked = true;
   } else {
-    const [newLike] = await db.insert(likesTable).values({ postId, userId })
+    const [newLike] = await db.insert(likesTable).values({ postId, userId, reactionType: reactionType! })
       .onConflictDoNothing()
       .returning({ id: likesTable.id });
     liked = true;
+    created = Boolean(newLike);
 
     const [post] = await db.select().from(postsTable).where(eq(postsTable.id, postId));
     if (post && newLike) {
@@ -812,7 +832,7 @@ export async function toggleLike(postId: number, userId: number) {
         actorId: userId,
         postId,
         url: `/post/${postId}`,
-        message: `${liker?.displayName || liker?.username || "Someone"} liked your ${post.type === "spark" ? "spark" : "post"}`,
+        message: `${liker?.displayName || liker?.username || "Someone"} ${reactionType && reactionType !== "like" ? "reacted to" : "liked"} your ${post.type === "spark" ? "spark" : "post"}`,
       });
     }
 
@@ -859,12 +879,15 @@ export async function toggleLike(postId: number, userId: number) {
     // ─────────────────────────────────────────────────────────────────────
   }
 
-  const [likesResult] = await db
-    .select({ count: sql<number>`count(*)::int` })
+  const reactionRows = await db
+    .select({ reactionType: likesTable.reactionType, count: sql<number>`count(*)::int` })
     .from(likesTable)
-    .where(eq(likesTable.postId, postId));
+    .where(eq(likesTable.postId, postId))
+    .groupBy(likesTable.reactionType);
+  const reactionCounts = summarizeReactionCounts(reactionRows);
+  const likesCount = Object.values(reactionCounts).reduce((sum, n) => sum + n, 0);
 
-  return { liked, likesCount: likesResult?.count ?? 0 };
+  return { liked, likesCount, reactionType, reactionCounts, created };
 }
 
 export async function getComments(postId: number, viewerId: number | null) {

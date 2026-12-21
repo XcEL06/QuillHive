@@ -412,7 +412,14 @@
     "imageAlt": "صورة المنشور",
     "translate": "ترجمة",
     "showTranslation": "عرض الترجمة",
-    "machineTranslatedNote": "ترجمة آلية. استخدم «عرض الأصل» لاستعادة النص الأصلي."
+    "machineTranslatedNote": "ترجمة آلية. استخدم «عرض الأصل» لاستعادة النص الأصلي.",
+    "reactionLike": "إعجاب",
+    "reactionLove": "أحب",
+    "reactionCelebrate": "احتفال",
+    "reactionSupport": "دعم",
+    "reactionInsightful": "مفيد",
+    "reactionFunny": "مضحك",
+    "chooseReaction": "اختر تفاعلًا"
   },
   "notifications": {
     "title": "الإشعارات",

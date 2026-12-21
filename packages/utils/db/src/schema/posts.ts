@@ -106,6 +106,9 @@ export const likesTable = pgTable("likes", {
   id: serial("id").primaryKey(),
   postId: integer("post_id").notNull().references(() => postsTable.id),
   userId: integer("user_id").notNull().references(() => usersTable.id),
+  // Reaction picker: like | love | celebrate | support | insightful | funny.
+  // Every type counts exactly like a plain like; existing rows default to 'like'.
+  reactionType: text("reaction_type").notNull().default("like"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => ({
   idxLikesPostId: index("idx_likes_post_id").on(t.postId),
