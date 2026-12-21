@@ -1,4 +1,4 @@
-import { setAuthTokenGetter } from "@workspace/api-client-react";
+import { setAuthTokenGetter, setUnauthorizedHandler } from "@workspace/api-client-react";
 
 const configuredApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
 const apiOrigin = configuredApiUrl || (import.meta.env.PROD ? "https://quillhive.onrender.com" : "");
@@ -54,8 +54,16 @@ export async function getApiErrorMessage(
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("json")) return fallback;
   try {
-    const data = await response.clone().json() as { error?: string; message?: string };
-    return data.error || data.message || fallback;
+    const data = await response.clone().json() as {
+      error?: string;
+      message?: string;
+      details?: Array<{ path?: string; message?: string }>;
+    };
+    const detail = Array.isArray(data.details)
+      ? data.details.map((d) => d?.message).filter(Boolean).join("; ")
+      : "";
+    if (detail && data.error === "Invalid request input") return detail;
+    return data.error || data.message || detail || fallback;
   } catch {
     return fallback;
   }
@@ -87,11 +95,63 @@ export function clearStoredToken(): void {
 
 setAuthTokenGetter(getStoredToken);
 
+// Access tokens live 15 minutes. Without refresh-on-401, every save made
+// after that window fails with 401 while the UI still looks signed in
+// (the reported "Settings saving is not working" bug). Refresh once
+// (single-flight) and retry the original request with the new token.
+let refreshInFlight: Promise<string | null> | null = null;
+
+export function refreshAccessToken(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const refreshToken = getStoredRefreshToken();
+    if (!refreshToken) return null;
+    try {
+      const res = await fetch(apiUrl("/api/auth/refresh"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken }),
+        credentials: "include",
+      });
+      if (!res.ok) {
+        if (res.status === 401) clearStoredToken();
+        return null;
+      }
+      const data = await res.json() as { token?: string; refreshToken?: string };
+      if (!data.token) return null;
+      setStoredToken(data.token);
+      if (data.refreshToken) setStoredRefreshToken(data.refreshToken);
+      return data.token;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
+setUnauthorizedHandler(refreshAccessToken);
+
+function isAuthEndpoint(path: string): boolean {
+  return /\/api\/auth\/(refresh|login|register|signup)/.test(path);
+}
+
 export async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
-  const headers = new Headers(options.headers);
-  const token = getStoredToken();
-  if (token && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${token}`);
-  return fetch(apiUrl(path), { ...options, headers, credentials: options.credentials ?? "include" });
+  const attempt = (token: string | null) => {
+    const headers = new Headers(options.headers);
+    // Always send the freshest stored token: callers that captured a token
+    // at render time would otherwise keep sending a stale/expired one.
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return fetch(apiUrl(path), { ...options, headers, credentials: options.credentials ?? "include" });
+  };
+  const response = await attempt(getStoredToken());
+  if (response.status !== 401 || isAuthEndpoint(path) || !getStoredRefreshToken()) {
+    return response;
+  }
+  const newToken = await refreshAccessToken();
+  if (!newToken) return response;
+  return attempt(newToken);
 }
 
 export async function apiRequest(
@@ -99,12 +159,9 @@ export async function apiRequest(
   url: string,
   body?: unknown,
 ): Promise<Response> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const token = getStoredToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch(apiUrl(url), {
+  const res = await apiFetch(url, {
     method,
-    headers,
+    headers: { "Content-Type": "application/json" },
     body: body !== undefined ? JSON.stringify(body) : undefined,
     credentials: "include",
   });

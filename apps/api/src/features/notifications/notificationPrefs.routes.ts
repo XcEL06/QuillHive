@@ -95,8 +95,12 @@ notificationPrefsRouter.patch("/preferences", requireAuth, async (req: Request, 
     const existing = (user?.notificationPrefs ?? {}) as Record<string, { inApp: boolean; push: boolean; email: boolean }>;
     const updated = { ...existing, ...parsed.data };
 
-    await db.update(usersTable).set({ notificationPrefs: updated }).where(eq(usersTable.id, userId));
-    return res.json({ ok: true, prefs: updated });
+    await db.update(usersTable).set({ notificationPrefs: updated, updatedAt: new Date() }).where(eq(usersTable.id, userId));
+    const merged: Record<string, { inApp: boolean; push: boolean; email: boolean }> = { ...DEFAULT_PREFS };
+    for (const [type, pref] of Object.entries(updated)) {
+      if (type in merged) merged[type] = pref;
+    }
+    return res.json({ ok: true, preferences: merged, prefs: updated });
   } catch (error) {
     if (isMissingPrefsColumn(error)) {
       return res.status(503).json({

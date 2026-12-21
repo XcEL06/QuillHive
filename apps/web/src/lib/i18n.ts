@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { apiFetch } from './api';
 
 export const SUPPORTED_LANGS = [
   { code: 'en', name: 'English', dir: 'ltr' as const },
@@ -135,16 +136,14 @@ export const useI18n = create<I18nStore>((set, get) => ({
 
     if (saveToBackend) {
       try {
-        const token = localStorage.getItem('qh_token') || sessionStorage.getItem('qh_token');
-        if (token) {
-          await fetch('/api/user/language', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ lang: validLang }),
-          });
-        }
+        await apiFetch('/api/user/language', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lang: validLang }),
+        });
       } catch {
-        /* ignore */
+        /* local preference already applied; backend sync is best-effort here.
+           The Settings save handler surfaces failures to the user. */
       }
     }
   },

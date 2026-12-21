@@ -19,7 +19,14 @@ function newChallenge(userId: number | undefined, type: "register" | "authentica
 }
 
 function rpId(): string {
-  return process.env.PASSKEY_RP_ID || "localhost";
+  if (process.env.PASSKEY_RP_ID) return process.env.PASSKEY_RP_ID;
+  // Defaulting to "localhost" made passkey registration fail in production
+  // (RP ID must match the site origin). Derive it from the app URL.
+  const appUrl = process.env.PUBLIC_APP_URL || process.env.APP_URL;
+  if (appUrl) {
+    try { return new URL(appUrl).hostname; } catch { /* fall through */ }
+  }
+  return "localhost";
 }
 function rpName(): string {
   return process.env.BRAND_NAME || "QuillHive";

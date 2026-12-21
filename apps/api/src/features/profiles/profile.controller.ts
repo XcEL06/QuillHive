@@ -1037,7 +1037,10 @@ export const updateMyProfile = async (req: Request, res: Response) => {
         return res.status(429).json({ error: "You can only change your username once every 14 days." });
       }
     }
-    if (RESERVED_USERNAMES.has(username.toLowerCase())) {
+    // Only police reserved names on an actual change: profile saves resend
+    // the current username, and owners of since-reserved names (e.g. xcel06)
+    // must still be able to save their profile.
+    if (username !== currentUser.username && RESERVED_USERNAMES.has(username.toLowerCase())) {
       return res.status(400).json({ error: "This username is reserved and cannot be used." });
     }
     const [existing] = await db
@@ -1237,7 +1240,7 @@ export const completeOnboarding = async (req: Request, res: Response) => {
   }
   await db.update(usersTable).set(updates as any).where(eq(usersTable.id, viewerId));
   await invalidateUserCache(viewerId);
-  const user = await getUserWithCounts(viewerId, null);
+  const user = await getUserWithCounts(viewerId, viewerId);
 
   // Fire-and-forget: pre-seed topic affinity from selected interests
   const interests: string[] = Array.isArray(req.body.interests)
@@ -1289,7 +1292,10 @@ export const updateSettings = async (req: Request, res: Response) => {
     await upsertCreatorProfile(viewerId, { isAvailableForHire: allowed.hireMeEnabled });
     await syncCreatorAvailability(viewerId, allowed.hireMeEnabled);
   }
-  const user = await getUserWithCounts(viewerId, null);
+  // Without invalidation the 60s user cache returns the pre-save values and
+  // the Settings toggle visibly flips back after a successful save.
+  await invalidateUserCache(viewerId);
+  const user = await getUserWithCounts(viewerId, viewerId);
   return res.json(user);
 };
 

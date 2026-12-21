@@ -101,7 +101,11 @@ export default function Settings() {
   const [activeSection, setActiveSection] = useState<Section>('account');
   const { lang: currentLang, setLang } = useI18n();
   const t = useT();
-  const [language, setLanguage] = useState(currentLang || (user as any)?.lang || localStorage.getItem('qh_lang') || 'en');
+  const [language, setLanguage] = useState((user as any)?.lang || localStorage.getItem('qh_lang') || currentLang || 'en');
+  useEffect(() => {
+    const saved = (user as any)?.lang;
+    if (saved) setLanguage(saved);
+  }, [(user as any)?.lang]);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
@@ -124,6 +128,32 @@ export default function Settings() {
     twitter: (user as any)?.twitter || '',
     instagram: (user as any)?.instagram || '',
   });
+
+  // Resync the form when the signed-in user arrives/changes. Initializing
+  // once from a possibly-null user left a blank form whose save either
+  // failed validation or overwrote stored fields with empty strings.
+  const profileFormUserIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!user || profileFormUserIdRef.current === user.id) return;
+    profileFormUserIdRef.current = user.id;
+    setProfileForm({
+      username: user.username || '',
+      displayName: user.displayName || '',
+      dateOfBirth: (user as any).dateOfBirth || '',
+      bio: user.bio || '',
+      headline: (user as any).headline || '',
+      identityType: (user as any).identityType || null,
+      location: user.location || '',
+      country: (user as any).country || '',
+      website: user.website || '',
+      avatarUrl: user.avatarUrl || '',
+      coverUrl: user.coverUrl || '',
+      facebook: (user as any).facebook || '',
+      linkedin: (user as any).linkedin || '',
+      twitter: (user as any).twitter || '',
+      instagram: (user as any).instagram || '',
+    });
+  }, [user]);
 
   const [notifPrefs, setNotifPrefs] = useState<NotifPrefs | null>(null);
   const [isLoadingNotifPrefs, setIsLoadingNotifPrefs] = useState(false);
@@ -438,10 +468,32 @@ export default function Settings() {
     mutation: {
       onSuccess: (updatedUser) => {
         setUser(updatedUser as any);
+        setProfileForm((form) => ({
+          ...form,
+          username: (updatedUser as any).username ?? form.username,
+          displayName: (updatedUser as any).displayName ?? form.displayName,
+          dateOfBirth: (updatedUser as any).dateOfBirth || '',
+          bio: (updatedUser as any).bio || '',
+          headline: (updatedUser as any).headline || '',
+          identityType: (updatedUser as any).identityType || null,
+          location: (updatedUser as any).location || '',
+          country: (updatedUser as any).country || '',
+          website: (updatedUser as any).website || '',
+          avatarUrl: (updatedUser as any).avatarUrl || '',
+          coverUrl: (updatedUser as any).coverUrl || '',
+          facebook: (updatedUser as any).facebook || '',
+          linkedin: (updatedUser as any).linkedin || '',
+          twitter: (updatedUser as any).twitter || '',
+          instagram: (updatedUser as any).instagram || '',
+        }));
         queryClient.invalidateQueries({ queryKey: ['/api/auth/me'] });
         toast({ title: t('settings.profileSaved'), description: t('settings.yourChangesSaved') });
       },
-      onError: () => toast({ title: t('settings.errorSavingProfileTitle'), description: t('settings.failedToSaveProfile'), variant: 'destructive' }),
+      onError: (error: any) => toast({
+        title: t('settings.errorSavingProfileTitle'),
+        description: error?.data?.error || error?.message || t('settings.failedToSaveProfile'),
+        variant: 'destructive',
+      }),
     }
   });
 
@@ -578,6 +630,8 @@ export default function Settings() {
         body: JSON.stringify({ [type]: updated }),
       });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not save notification preferences.'));
+      const data = await res.json().catch(() => null) as { preferences?: NotifPrefs } | null;
+      if (data?.preferences && isNotifPrefs(data.preferences)) setNotifPrefs(data.preferences);
       toast({ title: 'Notification preference saved' });
     } catch (error) {
       setNotifPrefs(prev => prev ? { ...prev, [type]: previous } : prev);
@@ -913,7 +967,7 @@ export default function Settings() {
 
                   <Separator />
 
-                  <Button onClick={() => updateProfile({ data: { ...profileForm, dateOfBirth: profileForm.dateOfBirth || null } as any })} disabled={isSaving} className="rounded-xl">
+                  <Button onClick={() => { const { username: _username, ...profileData } = profileForm; updateProfile({ data: { ...profileData, dateOfBirth: profileForm.dateOfBirth || null } as any }); }} disabled={isSaving || !user} className="rounded-xl">
                     {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} {t('settings.saveProfile')}
                   </Button>
                 </div>
@@ -985,6 +1039,7 @@ export default function Settings() {
                           const updated = await res.json();
                           if (!res.ok) throw new Error(updated.error || 'Could not save creator settings.');
                           setUser(updated as any);
+                          setCreatorSettings((settings) => ({ ...settings, hireMeEnabled: updated.hireMeEnabled ?? settings.hireMeEnabled }));
                           toast({ title: 'Creator settings saved' });
                         } catch (error) {
                           toast({ title: error instanceof Error ? error.message : 'Could not save creator settings.', variant: 'destructive' });
@@ -1408,19 +1463,21 @@ export default function Settings() {
                       <div className="space-y-6">
                         {GROUPS.map(group => (
                           <div key={group.label}>
-                            <div className="grid grid-cols-[minmax(0,1fr)_repeat(2,44px)] sm:grid-cols-[minmax(0,1fr)_repeat(2,68px)] gap-x-1 sm:gap-x-2 items-center px-1 mb-2">
+                            <div className="grid grid-cols-[minmax(0,1fr)_repeat(3,44px)] sm:grid-cols-[minmax(0,1fr)_repeat(3,68px)] gap-x-1 sm:gap-x-2 items-center px-1 mb-2">
                               <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{group.label}</h4>
                               <span className="text-[10px] text-center leading-tight text-muted-foreground">In-app</span>
                               <span className="text-[10px] text-center text-muted-foreground">Push</span>
+                              <span className="text-[10px] text-center text-muted-foreground">Email</span>
                             </div>
                             <div className="rounded-xl border border-border/40 divide-y divide-border/40 overflow-hidden">
                               {group.types.map(item => {
                                 const p = notifPrefs[item.key] ?? { inApp: true, push: false, email: false };
                                 return (
-                                  <div key={item.key} className="grid grid-cols-[minmax(0,1fr)_repeat(2,44px)] sm:grid-cols-[minmax(0,1fr)_repeat(2,68px)] gap-x-1 sm:gap-x-2 items-center px-2 sm:px-4 py-3 hover:bg-muted/30 transition-colors">
+                                  <div key={item.key} className="grid grid-cols-[minmax(0,1fr)_repeat(3,44px)] sm:grid-cols-[minmax(0,1fr)_repeat(3,68px)] gap-x-1 sm:gap-x-2 items-center px-2 sm:px-4 py-3 hover:bg-muted/30 transition-colors">
                                     <span className="min-w-0 text-sm">{item.label}</span>
                                     <div className="flex justify-center"><Switch aria-label={`${item.label}: in-app`} disabled={isSavingNotifPref} checked={p.inApp} onCheckedChange={v => patchNotifPref(item.key, 'inApp', v)} /></div>
                                     <div className="flex justify-center"><Switch aria-label={`${item.label}: push`} disabled={isSavingNotifPref} checked={p.push} onCheckedChange={v => patchNotifPref(item.key, 'push', v)} /></div>
+                                    <div className="flex justify-center"><Switch aria-label={`${item.label}: email`} disabled={isSavingNotifPref} checked={p.email} onCheckedChange={v => patchNotifPref(item.key, 'email', v)} /></div>
                                   </div>
                                 );
                               })}
@@ -1461,6 +1518,7 @@ export default function Settings() {
                         if (res.ok) {
                           const updated = await res.json();
                           setUser(updated as any);
+                          setCreatorSettings((settings) => ({ ...settings, emailDigestEnabled: updated.emailDigestEnabled ?? settings.emailDigestEnabled }));
                           toast({ title: t('settings.preferencesSaved') });
                         } else {
                           toast({ title: t('settings.errSavingPreferences'), variant: 'destructive' });
@@ -1566,7 +1624,7 @@ export default function Settings() {
                       });
                       const updated = await res.json().catch(() => ({}));
                       if (!res.ok) throw new Error(updated.error || 'Could not save your language preference.');
-                      setLang(language, true);
+                      await setLang(language);
                       setUser(updated as any);
                       toast({ title: t('settings.languageSaved', 'Language saved'), description: t('settings.languageSavedDesc', 'Your preference is synced and UI updated.') });
                     } catch (error) {
@@ -1585,19 +1643,7 @@ export default function Settings() {
               {activeSection === 'warnings' && <WarningsSection />}
 
               {/* BLOCKED USERS SECTION */}
-              {activeSection === 'blocked' && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-xl font-semibold mb-1">{t('settings.blockedUsers')}</h2>
-                    <p className="text-sm text-muted-foreground">{t('settings.blockedUsersDesc')}</p>
-                  </div>
-                  <Separator />
-                  <div className="py-12 text-center text-muted-foreground">
-                    <Shield className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                    <p>{t('settings.youHaventBlockedAnyone')}</p>
-                  </div>
-                </div>
-              )}
+              {activeSection === 'blocked' && <BlockedSection />}
 
               {/* BILLING & BOOSTS */}
               {activeSection === 'billing' && <BillingSection />}
@@ -1718,6 +1764,92 @@ export default function Settings() {
   );
 }
 
+function BlockedSection() {
+  const { toast } = useToast();
+  const t = useT();
+  const [blocked, setBlocked] = useState<Array<{ id: number; username: string; displayName: string; avatarUrl: string | null }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [unblockingId, setUnblockingId] = useState<number | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+    (async () => {
+      try {
+        const res = await apiFetch('/api/blocks');
+        if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not load blocked users.'));
+        const data = await res.json();
+        if (!cancelled) setBlocked(Array.isArray(data) ? data : []);
+      } catch (error) {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : 'Could not load blocked users.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [retryCount]);
+
+  const unblock = async (id: number) => {
+    setUnblockingId(id);
+    try {
+      const res = await apiFetch(`/api/blocks/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not unblock this user.'));
+      setBlocked((prev) => prev.filter((u) => u.id !== id));
+      toast({ title: 'User unblocked' });
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : 'Could not unblock this user.', variant: 'destructive' });
+    } finally {
+      setUnblockingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-semibold mb-1">{t('settings.blockedUsers')}</h2>
+        <p className="text-sm text-muted-foreground">{t('settings.blockedUsersDesc')}</p>
+      </div>
+      <Separator />
+      {loading ? (
+        <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Loading blocked users…</div>
+      ) : loadError ? (
+        <div className="py-6">
+          <p role="alert" className="text-sm text-destructive">{loadError}</p>
+          <Button variant="outline" className="mt-3 rounded-xl" onClick={() => setRetryCount((c) => c + 1)}>Try again</Button>
+        </div>
+      ) : blocked.length === 0 ? (
+        <div className="py-12 text-center text-muted-foreground">
+          <Shield className="w-12 h-12 mx-auto mb-3 opacity-30" />
+          <p>{t('settings.youHaventBlockedAnyone')}</p>
+        </div>
+      ) : (
+        <div className="divide-y divide-border/40 rounded-xl border border-border/50 px-4">
+          {blocked.map((u) => (
+            <div key={u.id} className="flex min-h-16 items-center justify-between gap-4 py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar className="h-10 w-10">
+                  <AvatarImage src={mediaUrl(u.avatarUrl)} />
+                  <AvatarFallback>{(u.displayName || u.username || '?').substring(0, 2).toUpperCase()}</AvatarFallback>
+                </Avatar>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{u.displayName}</p>
+                  <p className="truncate text-xs text-muted-foreground">@{u.username}</p>
+                </div>
+              </div>
+              <Button variant="outline" size="sm" className="rounded-lg" disabled={unblockingId === u.id} onClick={() => void unblock(u.id)}>
+                {unblockingId === u.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Unblock'}
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface StrikeRecord {
   id: number;
   reason: string;
@@ -1761,7 +1893,8 @@ function WarningsSection() {
   const acknowledge = async (id: number) => {
     if (!token) return;
     try {
-      await apiFetch(`/api/strikes/${id}/acknowledge`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      const res = await apiFetch(`/api/strikes/${id}/acknowledge`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, t('settings.failedToAcknowledge')));
       setStrikes(prev => prev.map(s => s.id === id ? { ...s, acknowledgedAt: new Date().toISOString() } : s));
     } catch {
       toast({ title: t('settings.failedToAcknowledge'), variant: 'destructive' });

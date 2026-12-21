@@ -1,48 +1,26 @@
 import { Router } from "express";
 import { z } from "zod";
-import { createHash, randomBytes } from "crypto";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import { requireAuth } from "../../middleware/admin";
 import { validateBody } from "../../middleware/validate";
 import { rateLimit } from "../../middleware/rateLimit";
+import { generateTotpSecret, otpauthUrl, verifyTotp } from "./totp";
 
 export const twofaRouter = Router();
 
 const strictLimit = rateLimit({ windowMs: 60_000, max: 10 });
 
-function generateSecret(): string {
-  return randomBytes(20).toString("hex").toUpperCase();
-}
-
-function hashOtp(secret: string, counter: number): string {
-  const data = Buffer.alloc(8);
-  data.writeBigInt64BE(BigInt(counter));
-  const hmac = createHash("sha256").update(secret + data.toString("hex")).digest("hex");
-  const offset = parseInt(hmac.slice(-1), 16) & 0x0f;
-  const code = (parseInt(hmac.slice(offset * 2, offset * 2 + 8), 16) & 0x7fffffff) % 1000000;
-  return code.toString().padStart(6, "0");
-}
-
-function getTimeCounter(): number {
-  return Math.floor(Date.now() / 1000 / 30);
-}
-
-function verifyTotp(secret: string, token: string): boolean {
-  const counter = getTimeCounter();
-  for (let i = -1; i <= 1; i++) {
-    if (hashOtp(secret, counter + i) === token) return true;
-  }
-  return false;
-}
 
 twofaRouter.post("/setup", requireAuth, strictLimit, async (req: any, res) => {
-  const secret = generateSecret();
+  const secret = generateTotpSecret();
   await db.update(usersTable).set({ twoFactorSecret: secret }).where(eq(usersTable.id, req.currentUser.id));
+  const account = req.currentUser.email || req.currentUser.username || `user-${req.currentUser.id}`;
   return res.json({
     secret,
-    message: "Store this secret in your authenticator app. Call /2fa/enable with a valid token to activate.",
+    otpauthUrl: otpauthUrl(secret, account),
+    message: "Add this secret to your authenticator app, then call /2fa/enable with a valid token to activate.",
   });
 });
 

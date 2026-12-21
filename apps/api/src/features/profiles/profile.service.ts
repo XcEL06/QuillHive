@@ -93,14 +93,21 @@ async function _getUserWithCounts(userId: number, viewerId: number | null) {
   ] as const) {
     delete (safeUser as Partial<typeof user>)[field];
   }
-  if (!user.showWebsite) safeUser.website = null;
-  if (!user.showLocation) {
-    safeUser.location = null;
-    safeUser.country = null;
+  // Visibility hiding applies to other viewers only. Applying it to the
+  // owner made Settings load blank website/location/country and then wipe
+  // the stored values on the next profile save.
+  if (viewerId !== userId) {
+    if (!user.showWebsite) safeUser.website = null;
+    if (!user.showLocation) {
+      safeUser.location = null;
+      safeUser.country = null;
+    }
   }
   return {
     ...safeUser,
-    ...(viewerId === userId ? { dateOfBirth: user.dateOfBirth } : {}),
+    // The owner needs their own email (Settings account section, resend
+    // verification) and date of birth; both stay hidden from everyone else.
+    ...(viewerId === userId ? { dateOfBirth: user.dateOfBirth, email: user.email } : {}),
     followersCount: followersResult?.count ?? 0,
     followingCount: followingResult?.count ?? 0,
     postsCount: postsResult?.count ?? 0,

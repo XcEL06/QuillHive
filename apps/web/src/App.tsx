@@ -156,8 +156,9 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isAuthenticated) {
       const u = useAuthStore.getState().user as any;
-      if (u?.languagePreference) {
-        useI18n.getState().setLang(u.languagePreference);
+      const savedLang = u?.lang || u?.languagePreference;
+      if (savedLang) {
+        useI18n.getState().setLang(savedLang);
       }
     }
   }, [isAuthenticated]);

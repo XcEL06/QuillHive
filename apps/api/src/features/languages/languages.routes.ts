@@ -5,6 +5,7 @@ import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import { requireAuth } from "../../middleware/admin";
 import { validateBody } from "../../middleware/validate";
+import { invalidateUserCache } from "../profiles/profile.service";
 
 const supportedLanguages = [
   { code: "en", name: "English", nativeName: "English", direction: "ltr" },
@@ -36,6 +37,7 @@ userLanguageRouter.put("/language", requireAuth, validateBody(z.object({ lang: z
     .set({ lang: req.body.lang, updatedAt: new Date() })
     .where(eq(usersTable.id, req.currentUser.id))
     .returning();
-  const { passwordHash: _, ...safeUser } = user;
+  await invalidateUserCache(req.currentUser.id);
+  const { passwordHash: _, twoFactorSecret: _tfa, ...safeUser } = user as any;
   return res.json(safeUser);
 });

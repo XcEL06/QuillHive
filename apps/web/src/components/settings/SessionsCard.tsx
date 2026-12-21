@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Timestamp } from '@/lib/postTimestamp';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, clearStoredToken } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Loader2, LogOut, Monitor, MapPin } from 'lucide-react';
 
@@ -81,8 +81,11 @@ export function SessionsCard({
       const res = await apiFetch('/api/auth/sessions/logout-all', { method: 'POST', headers });
       if (!res.ok) throw new Error('Could not revoke sessions.');
       const { revoked } = await res.json();
-      toast({ title: 'Sessions revoked', description: `${revoked} device session(s) revoked. Protected requests from those devices will be rejected immediately.` });
-      void load();
+      toast({ title: 'Sessions revoked', description: `${revoked} device session(s) revoked. You will be signed out on this device too.` });
+      // This device's session is gone too: clear local credentials instead
+      // of staying "signed in" with a dead token that 401s every save.
+      clearStoredToken();
+      window.location.href = '/login';
     } catch (error) {
       toast({ title: 'Could not revoke sessions', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
@@ -96,7 +99,13 @@ export function SessionsCard({
     try {
       const res = await apiFetch(`/api/auth/sessions/${sessionId}`, { method: 'DELETE', headers });
       if (!res.ok) throw new Error('Could not revoke this session.');
+      const wasCurrent = sessions.find((session) => session.id === sessionId)?.isCurrent;
       toast({ title: 'Session revoked', description: 'That device will need to sign in again. Protected requests from that device are now rejected.' });
+      if (wasCurrent) {
+        clearStoredToken();
+        window.location.href = '/login';
+        return;
+      }
       void load();
     } catch (error) {
       toast({ title: 'Could not revoke session', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
