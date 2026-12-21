@@ -4,7 +4,7 @@ import { useSocketEvent } from "@/hooks/useSocket";
 import { useToast } from "@/hooks/use-toast";
 import { useAuthStore } from "@/store/auth";
 import { useLocation } from "wouter";
-import { apiUrl, getStoredToken } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import {
   Heart, MessageCircle, UserPlus, AtSign, Users, AlertCircle,
   Info, Zap, Trophy, TrendingUp, Bookmark, Star, BookOpen, BadgeCheck,
@@ -93,12 +93,15 @@ export function NotificationToast() {
       const link = getNotifLink(data);
       const actorName = data.actor?.displayName || data.actor?.username || "";
       const isOfficialNotice = data.type === "official_notice";
+      const heading = data.title || actorName || "QuillHive";
       const title = isOfficialNotice
         ? <span className="flex items-center gap-1.5 text-amber-800 dark:text-amber-100"><BadgeCheck className="h-4 w-4" /> {data.title || "Official QuillHive notice"}</span>
-        : actorName ? `${actorName}` : "QuillHive";
+        : heading;
       const description = isOfficialNotice
         ? <div className="space-y-2"><p>{data.message}</p><p className="border-t border-amber-500/20 pt-2 text-xs text-amber-900/80 dark:text-amber-100/80">{OFFICIAL_NOTICE_WARNING}</p></div>
-        : data.message;
+        : data.message === heading
+          ? actorName || data.message
+          : data.message;
 
       toast({
         title,
@@ -113,11 +116,11 @@ export function NotificationToast() {
               onClick: async () => {
                 if (data.id) {
                   try {
-                    const token = getStoredToken();
-                    const response = await fetch(apiUrl(`/api/notifications/${data.id}/read`), {
+                    // apiFetch sends the freshest token and refreshes on
+                    // 401; a raw fetch with a captured token failed once
+                    // the 15-minute access token expired.
+                    const response = await apiFetch(`/api/notifications/${data.id}/read`, {
                       method: "PATCH",
-                      headers: token ? { Authorization: `Bearer ${token}` } : {},
-                      credentials: "include",
                     });
                     if (!response.ok) throw new Error("Could not mark notification as read");
                   } catch (error) {

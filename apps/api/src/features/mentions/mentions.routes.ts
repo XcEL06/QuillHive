@@ -24,7 +24,12 @@ function parseMentions(content: string): string[] {
   return [...new Set(matches)];
 }
 
-export async function processMentions(postId: number, content: string, mentioningUserId: number): Promise<void> {
+export async function processMentions(
+  postId: number,
+  content: string,
+  mentioningUserId: number,
+  excludeUserIds: number[] = [],
+): Promise<void> {
   const usernames = parseMentions(content);
   if (usernames.length === 0) return;
 
@@ -36,7 +41,7 @@ export async function processMentions(postId: number, content: string, mentionin
         .where(eq(usersTable.username, username))
         .limit(1);
 
-      if (!mentioned || mentioned.id === mentioningUserId) continue;
+      if (!mentioned || mentioned.id === mentioningUserId || excludeUserIds.includes(mentioned.id)) continue;
 
       await db.insert(mentionsTable).values({
         postId,
@@ -50,6 +55,7 @@ export async function processMentions(postId: number, content: string, mentionin
         type: "mention",
         message: "mentioned you in a post",
         postId,
+        url: `/post/${postId}`,
         digestGroup: `mention:${postId}`,
       });
       void dispatchWebhook({
@@ -57,8 +63,9 @@ export async function processMentions(postId: number, content: string, mentionin
         event: "mention.created",
         data: { postId, mentionedUserId: mentioned.id, mentioningUserId },
       });
-    } catch {
-      /* ignore per-mention errors */
+    } catch (err) {
+      const { logger } = await import("../../lib/logger");
+      logger.warn({ err, postId, username }, "mention_processing_failed");
     }
   }
 }

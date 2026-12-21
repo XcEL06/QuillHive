@@ -228,17 +228,18 @@ discoveryRouter.post("/streaks/record", async (req, res) => {
         ))
         .limit(1);
       if (existing.length > 0) return;
-      const [notification] = await db.insert(notificationsTable).values({
+      const { notify } = await import("../notifications/notification.service");
+      await notify({
         userId: post.authorId,
-        actorId: post.authorId,
         type: "view_milestone",
         postId,
         message,
-        isRead: false,
-      }).returning();
-      const { emitToUser } = await import("../../lib/socket");
-      if (notification) emitToUser(post.authorId, "notification:new", notification);
-    } catch { /* best-effort */ }
+        url: `/post/${postId}`,
+      });
+    } catch (err) {
+      const { logger } = await import("../../lib/logger");
+      logger.warn({ err, postId }, "read_milestone_notification_failed");
+    }
   })();
   return res.json(result);
 });

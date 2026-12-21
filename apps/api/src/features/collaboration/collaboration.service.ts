@@ -33,6 +33,15 @@ export async function sendCollaborationRequest(
   const sender = await getUserWithCounts(senderId, null);
   const receiver = await getUserWithCounts(receiverId, null);
 
+  const { notify } = await import("../notifications/notification.service");
+  await notify({
+    userId: receiverId,
+    actorId: senderId,
+    type: "collaboration_request",
+    message: "sent you a collaboration request",
+    url: "/workspace?tab=collaborate",
+  });
+
   return {
     request: { ...request, sender, receiver },
     duplicate: false,
@@ -95,6 +104,17 @@ export async function updateRequestStatus(
       content: `I accepted your collaboration request! Let's connect.`,
     });
   }
+
+  const { notify } = await import("../notifications/notification.service");
+  await notify({
+    userId: request.senderId,
+    actorId: userId,
+    type: status === "accepted" ? "collaboration_accepted" : "collaboration_declined",
+    message: status === "accepted"
+      ? "accepted your collaboration request"
+      : "declined your collaboration request",
+    url: "/workspace?tab=collaborate",
+  });
 
   const sender = await getUserWithCounts(updated.senderId, userId);
   return { ...updated, sender };

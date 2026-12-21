@@ -1,6 +1,5 @@
 import { Worker, type Job } from "bullmq";
 import { logger } from "../logger";
-import { emitToUser } from "../socket";
 import { createBullMQConnection, type JobName, type JobPayloads } from "./queue";
 import { SPARK_LIFETIME_MS } from "../../features/posts/postExpiry";
 
@@ -31,7 +30,8 @@ async function processJob(job: Job): Promise<void> {
           ))
           .limit(1);
         if (!notification) break;
-        emitToUser(userId, "notification:new", notification);
+        const { deliverCreatedNotification } = await import("../../features/notifications/notification.service");
+        await deliverCreatedNotification(notification);
         logger.info({ userId, type }, "Notification emitted via queue");
       } catch (err) {
         logger.error({ err, userId }, "Failed to emit notification");
@@ -440,24 +440,32 @@ async function processJob(job: Job): Promise<void> {
               eq(notificationsTable.postId, postId),
             ));
           const alreadyNotified = new Set(existing.map(({ userId }) => userId));
-          const notifValues = followers
-            .filter(({ userId }) => !alreadyNotified.has(userId))
+          const candidates = followers.filter(({ userId }) => !alreadyNotified.has(userId));
+          if (candidates.length === 0) return [];
+          // Respect in-app preferences before inserting rows.
+          const { getNotificationPrefsForUsers } = await import("../../features/notifications/notification.service");
+          const prefsByUser = await getNotificationPrefsForUsers(candidates.map((c) => c.userId), "topic_post");
+          const notifValues = candidates
+            .filter(({ userId }) => prefsByUser.get(userId)?.inApp)
             .map(({ userId }) => ({
               userId,
               type: "topic_post",
               actorId: authorId,
               postId,
+              url: `/post/${postId}`,
               message: "A new post was published in a topic you follow",
             }));
           if (notifValues.length === 0) return [];
           return tx.insert(notificationsTable).values(notifValues).returning();
         });
+        const { deliverCreatedNotification } = await import("../../features/notifications/notification.service");
         for (const notification of createdNotifications) {
-          emitToUser(notification.userId, "notification:new", notification);
+          await deliverCreatedNotification(notification);
         }
         logger.info({ topicId, postId, count: createdNotifications.length }, "Topic notifications sent");
       } catch (err) {
         logger.error({ err, topicId, postId }, "Failed to send topic notifications");
+        throw err;
       }
       break;
     }
@@ -499,7 +507,7 @@ async function processJob(job: Job): Promise<void> {
               title: "Your boost campaign has ended",
               message: `Your campaign for "${(post?.title ?? "your post").slice(0, 50)}" has expired. Boost again to keep the momentum going.`,
               url: `/promotions?highlight=${campaign.id}`,
-            }).catch(() => {});
+            });
           }
         }
       } catch (err) {
@@ -534,7 +542,7 @@ async function processJob(job: Job): Promise<void> {
               title: `🔥 Keep your ${s.currentStreak}-day streak alive!`,
               message: "Write something today - even a short spark counts. Don't let your streak break.",
               url: "/write",
-            }).catch(() => {});
+            });
           }
           logger.info({ count: atRisk.length }, "Streak break warnings sent");
         }

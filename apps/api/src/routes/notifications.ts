@@ -1,22 +1,23 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { db } from "@workspace/db";
-import { notificationsTable } from "@workspace/db/schema";
-import { eq, desc, and, sql } from "drizzle-orm";
-import { getSessionUserId } from "../lib/auth";
-import { getUserWithCounts } from "../features/profiles/profile.service";
+import { notificationsTable, usersTable } from "@workspace/db/schema";
+import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { requireAuth } from "../middleware/admin";
 
 const router = Router();
 
-function getViewerId(req: any): number | null {
-  const auth = req.headers.authorization;
-  if (!auth?.startsWith("Bearer ")) return null;
-  return getSessionUserId(auth.slice(7));
+interface AuthedRequest extends Request {
+  currentUser: { id: number };
 }
 
-async function removeOrphanedDraftReminders(viewerId: number): Promise<void> {
+function viewerId(req: Request): number {
+  return (req as AuthedRequest).currentUser.id;
+}
+
+async function removeOrphanedDraftReminders(userId: number): Promise<void> {
   await db.execute(sql`
     DELETE FROM notifications n
-    WHERE n.user_id = ${viewerId}
+    WHERE n.user_id = ${userId}
       AND n.type = 'draft_reminder'
       AND NOT EXISTS (
         SELECT 1
@@ -30,47 +31,78 @@ async function removeOrphanedDraftReminders(viewerId: number): Promise<void> {
   `);
 }
 
-router.get("/count", async (req, res) => {
-  const viewerId = getViewerId(req);
-  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-  await removeOrphanedDraftReminders(viewerId);
-  const rows = await db
-    .select({ id: notificationsTable.id })
+async function unreadCount(userId: number): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
     .from(notificationsTable)
-    .where(and(eq(notificationsTable.userId, viewerId), eq(notificationsTable.isRead, false)));
-  return res.json({ unread: rows.length });
+    .where(and(eq(notificationsTable.userId, userId), eq(notificationsTable.isRead, false)));
+  return Number(row?.total ?? 0);
+}
+
+// Every route requires a fully validated session (blacklist, session
+// activity and auth-version checks), not just a well-signed token: a
+// revoked session must not keep reading or mutating notifications.
+router.use(requireAuth);
+
+router.get("/count", async (req: Request, res: Response) => {
+  const userId = viewerId(req);
+  await removeOrphanedDraftReminders(userId);
+  return res.json({ unread: await unreadCount(userId) });
 });
 
-router.get("/", async (req, res) => {
-  const viewerId = getViewerId(req);
-  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+router.get("/", async (req: Request, res: Response) => {
+  const userId = viewerId(req);
+  await removeOrphanedDraftReminders(userId);
 
-  await removeOrphanedDraftReminders(viewerId);
+  const requestedLimit = Number(req.query.limit);
+  const limit = Number.isInteger(requestedLimit)
+    ? Math.min(Math.max(requestedLimit, 1), 100)
+    : 50;
+  // Cursor pagination: pass the last seen notification id as ?before=.
+  const before = Number(req.query.before);
+  const conditions = [eq(notificationsTable.userId, userId)];
+  if (Number.isInteger(before) && before > 0) {
+    conditions.push(lt(notificationsTable.id, before));
+  }
+
   const notifications = await db
     .select()
     .from(notificationsTable)
-    .where(eq(notificationsTable.userId, viewerId))
-    .orderBy(desc(notificationsTable.createdAt))
-    .limit(50);
+    .where(and(...conditions))
+    .orderBy(desc(notificationsTable.createdAt), desc(notificationsTable.id))
+    .limit(limit);
 
-  const enriched = await Promise.all(notifications.map(async n => {
-    const actor = await getUserWithCounts(n.actorId, null);
-    return { ...n, actor };
-  }));
+  // Batch-load actors instead of one query per notification.
+  const actorIds = [...new Set(
+    notifications.map((n) => n.actorId).filter((id): id is number => id !== null),
+  )];
+  const actors = actorIds.length > 0
+    ? await db
+        .select({
+          id: usersTable.id,
+          username: usersTable.username,
+          displayName: usersTable.displayName,
+          avatarUrl: usersTable.avatarUrl,
+        })
+        .from(usersTable)
+        .where(inArray(usersTable.id, actorIds))
+    : [];
+  const actorById = new Map(actors.map((actor) => [actor.id, actor]));
 
-  return res.json(enriched);
+  return res.json(notifications.map((n) => ({
+    ...n,
+    actor: n.actorId !== null ? actorById.get(n.actorId) ?? null : null,
+  })));
 });
 
-router.get("/digest", async (req, res) => {
-  const viewerId = getViewerId(req);
-  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-
-  await removeOrphanedDraftReminders(viewerId);
+router.get("/digest", async (req: Request, res: Response) => {
+  const userId = viewerId(req);
+  await removeOrphanedDraftReminders(userId);
   const notifications = await db
     .select()
     .from(notificationsTable)
-    .where(and(eq(notificationsTable.userId, viewerId), eq(notificationsTable.isRead, false)))
-    .orderBy(desc(notificationsTable.createdAt))
+    .where(and(eq(notificationsTable.userId, userId), eq(notificationsTable.isRead, false)))
+    .orderBy(desc(notificationsTable.createdAt), desc(notificationsTable.id))
     .limit(50);
 
   const byCategory: Record<string, typeof notifications> = {};
@@ -89,69 +121,48 @@ router.get("/digest", async (req, res) => {
   return res.json(digest);
 });
 
-router.post("/read", async (req, res) => {
-  const viewerId = getViewerId(req);
-  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-
+async function markAllRead(req: Request, res: Response) {
+  const userId = viewerId(req);
   await db
     .update(notificationsTable)
     .set({ isRead: true })
-    .where(eq(notificationsTable.userId, viewerId));
+    .where(and(eq(notificationsTable.userId, userId), eq(notificationsTable.isRead, false)));
+  return res.json({ success: true, unread: 0 });
+}
 
-  return res.json({ success: true });
-});
+// POST /read is the original generated-client contract; PATCH/POST
+// /read-all are the RESTful aliases. All three mark everything read.
+router.post("/read", markAllRead);
+router.patch("/read-all", markAllRead);
+router.post("/read-all", markAllRead);
 
-router.patch("/read-all", async (req, res) => {
-  const viewerId = getViewerId(req);
-  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-
-  await db
-    .update(notificationsTable)
-    .set({ isRead: true })
-    .where(eq(notificationsTable.userId, viewerId));
-
-  return res.json({ success: true });
-});
-
-router.patch("/:id/read", async (req, res) => {
-  const viewerId = getViewerId(req);
-  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+router.patch("/:id/read", async (req: Request, res: Response) => {
+  const userId = viewerId(req);
   const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
 
-  await db
+  const updated = await db
     .update(notificationsTable)
     .set({ isRead: true })
-    .where(and(eq(notificationsTable.id, id), eq(notificationsTable.userId, viewerId)));
+    .where(and(eq(notificationsTable.id, id), eq(notificationsTable.userId, userId)))
+    .returning({ id: notificationsTable.id });
+  if (updated.length === 0) return res.status(404).json({ error: "Notification not found" });
 
-  return res.json({ success: true });
+  return res.json({ success: true, unread: await unreadCount(userId) });
 });
 
-// Keep the original client contract working as well as the RESTful PATCH route.
-router.post("/read-all", async (req, res) => {
-  const viewerId = getViewerId(req);
-  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+router.delete("/:id", async (req: Request, res: Response) => {
+  const userId = viewerId(req);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
 
-  await db
-    .update(notificationsTable)
-    .set({ isRead: true })
-    .where(eq(notificationsTable.userId, viewerId));
-
-  return res.json({ success: true });
-});
-
-router.delete("/:id", async (req, res) => {
-  const viewerId = getViewerId(req);
-  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-
-  const id = parseInt(req.params.id);
-  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
-
-  await db
+  const deleted = await db
     .delete(notificationsTable)
-    .where(and(eq(notificationsTable.id, id), eq(notificationsTable.userId, viewerId)));
+    .where(and(eq(notificationsTable.id, id), eq(notificationsTable.userId, userId)))
+    .returning({ id: notificationsTable.id });
+  if (deleted.length === 0) return res.status(404).json({ error: "Notification not found" });
 
-  return res.json({ success: true });
+  return res.json({ success: true, unread: await unreadCount(userId) });
 });
 
 export default router;

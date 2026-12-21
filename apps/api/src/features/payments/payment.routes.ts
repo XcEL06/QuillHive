@@ -12,7 +12,7 @@ import {
 } from "./flutterwave.service";
 import { logger } from "../../lib/logger";
 import { db } from "@workspace/db";
-import { usersTable, incomeLogsTable, serviceListingsTable, commissionRequestsTable, creatorEarningsTable, creatorPaymentTransactionsTable, notificationsTable } from "@workspace/db/schema";
+import { usersTable, incomeLogsTable, serviceListingsTable, commissionRequestsTable, creatorEarningsTable, creatorPaymentTransactionsTable } from "@workspace/db/schema";
 import { and, eq } from "drizzle-orm";
 import { requireCreatorIncomeEnabled } from "../../middleware/creatorIncome";
 
@@ -183,7 +183,8 @@ paymentRouter.get("/service/verify", requireCreatorIncomeEnabled, requireAuth, a
     if (!markedPaid) return res.json({ ok: true, status: "paid", creatorId: payment.creatorId });
     if (payment.commissionRequestId) {
       await db.update(commissionRequestsTable).set({ status: "accepted", respondedAt: paidAt, updatedAt: paidAt }).where(eq(commissionRequestsTable.id, payment.commissionRequestId));
-      await db.insert(notificationsTable).values({ userId: payment.creatorId, actorId: buyerId, type: "commission_request", message: `A paid service purchase is ready: "${payment.txRef}"`, category: "opportunity" }).onConflictDoNothing();
+      const { notify } = await import("../notifications/notification.service");
+      await notify({ userId: payment.creatorId, actorId: buyerId, type: "commission_request", message: `A paid service purchase is ready: "${payment.txRef}"`, url: "/workspace" });
     }
     await db.insert(creatorEarningsTable).values({ creatorId: payment.creatorId, source: "service_purchase", sourceId: payment.serviceListingId, grossAmount: payment.amount, platformFee: 0, netAmount: payment.amount, currency: payment.currency, status: "pending" });
     await db.insert(incomeLogsTable).values({ userId: payment.creatorId, amount: payment.amount, currency: payment.currency, source: "service_purchase", description: `Service purchase ${payment.txRef}`, date: paidAt });

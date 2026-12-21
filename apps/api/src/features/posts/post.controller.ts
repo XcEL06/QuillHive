@@ -1034,10 +1034,22 @@ export const repostPost = async (req: Request, res: Response) => {
     await db.delete(repostsTable).where(and(eq(repostsTable.postId, id), eq(repostsTable.userId, viewerId)));
     isReposted = false;
   } else {
-    await db.insert(repostsTable)
+    const [inserted] = await db.insert(repostsTable)
       .values({ postId: id, userId: viewerId })
-      .onConflictDoNothing({ target: [repostsTable.postId, repostsTable.userId] });
+      .onConflictDoNothing({ target: [repostsTable.postId, repostsTable.userId] })
+      .returning({ id: repostsTable.id });
     isReposted = true;
+    if (inserted && post.authorId !== viewerId) {
+      const { notify } = await import("../notifications/notification.service");
+      await notify({
+        userId: post.authorId,
+        actorId: viewerId,
+        type: "share",
+        message: "shared your post",
+        postId: id,
+        url: `/post/${id}`,
+      });
+    }
   }
   refreshTrustForUsers(viewerId, post.authorId);
 
@@ -1200,9 +1212,14 @@ export const replyToComment = async (req: Request, res: Response) => {
     type: "reply",
     message: "replied to your comment",
     postId: parent.postId,
-    url: `/post/${parent.postId}#comment-${commentId}`,
+    url: `/post/${parent.postId}#comment-${reply.id}`,
     digestGroup: `reply:${commentId}`,
   });
+  // @mentions in replies (excluding the parent comment author, who was
+  // already notified about the reply itself).
+  import("../mentions/mentions.routes")
+    .then((m) => m.processMentions(parent.postId, content, viewerId, [parent.authorId]))
+    .catch(() => {});
   return res.status(201).json({
     ...reply,
     author: await getUserWithCounts(viewerId, viewerId),

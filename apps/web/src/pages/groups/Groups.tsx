@@ -809,7 +809,7 @@ function GroupDetail({ id }: { id: number }) {
     </AppLayout>
   );
 
-  if (groupError) return <AppLayout publicPage={!user}><div className="mx-auto max-w-xl py-20 text-center"><p className="text-sm text-destructive" role="alert">Could not load this group.</p><Button type="button" variant="outline" className="mt-4" onClick={() => void refetch()}>Retry</Button></div></AppLayout>;
+  if (groupError) return <AppLayout publicPage={!user}><div className="mx-auto max-w-xl py-20 text-center"><p className="text-sm text-destructive" role="alert">Could not load this group.</p><Button type="button" variant="outline" className="mt-4" onClick={() => void refetch()}>{t('common.retry', 'Retry')}</Button></div></AppLayout>;
   if (!group) return <AppLayout publicPage={!user}><div className="py-20 text-center text-muted-foreground">{t('groups.notFound', 'Group not found')}</div></AppLayout>;
 
   const groupView = group as GroupView;
@@ -919,7 +919,7 @@ function GroupDetail({ id }: { id: number }) {
           <div className="absolute inset-0 overflow-hidden rounded-xl bg-muted">
             {(groupView.coverImage || group.coverUrl) ? <img src={groupView.coverImage || group.coverUrl || ''} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center bg-primary/10 text-6xl font-serif font-bold text-primary/35">{group.name[0]}</div>}
             <div className="absolute inset-0 bg-gradient-to-t from-black/35 to-transparent" />
-            {groupView.isPromoted && <Badge variant="secondary" className="absolute right-3 top-3">Featured community</Badge>}
+            {groupView.isPromoted && <Badge variant="secondary" className="absolute right-3 top-3">{t('groups.featuredCommunity', 'Featured community')}</Badge>}
           </div>
           <div className="absolute -bottom-8 left-4 z-10 flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl border-4 border-background bg-primary/10 text-3xl font-serif font-bold text-primary shadow-sm">
             {(groupView.iconImage || group.avatarUrl) ? <img src={groupView.iconImage || group.avatarUrl || ''} alt="" className="h-full w-full object-cover" /> : group.name[0]}
@@ -930,35 +930,35 @@ function GroupDetail({ id }: { id: number }) {
           <div className="min-w-0">
             <div className="flex min-w-0 flex-nowrap items-center gap-2">
               <h1 className="min-w-0 flex-1 truncate text-xl font-serif font-bold sm:text-2xl">{group.name}</h1>
-              {groupView.isVerified && <BadgeCheck className="h-5 w-5 shrink-0 text-blue-500" aria-label="Verified community" />}
-              <Badge variant="outline" className="shrink-0">{groupView.privacy === 'private' ? 'Private' : groupView.privacy === 'public' ? 'Public' : 'Open'}</Badge>
+              {groupView.isVerified && <BadgeCheck className="h-5 w-5 shrink-0 text-blue-500" aria-label={t('groups.verifiedCommunity', 'Verified community')} />}
+              <Badge variant="outline" className="shrink-0">{groupView.privacy === 'private' ? t('groups.private', 'Private') : groupView.privacy === 'public' ? t('groups.public', 'Public') : t('groups.open', 'Open')}</Badge>
             </div>
             <div className="mt-1 flex items-center gap-2 whitespace-nowrap text-sm text-muted-foreground">
-              <Link href={`/g/${groupView.slug || id}/members`} className="hover:text-foreground hover:underline">{groupView.memberCount ?? group.membersCount} members</Link>
+              <Link href={`/g/${groupView.slug || id}/members`} className="hover:text-foreground hover:underline">{t('groups.membersCount', '{{count}} members', { count: groupView.memberCount ?? group.membersCount })}</Link>
               <span aria-hidden="true">·</span>
-              <span>{groupView.postCount ?? group.postsCount} posts</span>
+              <span>{t('groups.postsCount', '{{count}} posts', { count: groupView.postCount ?? group.postsCount })}</span>
             </div>
-            <Button type="button" variant="link" size="sm" className="mt-1 h-auto p-0 text-xs" onClick={() => setActiveTab(activeTab === 'about' ? 'feed' : 'about')}>{activeTab === 'about' ? 'Back to feed' : 'About this group'}</Button>
+            <Button type="button" variant="link" size="sm" className="mt-1 h-auto p-0 text-xs" onClick={() => setActiveTab(activeTab === 'about' ? 'feed' : 'about')}>{activeTab === 'about' ? t('groups.backToFeed', 'Back to feed') : t('groups.aboutThisGroup', 'About this group')}</Button>
           </div>
           <div className="mt-3 flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
-            {group.isMember && <Button variant="outline" size="sm" disabled className="h-8 shrink-0 px-3">Joined</Button>}
+            {group.isMember && <Button variant="outline" size="sm" disabled className="h-8 shrink-0 px-3">{t('groups.joined', 'Joined')}</Button>}
             {!group.isMember && (groupView.hasPendingJoinRequest
-              ? <Button size="sm" variant="outline" disabled className="h-8 shrink-0 px-3"><span className="sm:hidden">Pending</span><span className="hidden sm:inline">Request pending</span></Button>
+              ? <Button size="sm" variant="outline" disabled className="h-8 shrink-0 px-3"><span className="sm:hidden">{t('groups.pending', 'Pending')}</span><span className="hidden sm:inline">{t('groups.requestPending', 'Request pending')}</span></Button>
               : groupView.privacy === 'private' || groupView.type === 'secret'
-                ? inviteCode ? <Button size="sm" onClick={() => void acceptGroupInvite(inviteCode)} className="h-8 shrink-0 px-3">Accept invite</Button> : <Badge variant="outline" className="flex h-8 shrink-0 items-center">Invite-only</Badge>
-                : !user ? <Link href="/login"><Button size="sm" className="h-8 shrink-0 px-3"><span className="sm:hidden">Join</span><span className="hidden sm:inline">{groupView.privacy === 'public' ? 'Request to join' : 'Join group'}</span></Button></Link>
-                : <Button size="sm" onClick={() => toggleJoin({ id })} disabled={isJoining} className="h-8 shrink-0 px-3">{isJoining ? <Loader2 className="h-4 w-4 animate-spin" /> : <><span className="sm:hidden">Join</span><span className="hidden sm:inline">{groupView.privacy === 'public' ? 'Request to join' : 'Join group'}</span></>}</Button>)}
-            {group.isMember && <Button variant="outline" size="sm" aria-label="Invite members" onClick={() => setInviteOpen(true)} className="h-8 shrink-0 gap-1.5 px-2.5"><UserPlus className="h-4 w-4" /><span>Invite</span></Button>}
-            <Button variant="outline" size="sm" aria-label="Share group" title="Share group" onClick={() => void shareGroup()} className="h-8 w-8 shrink-0 gap-1.5 px-0 sm:w-auto sm:px-2.5"><Share2 className="h-4 w-4" /><span className="hidden sm:inline">Share</span></Button>
+                ? inviteCode ? <Button size="sm" onClick={() => void acceptGroupInvite(inviteCode)} className="h-8 shrink-0 px-3">{t('groups.acceptInvite', 'Accept invite')}</Button> : <Badge variant="outline" className="flex h-8 shrink-0 items-center">{t('groups.inviteOnly', 'Invite-only')}</Badge>
+                : !user ? <Link href="/login"><Button size="sm" className="h-8 shrink-0 px-3"><span className="sm:hidden">{t('groups.joinShort', 'Join')}</span><span className="hidden sm:inline">{groupView.privacy === 'public' ? t('groups.requestToJoin', 'Request to join') : t('groups.join', 'Join group')}</span></Button></Link>
+                : <Button size="sm" onClick={() => toggleJoin({ id })} disabled={isJoining} className="h-8 shrink-0 px-3">{isJoining ? <Loader2 className="h-4 w-4 animate-spin" /> : <><span className="sm:hidden">{t('groups.joinShort', 'Join')}</span><span className="hidden sm:inline">{groupView.privacy === 'public' ? t('groups.requestToJoin', 'Request to join') : t('groups.join', 'Join group')}</span></>}</Button>)}
+            {group.isMember && <Button variant="outline" size="sm" aria-label={t('groups.inviteMembers', 'Invite members')} onClick={() => setInviteOpen(true)} className="h-8 shrink-0 gap-1.5 px-2.5"><UserPlus className="h-4 w-4" /><span>{t('groups.invite', 'Invite')}</span></Button>}
+            <Button variant="outline" size="sm" aria-label={t('groups.shareGroup', 'Share group')} title={t('groups.shareGroup', 'Share group')} onClick={() => void shareGroup()} className="h-8 w-8 shrink-0 gap-1.5 px-0 sm:w-auto sm:px-2.5"><Share2 className="h-4 w-4" /><span className="hidden sm:inline">{t('common.share', 'Share')}</span></Button>
             <DropdownMenu>
-              <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="More group actions" title="More group actions" className="h-8 w-8 shrink-0"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label={t('groups.moreActions', 'More group actions')} title={t('groups.moreActions', 'More group actions')} className="h-8 w-8 shrink-0"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-              {(myRole === 'owner' || myRole === 'admin' || user?.role === 'super_admin') && <DropdownMenuItem onSelect={() => setActiveTab('settings')}><Settings className="mr-2 h-4 w-4" />Group settings</DropdownMenuItem>}
-              {myRole === 'moderator' && <DropdownMenuItem onSelect={() => setActiveTab('pending')}><Settings className="mr-2 h-4 w-4" />Moderation tools</DropdownMenuItem>}
-              {group.isMember && <DropdownMenuItem onSelect={() => toggleJoin({ id })}><LogOut className="mr-2 h-4 w-4" />Leave community</DropdownMenuItem>}
-              {myRole === 'owner' && <DropdownMenuItem onSelect={() => setLifecycleAction('delete')} className="text-destructive focus:text-destructive"><Trash2 className="mr-2 h-4 w-4" />Delete group</DropdownMenuItem>}
+              {(myRole === 'owner' || myRole === 'admin' || user?.role === 'super_admin') && <DropdownMenuItem onSelect={() => setActiveTab('settings')}><Settings className="mr-2 h-4 w-4" />{t('groups.groupSettings', 'Group settings')}</DropdownMenuItem>}
+              {myRole === 'moderator' && <DropdownMenuItem onSelect={() => setActiveTab('pending')}><Settings className="mr-2 h-4 w-4" />{t('groups.moderationTools', 'Moderation tools')}</DropdownMenuItem>}
+              {group.isMember && <DropdownMenuItem onSelect={() => toggleJoin({ id })}><LogOut className="mr-2 h-4 w-4" />{t('groups.leaveCommunity', 'Leave community')}</DropdownMenuItem>}
+              {myRole === 'owner' && <DropdownMenuItem onSelect={() => setLifecycleAction('delete')} className="text-destructive focus:text-destructive"><Trash2 className="mr-2 h-4 w-4" />{t('groups.deleteGroup', 'Delete group')}</DropdownMenuItem>}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => setReportOpen(true)}>Report community</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setReportOpen(true)}>{t('groups.reportCommunity', 'Report community')}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -968,27 +968,27 @@ function GroupDetail({ id }: { id: number }) {
           <main className="min-w-0">
             <Tabs value={primaryTab} onValueChange={setActiveTab}>
               {activeTab !== 'about' && !isSettingsView && <TabsList className="mb-4 w-full justify-start overflow-x-auto">
-                <TabsTrigger value="feed">Feed</TabsTrigger>
-                {questions.length > 0 && <TabsTrigger value="questions">Q&amp;A</TabsTrigger>}
-                {activePolls.length > 0 && <TabsTrigger value="polls">Polls</TabsTrigger>}
-                {hasAnnouncements && <TabsTrigger value="announcements">Announcements</TabsTrigger>}
+                <TabsTrigger value="feed">{t('groups.feed', 'Feed')}</TabsTrigger>
+                {questions.length > 0 && <TabsTrigger value="questions">{t('groups.qa', 'Q&A')}</TabsTrigger>}
+                {activePolls.length > 0 && <TabsTrigger value="polls">{t('groups.polls', 'Polls')}</TabsTrigger>}
+                {hasAnnouncements && <TabsTrigger value="announcements">{t('groups.announcements', 'Announcements')}</TabsTrigger>}
               </TabsList>}
 
               {activeTab === 'feed' && <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <Select value={feedMode} onValueChange={setFeedMode}>
                   <SelectTrigger className="h-9 w-48"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="recent">Recent</SelectItem><SelectItem value="top">Top · 7 days</SelectItem><SelectItem value="unanswered">Unanswered questions</SelectItem></SelectContent>
+                  <SelectContent><SelectItem value="recent">{t('groups.recent', 'Recent')}</SelectItem><SelectItem value="top">{t('groups.top7days', 'Top · 7 days')}</SelectItem><SelectItem value="unanswered">{t('groups.unansweredQuestions', 'Unanswered questions')}</SelectItem></SelectContent>
                 </Select>
               </div>}
               {activeTab === 'questions' && <div className="mb-4 flex items-center justify-between gap-3">
-                <h2 className="text-sm font-semibold">Questions and answers</h2>
+                <h2 className="text-sm font-semibold">{t('groups.questionsAndAnswers', 'Questions and answers')}</h2>
                 <Select value={questionFilter} onValueChange={setQuestionFilter}>
                   <SelectTrigger className="h-9 w-40"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="unanswered">Unanswered</SelectItem><SelectItem value="answered">Answered</SelectItem><SelectItem value="all">All questions</SelectItem></SelectContent>
+                  <SelectContent><SelectItem value="unanswered">{t('groups.unanswered', 'Unanswered')}</SelectItem><SelectItem value="answered">{t('groups.answered', 'Answered')}</SelectItem><SelectItem value="all">{t('groups.allQuestions', 'All questions')}</SelectItem></SelectContent>
                 </Select>
               </div>}
-              {activeTab === 'polls' && <h2 className="mb-4 text-sm font-semibold">Active polls</h2>}
-              {activeTab === 'announcements' && <h2 className="mb-4 text-sm font-semibold">Announcements</h2>}
+              {activeTab === 'polls' && <h2 className="mb-4 text-sm font-semibold">{t('groups.activePolls', 'Active polls')}</h2>}
+              {activeTab === 'announcements' && <h2 className="mb-4 text-sm font-semibold">{t('groups.announcements', 'Announcements')}</h2>}
               {isSettingsView && <section className="mb-5 space-y-4 rounded-lg border border-border/70 bg-card p-4">
                 <div>
                   <h2 className="text-sm font-semibold">Group settings and moderation</h2>
@@ -1004,7 +1004,7 @@ function GroupDetail({ id }: { id: number }) {
                 {activeTab === 'settings' && (myRole === 'admin' || myRole === 'owner') && <div className="space-y-3">
                   <Input value={settings.name} onChange={e => setSettings(s => ({ ...s, name: e.target.value }))} placeholder="Group name" />
                   <Textarea maxLength={280} value={settings.description} onChange={e => setSettings(s => ({ ...s, description: e.target.value }))} placeholder="Description, up to 280 characters" />
-                  <div><Label>Group privacy</Label><Select disabled={myRole !== 'owner'} value={settings.privacy} onValueChange={privacy => setSettings(s => ({ ...s, privacy }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="open">Open</SelectItem><SelectItem value="public">Public</SelectItem><SelectItem value="private">Private</SelectItem></SelectContent></Select><p className="mt-1 text-xs text-muted-foreground">{settings.privacy === 'open' ? 'Anyone can find and join immediately unless a reputation gate sends them to manual review.' : settings.privacy === 'public' ? 'Anyone can find the group and request to join; managers approve requests.' : 'Only people with a valid invite can join.'}{myRole !== 'owner' ? ' Only the owner can change privacy.' : ''}</p></div>
+                  <div><Label>{t('groups.privacy', 'Group privacy')}</Label><Select disabled={myRole !== 'owner'} value={settings.privacy} onValueChange={privacy => setSettings(s => ({ ...s, privacy }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="open">{t('groups.open', 'Open')}</SelectItem><SelectItem value="public">{t('groups.public', 'Public')}</SelectItem><SelectItem value="private">{t('groups.private', 'Private')}</SelectItem></SelectContent></Select><p className="mt-1 text-xs text-muted-foreground">{settings.privacy === 'open' ? 'Anyone can find and join immediately unless a reputation gate sends them to manual review.' : settings.privacy === 'public' ? 'Anyone can find the group and request to join; managers approve requests.' : 'Only people with a valid invite can join.'}{myRole !== 'owner' ? ' Only the owner can change privacy.' : ''}</p></div>
                   <Textarea value={settings.rules} onChange={e => setSettings(s => ({ ...s, rules: e.target.value }))} placeholder="Up to five rules, one per line" />
                   <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={settings.isAnnouncementOnly} onChange={e => setSettings(s => ({ ...s, isAnnouncementOnly: e.target.checked }))} />Announcement-only</label>
                   <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={settings.requireApprovalFirstThree} onChange={e => setSettings(s => ({ ...s, requireApprovalFirstThree: e.target.checked, requireApprovalAll: false }))} />Require approval for each member's first 3 posts</label>
@@ -1038,18 +1038,18 @@ function GroupDetail({ id }: { id: number }) {
 
               {activeTab === 'feed' && group.isMember && <section className="mb-5 space-y-3 rounded-lg border border-border/70 bg-card p-3 sm:p-4">
                 {!isComposerExpanded ? <button type="button" onClick={() => setIsComposerExpanded(true)} className="flex min-h-11 w-full items-center rounded-md bg-muted/60 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  Write something…
+                  {t('groups.writeSomething', 'Write something…')}
                 </button> : <>
                 <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-sm font-semibold">Create a post</h2>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setIsComposerExpanded(false)}>Cancel</Button>
+                  <h2 className="text-sm font-semibold">{t('groups.createPost', 'Create a post')}</h2>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setIsComposerExpanded(false)}>{t('common.cancel', 'Cancel')}</Button>
                 </div>
                 <Tabs value={composerType} onValueChange={setComposerType}>
                   <TabsList className="w-full justify-start overflow-x-auto">
-                    <TabsTrigger value="discussion">Discussion</TabsTrigger>
-                    <TabsTrigger value="poll">Poll</TabsTrigger>
-                    <TabsTrigger value="question">Question</TabsTrigger>
-                    {canPostAnnouncement && <TabsTrigger value="announcement">Announcement</TabsTrigger>}
+                    <TabsTrigger value="discussion">{t('groups.discussion', 'Discussion')}</TabsTrigger>
+                    <TabsTrigger value="poll">{t('groups.poll', 'Poll')}</TabsTrigger>
+                    <TabsTrigger value="question">{t('groups.question', 'Question')}</TabsTrigger>
+                    {canPostAnnouncement && <TabsTrigger value="announcement">{t('groups.announcement', 'Announcement')}</TabsTrigger>}
                   </TabsList>
                   <TabsContent value="discussion" className="mt-3 space-y-3">
                     {richEditor}
@@ -1081,7 +1081,7 @@ function GroupDetail({ id }: { id: number }) {
                     <p className="text-xs text-muted-foreground">One announcement per group every 24 hours.</p>
                   </TabsContent>
                 </Tabs>
-                <Button onClick={() => void submitGroupPost()} disabled={isPosting || isUploadingImages || (composerType === 'poll' ? !pollQuestion.trim() || pollOptions.filter(option => option.trim()).length < 2 : composerType === 'question' ? !postTitle.trim() : !editor?.getText().trim())} className="gap-2"><Send className="h-4 w-4" />{isPosting ? 'Publishing...' : 'Publish'}</Button>
+                <Button onClick={() => void submitGroupPost()} disabled={isPosting || isUploadingImages || (composerType === 'poll' ? !pollQuestion.trim() || pollOptions.filter(option => option.trim()).length < 2 : composerType === 'question' ? !postTitle.trim() : !editor?.getText().trim())} className="gap-2"><Send className="h-4 w-4" />{isPosting ? t('groups.publishing', 'Publishing...') : t('groups.publish', 'Publish')}</Button>
                 </>}
               </section>}
 
@@ -1233,7 +1233,7 @@ function GroupsList() {
     event.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      toast({ title: 'Please select an image', variant: 'destructive' });
+      toast({ title: t('groups.selectImage', 'Please select an image'), variant: 'destructive' });
       return;
     }
     setIsUploadingCover(true);
@@ -1241,7 +1241,7 @@ function GroupsList() {
       const uploadedUrl = await uploadGroupCover(file);
       setForm(current => ({ ...current, coverUrl: uploadedUrl }));
     } catch (error) {
-      toast({ title: 'Could not upload cover photo', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+      toast({ title: t('groups.coverUploadFailed', 'Could not upload cover photo'), description: error instanceof Error ? error.message : t('common.tryAgain', 'Please try again.'), variant: 'destructive' });
     } finally {
       setIsUploadingCover(false);
       event.target.value = '';
@@ -1263,7 +1263,7 @@ function GroupsList() {
           <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="max-w-xl">
               <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-background/70 px-3 py-1 text-xs font-medium text-primary">
-                <Users className="h-3.5 w-3.5" /> Community, built around what you care about
+                <Users className="h-3.5 w-3.5" /> {t('groups.heroBadge', 'Community, built around what you care about')}
               </div>
               <h1 className="text-3xl font-serif font-bold tracking-tight sm:text-4xl">{t('groups.title', 'Groups & Communities')}</h1>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:text-base">{t('groups.subtitle', 'Find your people and shared interests')}</p>
@@ -1280,24 +1280,24 @@ function GroupsList() {
             <Input
               value={search}
               onChange={e => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Search names, topics, tags, or descriptions"
-              aria-label="Search groups by name, topic, tag, or description"
+              placeholder={t('groups.searchPlaceholder', 'Search names, topics, tags, or descriptions')}
+              aria-label={t('groups.searchAria', 'Search groups by name, topic, tag, or description')}
               className="h-11 rounded-xl border-border/60 bg-card pl-11"
             />
           </div>
-          <div className="flex min-w-0 flex-wrap gap-2 sm:shrink-0" role="group" aria-label="Group directory view">
+          <div className="flex min-w-0 flex-wrap gap-2 sm:shrink-0" role="group" aria-label={t('groups.directoryView', 'Group directory view')}>
             <Button type="button" variant={scope === 'discover' ? 'default' : 'outline'} aria-pressed={scope === 'discover'} onClick={() => { setScope('discover'); setPage(1); }} className="h-11 min-w-0 flex-1 justify-center rounded-xl whitespace-nowrap">
-              <Compass className="mr-2 h-4 w-4" /> Discover
+              <Compass className="mr-2 h-4 w-4" /> {t('groups.discover', 'Discover')}
             </Button>
             <Button type="button" variant={scope === 'joined' ? 'default' : 'outline'} aria-pressed={scope === 'joined'} onClick={() => { setScope('joined'); setPage(1); }} className="h-11 min-w-0 flex-1 justify-center rounded-xl whitespace-nowrap">
-              <Users className="mr-2 h-4 w-4" /> Your groups
+              <Users className="mr-2 h-4 w-4" /> {t('groups.yourGroups', 'Your groups')}
             </Button>
           </div>
         </div>
 
         {categoryOptions.length > 0 && (
-          <div className="mb-5 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter groups by category">
-            <Button type="button" size="sm" variant={!category ? 'secondary' : 'ghost'} aria-pressed={!category} onClick={() => { setCategory(''); setPage(1); }} className="shrink-0 rounded-full">All topics</Button>
+          <div className="mb-5 flex gap-2 overflow-x-auto pb-1" role="group" aria-label={t('groups.filterByCategory', 'Filter groups by category')}>
+            <Button type="button" size="sm" variant={!category ? 'secondary' : 'ghost'} aria-pressed={!category} onClick={() => { setCategory(''); setPage(1); }} className="shrink-0 rounded-full">{t('groups.allTopics', 'All topics')}</Button>
             {categoryOptions.map(option => (
               <Button key={option} type="button" size="sm" variant={category === option ? 'secondary' : 'ghost'} aria-pressed={category === option} onClick={() => { setCategory(option); setPage(1); }} className="shrink-0 rounded-full capitalize">{option}</Button>
             ))}
@@ -1310,18 +1310,18 @@ function GroupsList() {
           </div>
         ) : isError ? (
           <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-center" role="alert">
-            <p className="text-sm text-destructive">Could not load groups.</p>
-            <Button type="button" variant="outline" className="mt-4" onClick={() => void refetch()}>Retry</Button>
+            <p className="text-sm text-destructive">{t('groups.loadFailed', 'Could not load groups.')}</p>
+            <Button type="button" variant="outline" className="mt-4" onClick={() => void refetch()}>{t('common.retry', 'Retry')}</Button>
           </div>
         ) : groups.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-border bg-muted/20 py-16 text-center text-muted-foreground">
             <Users className="mx-auto mb-4 h-14 w-14 opacity-30" />
-            <h3 className="mb-2 text-xl font-serif font-medium">{scope === 'joined' ? 'Your communities will show up here' : search || category ? 'No communities match those filters' : t('groups.noGroupsYet', 'No groups yet')}</h3>
-            <p className="mb-6 text-sm">{scope === 'joined' ? 'Join a community to keep its conversations close.' : search || category ? 'Try another keyword or clear a filter to explore more groups.' : t('groups.startFirstGroup', 'Start the first group for creatives like you.')}</p>
+            <h3 className="mb-2 text-xl font-serif font-medium">{scope === 'joined' ? t('groups.yourCommunitiesHere', 'Your communities will show up here') : search || category ? t('groups.noMatchFilters', 'No communities match those filters') : t('groups.noGroupsYet', 'No groups yet')}</h3>
+            <p className="mb-6 text-sm">{scope === 'joined' ? t('groups.joinCommunityDesc', 'Join a community to keep its conversations close.') : search || category ? t('groups.tryAnotherKeyword', 'Try another keyword or clear a filter to explore more groups.') : t('groups.startFirstGroup', 'Start the first group for creatives like you.')}</p>
             {scope === 'joined' ? (
-              <Button type="button" onClick={() => { setScope('discover'); setPage(1); }} className="rounded-xl"><Compass className="mr-2 h-4 w-4" />Explore communities</Button>
+              <Button type="button" onClick={() => { setScope('discover'); setPage(1); }} className="rounded-xl"><Compass className="mr-2 h-4 w-4" />{t('groups.exploreCommunities', 'Explore communities')}</Button>
             ) : search || category ? (
-              <Button type="button" variant="outline" onClick={() => { setSearch(''); setCategory(''); setPage(1); }} className="rounded-xl">Clear filters</Button>
+              <Button type="button" variant="outline" onClick={() => { setSearch(''); setCategory(''); setPage(1); }} className="rounded-xl">{t('groups.clearFilters', 'Clear filters')}</Button>
             ) : (
               <Button onClick={() => setCreateOpen(true)} className="rounded-xl"><Plus className="mr-2 h-4 w-4" />{t('groups.createGroup', 'Create Group')}</Button>
             )}
@@ -1329,7 +1329,7 @@ function GroupsList() {
         ) : (
           <>
           <p className="mb-3 text-sm text-muted-foreground" aria-live="polite">
-            {data?.total ?? groups.length} {data?.total === 1 ? 'community' : 'communities'}{search ? ` matching “${search.trim()}”` : ''}
+            {data?.total === 1 ? t('groups.communityCountOne', '1 community') : t('groups.communityCount', '{{count}} communities', { count: data?.total ?? groups.length })}{search ? t('groups.matchingSearch', ' matching “{{search}}”', { search: search.trim() }) : ''}
           </p>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {groups.map(group => (
@@ -1345,7 +1345,7 @@ function GroupsList() {
                   <div className="absolute -bottom-5 left-4 flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border-2 border-card bg-primary/10 text-lg font-bold text-primary shadow-sm">
                     {group.avatarUrl ? <img src={group.avatarUrl} alt="" className="h-full w-full object-cover" /> : group.name[0]?.toUpperCase()}
                   </div>
-                  {(group as GroupView).isPromoted && <Badge className="absolute right-3 top-3 border border-amber-500/30 bg-background/90 text-amber-700 dark:text-amber-300"><Megaphone className="mr-1 h-3 w-3" />Featured</Badge>}
+                  {(group as GroupView).isPromoted && <Badge className="absolute right-3 top-3 border border-amber-500/30 bg-background/90 text-amber-700 dark:text-amber-300"><Megaphone className="mr-1 h-3 w-3" />{t('groups.featured', 'Featured')}</Badge>}
                 </div>
                 <div className="flex flex-1 flex-col p-4 pt-8">
                   <h3 className="mb-1 flex items-center gap-1.5 font-serif text-lg font-bold transition-colors group-hover:text-primary">
@@ -1356,7 +1356,7 @@ function GroupsList() {
                   </h3>
                   <div className="mb-2 flex flex-wrap items-center gap-1.5">
                     <Badge variant="secondary" className="capitalize">{group.category}</Badge>
-                    <Badge variant="outline">{(group as GroupView).privacy === 'private' || (group as GroupView).type === 'secret' ? 'Private' : (group as GroupView).privacy === 'public' ? 'Request to join' : 'Open'}</Badge>
+                    <Badge variant="outline">{(group as GroupView).privacy === 'private' || (group as GroupView).type === 'secret' ? t('groups.private', 'Private') : (group as GroupView).privacy === 'public' ? t('groups.requestToJoin', 'Request to join') : t('groups.open', 'Open')}</Badge>
                   </div>
                   {group.description && (
                     <p className="mb-3 line-clamp-3 flex-1 text-sm leading-relaxed text-muted-foreground">{group.description}</p>
@@ -1365,24 +1365,24 @@ function GroupsList() {
                   <div className="mt-auto flex items-center justify-between gap-2 border-t border-border/60 pt-3">
                     <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Users className="h-3.5 w-3.5" />{group.membersCount} {t('groups.members', 'members')}
-                      <span aria-hidden="true">·</span>{group.postsCount} posts
+                      <span aria-hidden="true">·</span>{t('groups.postsCount', '{{count}} posts', { count: group.postsCount })}
                     </span>
                     <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
                       <Link href={`/g/${(group as GroupView).slug || group.id}`}>
                         <Button variant="ghost" size="sm" className="h-8 rounded-xl px-2 text-xs">{t('groups.view', 'View')}</Button>
                       </Link>
-                      {(group as GroupView).privacy === 'private' || (group as GroupView).type === 'secret' ? group.isMember ? <Button size="sm" disabled className="h-8 rounded-xl text-xs">Joined</Button> : <Badge variant="outline">Invite-only</Badge> : group.isMember ? <Button
+                      {(group as GroupView).privacy === 'private' || (group as GroupView).type === 'secret' ? group.isMember ? <Button size="sm" disabled className="h-8 rounded-xl text-xs">{t('groups.joined', 'Joined')}</Button> : <Badge variant="outline">{t('groups.inviteOnly', 'Invite-only')}</Badge> : group.isMember ? <Button
                         size="sm"
                         disabled
                         className="h-8 rounded-xl text-xs"
-                      >{t('groups.joined', 'Joined')}</Button> : (group as GroupView).hasPendingJoinRequest ? <Button size="sm" disabled variant="outline" aria-label="Join request pending" className="rounded-xl h-8 text-xs"><span className="sm:hidden">Pending</span><span className="hidden sm:inline">Request pending</span></Button> : <Button
+                      >{t('groups.joined', 'Joined')}</Button> : (group as GroupView).hasPendingJoinRequest ? <Button size="sm" disabled variant="outline" aria-label={t('groups.requestPending', 'Request pending')} className="rounded-xl h-8 text-xs"><span className="sm:hidden">{t('groups.pending', 'Pending')}</span><span className="hidden sm:inline">{t('groups.requestPending', 'Request pending')}</span></Button> : <Button
                         size="sm"
                         onClick={() => joinGroup({ id: group.id })}
-                        aria-label={(group as GroupView).privacy === 'public' ? 'Request to join' : t('groups.join', 'Join group')}
+                        aria-label={(group as GroupView).privacy === 'public' ? t('groups.requestToJoin', 'Request to join') : t('groups.join', 'Join group')}
                         className="h-8 rounded-xl px-2 text-xs"
                       >
                         {(group as GroupView).privacy === 'public'
-                          ? <><span className="sm:hidden">Request</span><span className="hidden sm:inline">Request to join</span></>
+                          ? <><span className="sm:hidden">{t('groups.requestShort', 'Request')}</span><span className="hidden sm:inline">{t('groups.requestToJoin', 'Request to join')}</span></>
                           : t('groups.join', '+ Join')}
                       </Button>}
                     </div>
@@ -1391,11 +1391,11 @@ function GroupsList() {
               </article>
             ))}
           </div>
-          {totalPages > 1 && <nav className="mt-6 flex items-center justify-between border-t border-border/60 pt-4" aria-label="Group directory pages">
-            <span className="text-sm text-muted-foreground">Page {page} of {totalPages}</span>
+          {totalPages > 1 && <nav className="mt-6 flex items-center justify-between border-t border-border/60 pt-4" aria-label={t('groups.directoryPages', 'Group directory pages')}>
+            <span className="text-sm text-muted-foreground">{t('groups.pageOf', 'Page {{page}} of {{total}}', { page, total: totalPages })}</span>
             <div className="flex gap-2">
-              <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>Previous</Button>
-              <Button type="button" variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(value => value + 1)}>Next</Button>
+              <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>{t('groups.previous', 'Previous')}</Button>
+              <Button type="button" variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(value => value + 1)}>{t('common.next', 'Next')}</Button>
             </div>
           </nav>}
           </>
@@ -1420,38 +1420,38 @@ function GroupsList() {
               <Textarea maxLength={280} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
                 placeholder={t('groups.descriptionPlaceholder', 'What is this group about?')} className="mt-1.5 rounded-xl resize-none" rows={3} />
             </div>
-            <ImageUploadField value={form.iconUrl} onChange={iconUrl => setForm(f => ({ ...f, iconUrl }))} onUploadingChange={setIsUploadingIcon} category="group" label="Community icon" />
+            <ImageUploadField value={form.iconUrl} onChange={iconUrl => setForm(f => ({ ...f, iconUrl }))} onUploadingChange={setIsUploadingIcon} category="group" label={t('groups.communityIcon', 'Community icon')} />
             <div>
               <Label>{t('groups.coverPhoto', 'Cover photo')}</Label>
               <Input ref={fileInputRef} type="file" accept="image/*" onChange={handleCoverUpload} className="mt-1.5 rounded-xl file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2 file:text-sm" />
-              {isUploadingCover && <p className="mt-2 text-xs text-muted-foreground">Uploading cover photo...</p>}
-              {form.coverUrl && <img src={form.coverUrl} alt="Cover preview" className="mt-3 h-28 w-full rounded-xl object-cover border border-border" />}
+              {isUploadingCover && <p className="mt-2 text-xs text-muted-foreground">{t('groups.uploadingCover', 'Uploading cover photo...')}</p>}
+              {form.coverUrl && <img src={form.coverUrl} alt={t('groups.coverPreview', 'Cover preview')} className="mt-3 h-28 w-full rounded-xl object-cover border border-border" />}
             </div>
             <div>
-              <Label>Group privacy</Label>
+              <Label>{t('groups.privacy', 'Group privacy')}</Label>
               <Select value={form.privacy} onValueChange={privacy => setForm(f => ({ ...f, privacy }))}>
                 <SelectTrigger className="mt-1.5 rounded-xl"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="open">Open</SelectItem>
-                  <SelectItem value="public">Public</SelectItem>
-                  <SelectItem value="private">Private</SelectItem>
+                  <SelectItem value="open">{t('groups.open', 'Open')}</SelectItem>
+                  <SelectItem value="public">{t('groups.public', 'Public')}</SelectItem>
+                  <SelectItem value="private">{t('groups.private', 'Private')}</SelectItem>
                 </SelectContent>
               </Select>
-              <p className="mt-1 text-xs text-muted-foreground">{form.privacy === 'open' ? 'Anyone can find and join immediately.' : form.privacy === 'public' ? 'Anyone can find the group and request to join; moderators approve requests.' : 'Only people with a valid invite can join.'}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{form.privacy === 'open' ? t('groups.privacyOpenDesc', 'Anyone can find and join immediately.') : form.privacy === 'public' ? t('groups.privacyPublicDesc', 'Anyone can find the group and request to join; moderators approve requests.') : t('groups.privacyPrivateDesc', 'Only people with a valid invite can join.')}</p>
             </div>
             <div>
-              <Label>Category</Label>
-              <Input value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} maxLength={80} placeholder="e.g. Writing, research, design" />
+              <Label>{t('groups.category', 'Category')}</Label>
+              <Input value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} maxLength={80} placeholder={t('groups.categoryPlaceholder', 'e.g. Writing, research, design')} />
             </div>
             <div>
-              <Label>Tags</Label>
-              <Input value={form.tags} onChange={e => setForm(f => ({ ...f, tags: e.target.value }))} placeholder="Writing, research, design" />
+              <Label>{t('groups.tags', 'Tags')}</Label>
+              <Input value={form.tags} onChange={e => setForm(f => ({ ...f, tags: e.target.value }))} placeholder={t('groups.tagsPlaceholder', 'Writing, research, design')} />
             </div>
             <div>
-              <Label>Rules, up to 5</Label>
-              <Textarea value={form.rules} onChange={e => setForm(f => ({ ...f, rules: e.target.value }))} placeholder="One rule per line" rows={3} />
+              <Label>{t('groups.rulesUpTo5', 'Rules, up to 5')}</Label>
+              <Textarea value={form.rules} onChange={e => setForm(f => ({ ...f, rules: e.target.value }))} placeholder={t('groups.oneRulePerLine', 'One rule per line')} rows={3} />
             </div>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isAnnouncementOnly} onChange={e => setForm(f => ({ ...f, isAnnouncementOnly: e.target.checked }))} /> Announcement-only community</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isAnnouncementOnly} onChange={e => setForm(f => ({ ...f, isAnnouncementOnly: e.target.checked }))} /> {t('groups.announcementOnlyCommunity', 'Announcement-only community')}</label>
             <Button
               onClick={() => createGroup({
                 data: {

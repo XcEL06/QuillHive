@@ -155,9 +155,9 @@ function SuggestedCreators() {
     return (
       <div className="flex flex-col items-center text-center py-16 px-4 mb-6 rounded-2xl border border-dashed border-border bg-card">
         <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><UserPlus className="w-5 h-5 text-muted-foreground" /></div>
-        <p className="text-sm font-medium">Your network is waiting</p>
-        <p className="text-xs text-muted-foreground mt-1">Explore creators and find voices worth following.</p>
-        <Link href="/explore"><Button size="sm" className="mt-4 rounded-xl"><UserPlus className="w-4 h-4 mr-1.5" />Explore creators</Button></Link>
+        <p className="text-sm font-medium">{t('home.networkWaiting', 'Your network is waiting')}</p>
+        <p className="text-xs text-muted-foreground mt-1">{t('home.networkWaitingDesc', 'Explore creators and find voices worth following.')}</p>
+        <Link href="/explore"><Button size="sm" className="mt-4 rounded-xl"><UserPlus className="w-4 h-4 mr-1.5" /> {t('home.exploreCreators', 'Explore creators')}</Button></Link>
       </div>
     );
   }
@@ -215,6 +215,7 @@ function SuggestedCreators() {
 }
 
 function NewVoicesSection() {
+  const t = useT();
   const [posts, setPosts] = useState<NewVoicePost[]>([]);
   const [loading, setLoading] = useState(true);
   const token = getStoredToken();
@@ -233,9 +234,9 @@ function NewVoicesSection() {
     return (
       <div className="flex flex-col items-center text-center py-16 px-4 mb-6 rounded-2xl border border-dashed border-border">
         <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><Sparkles className="w-5 h-5 text-muted-foreground" /></div>
-        <p className="text-sm font-medium">Fresh voices are on their way</p>
-        <p className="text-xs text-muted-foreground mt-1">Explore the hive to discover more creators.</p>
-        <Link href="/explore"><Button size="sm" variant="outline" className="mt-4 rounded-xl"><Sparkles className="w-4 h-4 mr-1.5" />Explore the hive</Button></Link>
+        <p className="text-sm font-medium">{t('home.freshVoices', 'Fresh voices are on their way')}</p>
+        <p className="text-xs text-muted-foreground mt-1">{t('home.freshVoicesDesc', 'Explore the hive to discover more creators.')}</p>
+        <Link href="/explore"><Button size="sm" variant="outline" className="mt-4 rounded-xl"><Sparkles className="w-4 h-4 mr-1.5" /> {t('home.exploreHive', 'Explore the hive')}</Button></Link>
       </div>
     );
   }
@@ -245,12 +246,12 @@ function NewVoicesSection() {
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-semibold text-sm text-foreground flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-violet-500" />
-          Fresh Voices
+          {t('home.freshVoicesTitle', 'Fresh Voices')}
           <Badge className="bg-violet-500/15 text-violet-600 dark:text-violet-400 border-violet-500/20 text-[10px] font-semibold ml-0.5">
-            New this month
+            {t('home.newThisMonth', 'New this month')}
           </Badge>
         </h2>
-        <p className="text-xs text-muted-foreground">Discover creators just getting started</p>
+        <p className="text-xs text-muted-foreground">{t('home.discoverNewCreators', 'Discover creators just getting started')}</p>
       </div>
 
       <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide -mx-1 px-1">
@@ -355,15 +356,16 @@ function TopicsPanel() {
 }
 
 export default function Home() {
+  const t = useT();
   const { user } = useAuthStore();
 
   if (!user) {
     const features = [
-      { icon: ShieldCheck, label: 'Trust and growth score', text: 'See the signals behind your creator profile: consistency, engagement, and the work you are building over time.' },
-      { icon: PenTool, label: 'Publish your thinking', text: 'Write posts, share sparks, and shape a public body of work that feels like more than a feed.' },
-      { icon: Compass, label: 'Be easier to discover', text: 'Explore topics, follow new voices, and give thoughtful work a better chance to travel.' },
-      { icon: BriefcaseBusiness, label: 'Turn proof into opportunity', text: 'Use your profile, portfolio, workspace, and collaboration tools to make your next brief easier to find.' },
-      { icon: Flame, label: 'Keep your practice visible', text: 'Build a writing streak, collect milestones, and make showing up part of your creative rhythm.' },
+      { icon: ShieldCheck, label: t('home.featureTrust', 'Trust and growth score'), text: t('home.featureTrustDesc', 'See the signals behind your creator profile: consistency, engagement, and the work you are building over time.') },
+      { icon: PenTool, label: t('home.featurePublish', 'Publish your thinking'), text: t('home.featurePublishDesc', 'Write posts, share sparks, and shape a public body of work that feels like more than a feed.') },
+      { icon: Compass, label: t('home.featureDiscover', 'Be easier to discover'), text: t('home.featureDiscoverDesc', 'Explore topics, follow new voices, and give thoughtful work a better chance to travel.') },
+      { icon: BriefcaseBusiness, label: t('home.featureOpportunity', 'Turn proof into opportunity'), text: t('home.featureOpportunityDesc', 'Use your profile, portfolio, workspace, and collaboration tools to make your next brief easier to find.') },
+      { icon: Flame, label: t('home.featurePractice', 'Keep your practice visible'), text: t('home.featurePracticeDesc', 'Build a writing streak, collect milestones, and make showing up part of your creative rhythm.') },
     ];
 
     return (
@@ -373,45 +375,45 @@ export default function Home() {
             <div className="grid lg:grid-cols-[1.04fr_.96fr] gap-14 lg:gap-20 items-center">
               <div className="relative z-10 landing-rise">
                 <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary mb-7">
-                  <span className="h-px w-8 bg-primary" /> For work still becoming
+                  <span className="h-px w-8 bg-primary" /> {t('home.forWorkStillBecoming', 'For work still becoming')}
                 </p>
                 <h1 className="max-w-3xl text-5xl sm:text-6xl lg:text-7xl leading-[0.98] font-serif font-semibold tracking-[-0.04em] text-foreground">
-                  Your voice deserves a place to <span className="text-primary italic">grow.</span>
+                  {t('home.heroTitle', 'Your voice deserves a place to grow.')}
                 </h1>
                 <p className="max-w-xl mt-7 text-lg leading-relaxed text-muted-foreground">
-                  Your quill is your voice. Your hive is where it grows. Publish your ideas, make your progress visible, and find the people and opportunities that fit your work.
+                  {t('home.heroSub', 'Your quill is your voice. Your hive is where it grows. Publish your ideas, make your progress visible, and find the people and opportunities that fit your work.')}
                 </p>
                 <div className="flex flex-wrap items-center gap-3 mt-9">
                   <Link href="/login?mode=register" className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full bg-primary text-primary-foreground font-semibold shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-transform">
-                    Get started <ArrowUpRight className="w-4 h-4" />
+                    {t('home.getStarted', 'Get started')} <ArrowUpRight className="w-4 h-4" />
                   </Link>
                   <Link href="/login" className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full border border-border bg-card/70 font-semibold hover:border-primary/50 transition-colors">
-                    Log in
+                    {t('nav.login', 'Log in')}
                   </Link>
                   <Link href="/explore" className="inline-flex items-center gap-2 px-5 py-3.5 text-primary font-semibold hover:gap-3 transition-all">
-                    Explore <Compass className="w-4 h-4" />
+                    {t('nav.explore', 'Explore')} <Compass className="w-4 h-4" />
                   </Link>
                 </div>
               </div>
 
               <div className="relative min-h-[410px] lg:min-h-[500px] landing-rise landing-rise-delay">
                 <div className="absolute inset-4 sm:inset-8 rounded-[2rem] overflow-hidden bg-[#25133d] shadow-2xl shadow-primary/20">
-                  <img src="/images/auth-bg.png" alt="Ink and paint texture" className="absolute inset-0 h-full w-full object-cover opacity-80" />
+                  <img src="/images/auth-bg.png" alt={t('home.inkAlt', 'Ink and paint texture')} className="absolute inset-0 h-full w-full object-cover opacity-80" />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#1a1028] via-[#33184d]/25 to-transparent" />
                   <div className="absolute top-6 left-6 right-6 flex items-center justify-between text-white/80 text-xs uppercase tracking-[0.14em]">
-                    <span>Field notes / 01</span><span>QuillHive</span>
+                    <span>{t('home.fieldNotes', 'Field notes / 01')}</span><span>QuillHive</span>
                   </div>
                   <div className="absolute left-7 right-7 bottom-8 text-white">
-                    <p className="text-sm text-white/70 mb-3">A home for essays, experiments, questions, and the work after the work.</p>
-                    <p className="text-3xl sm:text-4xl font-serif leading-tight">Make something worth finding.</p>
+                    <p className="text-sm text-white/70 mb-3">{t('home.heroCardDesc', 'A home for essays, experiments, questions, and the work after the work.')}</p>
+                    <p className="text-3xl sm:text-4xl font-serif leading-tight">{t('home.heroCardTitle', 'Make something worth finding.')}</p>
                   </div>
                 </div>
                 <div className="absolute -left-1 sm:-left-5 top-12 bg-card border border-border/70 rounded-2xl p-4 shadow-xl max-w-[200px]">
-                  <div className="flex items-center gap-2 text-primary mb-2"><Feather className="w-4 h-4" /><span className="text-xs font-semibold">Your body of work</span></div>
-                  <p className="text-sm leading-relaxed text-muted-foreground">A profile that grows as you publish, connect, and keep going.</p>
+                  <div className="flex items-center gap-2 text-primary mb-2"><Feather className="w-4 h-4" /><span className="text-xs font-semibold">{t('home.bodyOfWork', 'Your body of work')}</span></div>
+                  <p className="text-sm leading-relaxed text-muted-foreground">{t('home.bodyOfWorkDesc', 'A profile that grows as you publish, connect, and keep going.')}</p>
                 </div>
                 <div className="absolute -right-1 sm:-right-5 bottom-12 bg-[#fff9ee] text-[#2d2117] border border-[#eadbc2] rounded-2xl p-4 shadow-xl max-w-[205px]">
-                  <Search className="w-5 h-5 text-[#e58a32] mb-2" /><p className="text-sm font-medium leading-relaxed">Be found for the work you actually want to do.</p>
+                  <Search className="w-5 h-5 text-[#e58a32] mb-2" /><p className="text-sm font-medium leading-relaxed">{t('home.beFound', 'Be found for the work you actually want to do.')}</p>
                 </div>
               </div>
             </div>
@@ -420,21 +422,21 @@ export default function Home() {
           <section id="why" className="border-y border-border/70 bg-card/50">
             <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 lg:py-20 grid lg:grid-cols-[.8fr_1.2fr] gap-12 lg:gap-24 items-start">
               <div>
-                <p className="text-xs uppercase tracking-[0.18em] text-primary mb-3">Why QuillHive exists</p>
-                <h2 className="text-3xl sm:text-4xl font-serif font-semibold leading-tight">The internet is full of noise. Your work needs a trail.</h2>
+                <p className="text-xs uppercase tracking-[0.18em] text-primary mb-3">{t('home.whyEyebrow', 'Why QuillHive exists')}</p>
+                <h2 className="text-3xl sm:text-4xl font-serif font-semibold leading-tight">{t('home.whyTitle', 'The internet is full of noise. Your work needs a trail.')}</h2>
               </div>
               <div className="space-y-5 text-muted-foreground leading-relaxed">
-                <p>Early work is easy to lose: a draft in one place, a project in another, a useful conversation disappearing under a scroll. QuillHive brings those pieces into a public, growing record.</p>
-                <p>It is an early platform, still being shaped with the people who use it. There are no inflated numbers here. Just tools for publishing, discovery, trust, practice, and the next opportunity.</p>
+                <p>{t('home.whyPara1', 'Early work is easy to lose: a draft in one place, a project in another, a useful conversation disappearing under a scroll. QuillHive brings those pieces into a public, growing record.')}</p>
+                <p>{t('home.whyPara2', 'It is an early platform, still being shaped with the people who use it. There are no inflated numbers here. Just tools for publishing, discovery, trust, practice, and the next opportunity.')}</p>
               </div>
             </div>
           </section>
 
           <section id="features" className="max-w-6xl mx-auto px-5 sm:px-8 py-20 lg:py-24">
             <div className="max-w-2xl mb-12">
-              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground mb-3">The working surface</p>
-              <h2 className="text-3xl sm:text-4xl font-serif font-semibold">Small signals. A stronger creative identity.</h2>
-              <p className="mt-4 text-muted-foreground leading-relaxed">QuillHive gives your practice somewhere to accumulate, so discovery is connected to what you make.</p>
+              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground mb-3">{t('home.surfaceEyebrow', 'The working surface')}</p>
+              <h2 className="text-3xl sm:text-4xl font-serif font-semibold">{t('home.surfaceTitle', 'Small signals. A stronger creative identity.')}</h2>
+              <p className="mt-4 text-muted-foreground leading-relaxed">{t('home.surfaceDesc', 'QuillHive gives your practice somewhere to accumulate, so discovery is connected to what you make.')}</p>
             </div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10">
               {features.map(({ icon: Icon, label, text }, index) => (
@@ -450,14 +452,14 @@ export default function Home() {
           <section id="how-it-works" className="border-y border-border/70 bg-[#21112f] text-white">
             <div className="max-w-6xl mx-auto px-5 sm:px-8 py-20 lg:py-24">
               <div className="max-w-2xl mb-12">
-                <p className="text-xs uppercase tracking-[0.18em] text-violet-200 mb-3">How it works</p>
-                <h2 className="text-3xl sm:text-4xl font-serif font-semibold">Start with one honest signal.</h2>
+                <p className="text-xs uppercase tracking-[0.18em] text-violet-200 mb-3">{t('home.howEyebrow', 'How it works')}</p>
+                <h2 className="text-3xl sm:text-4xl font-serif font-semibold">{t('home.howTitle', 'Start with one honest signal.')}</h2>
               </div>
               <div className="grid md:grid-cols-3 gap-10 lg:gap-16">
                 {[
-                  { number: '01', title: 'Set your point of view', text: 'Create a profile that says what you care about, what you make, and where you are headed.' },
-                  { number: '02', title: 'Publish and connect', text: 'Share posts and sparks, follow thoughtful voices, and take part in conversations around real interests.' },
-                  { number: '03', title: 'Let the record compound', text: 'Keep publishing, use your workspace, and make it easier for the right people to discover your work.' },
+                  { number: '01', title: t('home.how1Title', 'Set your point of view'), text: t('home.how1Text', 'Create a profile that says what you care about, what you make, and where you are headed.') },
+                  { number: '02', title: t('home.how2Title', 'Publish and connect'), text: t('home.how2Text', 'Share posts and sparks, follow thoughtful voices, and take part in conversations around real interests.') },
+                  { number: '03', title: t('home.how3Title', 'Let the record compound'), text: t('home.how3Text', 'Keep publishing, use your workspace, and make it easier for the right people to discover your work.') },
                 ].map(({ number, title, text }) => (
                   <div key={number} className="border-t border-white/20 pt-5">
                     <span className="text-sm font-mono text-violet-200">{number}</span>
@@ -472,12 +474,12 @@ export default function Home() {
           <section className="max-w-6xl mx-auto px-5 sm:px-8 py-20 lg:py-28">
             <div className="relative overflow-hidden rounded-[2rem] border border-primary/20 bg-gradient-to-br from-primary/15 via-card to-amber-500/10 px-6 py-14 sm:px-12 sm:py-16 text-center">
               <div className="relative max-w-2xl mx-auto">
-                <p className="text-xs uppercase tracking-[0.18em] text-primary mb-4">Make the first mark</p>
-                <h2 className="text-4xl sm:text-5xl font-serif font-semibold leading-tight">Your next chapter can start small.</h2>
-                <p className="mt-5 text-muted-foreground leading-relaxed">Bring one idea, one project, or one question. Give it a place to grow.</p>
+                <p className="text-xs uppercase tracking-[0.18em] text-primary mb-4">{t('home.firstMarkEyebrow', 'Make the first mark')}</p>
+                <h2 className="text-4xl sm:text-5xl font-serif font-semibold leading-tight">{t('home.firstMarkTitle', 'Your next chapter can start small.')}</h2>
+                <p className="mt-5 text-muted-foreground leading-relaxed">{t('home.firstMarkDesc', 'Bring one idea, one project, or one question. Give it a place to grow.')}</p>
                 <div className="flex flex-wrap justify-center items-center gap-3 mt-8">
-                  <Link href="/login?mode=register" className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full bg-primary text-primary-foreground font-semibold shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-transform">Get started <ArrowUpRight className="w-4 h-4" /></Link>
-                  <Link href="/explore" className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full border border-border bg-card/70 font-semibold hover:border-primary/50 transition-colors">Explore first</Link>
+                  <Link href="/login?mode=register" className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full bg-primary text-primary-foreground font-semibold shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-transform">{t('home.getStarted', 'Get started')} <ArrowUpRight className="w-4 h-4" /></Link>
+                  <Link href="/explore" className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full border border-border bg-card/70 font-semibold hover:border-primary/50 transition-colors">{t('home.exploreFirst', 'Explore first')}</Link>
                 </div>
               </div>
             </div>
@@ -711,16 +713,16 @@ function AuthenticatedHome() {
                 {feedSource === 'following' ? <UserPlus className="w-8 h-8 text-primary" /> : <Rocket className="w-8 h-8 text-primary" />}
               </div>
               <h3 className="text-xl font-serif font-semibold mb-2">
-                {feedSource === 'following' ? 'Welcome to QuillHive' : 'Be the first to share'}
+                {feedSource === 'following' ? t('home.welcomeTitle', 'Welcome to QuillHive') : t('home.beFirst', 'Be the first to share')}
               </h3>
               <p className="text-muted-foreground max-w-xs mx-auto text-sm mb-5">
                 {feedSource === 'following'
-                  ? "Your quill is your voice. Your hive is where it grows. Follow people whose voices you value and start building your hive."
-                  : 'The first posts here get the most visibility. Start your growth journey now.'}
+                  ? t('home.emptyFollowingDesc', "Your quill is your voice. Your hive is where it grows. Follow people whose voices you value and start building your hive.")
+                  : t('home.emptyExploreDesc', 'The first posts here get the most visibility. Start your growth journey now.')}
               </p>
               <Link href={feedSource === 'following' ? '/explore' : '/write'}>
                 <Button className="rounded-xl bg-gradient-to-r from-primary to-violet-500 border-0 text-white gap-2">
-                  {feedSource === 'following' ? <><UserPlus className="w-4 h-4" /> Explore the hive</> : <><TrendingUp className="w-4 h-4" /> Post & Grow</>}
+                  {feedSource === 'following' ? <><UserPlus className="w-4 h-4" /> {t('home.exploreHive', 'Explore the hive')}</> : <><TrendingUp className="w-4 h-4" /> {t('home.postAndGrow', 'Post & Grow')}</>}
                 </Button>
               </Link>
             </div>

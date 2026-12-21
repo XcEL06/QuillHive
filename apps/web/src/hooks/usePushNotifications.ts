@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useAuthStore } from "@/store/auth";
+import { apiFetch } from "@/lib/api";
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -11,10 +12,11 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 }
 
 export function usePushNotifications(): void {
-  const { token, user } = useAuthStore();
+  const { user } = useAuthStore();
+  const userId = user?.id;
 
   useEffect(() => {
-    if (!token || !user) return;
+    if (!userId) return;
     if (typeof window === "undefined") return;
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
     if (typeof Notification === "undefined" || Notification.permission === "denied") return;
@@ -22,7 +24,10 @@ export function usePushNotifications(): void {
     let cancelled = false;
     (async () => {
       try {
-        const keyRes = await fetch("/api/push/vapid-public-key");
+        // apiFetch targets the API origin (the web app is served from a
+        // different origin in production, where a relative /api/... URL
+        // 404s) and refreshes the access token on 401.
+        const keyRes = await apiFetch("/api/push/vapid-public-key");
         if (!keyRes.ok) return;
         const { publicKey } = (await keyRes.json()) as { publicKey: string | null };
         if (!publicKey || cancelled) return;
@@ -45,22 +50,26 @@ export function usePushNotifications(): void {
         const json = sub.toJSON();
         if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return;
 
-        await fetch("/api/push/subscribe", {
+        const subscribeRes = await apiFetch("/api/push/subscribe", {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             endpoint: json.endpoint,
             keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
             userAgent: navigator.userAgent,
           }),
         });
-      } catch {
+        if (!subscribeRes.ok) {
+          console.warn("[push] Subscription was not saved", subscribeRes.status);
+        }
+      } catch (error) {
         /* push is optional, never block the app */
+        console.warn("[push] Setup failed", error);
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [token, user]);
+  }, [userId]);
 }

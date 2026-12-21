@@ -106,6 +106,7 @@ function renderHashtags(content: string) {
 }
 
 function OfficialBadge({ isOfficial }: { isOfficial?: boolean }) {
+  const t = useT();
   if (!isOfficial) return null;
   return (
     <Tooltip>
@@ -114,7 +115,7 @@ function OfficialBadge({ isOfficial }: { isOfficial?: boolean }) {
           <BadgeCheck className="w-3.5 h-3.5 text-blue-500" />
         </span>
       </TooltipTrigger>
-      <TooltipContent side="top" className="text-xs">Official QuillHive Account</TooltipContent>
+      <TooltipContent side="top" className="text-xs">{t('post.officialAccount', 'Official QuillHive Account')}</TooltipContent>
     </Tooltip>
   );
 }
@@ -137,20 +138,22 @@ function GroupPostAttribution({ groupId }: { groupId: number }) {
 }
 
 function SuperUserBadge({ isSuperUser }: { isSuperUser?: boolean }) {
+  const t = useT();
   if (!isSuperUser) return null;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span className="inline-flex items-center ml-1"><BadgeCheck className="w-3.5 h-3.5 text-blue-500" /></span>
       </TooltipTrigger>
-      <TooltipContent side="top" className="text-xs">Super User</TooltipContent>
+      <TooltipContent side="top" className="text-xs">{t('post.superUser', 'Super User')}</TooltipContent>
     </Tooltip>
   );
 }
 
-const CATEGORY_CONFIG: Record<string, { label: string; icon: React.ReactNode; gradient: string; accent: string; textColor: string; borderColor: string }> = {
+const CATEGORY_CONFIG: Record<string, { label: string; labelKey: string; icon: React.ReactNode; gradient: string; accent: string; textColor: string; borderColor: string }> = {
   announcement: {
     label: "Announcement",
+    labelKey: "post.categoryAnnouncement",
     icon: <Megaphone className="w-3.5 h-3.5" />,
     gradient: "from-blue-600/15 to-indigo-600/10",
     accent: "bg-blue-500/15 border-blue-500/30",
@@ -159,6 +162,7 @@ const CATEGORY_CONFIG: Record<string, { label: string; icon: React.ReactNode; gr
   },
   creator_tip: {
     label: "Creator Tip",
+    labelKey: "post.categoryCreatorTip",
     icon: <Lightbulb className="w-3.5 h-3.5" />,
     gradient: "from-amber-500/15 to-yellow-500/10",
     accent: "bg-amber-500/15 border-amber-500/30",
@@ -167,6 +171,7 @@ const CATEGORY_CONFIG: Record<string, { label: string; icon: React.ReactNode; gr
   },
   spotlight: {
     label: "Creator Spotlight",
+    labelKey: "post.categorySpotlight",
     icon: <Star className="w-3.5 h-3.5" />,
     gradient: "from-purple-600/15 to-pink-600/10",
     accent: "bg-purple-500/15 border-purple-500/30",
@@ -175,6 +180,7 @@ const CATEGORY_CONFIG: Record<string, { label: string; icon: React.ReactNode; gr
   },
   challenge: {
     label: "Writing Challenge",
+    labelKey: "post.categoryChallenge",
     icon: <Trophy className="w-3.5 h-3.5" />,
     gradient: "from-emerald-600/15 to-teal-600/10",
     accent: "bg-emerald-500/15 border-emerald-500/30",
@@ -183,6 +189,7 @@ const CATEGORY_CONFIG: Record<string, { label: string; icon: React.ReactNode; gr
   },
   update: {
     label: "Product Update",
+    labelKey: "post.categoryUpdate",
     icon: <Sparkles className="w-3.5 h-3.5" />,
     gradient: "from-cyan-600/15 to-blue-600/10",
     accent: "bg-cyan-500/15 border-cyan-500/30",
@@ -191,6 +198,7 @@ const CATEGORY_CONFIG: Record<string, { label: string; icon: React.ReactNode; gr
   },
   featured_creator: {
     label: "Featured Creator",
+    labelKey: "post.categoryFeaturedCreator",
     icon: <Star className="w-3.5 h-3.5" />,
     gradient: "from-pink-600/15 to-rose-600/10",
     accent: "bg-pink-500/15 border-pink-500/30",
@@ -199,6 +207,7 @@ const CATEGORY_CONFIG: Record<string, { label: string; icon: React.ReactNode; gr
   },
   growth: {
     label: "Growth Tip",
+    labelKey: "post.categoryGrowthTip",
     icon: <TrendingUp className="w-3.5 h-3.5" />,
     gradient: "from-violet-600/15 to-purple-600/10",
     accent: "bg-violet-500/15 border-violet-500/30",
@@ -207,6 +216,7 @@ const CATEGORY_CONFIG: Record<string, { label: string; icon: React.ReactNode; gr
   },
   event: {
     label: "Platform Event",
+    labelKey: "post.categoryEvent",
     icon: <Bell className="w-3.5 h-3.5" />,
     gradient: "from-orange-600/15 to-amber-600/10",
     accent: "bg-orange-500/15 border-orange-500/30",
@@ -215,6 +225,7 @@ const CATEGORY_CONFIG: Record<string, { label: string; icon: React.ReactNode; gr
   },
   milestone: {
     label: "Community Milestone",
+    labelKey: "post.categoryMilestone",
     icon: <Users className="w-3.5 h-3.5" />,
     gradient: "from-teal-600/15 to-emerald-600/10",
     accent: "bg-teal-500/15 border-teal-500/30",
@@ -223,6 +234,7 @@ const CATEGORY_CONFIG: Record<string, { label: string; icon: React.ReactNode; gr
   },
   community: {
     label: "Community Highlight",
+    labelKey: "post.categoryCommunity",
     icon: <Users className="w-3.5 h-3.5" />,
     gradient: "from-indigo-600/15 to-violet-600/10",
     accent: "bg-indigo-500/15 border-indigo-500/30",
@@ -232,18 +244,19 @@ const CATEGORY_CONFIG: Record<string, { label: string; icon: React.ReactNode; gr
 };
 
 function OfficialPostBanner({ category }: { category: string | null | undefined }) {
+  const t = useT();
   const cfg = CATEGORY_CONFIG[category ?? ""] ?? CATEGORY_CONFIG["announcement"];
   return (
     <div className={`-mx-4 -mt-4 mb-4 rounded-t-xl px-4 py-3 bg-gradient-to-r ${cfg.gradient} border-b ${cfg.borderColor} flex items-center justify-between`}>
       <div className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-wider ${cfg.textColor}`}>
         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${cfg.accent}`}>
           {cfg.icon}
-          {cfg.label}
+          {t(cfg.labelKey, cfg.label)}
         </span>
       </div>
       <div className="flex items-center gap-1.5">
         <BadgeCheck className="w-3.5 h-3.5 text-blue-400" />
-        <span className="text-[10px] font-semibold text-blue-400 uppercase tracking-wider">Official</span>
+        <span className="text-[10px] font-semibold text-blue-400 uppercase tracking-wider">{t('post.official', 'Official')}</span>
       </div>
     </div>
   );
@@ -301,6 +314,7 @@ function OfficialCtaButtons({ buttons, postId }: { buttons: CtaButton[]; postId:
 }
 
 function ChallengeCountdown({ endsAt, hashtag, rewardText }: { endsAt: string | Date | null | undefined; hashtag: string | null | undefined; rewardText: string | null | undefined }) {
+  const t = useT();
   if (!endsAt && !hashtag) return null;
   const msLeft = endsAt ? new Date(endsAt).getTime() - Date.now() : null;
   const daysLeft = msLeft !== null ? Math.max(0, Math.ceil(msLeft / (1000 * 60 * 60 * 24))) : null;
@@ -309,7 +323,7 @@ function ChallengeCountdown({ endsAt, hashtag, rewardText }: { endsAt: string | 
     <div className="mt-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 space-y-1.5">
       {hashtag && (
         <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Challenge Hashtag</span>
+          <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">{t('post.challengeHashtag', 'Challenge Hashtag')}</span>
           <span className="text-sm font-semibold text-emerald-300">#{hashtag}</span>
         </div>
       )}
@@ -317,7 +331,7 @@ function ChallengeCountdown({ endsAt, hashtag, rewardText }: { endsAt: string | 
         <div className="flex items-center gap-2">
           <Clock className="w-3.5 h-3.5 text-emerald-400" />
           <span className="text-xs text-emerald-300 font-medium">
-            {daysLeft === 0 ? "Ends today" : `${daysLeft} day${daysLeft !== 1 ? "s" : ""} remaining`}
+            {daysLeft === 0 ? t('post.endsToday', 'Ends today') : daysLeft === 1 ? t('post.dayRemaining', '1 day remaining') : t('post.daysRemaining', '{{count}} days remaining', { count: daysLeft })}
           </span>
         </div>
       )}
@@ -332,6 +346,7 @@ function ChallengeCountdown({ endsAt, hashtag, rewardText }: { endsAt: string | 
 }
 
 function TrustBadge({ tier, isAdmin }: { tier?: string; isAdmin?: boolean }) {
+  const t = useT();
   if (tier === 'trusted') {
     return (
       <Tooltip>
@@ -340,7 +355,7 @@ function TrustBadge({ tier, isAdmin }: { tier?: string; isAdmin?: boolean }) {
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
           </span>
         </TooltipTrigger>
-        <TooltipContent side="top" className="text-xs">Trusted Contributor</TooltipContent>
+        <TooltipContent side="top" className="text-xs">{t('post.trustedContributor', 'Trusted Contributor')}</TooltipContent>
       </Tooltip>
     );
   }
@@ -352,7 +367,7 @@ function TrustBadge({ tier, isAdmin }: { tier?: string; isAdmin?: boolean }) {
             <AlertTriangle className="w-3.5 h-3.5 text-yellow-500" />
           </span>
         </TooltipTrigger>
-        <TooltipContent side="top" className="text-xs">Restricted account</TooltipContent>
+        <TooltipContent side="top" className="text-xs">{t('post.restrictedAccount', 'Restricted account')}</TooltipContent>
       </Tooltip>
     );
   }
@@ -369,6 +384,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
 
   const [post, setPost] = useState<EnrichedPost>(initialPost);
   const [showComments, setShowComments] = useState(false);
+  const [bodyExpanded, setBodyExpanded] = useState(false);
   const [isHidden, setIsHidden] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isReposting, setIsReposting] = useState(false);
@@ -402,6 +418,12 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
     setIsFollowingAuthor(Boolean(initialPost.author.isFollowing));
   }, [initialPost]);
 
+  // Inline "See more" expansion is per-post; reset when the card is reused
+  // for a different post, but keep it across refetches of the same post.
+  useEffect(() => {
+    setBodyExpanded(false);
+  }, [initialPost.id]);
+
   useEffect(() => {
     if (!post.isBoosted || !post.boostEndsAt) {
       setIsBoostActive(false);
@@ -418,7 +440,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
       setIsBoostActive(true);
       const hours = Math.floor(remaining / 3_600_000);
       const minutes = Math.floor((remaining % 3_600_000) / 60_000);
-      setBoostTimeLeft(hours > 0 ? `${hours}h ${minutes}m left` : `${Math.max(1, minutes)}m left`);
+      setBoostTimeLeft(hours > 0 ? t('post.boostTimeLeftHours', '{{hours}}h {{minutes}}m left', { hours, minutes }) : t('post.boostTimeLeftMinutes', '{{minutes}}m left', { minutes: Math.max(1, minutes) }));
     };
     update();
     const timer = window.setInterval(update, 60_000);
@@ -451,12 +473,12 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       if (res.ok) {
-        toast({ title: 'Pinned to group' });
+        toast({ title: t('post.pinnedToGroup', 'Pinned to group') });
       } else {
-        toast({ title: 'Could not pin', variant: 'destructive' });
+        toast({ title: t('post.couldNotPin', 'Could not pin'), variant: 'destructive' });
       }
     } catch {
-      toast({ title: 'Could not pin', variant: 'destructive' });
+      toast({ title: t('post.couldNotPin', 'Could not pin'), variant: 'destructive' });
     }
   };
 
@@ -504,7 +526,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
     mutation: {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
-        toast({ title: 'Post deleted' });
+        toast({ title: t('post.deleted', 'Post deleted') });
       }
     }
   });
@@ -526,23 +548,23 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
     try {
       await copyTextToClipboard(url);
       setCopied(true);
-      toast({ title: 'Link copied!', description: 'Post link copied to clipboard.' });
+      toast({ title: t('post.linkCopied', 'Link copied!'), description: t('post.linkCopiedDesc', 'Post link copied to clipboard.') });
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast({ title: 'Could not copy link', variant: 'destructive' });
+      toast({ title: t('post.couldNotCopyLink', 'Could not copy link'), variant: 'destructive' });
     }
   };
 
   const handleQuote = () => {
     if (!currentUser) {
-      toast({ title: 'Sign in to quote posts', variant: 'destructive' });
+      toast({ title: t('post.signInToQuote', 'Sign in to quote posts'), variant: 'destructive' });
       return;
     }
     setLocation(`/write?quote=${post.id}`);
   };
 
   const handleRepost = async () => {
-    if (!currentUser) { toast({ title: 'Sign in to repost', variant: 'destructive' }); return; }
+    if (!currentUser) { toast({ title: t('post.signInToRepost', 'Sign in to repost'), variant: 'destructive' }); return; }
     setIsReposting(true);
     try {
       const res = await fetch(`/api/posts/${post.id}/repost`, {
@@ -556,12 +578,12 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         isReposted: Boolean(data.isReposted),
         repostsCount: Number(data.repostsCount ?? 0),
       }));
-      toast({ title: data.isReposted ? 'Reposted!' : 'Repost removed' });
+      toast({ title: data.isReposted ? t('post.reposted', 'Reposted!') : t('post.repostRemoved', 'Repost removed') });
       queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
     } catch (error) {
       toast({
         title: 'Failed to repost',
-        description: error instanceof Error ? error.message : 'Please try again.',
+        description: error instanceof Error ? error.message : t('post.pleaseTryAgain', 'Please try again.'),
         variant: 'destructive',
       });
     } finally {
@@ -571,8 +593,8 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
 
   const handleSave = async () => {
     if (isSaving) return;
-    if (!currentUser) { toast({ title: 'Sign in to save posts', variant: 'destructive' }); return; }
-    if (!token) { toast({ title: 'Sign in to save posts', variant: 'destructive' }); return; }
+    if (!currentUser) { toast({ title: t('post.signInToSave', 'Sign in to save posts'), variant: 'destructive' }); return; }
+    if (!token) { toast({ title: t('post.signInToSave', 'Sign in to save posts'), variant: 'destructive' }); return; }
     setIsSaving(true);
     try {
       const method = post.isSaved ? 'DELETE' : 'POST';
@@ -598,7 +620,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
     } catch (error) {
       toast({
         title: 'Failed to update saved posts',
-        description: error instanceof Error ? error.message : 'Please try again.',
+        description: error instanceof Error ? error.message : t('post.pleaseTryAgain', 'Please try again.'),
         variant: 'destructive',
       });
     } finally {
@@ -607,7 +629,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   };
 
   const handleBoost = async () => {
-    if (!currentUser || !token) { toast({ title: 'Sign in to boost', variant: 'destructive' }); return; }
+    if (!currentUser || !token) { toast({ title: t('post.signInToBoost', 'Sign in to boost'), variant: 'destructive' }); return; }
     setIsBoosting(true);
     try {
       const res = await fetch(apiUrl('/api/boost/init-payment'), {
@@ -665,20 +687,20 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             );
             const vData = await vRes.json() as { ok?: boolean; message?: string; error?: string };
             if (vRes.ok && vData.ok) {
-              toast({ title: '🚀 Boost activated!', description: vData.message ?? 'Your post is now getting boosted reach.' });
+              toast({ title: t('post.boostActivated', '🚀 Boost activated!'), description: vData.message ?? t('post.boostActivatedDesc', 'Your post is now getting boosted reach.') });
               setBoostOpen(false);
             } else {
-              toast({ title: 'Verification failed', description: vData.error ?? 'Please contact support.', variant: 'destructive' });
+              toast({ title: t('post.verificationFailed', 'Verification failed'), description: vData.error ?? t('post.contactSupport', 'Please contact support.'), variant: 'destructive' });
             }
           } else {
-            toast({ title: 'Payment incomplete', description: 'Your boost was not activated.', variant: 'destructive' });
+            toast({ title: t('post.paymentIncomplete', 'Payment incomplete'), description: t('post.boostNotActivated', 'Your boost was not activated.'), variant: 'destructive' });
           }
           setIsBoosting(false);
         },
         onclose: () => setIsBoosting(false),
       });
     } catch (err) {
-      toast({ title: 'Payment error', description: err instanceof Error ? err.message : 'Failed to start payment', variant: 'destructive' });
+      toast({ title: t('post.paymentError', 'Payment error'), description: err instanceof Error ? err.message : t('post.boostStartFailed', 'Failed to start payment'), variant: 'destructive' });
       setIsBoosting(false);
     }
   };
@@ -689,7 +711,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
     const pathPostId = url.pathname.match(/\/post\/(\d+)/)?.[1];
     const boostParam = url.searchParams.get('boost');
     if (pathPostId === String(post.id) && boostParam === 'success') {
-      toast({ title: '🚀 Boost activated!', description: 'Your post is now getting boosted reach.' });
+      toast({ title: t('post.boostActivated', '🚀 Boost activated!'), description: t('post.boostActivatedDesc', 'Your post is now getting boosted reach.') });
       url.searchParams.delete('boost');
       window.history.replaceState({}, '', url.toString());
     }
@@ -716,13 +738,13 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
       case 'embed': {
         const embedCode = `<iframe src="${apiUrl(`/api/embed/${optionPost.id}`)}" width="100%" height="240" frameborder="0" allowfullscreen></iframe>`;
         await copyTextToClipboard(embedCode);
-        toast({ title: 'Embed code copied', description: 'Paste it anywhere on the web.' });
+        toast({ title: t('post.embedCopied', 'Embed code copied'), description: t('post.embedCopiedDesc', 'Paste it anywhere on the web.') });
         break;
       }
       case 'share-whatsapp':
       case 'share-twitter': {
         const url = getPostShareUrl(post.id);
-        const text = post.title?.trim() || 'Check out this post on QuillHive';
+        const text = post.title?.trim() || t('post.checkOut', 'Check out this post on QuillHive');
         const shareUrl = action === 'share-whatsapp'
           ? `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`
           : `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
@@ -754,7 +776,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!res.ok) throw new Error('Could not mute author');
-        toast({ title: 'Author muted', description: 'Their posts will no longer appear in your feed.' });
+        toast({ title: t('post.authorMuted', 'Author muted'), description: t('post.authorHiddenDesc', 'Their posts will no longer appear in your feed.') });
         break;
       }
       case 'block': {
@@ -765,7 +787,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         setIsHidden(true);
         await queryClient.invalidateQueries({ queryKey: ['/api/feed'] });
         await queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
-        toast({ title: 'Author blocked', description: 'Their posts will no longer appear in your feed.' });
+        toast({ title: t('post.authorBlocked', 'Author blocked'), description: t('post.authorHiddenDesc', 'Their posts will no longer appear in your feed.') });
         break;
       }
       case 'archive':
@@ -873,7 +895,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             <Link href={`/u/${encodeURIComponent(post.repostedBy.username)}`} className="font-medium hover:text-primary hover:underline">
               {post.repostedBy.displayName || `@${post.repostedBy.username}`}
             </Link>
-            <span>reshared</span>
+            <span>{t('post.reshared', 'reshared')}</span>
           </div>
         )}
 
@@ -896,7 +918,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               <SuperUserBadge isSuperUser={post.authorIsSuperUser} />
               {post.groupId != null && post.authorGroupRole && (
                 <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-                  {post.authorGroupRole === 'owner' || post.authorGroupRole === 'admin' ? 'Group Admin' : 'Moderator'}
+                  {post.authorGroupRole === 'owner' || post.authorGroupRole === 'admin' ? t('post.groupAdmin', 'Group Admin') : t('post.moderator', 'Moderator')}
                 </Badge>
               )}
 
@@ -906,11 +928,11 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               )}
               {(post.isEdited || (post.editedCount ?? 0) > 0) && (
                 isOwner ? (
-                  <button type="button" onClick={(event) => { event.stopPropagation(); setShowHistoryModal(true); }} className="text-xs font-medium text-primary hover:underline" aria-label="View edit history">
-                    Edited
+                  <button type="button" onClick={(event) => { event.stopPropagation(); setShowHistoryModal(true); }} className="text-xs font-medium text-primary hover:underline" aria-label={t('post.viewEditHistory', 'View edit history')}>
+                    {t('post.edited', 'Edited')}
                   </button>
                 ) : (
-                  <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">Edited</Badge>
+                  <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">{t('post.edited', 'Edited')}</Badge>
                 )
               )}
             </div>
@@ -953,7 +975,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                     initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
-                    className="line-clamp-3"
+                    className={bodyExpanded ? 'whitespace-pre-wrap' : 'line-clamp-3'}
                   >
                     {renderHashtags(translatedContent)}
                   </motion.p>
@@ -963,9 +985,9 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                     initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
-                    className="line-clamp-3"
+                    className={bodyExpanded ? 'whitespace-pre-wrap' : 'line-clamp-3'}
                   >
-                    {post.excerpt
+                    {post.excerpt && !(bodyExpanded && post.content)
                       ? renderHashtags(post.excerpt)
                       : <span dangerouslySetInnerHTML={{ __html: linkifyHashtags(safeHtml(post.content ?? '')) }} />}
                   </motion.div>
@@ -978,14 +1000,14 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             <div className="relative mb-4 overflow-hidden rounded-lg bg-muted aspect-[16/9]">
               <ImageLightbox
                 src={post.imageUrl}
-                alt={post.title || "Post image"}
+                alt={post.title || t('post.imageAlt', 'Post image')}
                 className="h-full w-full"
                 imageClassName="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
               />
               {isBoostActive && !hideBoost && (
                 <div className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/15 px-2 py-1 backdrop-blur-sm">
                   <Sparkles className="h-3 w-3 text-violet-400" />
-                  <span className="text-[10px] font-medium text-violet-200">Boosted</span>
+                  <span className="text-[10px] font-medium text-violet-200">{t('post.boosted', 'Boosted')}</span>
                 </div>
               )}
             </div>
@@ -1036,16 +1058,17 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         {canExpandPostBody && (
           <button
             type="button"
+            aria-expanded={bodyExpanded}
             onClick={(event) => {
+              // Expand/collapse inline in place (Facebook-style); never navigate.
               event.preventDefault();
               event.stopPropagation();
-              handleAbClickTrack();
-              setLocation(`/post/${post.id}`);
+              setBodyExpanded((expanded) => !expanded);
             }}
             className="-mt-2 mb-3 text-sm font-semibold text-primary hover:text-primary/80 hover:underline"
             data-testid={`button-post-body-expand-${post.id}`}
           >
-            See more
+            {bodyExpanded ? t('post.seeLess', 'See less') : t('post.seeMore', 'See more')}
           </button>
         )}
 
@@ -1128,7 +1151,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                 {post.sponsorName.slice(0, 1).toUpperCase()}
               </span>
             )}
-            <span className="text-muted-foreground">Presented by</span>
+            <span className="text-muted-foreground">{t('post.presentedBy', 'Presented by')}</span>
             {post.sponsorUrl ? (
               <a
                 href={post.sponsorUrl}
@@ -1152,7 +1175,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             {post.likesEnabled !== false && <button
               onClick={() => {
                 if (!currentUser) {
-                  toast({ title: 'Sign in to like posts', variant: 'destructive' });
+                  toast({ title: t('post.signInToLike', 'Sign in to like posts'), variant: 'destructive' });
                   return;
                 }
                 const wasLiked = optimisticLiked;
@@ -1173,15 +1196,15 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                     setOptimisticLiked(wasLiked);
                     setOptimisticLikes(previousCount);
                     toast({
-                      title: 'Could not like post',
-                      description: error instanceof Error ? error.message : 'Please try again.',
+                      title: t('post.couldNotLike', 'Could not like post'),
+                      description: error instanceof Error ? error.message : t('post.pleaseTryAgain', 'Please try again.'),
                       variant: 'destructive',
                     });
                   },
                 });
               }}
               disabled={isLiking}
-              title={optimisticLiked ? 'Unlike post' : 'Like post'}
+              title={optimisticLiked ? t('post.unlikePost', 'Unlike post') : t('post.likePost', 'Like post')}
               aria-pressed={optimisticLiked}
               className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all ${
                 optimisticLiked
@@ -1191,19 +1214,19 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               data-testid={`button-like-${post.id}`}
             >
               <Heart className={`h-4 w-4 ${optimisticLiked ? 'fill-current' : ''}`} />
-              {feedStyle && <span>Like</span>}
+              {feedStyle && <span>{t('post.like', 'Like')}</span>}
               {optimisticLikes > 0 && <span>{optimisticLikes}</span>}
             </button>}
 
             {post.commentsEnabled !== false && <button
               type="button"
               onClick={() => setShowComments(s => !s)}
-              title="Comment"
-              aria-label={`Comment${post.commentsCount > 0 ? ` (${post.commentsCount})` : ''}`}
+              title={t('post.comment', 'Comment')}
+              aria-label={`${t('post.comment', 'Comment')}${post.commentsCount > 0 ? ` (${post.commentsCount})` : ''}`}
               className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all hover:text-primary hover:bg-primary/10"
             >
               <MessageCircle className={`h-4 w-4 ${showComments ? 'fill-primary/20 text-primary' : ''}`} />
-              {feedStyle && <span>Comment</span>}
+              {feedStyle && <span>{t('post.comment', 'Comment')}</span>}
               {post.commentsCount > 0 && <span>{post.commentsCount}</span>}
             </button>}
 
@@ -1211,7 +1234,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               type="button"
               onClick={() => void handleRepost()}
               disabled={isReposting}
-              title={post.isReposted ? 'Undo repost' : 'Repost'}
+              title={post.isReposted ? t('post.undoRepost', 'Undo repost') : t('post.repost', 'Repost')}
               aria-pressed={Boolean(post.isReposted)}
               className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all ${
                 post.isReposted
@@ -1221,15 +1244,15 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               data-testid={`button-repost-${post.id}`}
             >
               <Repeat2 className={`h-4 w-4 ${post.isReposted ? 'stroke-[2.5]' : ''}`} />
-              {feedStyle && <span>Repost</span>}
+              {feedStyle && <span>{t('post.repost', 'Repost')}</span>}
               {(post.repostsCount ?? 0) > 0 && <span>{post.repostsCount}</span>}
             </button>}
 
             <button
               onClick={handleSave}
               disabled={isSaving}
-              title={post.isSaved ? 'Remove from saved' : 'Save post'}
-              aria-label={post.isSaved ? 'Remove bookmark' : 'Bookmark'}
+              title={post.isSaved ? t('post.removeFromSaved', 'Remove from saved') : t('post.savePost', 'Save post')}
+              aria-label={post.isSaved ? t('post.removeBookmark', 'Remove bookmark') : t('post.bookmark', 'Bookmark')}
               className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all ${
                 post.isSaved
                   ? 'text-primary bg-primary/10'
@@ -1237,12 +1260,12 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               }`}
             >
               <Bookmark className={`h-4 w-4 ${post.isSaved ? 'fill-current' : ''}`} />
-              {feedStyle && <span>Bookmark</span>}
+              {feedStyle && <span>{t('post.bookmark', 'Bookmark')}</span>}
             </button>
           </div>
 
           <span className={`shrink-0 whitespace-nowrap text-muted-foreground ${feedStyle ? 'hidden text-[11px] sm:inline' : 'text-[11px]'}`}>
-            {readingTimeLabel(post.content || post.excerpt || '') || '1 min'} read
+            {readingTimeLabel(post.content || post.excerpt || '') || t('post.minRead', '{{count}} min read', { count: 1 })}
           </span>
         </div>
 
@@ -1252,10 +1275,10 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             <Eye className="w-3.5 h-3.5 text-muted-foreground" />
             {(post.viewsCount ?? 0) > 0 ? (
               <span className="text-xs text-muted-foreground">
-                Seen by <span className="font-semibold text-foreground">{(post.viewsCount ?? 0).toLocaleString()}</span> people
+                {t('post.seenBy', 'Seen by {{count}} people', { count: (post.viewsCount ?? 0).toLocaleString(lang) })}
               </span>
             ) : isFirst24h && isOwner && !hideBoost ? (
-              <span className="text-xs text-muted-foreground">Your first 24h - posts get extra reach right now. <button onClick={() => setBoostOpen(true)} className="text-primary hover:underline font-medium">Boost to grow faster →</button></span>
+              <span className="text-xs text-muted-foreground">{t('post.first24hBoost', 'Your first 24h - posts get extra reach right now.')} <button onClick={() => setBoostOpen(true)} className="text-primary hover:underline font-medium">{t('post.boostToGrowFaster', 'Boost to grow faster →')}</button></span>
             ) : null}
           </div>
         )}
@@ -1289,17 +1312,17 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         <DialogContent className="rounded-2xl border-border/50 sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Rocket className="w-5 h-5 text-orange-500" /> Boost this post
+              <Rocket className="w-5 h-5 text-orange-500" /> {t('post.boostThisPost', 'Boost this post')}
             </DialogTitle>
             <DialogDescription>
-              Pay once - your post gets boosted immediately upon payment. No review delay.
+              {t('post.boostDialogDesc', 'Pay once - your post gets boosted immediately upon payment. No review delay.')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             {([
-              { key: 'starter',   label: 'Starter Boost', duration: '2 days',  perk: 'Increased feed ranking',   emoji: '⚡', price: '$5'  },
-              { key: 'growth',    label: 'Growth Boost',  duration: '7 days',  perk: 'Featured in Explore',      emoji: '🚀', price: '$15' },
-              { key: 'spotlight', label: 'Spotlight',     duration: '15 days', perk: 'Homepage + newsletter',    emoji: '🌟', price: '$30' },
+              { key: 'starter',   label: t('post.starterBoost', 'Starter Boost'), duration: t('post.durationDays', '{{count}} days', { count: 2 }),  perk: t('post.perkFeedRanking', 'Increased feed ranking'),   emoji: '⚡', price: '$5'  },
+              { key: 'growth',    label: t('post.growthBoost', 'Growth Boost'),  duration: t('post.durationDays', '{{count}} days', { count: 7 }),  perk: t('post.perkFeaturedExplore', 'Featured in Explore'),      emoji: '🚀', price: '$15' },
+              { key: 'spotlight', label: t('post.spotlight', 'Spotlight'),     duration: t('post.durationDays', '{{count}} days', { count: 15 }), perk: t('post.perkHomepageNewsletter', 'Homepage + newsletter'),    emoji: '🌟', price: '$30' },
             ] as const).map(plan => (
               <button
                 key={plan.key}
@@ -1322,12 +1345,12 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-muted-foreground text-center">Secure payment via Flutterwave · No subscription</p>
+          <p className="text-[11px] text-muted-foreground text-center">{t('post.securePayment', 'Secure payment via Flutterwave · No subscription')}</p>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setBoostOpen(false)} className="rounded-xl">Cancel</Button>
+            <Button variant="ghost" onClick={() => setBoostOpen(false)} className="rounded-xl">{t('common.cancel', 'Cancel')}</Button>
             <Button onClick={handleBoost} disabled={isBoosting} className="rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 text-white border-0">
               {isBoosting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Rocket className="w-4 h-4 mr-2" />}
-              Pay &amp; Boost
+              {t('post.payAndBoost', 'Pay & Boost')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1352,7 +1375,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             <p className="text-xs text-muted-foreground px-1">{post.reasonDetails}</p>
           )}
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setShowWhyDialog(false)} className="rounded-xl w-full">Got it</Button>
+            <Button variant="ghost" onClick={() => setShowWhyDialog(false)} className="rounded-xl w-full">{t('post.gotIt', 'Got it')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

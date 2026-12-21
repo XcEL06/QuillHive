@@ -931,7 +931,7 @@ export const followUser = async (req: Request, res: Response) => {
     // Fire-and-forget: opportunity nudge at follower milestones
     (async () => {
       try {
-        const { notificationsTable: _notifTable, adminLogsTable } = await import("@workspace/db/schema");
+        const { adminLogsTable } = await import("@workspace/db/schema");
         const { eq: _eq, and: _and } = await import("drizzle-orm");
         const [followedUser] = await db
           .select({ id: usersTable.id, followerCount: sql<number>`(SELECT COUNT(*)::int FROM follows WHERE following_id = ${usersTable.id})`, hireMeEnabled: usersTable.hireMeEnabled, displayName: usersTable.displayName })
@@ -962,19 +962,19 @@ export const followUser = async (req: Request, res: Response) => {
           const hirePrompt = followedUser.hireMeEnabled
             ? ""
             : " Open yourself to opportunities in Settings → Creator Profile.";
-          const [notification] = await db.insert(_notifTable).values({
+          const { notify } = await import("../notifications/notification.service");
+          await notify({
             userId: followedUser.id,
             type: "opportunity_nudge",
-            actorId: followedUser.id,
             message: `🎯 You reached ${milestone.toLocaleString()} followers, ${followedUser.displayName}!${hirePrompt}`,
-            category: "growth",
-          }).returning();
-          const { getIO } = await import("../../lib/socket");
-          const io = getIO();
-          if (notification) io?.to(`user:${followedUser.id}`).emit("notification:new", notification);
+            url: "/workspace",
+          });
           break;
         }
-      } catch { /* never block follow action */ }
+      } catch (err) {
+        const { logger } = await import("../../lib/logger");
+        logger.warn({ err, userId: target.id }, "opportunity_nudge_failed");
+      }
     })();
   }
 

@@ -126,7 +126,7 @@ function CreatorCard({ creator }: { creator: Creator }) {
           <div className="flex items-center gap-1 text-amber-500 text-sm font-semibold">
             <Award className="w-4 h-4" />{totalEndorsements}
           </div>
-          <p className="text-[10px] text-muted-foreground mt-0.5">endorsements</p>
+          <p className="text-[10px] text-muted-foreground mt-0.5">{t('opportunities.endorsements', 'endorsements')}</p>
         </div>
       </div>
 
@@ -311,8 +311,8 @@ export default function Opportunities() {
                 <Search className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               </div>
               <div>
-                <p className="font-semibold text-sm">Find a Creator</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Filter by skill, endorsements, rate, and availability to find the right fit for your project.</p>
+                <p className="font-semibold text-sm">{t('opportunities.findCreator', 'Find a Creator')}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{t('opportunities.findCreatorDesc', 'Filter by skill, endorsements, rate, and availability to find the right fit for your project.')}</p>
               </div>
             </div>
             <Link
@@ -323,8 +323,8 @@ export default function Opportunities() {
                 <Briefcase className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               </div>
               <div>
-                <p className="font-semibold text-sm group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">Post Opportunity</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Reach verified creators actively looking for work, collaborations, or brand partnerships.</p>
+                <p className="font-semibold text-sm group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">{t('opportunities.postOpportunity', 'Post Opportunity')}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{t('opportunities.postOpportunityDesc', 'Reach verified creators actively looking for work, collaborations, or brand partnerships.')}</p>
               </div>
             </Link>
           </div>
@@ -346,28 +346,28 @@ export default function Opportunities() {
           {/* Available for */}
           <Select value={availableForFilter} onValueChange={setAvailableForFilter}>
             <SelectTrigger className="h-9 w-[180px] text-sm">
-              <SelectValue placeholder="Available for…" />
+              <SelectValue placeholder={t('opportunities.availableFor', 'Available for…')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All types</SelectItem>
-              <SelectItem value="ghostwriting">Ghostwriting</SelectItem>
-              <SelectItem value="editing">Editing</SelectItem>
-              <SelectItem value="content strategy">Content strategy</SelectItem>
-              <SelectItem value="newsletters">Newsletters</SelectItem>
-              <SelectItem value="copywriting">Copywriting</SelectItem>
-              <SelectItem value="research">Research</SelectItem>
-              <SelectItem value="consulting">Consulting</SelectItem>
-              <SelectItem value="mentoring">Mentoring</SelectItem>
+              <SelectItem value="all">{t('opportunities.allTypes', 'All types')}</SelectItem>
+              <SelectItem value="ghostwriting">{t('opportunities.typeGhostwriting', 'Ghostwriting')}</SelectItem>
+              <SelectItem value="editing">{t('opportunities.typeEditing', 'Editing')}</SelectItem>
+              <SelectItem value="content strategy">{t('opportunities.typeContentStrategy', 'Content strategy')}</SelectItem>
+              <SelectItem value="newsletters">{t('opportunities.typeNewsletters', 'Newsletters')}</SelectItem>
+              <SelectItem value="copywriting">{t('opportunities.typeCopywriting', 'Copywriting')}</SelectItem>
+              <SelectItem value="research">{t('opportunities.typeResearch', 'Research')}</SelectItem>
+              <SelectItem value="consulting">{t('opportunities.typeConsulting', 'Consulting')}</SelectItem>
+              <SelectItem value="mentoring">{t('opportunities.typeMentoring', 'Mentoring')}</SelectItem>
             </SelectContent>
           </Select>
 
           {/* Min endorsements */}
           <Select value={String(minEndorsements)} onValueChange={v => setMinEndorsements(Number(v))}>
             <SelectTrigger className="h-9 w-[160px] text-sm">
-              <SelectValue placeholder="Endorsements" />
+              <SelectValue placeholder={t('opportunities.endorsementsFilter', 'Endorsements')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="0">Any endorsements</SelectItem>
+              <SelectItem value="0">{t('opportunities.anyEndorsements', 'Any endorsements')}</SelectItem>
               <SelectItem value="1">1+ endorsements</SelectItem>
               <SelectItem value="5">5+ endorsements</SelectItem>
               <SelectItem value="10">10+ endorsements</SelectItem>
@@ -392,7 +392,7 @@ export default function Opportunities() {
           <div className="mb-6 p-4 rounded-xl border border-border bg-muted/30 flex items-center gap-4 max-w-xs">
             <DollarSign className="w-4 h-4 text-muted-foreground shrink-0" />
             <div className="flex items-center gap-2">
-              <p className="text-xs text-muted-foreground whitespace-nowrap">Max rate ($/hr):</p>
+              <p className="text-xs text-muted-foreground whitespace-nowrap">{t('opportunities.maxRate', 'Max rate ($/hr):')}</p>
               <Input
                 type="number"
                 min={0}
@@ -413,7 +413,7 @@ export default function Opportunities() {
             <span>
               {total === 0
                 ? t('opportunities.noResults', 'No creators found matching your filters')
-                : t('opportunities.results', `Showing ${creators.length} of ${total} creators`)}
+                : t('opportunities.results', 'Showing {{shown}} of {{total}} creators', { shown: creators.length, total })}
             </span>
             {token && (
               <span className="ml-auto flex items-center gap-1 text-violet-600 dark:text-violet-400 text-xs font-medium">

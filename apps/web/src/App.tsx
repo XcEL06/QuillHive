@@ -196,16 +196,18 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     }
   }, [status, location, setLocation]);
 
-  // Bug A3: sync user language preference after login
+  // Sync the account language preference after login / on a new device:
+  // the backend value wins over localStorage/browser detection.
+  const userLang = useAuthStore(
+    (state) => ((state.user as any)?.lang || (state.user as any)?.languagePreference) as string | undefined,
+  );
   useEffect(() => {
-    if (isAuthenticated) {
-      const u = useAuthStore.getState().user as any;
-      const savedLang = u?.lang || u?.languagePreference;
-      if (savedLang) {
-        useI18n.getState().setLang(savedLang);
-      }
+    if (isAuthenticated && userLang && userLang !== useI18n.getState().lang) {
+      useI18n.getState().setLang(userLang).catch((error) => {
+        console.error('[i18n] Failed to apply saved language', error);
+      });
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, userLang]);
 
   useEffect(() => {
     const u = useAuthStore.getState().user as any;

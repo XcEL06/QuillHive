@@ -605,10 +605,27 @@ groupAdminRouter.patch("/:id/posts/:postId/approval", requireAuth, async (req, r
     .where(and(eq(groupPostDetailsTable.groupId, groupId), eq(groupPostDetailsTable.postId, postId), eq(groupPostDetailsTable.approvalStatus, "pending")));
   if (!details) return res.status(404).json({ error: "Pending post not found" });
   const approved = decision === "approve";
+  const [groupPost] = await db.select({ authorId: postsTable.authorId, title: postsTable.title })
+    .from(postsTable).where(and(eq(postsTable.id, postId), eq(postsTable.groupId, groupId)));
   await db.update(groupPostDetailsTable).set({ approvalStatus: approved ? "approved" : "rejected" })
     .where(eq(groupPostDetailsTable.id, details.id));
   await db.update(postsTable).set(approved ? { isPublished: true } : { isDeleted: true, deletedAt: new Date() })
     .where(and(eq(postsTable.id, postId), eq(postsTable.groupId, groupId)));
+  if (groupPost && groupPost.authorId !== actorId) {
+    const { notify } = await import("../notifications/notification.service");
+    await notify({
+      userId: groupPost.authorId,
+      actorId,
+      type: approved ? "post_approved" : "post_rejected",
+      title: approved ? "Your group post was approved" : "Your group post was not approved",
+      message: approved
+        ? `Your post${groupPost.title ? ` "${groupPost.title.slice(0, 80)}"` : ""} is now live in the group.`
+        : `Your post${groupPost.title ? ` "${groupPost.title.slice(0, 80)}"` : ""} was not approved by the group moderators.`,
+      url: approved ? `/post/${postId}` : `/groups/${groupId}`,
+      postId: approved ? postId : null,
+      groupId,
+    });
+  }
   if (approved && details.isAnnouncement) {
     await db.insert(groupPinnedPostsTable).values({ groupId, postId, pinnedBy: actorId }).onConflictDoNothing();
     const [group] = await db.select({ name: groupsTable.name }).from(groupsTable).where(eq(groupsTable.id, groupId));

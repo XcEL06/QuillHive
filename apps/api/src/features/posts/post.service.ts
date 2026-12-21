@@ -27,7 +27,6 @@ import {
 } from "@workspace/db/schema";
 import { eq, and, desc, inArray, sql, notInArray, gt, gte, lte, isNull, or, ne } from "drizzle-orm";
 import { getUserWithCounts, enrichPost } from "../profiles/profile.service";
-import { emitToUser } from "../../lib/socket";
 import { sanitizeRichText, sanitizePlain } from "../../lib/sanitize";
 import { notify } from "../notifications/notification.service";
 import { calculateRankingScore } from "./ranking.service";
@@ -805,18 +804,16 @@ export async function toggleLike(postId: number, userId: number) {
     }
     if (post && newLike && post.authorId !== userId) {
       const liker = await getUserWithCounts(userId, null);
-      const [notif] = await db
-        .insert(notificationsTable)
-        .values({
-          userId: post.authorId,
-          type: "like",
-          actorId: userId,
-          postId,
-          message: `${liker?.displayName} liked your ${post.type === "spark" ? "spark" : "post"}`,
-          isRead: false,
-        })
-        .returning();
-      emitToUser(post.authorId, "notification:new", { ...notif, actor: liker });
+      // Through notify() so like aggregation, preferences, push/email and
+      // block/mute suppression all apply (a direct insert bypassed them).
+      await notify({
+        userId: post.authorId,
+        type: "like",
+        actorId: userId,
+        postId,
+        url: `/post/${postId}`,
+        message: `${liker?.displayName || liker?.username || "Someone"} liked your ${post.type === "spark" ? "spark" : "post"}`,
+      });
     }
 
     // ── Trending notification ─────────────────────────────────────────────
@@ -849,18 +846,13 @@ export async function toggleLike(postId: number, userId: number) {
           .limit(1);
 
         if (existingTrending.length === 0) {
-          const [trendNotif] = await db
-            .insert(notificationsTable)
-            .values({
-              userId: post.authorId,
-              actorId: post.authorId,
-              type: "trending_notif",
-              postId,
-              message: `🔥 Your post is trending - ${crossedThreshold} likes in the last 24 hours!`,
-              isRead: false,
-            })
-            .returning();
-          emitToUser(post.authorId, "notification:new", trendNotif);
+          await notify({
+            userId: post.authorId,
+            type: "trending_notif",
+            postId,
+            url: `/post/${postId}`,
+            message: `🔥 Your post is trending - ${crossedThreshold} likes in the last 24 hours!`,
+          });
         }
       }
     }
@@ -918,20 +910,21 @@ export async function createComment(postId: number, authorId: number, content: s
 
   const [post] = await db.select().from(postsTable).where(eq(postsTable.id, postId));
   if (post && post.authorId !== authorId) {
-    const [notif] = await db
-      .insert(notificationsTable)
-      .values({
-        userId: post.authorId,
-        type: "comment",
-        actorId: authorId,
-        postId,
-        url: `/post/${postId}#comment-${comment.id}`,
-        message: `${author?.displayName} commented on your ${post.type === "spark" ? "spark" : "post"}`,
-        isRead: false,
-      })
-      .returning();
-    emitToUser(post.authorId, "notification:new", { ...notif, actor: author });
+    await notify({
+      userId: post.authorId,
+      type: "comment",
+      actorId: authorId,
+      postId,
+      url: `/post/${postId}#comment-${comment.id}`,
+      message: `${author?.displayName || author?.username || "Someone"} commented on your ${post.type === "spark" ? "spark" : "post"}`,
+    });
   }
+
+  // @mentions inside comments notify the mentioned users too (excluding
+  // the post author, who already got the comment notification above).
+  import("../mentions/mentions.routes")
+    .then((m) => m.processMentions(postId, content, authorId, post ? [post.authorId] : []))
+    .catch(() => {});
 
   return { ...comment, author };
 }

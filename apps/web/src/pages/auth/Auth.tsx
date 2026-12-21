@@ -152,7 +152,7 @@ export default function Auth() {
           .then((r) => r.ok ? r.json() : null)
           .then((u) => {
             if (u) { setAuth(u, tok); setLocation(postLoginPath(window.location.search)); }
-            else { toast.error("Sign-in failed. Please try again."); }
+            else { toast.error(t("auth.signInFailed", "Sign-in failed. Please try again.")); }
           })
           .catch(() => toast.error("Sign-in failed. Please try again."));
       }
@@ -163,7 +163,7 @@ export default function Auth() {
       if (magicConsumed.current) return;
       magicConsumed.current = true;
       const token = url.searchParams.get("token");
-      if (!token) { toast.error("Missing sign-in token."); return; }
+      if (!token) { toast.error(t("auth.missingSignInToken", "Missing sign-in token.")); return; }
       (async () => {
         try {
           const res = await fetch(apiUrl("/api/auth/magic-link/consume"), {
@@ -447,8 +447,8 @@ export default function Auth() {
         <div className="w-full max-w-md">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
             <div className="flex justify-end mb-4">
-              <Select value={lang} onValueChange={(v) => setLang(v)}>
-                <SelectTrigger aria-label="Choose language" className="w-44 rounded-xl">
+              <Select value={lang} onValueChange={(v) => { setLang(v).catch((error) => toast.error(error instanceof Error ? error.message : t("settings.languageSyncFailed", "Could not change language."))); }}>
+                <SelectTrigger aria-label={t("settings.selectLanguage", "Choose language")} className="w-44 rounded-xl">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -535,10 +535,10 @@ export default function Auth() {
                   {loginChallengeId ? (
                     <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
                       <div>
-                        <p className="text-sm font-semibold">Verify it’s you</p>
+                        <p className="text-sm font-semibold">{t("auth.verifyItsYou", "Verify it's you")}</p>
                         <p className="mt-1 text-xs text-muted-foreground">Enter the six-digit sign-in code sent to {loginChallengeEmail}. It expires in 10 minutes.</p>
                       </div>
-                      <Label htmlFor="login-code">Email sign-in code</Label>
+                      <Label htmlFor="login-code">{t("auth.emailSignInCode", "Email sign-in code")}</Label>
                       <Input
                         id="login-code"
                         inputMode="numeric"
@@ -617,10 +617,10 @@ export default function Auth() {
                           onChange={e => setTermsAccepted(e.target.checked)}
                         />
                         <span className="text-sm text-foreground leading-snug">
-                          I agree to the{" "}
-                          <Link href="/terms" className="text-primary hover:underline">Terms of Service</Link>
-                          {" "}and{" "}
-                          <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>.
+                          {t("auth.agreeTo", "I agree to the")}{" "}
+                          <Link href="/terms" className="text-primary hover:underline">{t("auth.termsOfService", "Terms of Service")}</Link>
+                          {" "}{t("auth.and", "and")}{" "}
+                          <Link href="/privacy" className="text-primary hover:underline">{t("auth.privacyPolicy", "Privacy Policy")}</Link>.
                         </span>
                       </label>
                     </div>

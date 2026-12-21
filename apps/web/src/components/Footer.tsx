@@ -26,21 +26,21 @@ export function Footer() {
             </div>
             <p className="leading-relaxed">
               <span className="italic font-medium">
-                "Your quill is your voice. Your hive is where it grows."
+                {t("footer.taglineQuote", "\"Your quill is your voice. Your hive is where it grows.\"")}
               </span>
               <br />
               <span className="text-muted-foreground text-sm">
-                Grow, get discovered, and find real opportunities - for everyone.
+                {t("footer.taglineSub", "Grow, get discovered, and find real opportunities - for everyone.")}
               </span>
             </p>
             <div className="flex gap-3 mt-4">
-              <a href="https://x.com/quillhive" target="_blank" rel="noreferrer" aria-label="QuillHive on X" className="p-2 rounded-full bg-muted/50 hover:bg-primary/10 transition-colors">
+              <a href="https://x.com/quillhive" target="_blank" rel="noreferrer" aria-label={t("footer.onX", "QuillHive on X")} className="p-2 rounded-full bg-muted/50 hover:bg-primary/10 transition-colors">
                 <Twitter className="w-4 h-4" />
               </a>
-              <a href="https://www.instagram.com/quillhive" target="_blank" rel="noreferrer" aria-label="QuillHive on Instagram" className="p-2 rounded-full bg-muted/50 hover:bg-primary/10 transition-colors">
+              <a href="https://www.instagram.com/quillhive" target="_blank" rel="noreferrer" aria-label={t("footer.onInstagram", "QuillHive on Instagram")} className="p-2 rounded-full bg-muted/50 hover:bg-primary/10 transition-colors">
                 <Instagram className="w-4 h-4" />
               </a>
-              <a href="https://github.com/quillhive" target="_blank" rel="noreferrer" aria-label="QuillHive on GitHub" className="p-2 rounded-full bg-muted/50 hover:bg-primary/10 transition-colors">
+              <a href="https://github.com/quillhive" target="_blank" rel="noreferrer" aria-label={t("footer.onGitHub", "QuillHive on GitHub")} className="p-2 rounded-full bg-muted/50 hover:bg-primary/10 transition-colors">
                 <Github className="w-4 h-4" />
               </a>
             </div>
@@ -70,7 +70,7 @@ export function Footer() {
             <ul className="space-y-2">
               <li><Link href="/terms" className="text-sm text-muted-foreground hover:text-primary transition-colors">{t("footer.terms", "Terms")}</Link></li>
               <li><Link href="/privacy" className="text-sm text-muted-foreground hover:text-primary transition-colors">{t("footer.privacy", "Privacy")}</Link></li>
-              <li><Link href="/safety" className="text-sm text-muted-foreground hover:text-primary transition-colors">Safety</Link></li>
+              <li><Link href="/safety" className="text-sm text-muted-foreground hover:text-primary transition-colors">{t("footer.safety", "Safety")}</Link></li>
               <li><Link href="/content-policy" className="text-sm text-muted-foreground hover:text-primary transition-colors">{t("footer.contentPolicy", "Content Policy")}</Link></li>
             </ul>
           </div>
@@ -91,7 +91,7 @@ export function Footer() {
         <div className="border-t border-border/40 pt-6 mt-4">
           <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
             <p className="text-xs text-muted-foreground">
-              © {new Date().getFullYear()} QuillHive. All rights reserved.
+              {t("footer.rightsReserved", "© {{year}} QuillHive. All rights reserved.", { year: new Date().getFullYear() })}
             </p>
 
             <div className="flex items-center gap-4 text-xs text-muted-foreground">

@@ -106,6 +106,10 @@ export function setupSocket(httpServer: HttpServer): SocketServer {
 
   io.on("connection", (socket) => {
     socket.data.groupIds = [] as number[];
+    // Join the user's personal room immediately on (re)connect. Relying on
+    // the client to emit join:user after connecting meant every automatic
+    // reconnect silently dropped realtime notifications until page reload.
+    socket.join(`user:${socket.data.userId}`);
     logger.info({ socketId: socket.id }, "Client connected");
 
     socket.use(async (_event, next) => {

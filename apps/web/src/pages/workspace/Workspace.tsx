@@ -7,6 +7,7 @@ import { JobsPanel } from "./JobsPanel";
 import { TalentPanel } from "./TalentPanel";
 import { CollaboratePanel } from "./CollaboratePanel";
 import { BackButton } from "@/components/ui/BackButton";
+import { useT } from "@/lib/i18n";
 
 const WORKSPACE_SAFETY_DISMISSED_KEY = "quillhive_workspace_safety_dismissed";
 
@@ -19,6 +20,7 @@ function hasDismissedSafetyNotice() {
 }
 
 export default function Workspace() {
+  const t = useT();
   const search = useSearch();
   const [, setLocation] = useLocation();
   const params = new URLSearchParams(search);
@@ -53,24 +55,22 @@ export default function Workspace() {
       <div className="w-full max-w-4xl mx-auto overflow-hidden px-4 py-6">
         <BackButton />
         <div className="mb-6">
-          <h1 className="text-2xl font-bold tracking-tight">Workspace</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t("workspace.title", "Workspace")}</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Post when you need someone. Open to opportunities when you want to be found. Apply when you can help.
+            {t("workspace.subtitle", "Post when you need someone. Open to opportunities when you want to be found. Apply when you can help.")}
           </p>
         </div>
 
         {showSafetyNotice && (
           <div className="relative rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 pr-12 text-sm mb-4">
-            <strong>Stay safe on Workspace:</strong>{" "}
-            QuillHive helps you find opportunities — we don't process or hold any payment made here.
-            Never pay a fee to apply for work. Verify who you're working with, and report anything that
-            feels wrong.
-            <Link href="/safety" className="ml-1 underline">Learn more →</Link>
+            <strong>{t("workspace.safetyTitle", "Stay safe on Workspace:")}</strong>{" "}
+            {t("workspace.safetyBody", "QuillHive helps you find opportunities — we don't process or hold any payment made here. Never pay a fee to apply for work. Verify who you're working with, and report anything that feels wrong.")}
+            <Link href="/safety" className="ml-1 underline">{t("common.learnMore", "Learn more")} →</Link>
             <button
               type="button"
               onClick={dismissSafetyNotice}
-              aria-label="Dismiss Workspace safety notice"
-              title="Dismiss safety notice"
+              aria-label={t("workspace.dismissSafety", "Dismiss Workspace safety notice")}
+              title={t("common.dismiss", "Dismiss")}
               className="absolute right-3 top-3 rounded-md p-1 text-muted-foreground hover:bg-amber-500/10 hover:text-foreground transition-colors"
             >
               <X className="w-4 h-4" />
@@ -82,18 +82,18 @@ export default function Workspace() {
           <TabsList className="w-full grid grid-cols-3 mb-6">
             <TabsTrigger value="work" className="gap-1.5">
               <Briefcase className="w-4 h-4" />
-              <span className="hidden sm:inline">Opportunities</span>
-              <span className="sm:hidden">Work</span>
+              <span className="hidden sm:inline">{t("workspace.tabOpportunities", "Opportunities")}</span>
+              <span className="sm:hidden">{t("workspace.tabWorkShort", "Work")}</span>
             </TabsTrigger>
             <TabsTrigger value="talent" className="gap-1.5">
                 <Users2 className="w-4 h-4" />
-              <span className="hidden sm:inline">Find Talent</span>
-                <span className="sm:hidden">Talent</span>
+              <span className="hidden sm:inline">{t("workspace.tabFindTalent", "Find Talent")}</span>
+                <span className="sm:hidden">{t("workspace.tabTalentShort", "Talent")}</span>
             </TabsTrigger>
             <TabsTrigger value="collaborate" className="gap-1.5">
               <Handshake className="w-4 h-4" />
-              <span className="hidden sm:inline">Collaborate</span>
-              <span className="sm:hidden">Collab</span>
+              <span className="hidden sm:inline">{t("workspace.tabCollaborate", "Collaborate")}</span>
+              <span className="sm:hidden">{t("workspace.tabCollabShort", "Collab")}</span>
             </TabsTrigger>
           </TabsList>
 

@@ -6,6 +6,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useFeature } from '@/lib/features';
 import { useAuthStore } from '@/store/auth';
+import { useT } from '@/lib/i18n';
 
 interface CreateTypeSelectorProps {
   open: boolean;
@@ -45,6 +46,7 @@ function OptionCard({ opt, onClose }: { opt: CreateOption; onClose: () => void }
 
 function SelectorContent({ onClose }: { onClose: () => void }) {
   const { user } = useAuthStore();
+  const t = useT();
   const motionEnabled = useFeature("motion_enabled");
   const pollsEnabled = useFeature("polls_enabled");
   const chainsEnabled = useFeature("chains_enabled");
@@ -54,8 +56,8 @@ function SelectorContent({ onClose }: { onClose: () => void }) {
     {
       href: '/write',
       icon: FileText,
-      label: 'Post',
-      description: 'Share your thoughts, work, or story',
+      label: t('create.post', 'Post'),
+      description: t('create.postDesc', 'Share your thoughts, work, or story'),
       color: 'bg-violet-500',
       lightBg: 'bg-violet-50 dark:bg-violet-950/40',
       border: 'border-violet-200 dark:border-violet-800',
@@ -63,8 +65,8 @@ function SelectorContent({ onClose }: { onClose: () => void }) {
     {
       href: '/sparks/new',
       icon: Zap,
-      label: 'Spark',
-      description: 'A quick idea or update. 280 chars max.',
+      label: t('create.spark', 'Spark'),
+      description: t('create.sparkDescLong', 'A quick idea or update. 280 chars max.'),
       color: 'bg-amber-500',
       lightBg: 'bg-amber-50 dark:bg-amber-950/40',
       border: 'border-amber-200 dark:border-amber-800',
@@ -72,8 +74,8 @@ function SelectorContent({ onClose }: { onClose: () => void }) {
     ...(canAccessStudio ? [{
       href: '/motion/upload',
       icon: Film,
-      label: 'Motion',
-      description: 'Upload and share a video',
+      label: t('create.motion', 'Motion'),
+      description: t('create.motionDescLong', 'Upload and share a video'),
       color: 'bg-pink-500',
       lightBg: 'bg-pink-50 dark:bg-pink-950/40',
       border: 'border-pink-200 dark:border-pink-800',
@@ -81,8 +83,8 @@ function SelectorContent({ onClose }: { onClose: () => void }) {
     ...(pollsEnabled ? [{
       href: '/polls/new',
       icon: BarChart2,
-      label: 'Poll',
-      description: 'Ask your audience a question',
+      label: t('create.poll', 'Poll'),
+      description: t('create.pollDescLong', 'Ask your audience a question'),
       color: 'bg-blue-500',
       lightBg: 'bg-blue-50 dark:bg-blue-950/40',
       border: 'border-blue-200 dark:border-blue-800',
@@ -90,8 +92,8 @@ function SelectorContent({ onClose }: { onClose: () => void }) {
     ...(chainsEnabled ? [{
       href: '/chains/new',
       icon: Link2,
-      label: 'Chain',
-      description: 'Start a collaborative thread',
+      label: t('create.chain', 'Chain'),
+      description: t('create.chainDesc', 'Start a collaborative thread'),
       color: 'bg-emerald-500',
       lightBg: 'bg-emerald-50 dark:bg-emerald-950/40',
       border: 'border-emerald-200 dark:border-emerald-800',
@@ -101,8 +103,8 @@ function SelectorContent({ onClose }: { onClose: () => void }) {
   return (
     <div className="p-4 space-y-3">
       <div className="flex items-center justify-between mb-5">
-        <h2 className="text-lg font-bold text-foreground">What do you want to create?</h2>
-        <button onClick={onClose} className="text-muted-foreground hover:text-foreground p-1 rounded-full hover:bg-muted transition-colors">
+        <h2 className="text-lg font-bold text-foreground">{t('create.whatTitle', 'What do you want to create?')}</h2>
+        <button onClick={onClose} aria-label={t('common.close', 'Close')} className="text-muted-foreground hover:text-foreground p-1 rounded-full hover:bg-muted transition-colors">
           <X className="w-5 h-5" />
         </button>
       </div>

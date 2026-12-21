@@ -4,13 +4,11 @@ import { useSocketEvent } from '@/hooks/useSocket';
 interface RealtimeNotification {
   id: number;
   type: string;
-  title: string;
+  title?: string | null;
   message?: string;
-  url?: string;
-  actorName?: string;
-  actorAvatar?: string;
-  postId?: number;
-  read: boolean;
+  url?: string | null;
+  postId?: number | null;
+  isRead: boolean;
   createdAt: string;
 }
 
@@ -23,11 +21,13 @@ export function useRealtimeNotifications() {
 
   useSocketEvent<RealtimeNotification>('notification:new', (data) => {
     if (data.type === 'message') return;
-    queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
+    // Refresh both the list and the unread badge; invalidating only the
+    // list left the badge stale until its 60s poll.
+    void queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
+    void queryClient.invalidateQueries({ queryKey: ['/api/notifications/count'] });
   });
 
   useSocketEvent<UnreadCountEvent>('unread_count', (data) => {
-    queryClient.setQueryData(['notifications', 'unread_count'], data.count);
+    queryClient.setQueryData(['/api/notifications/count'], { unread: data.count });
   });
-
 }

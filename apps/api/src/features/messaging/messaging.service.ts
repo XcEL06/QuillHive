@@ -519,16 +519,26 @@ export async function sendMessage(
     .where(eq(conversationParticipantsTable.conversationId, convId!));
 
   for (const p of allParticipants) {
-    if (p.userId !== viewerId) {
-      if (p.userId !== pendingRecipientId) {
-        emitToUser(p.userId, "notification:new", {
-          type: "message",
-          conversationId: convId,
-          sender,
-          message: data.content.substring(0, 80),
-        });
-      }
+    if (p.userId === viewerId) continue;
+    if (p.userId !== pendingRecipientId) {
+      emitToUser(p.userId, "notification:new", {
+        type: "message",
+        conversationId: convId,
+        sender,
+        message: data.content.substring(0, 80),
+      });
     }
+    // Push so messages reach users who are not looking at the app.
+    // Messages have no notification row; delivery is gated by the
+    // "message" push preference (default on).
+    const { sendPushIfEnabled } = await import("../notifications/notification.service");
+    void sendPushIfEnabled(p.userId, "message", {
+      title: sender?.displayName || sender?.username || "New message",
+      body: p.userId === pendingRecipientId
+        ? "sent you a message request"
+        : data.content.substring(0, 120),
+      url: `/messages?conv=${convId}`,
+    });
   }
 
   return enrichedMessage;

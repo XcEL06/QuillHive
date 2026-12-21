@@ -2,15 +2,12 @@ import { db } from "@workspace/db";
 import {
   achievementsTable,
   userAchievementsTable,
-  notificationsTable,
   postsTable,
   likesTable,
   followsTable,
 } from "@workspace/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { logger } from "../../lib/logger";
-import { emitToUser } from "../../lib/socket";
-import { sendPushToUser } from "../notifications/push.service";
 
 export interface AchievementDef {
   key: string;
@@ -56,22 +53,15 @@ export async function awardAchievement(userId: number, key: string): Promise<boo
       .returning();
     if (inserted.length === 0) return false;
 
-    const [notif] = await db
-      .insert(notificationsTable)
-      .values({
-        userId,
-        actorId: userId,
-        type: "system",
-        message: `Achievement unlocked: ${ach.name}`,
-        category: "system",
-        isRead: false,
-      })
-      .returning();
-    emitToUser(userId, "notification:new", { ...notif, achievement: ach });
-    void sendPushToUser(userId, {
+    // Type "achievement" (not "system") so the achievement preference
+    // toggles in Settings actually control this notification.
+    const { notify } = await import("../notifications/notification.service");
+    await notify({
+      userId,
+      type: "achievement",
       title: `Achievement unlocked - ${ach.name}`,
-      body: ach.description,
-      url: `/profile`,
+      message: ach.description || `Achievement unlocked: ${ach.name}`,
+      url: "/profile",
     });
     logger.info({ userId, key }, "Achievement awarded");
     return true;

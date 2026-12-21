@@ -24,6 +24,7 @@ import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { useRealtimeNotifications } from "@/hooks/useRealtimeNotifications";
 import { CreateTypeSelector } from "@/components/compose/CreateTypeSelector";
 import { GlobalSearch } from "@/components/search/GlobalSearch";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useFeature } from "@/lib/features";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { RouteProgress } from "./RouteProgress";
@@ -36,12 +37,12 @@ interface AppLayoutProps {
 }
 
 const MOBILE_PRIMARY = [
-  { href: "/", icon: Compass, label: "Home" },
-  { href: "/network", icon: Users, label: "Network" },
-  { href: "__create__", icon: PenLine, label: "Create" },
-  { href: "/notifications", icon: Bell, label: "Alerts", badge: true },
-  { href: "/groups", icon: Users2, label: "Group" },
-  { href: "/workspace", icon: Briefcase, label: "Workspace" },
+  { href: "/", icon: Compass, labelKey: "nav.home", label: "Home" },
+  { href: "/network", icon: Users, labelKey: "nav.network", label: "Network" },
+  { href: "__create__", icon: PenLine, labelKey: "nav.create", label: "Create" },
+  { href: "/notifications", icon: Bell, labelKey: "nav.alerts", label: "Alerts", badge: true },
+  { href: "/groups", icon: Users2, labelKey: "nav.group", label: "Group" },
+  { href: "/workspace", icon: Briefcase, labelKey: "nav.workspace", label: "Workspace" },
 ];
 
 export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
@@ -79,8 +80,9 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
 
   useEffect(() => {
     if (!user) return;
-    const token = (user as any).token ?? localStorage.getItem("qh_token");
-    fetch("/api/messages/unread-count", { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    // apiFetch: API origin + fresh token (a relative fetch with a captured
+    // token 404'd in production and went stale after 15 minutes).
+    apiFetch("/api/messages/unread-count")
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (typeof d?.count === "number") setBaseMessageCount(d.count); })
       .catch(() => {});
@@ -144,17 +146,17 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
   };
 
   const NAV_ITEMS = [
-    { href: "/", icon: Compass, label: "Home", exact: true },
+    { href: "/", icon: Compass, label: t("nav.home", "Home"), exact: true },
     { href: "/network", icon: Users, label: "Network" },
-    { href: "/notifications", icon: Bell, label: "Alerts", showBadge: "notif" as const },
-    { href: "__create__", icon: PenLine, label: "Create", primary: true },
-    ...(canAccessStudio ? [{ href: "/motion", icon: Film, label: "Studio" }] : []),
-    { href: "/groups", icon: Users, label: "Groups" },
+    { href: "/notifications", icon: Bell, label: t("nav.alerts", "Alerts"), showBadge: "notif" as const },
+    { href: "__create__", icon: PenLine, label: t("nav.create", "Create"), primary: true },
+    ...(canAccessStudio ? [{ href: "/motion", icon: Film, label: t("nav.studio", "Studio") }] : []),
+    { href: "/groups", icon: Users, label: t("nav.groups", "Groups") },
     { href: "/workspace", icon: Briefcase, label: "Workspace" },
-    { href: "/workspace?tab=collaborate", icon: Handshake, label: "Exchange" },
-    { href: "/library", icon: BookOpen, label: "Library" },
-    { href: "/saved", icon: Bookmark, label: "Saved" },
-    { href: "/archive", icon: Archive, label: "Archive" },
+    { href: "/workspace?tab=collaborate", icon: Handshake, label: t("nav.exchange", "Exchange") },
+    { href: "/library", icon: BookOpen, label: t("nav.library", "Library") },
+    { href: "/saved", icon: Bookmark, label: t("nav.saved", "Saved") },
+    { href: "/archive", icon: Archive, label: t("nav.archive", "Archive") },
   ];
   const avatarUrl = mediaUrl(user?.avatarUrl);
 
@@ -204,9 +206,9 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
               <span className="font-serif text-lg font-bold"><span className="text-white">Quill</span><span className="text-primary">Hive</span></span>
             </Link>
             <div className="flex items-center gap-3 text-sm">
-              {user ? <Link href="/" className="rounded-lg bg-primary px-3 py-2 font-medium text-primary-foreground">Go to QuillHive</Link> : <>
-                <Link href="/login" className="text-muted-foreground hover:text-foreground">Sign in</Link>
-                <Link href="/signup" className="rounded-lg bg-primary px-3 py-2 font-medium text-primary-foreground">Join free</Link>
+              {user ? <Link href="/" className="rounded-lg bg-primary px-3 py-2 font-medium text-primary-foreground">{t("nav.goToQuillHive", "Go to QuillHive")}</Link> : <>
+                <Link href="/login" className="text-muted-foreground hover:text-foreground">{t("auth.signIn", "Sign in")}</Link>
+                <Link href="/signup" className="rounded-lg bg-primary px-3 py-2 font-medium text-primary-foreground">{t("nav.joinFree", "Join free")}</Link>
               </>}
             </div>
           </div>
@@ -231,13 +233,14 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
           {/* Search - fills centre */}
           <GlobalSearch />
 
-          {/* Right: Messages + Theme + Avatar */}
+          {/* Right: Language + Messages + Theme + Avatar */}
           <div className="flex items-center gap-1 shrink-0">
+            <LanguageSwitcher saveToBackend={!!user} />
             <Link
               href="/messages"
               onClick={() => { setLiveMessageCount(0); setBaseMessageCount(0); }}
               className="relative p-2 text-muted-foreground hover:text-foreground rounded-full hover:bg-muted transition-colors"
-              title="Messages"
+              title={t("nav.messages", "Messages")}
             >
               <MessageCircle className="w-5 h-5" />
               {unreadMessageCount > 0 && (
@@ -270,7 +273,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                           : "bg-primary/10 text-primary"
                       }`}>
                         <ShieldCheck className="w-2.5 h-2.5" />
-                        {trustTier === "trusted" ? "Trusted Creator" : trustTier === "restricted" ? "Restricted" : "Creator Member"}
+                        {trustTier === "trusted" ? t("nav.trustedCreator", "Trusted Creator") : trustTier === "restricted" ? t("nav.restricted", "Restricted") : t("nav.creatorMember", "Creator Member")}
                       </span>
                     )}
                   </div>
@@ -278,83 +281,83 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
 
                   <DropdownMenuItem asChild>
                     <Link href={`/profile/${user.username}`} className="cursor-pointer w-full flex items-center gap-2">
-                      <UserIcon className="w-4 h-4" /> My Profile
+                      <UserIcon className="w-4 h-4" /> {t("nav.myProfile", "My Profile")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/drafts" className="cursor-pointer w-full flex items-center gap-2">
-                      <FileText className="w-4 h-4" /> Drafts
+                      <FileText className="w-4 h-4" /> {t("nav.drafts", "Drafts")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/dashboard" className="cursor-pointer w-full flex items-center gap-2">
-                      <BarChart3 className="w-4 h-4" /> Growth Dashboard
+                      <BarChart3 className="w-4 h-4" /> {t("nav.growthDashboard", "Growth Dashboard")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/library" className="cursor-pointer w-full flex items-center gap-2">
-                      <BookOpen className="w-4 h-4" /> Library
+                      <BookOpen className="w-4 h-4" /> {t("nav.library", "Library")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/saved" className="cursor-pointer w-full flex items-center gap-2">
-                      <Bookmark className="w-4 h-4" /> Saved Posts
+                      <Bookmark className="w-4 h-4" /> {t("nav.savedPosts", "Saved Posts")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/archive" className="cursor-pointer w-full flex items-center gap-2">
-                      <Archive className="w-4 h-4" /> Your Archive
+                      <Archive className="w-4 h-4" /> {t("nav.yourArchive", "Your Archive")}
                     </Link>
                   </DropdownMenuItem>
                   {canAccessStudio && (
                     <DropdownMenuItem asChild>
                       <Link href="/motion" className="cursor-pointer w-full flex items-center gap-2">
-                        <Film className="w-4 h-4" /> Studio
+                        <Film className="w-4 h-4" /> {t("nav.studio", "Studio")}
                       </Link>
                     </DropdownMenuItem>
                   )}
                   {chainsEnabled && (
                     <DropdownMenuItem asChild>
                       <Link href="/chains" className="cursor-pointer w-full flex items-center gap-2">
-                        <Link2 className="w-4 h-4" /> Chains
+                        <Link2 className="w-4 h-4" /> {t("nav.chains", "Chains")}
                       </Link>
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem asChild>
                     <Link href="/promotions" className="cursor-pointer w-full flex items-center gap-2">
-                      <Sparkles className="w-4 h-4" /> Promotions
+                      <Sparkles className="w-4 h-4" /> {t("nav.promotions", "Promotions")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/ads/new" className="cursor-pointer w-full flex items-center gap-2">
-                      <Megaphone className="w-4 h-4" /> Create Ad
+                      <Megaphone className="w-4 h-4" /> {t("nav.createAd", "Create Ad")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/invite" className="cursor-pointer w-full flex items-center gap-2">
-                      <Users className="w-4 h-4" /> Invite Creators
+                      <Users className="w-4 h-4" /> {t("nav.inviteCreators", "Invite Creators")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/support" className="cursor-pointer w-full flex items-center gap-2">
-                      <LifeBuoy className="w-4 h-4" /> Support & complaints
+                      <LifeBuoy className="w-4 h-4" /> {t("nav.supportComplaints", "Support & complaints")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/settings" className="cursor-pointer w-full flex items-center gap-2">
-                      <Settings className="w-4 h-4" /> Settings
+                      <Settings className="w-4 h-4" /> {t("nav.settings", "Settings")}
                     </Link>
                   </DropdownMenuItem>
                   {(user as any)?.role && ["moderator", "admin", "super_admin"].includes((user as any).role) && (
                     <DropdownMenuItem asChild>
                       <Link href="/admin" className="cursor-pointer w-full flex items-center gap-2 text-violet-600 dark:text-violet-400">
-                        <ShieldCheck className="w-4 h-4" /> Admin Panel
+                        <ShieldCheck className="w-4 h-4" /> {t("nav.adminPanel", "Admin Panel")}
                       </Link>
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={logout} className="text-destructive focus:bg-destructive/10 cursor-pointer flex items-center gap-2">
-                    <LogOut className="w-4 h-4" /> Sign Out
+                    <LogOut className="w-4 h-4" /> {t("nav.signOut", "Sign Out")}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -375,7 +378,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
           <div className="p-3 border-t border-border">
             <Button variant="ghost" size="sm" onClick={toggleTheme} className="w-full justify-start gap-2 text-muted-foreground text-sm rounded-xl">
               {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              {theme === "dark" ? "Light mode" : "Dark mode"}
+              {theme === "dark" ? t("nav.lightMode", "Light mode") : t("nav.darkMode", "Dark mode")}
             </Button>
           </div>
         </aside>
@@ -417,7 +420,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                   {showAlertBadge && (
                     <span
                       className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white ring-2 ring-background"
-                      aria-label={`${unreadNotifCount} unread alerts`}
+                      aria-label={t("nav.unreadAlerts", "{{count}} unread alerts", { count: unreadNotifCount })}
                     >
                       {unreadNotifCount > 9 ? "9+" : unreadNotifCount}
                     </span>
@@ -425,7 +428,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                 </div>
                 {!isCreate && (
                   <span className={`text-[9px] mt-0.5 font-medium ${active ? "text-primary" : "text-muted-foreground"}`}>
-                    {item.label}
+                    {t(item.labelKey, item.label)}
                   </span>
                 )}
               </button>

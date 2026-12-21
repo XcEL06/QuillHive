@@ -278,9 +278,13 @@ export async function sendDraftReminders(): Promise<void> {
       ))
       .limit(100);
 
+    const { getNotificationPrefsForUsers, deliverCreatedNotification } =
+      await import("../notifications/notification.service");
     for (const draft of staleDrafts) {
       if (!draft.authorId) continue;
-      await db.transaction(async (tx) => {
+      const prefs = (await getNotificationPrefsForUsers([draft.authorId], "draft_reminder")).get(draft.authorId);
+      if (!prefs?.inApp && !prefs?.push && !prefs?.email) continue;
+      const created = await db.transaction(async (tx) => {
         const checkedAt = new Date();
         const freshCutoff48h = new Date(checkedAt.getTime() - 48 * 60 * 60 * 1000);
         const freshCutoff14d = new Date(checkedAt.getTime() - 14 * 24 * 60 * 60 * 1000);
@@ -301,7 +305,7 @@ export async function sendDraftReminders(): Promise<void> {
           ))
           .for("update")
           .limit(1);
-        if (!currentDraft) return;
+        if (!currentDraft) return null;
 
         const existing = await tx
           .select({ id: notifs.id })
@@ -312,18 +316,23 @@ export async function sendDraftReminders(): Promise<void> {
             _eq(notifs.postId, currentDraft.id),
           ))
           .limit(1);
-        if (existing.length > 0) return;
+        if (existing.length > 0) return null;
+        if (!prefs?.inApp) return null;
 
         const label = currentDraft.title ? `"${currentDraft.title.slice(0, 50)}"` : "A draft in progress";
-        await tx.insert(notifs).values({
+        const [row] = await tx.insert(notifs).values({
           userId: currentDraft.authorId,
-          actorId: currentDraft.authorId,
+          actorId: null,
           type: "draft_reminder",
           postId: currentDraft.id,
           message: `✍️ ${label} is waiting for you. Pick up where you left off when you're ready to share it.`,
           category: "growth",
-        });
+          url: `/write?draftId=${currentDraft.id}`,
+        }).returning();
+        return row ?? null;
       });
+      // Previously inserted with no socket emit or push at all.
+      if (created) await deliverCreatedNotification(created, null);
     }
     logger.info({ count: staleDrafts.length }, "Draft reminders processed");
   } catch (err) {

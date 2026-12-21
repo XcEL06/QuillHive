@@ -1,6 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { useGetNotifications, useMarkNotificationsRead } from '@workspace/api-client-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -11,30 +10,47 @@ import { Bell, Heart, MessageCircle, UserPlus, AtSign, Users, CheckCheck, Trash2
 import { Timestamp } from '@/lib/postTimestamp';
 import { Link, useSearch } from 'wouter';
 import { useSocketEvent } from '@/hooks/useSocket';
-import { apiUrl, getStoredToken } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { clsx } from 'clsx';
 import { useT } from '@/lib/i18n';
 import { OFFICIAL_NOTICE_WARNING } from '@/lib/official-notice';
 
+const PAGE_SIZE = 50;
+
 export default function Notifications() {
   usePageTitle('Notifications');
-  const { data, isLoading } = useGetNotifications();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const t = useT();
   const search = useSearch();
-  const token = getStoredToken();
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+  const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
   const requestedNoticeId = new URLSearchParams(search).get('notice');
 
-  const { mutate: markRead, isPending } = useMarkNotificationsRead({
-    mutation: {
-      onSuccess: () => {
-        void queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
-        void queryClient.invalidateQueries({ queryKey: ['/api/notifications/count'] });
-      }
-    }
+  // Cursor-paginated list through apiFetch (fresh token + refresh on 401).
+  // Previously only the newest 50 were ever reachable, and a failed load
+  // rendered as "You're all caught up!".
+  const {
+    data, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ['/api/notifications'],
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam }) => {
+      const res = await apiFetch(`/api/notifications?limit=${PAGE_SIZE}${pageParam ? `&before=${pageParam}` : ''}`);
+      if (!res.ok) throw new Error('Could not load notifications');
+      return res.json() as Promise<any[]>;
+    },
+    getNextPageParam: (lastPage) =>
+      lastPage.length === PAGE_SIZE ? lastPage[lastPage.length - 1].id : undefined,
+  });
+  const { data: countData } = useQuery({
+    queryKey: ['/api/notifications/count'],
+    queryFn: async () => {
+      const res = await apiFetch('/api/notifications/count');
+      if (!res.ok) throw new Error('Could not load unread count');
+      return res.json() as Promise<{ unread: number }>;
+    },
   });
 
   useSocketEvent<any>('notification:new', useCallback(() => {
@@ -43,24 +59,18 @@ export default function Notifications() {
   }, [queryClient]));
 
   const handleMarkAllRead = async () => {
+    setIsMarkingAllRead(true);
     try {
-      const res = await fetch(apiUrl('/api/notifications/read-all'), {
-        method: 'PATCH',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        credentials: 'include',
-      });
-      if (res.ok) {
-        queryClient.setQueriesData({ queryKey: ['/api/notifications'] }, (current: any[] | undefined) =>
-          Array.isArray(current) ? current.map(item => ({ ...item, isRead: true })) : current,
-        );
-        await queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
-        await queryClient.invalidateQueries({ queryKey: ['/api/notifications/count'] });
-        toast({ title: t('notifications.markedAllRead') });
-      } else {
-        throw new Error('Could not mark notifications as read');
-      }
-    } catch {
-      markRead();
+      const res = await apiFetch('/api/notifications/read-all', { method: 'PATCH' });
+      if (!res.ok) throw new Error('Could not mark notifications as read');
+      await queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
+      await queryClient.invalidateQueries({ queryKey: ['/api/notifications/count'] });
+      toast({ title: t('notifications.markedAllRead') });
+    } catch (error) {
+      console.error('Could not mark notifications as read', error);
+      toast({ title: t('notifications.markAllReadError', 'Could not mark notifications as read'), variant: 'destructive' });
+    } finally {
+      setIsMarkingAllRead(false);
     }
   };
 
@@ -68,10 +78,9 @@ export default function Notifications() {
     if (!window.confirm('Dismiss this notification?')) return;
     setDeletingIds(s => new Set([...s, id]));
     try {
-      const res = await fetch(`/api/notifications/${id}`, {
-        method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      // apiFetch: API origin + fresh token. A relative fetch 404'd in
+      // production, where the web app and API are different origins.
+      const res = await apiFetch(`/api/notifications/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Could not delete notification');
       queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
       queryClient.invalidateQueries({ queryKey: ['/api/notifications/count'] });
@@ -116,15 +125,8 @@ export default function Notifications() {
 
   const markNotificationRead = (notif: any) => {
     if (notif.isRead) return;
-    void fetch(apiUrl(`/api/notifications/${notif.id}/read`), {
-      method: 'PATCH',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      credentials: 'include',
-    }).then(res => {
+    void apiFetch(`/api/notifications/${notif.id}/read`, { method: 'PATCH' }).then(res => {
       if (!res.ok) throw new Error('Could not mark notification as read');
-      queryClient.setQueriesData({ queryKey: ['/api/notifications'] }, (current: any[] | undefined) =>
-        Array.isArray(current) ? current.map(item => item.id === notif.id ? { ...item, isRead: true } : item) : current,
-      );
       queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
       queryClient.invalidateQueries({ queryKey: ['/api/notifications/count'] });
     }).catch((error) => {
@@ -135,13 +137,13 @@ export default function Notifications() {
     });
   };
 
-  const allNotifs: any[] = Array.isArray(data) ? data : [];
+  const allNotifs: any[] = data?.pages.flat() ?? [];
   useEffect(() => {
     if (isLoading || !requestedNoticeId) return;
     document.getElementById(`notification-${requestedNoticeId}`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [isLoading, requestedNoticeId, data]);
-  const unreadCount = allNotifs.filter((n: any) => !n.isRead).length;
+  const unreadCount = countData?.unread ?? allNotifs.filter((n: any) => !n.isRead).length;
 
   return (
     <AppLayout>
@@ -152,7 +154,7 @@ export default function Notifications() {
             <Button
               variant="ghost"
               onClick={handleMarkAllRead}
-              disabled={isPending}
+              disabled={isMarkingAllRead}
               className="max-w-full whitespace-normal text-primary hover:text-primary/80 hover:bg-primary/10"
             >
               <CheckCheck className="w-4 h-4 mr-2" /> {t('notifications.markAllRead')}
@@ -168,7 +170,15 @@ export default function Notifications() {
             </div>
           ))}
 
-          {!isLoading && allNotifs.length === 0 && (
+          {!isLoading && isError && (
+            <div className="p-12 text-center text-muted-foreground">
+              <Bell className="w-12 h-12 mx-auto mb-3 opacity-20" />
+              <p>{t('notifications.loadError', 'Could not load your notifications.')}</p>
+              <Button variant="outline" className="mt-4" onClick={() => void refetch()}>{t('common.tryAgain', 'Try again')}</Button>
+            </div>
+          )}
+
+          {!isLoading && !isError && allNotifs.length === 0 && (
             <div className="p-12 text-center text-muted-foreground">
               <Bell className="w-12 h-12 mx-auto mb-3 opacity-20" />
               <p>{t('notifications.allCaughtUp', "You're all caught up!")}</p>
@@ -210,6 +220,11 @@ export default function Notifications() {
                         </Link>
                       : notif.type === 'like' && notif.groupCount > 1
                       ? <Link href={getLink(notif)} onClick={() => markNotificationRead(notif)} className="hover:text-primary hover:underline">{notif.title || `${notif.groupCount} people liked your post`}</Link>
+                      : notif.title && notif.title !== notif.message
+                      ? <Link href={getLink(notif)} onClick={() => markNotificationRead(notif)} className="hover:text-primary hover:underline">
+                          <span className="block font-semibold text-foreground">{notif.title}</span>
+                          <span className="block">{notif.message}</span>
+                        </Link>
                       : <>
                           {notif.actor?.username ? (
                             <Link href={`/u/${encodeURIComponent(notif.actor.username)}`} onClick={() => markNotificationRead(notif)} className="font-bold text-foreground hover:text-primary hover:underline">
@@ -251,6 +266,18 @@ export default function Notifications() {
             </div>
           ))}
         </div>
+
+        {hasNextPage && (
+          <div className="flex justify-center mt-6">
+            <Button
+              variant="outline"
+              onClick={() => void fetchNextPage()}
+              disabled={isFetchingNextPage}
+            >
+              {isFetchingNextPage ? t('common.loading', 'Loading…') : t('common.loadMore', 'Load more')}
+            </Button>
+          </div>
+        )}
       </div>
     </AppLayout>
   );

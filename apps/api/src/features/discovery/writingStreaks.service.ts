@@ -79,6 +79,9 @@ export async function recordWrite(userId: number, postId: number) {
     try {
       const { db: _db } = await import("@workspace/db");
       const { notificationsTable } = await import("@workspace/db/schema");
+      const { getNotificationPrefsForUsers, deliverCreatedNotification } =
+        await import("../notifications/notification.service");
+      const prefs = (await getNotificationPrefsForUsers([userId], "streak_milestone")).get(userId);
       const notification = await _db.transaction(async (tx) => {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"streak_milestone:" + userId + ":" + milestone.days}))`);
         const message = `${milestone.emoji} You've hit a ${milestone.days}-day streak! You've earned the "${milestone.name}" badge.`;
@@ -92,19 +95,23 @@ export async function recordWrite(userId: number, postId: number) {
           ))
           .limit(1);
         if (existingNotification) return null;
+        // Respect in-app preference: no row when the user turned it off.
+        if (!prefs?.inApp) return null;
         const [created] = await tx.insert(notificationsTable).values({
           userId,
-          actorId: userId,
+          actorId: null,
           type: "streak_milestone",
           message,
           category: "growth",
+          url: "/dashboard",
         }).returning();
         return created ?? null;
       });
-      const { getIO } = await import("../../lib/socket");
-      const io = getIO();
-      if (notification) io?.to(`user:${userId}`).emit("notification:new", notification);
-    } catch { /* never block write recording */ }
+      if (notification) await deliverCreatedNotification(notification, null);
+    } catch (err) {
+      const { logger } = await import("../../lib/logger");
+      logger.warn({ err, userId }, "streak_milestone_notification_failed");
+    }
   }
 
   return { currentStreak: nextStreak, longestStreak: nextLongest, totalDaysWritten: totalDays };

@@ -9,7 +9,6 @@ import {
 import { eq, desc, and, inArray, sql, or } from "drizzle-orm";
 import { requireAuth, requireAdmin } from "../../middleware/admin";
 import { z } from "zod";
-import { getIO } from "../../lib/socket";
 import { assertOfficialSystemAccount, OFFICIAL_SYSTEM_ACCOUNT } from "../../lib/officialSystemAccount";
 import * as PostService from "../posts/post.service";
 
@@ -178,7 +177,6 @@ async function sendOfficialNotifications(
   targetAudience: string,
 ): Promise<void> {
   try {
-    const io = getIO();
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
     // Get recent notification counts per user to rate-limit
@@ -239,29 +237,36 @@ async function sendOfficialNotifications(
 
     if (toNotify.length === 0) return;
 
+    // Actor is the official account, not each recipient (recipients were
+    // previously shown as notifying themselves), and the socket event is
+    // "notification:new" like every other notification (the old
+    // "notification" event had no client listener, so no toast/badge).
+    const officialAccountId = await ensureQuillHiveAccount();
+    const { getNotificationPrefsForUsers, deliverCreatedNotification } =
+      await import("../notifications/notification.service");
+    const prefsByUser = await getNotificationPrefsForUsers(toNotify, notifType);
+    const inAppRecipients = toNotify.filter((uid) => prefsByUser.get(uid)?.inApp);
+
     // Batch insert notifications in chunks of 500
     const CHUNK = 500;
-    for (let i = 0; i < toNotify.length; i += CHUNK) {
-      const chunk = toNotify.slice(i, i + CHUNK);
-      await db.insert(notificationsTable).values(
+    for (let i = 0; i < inAppRecipients.length; i += CHUNK) {
+      const chunk = inAppRecipients.slice(i, i + CHUNK);
+      const created = await db.insert(notificationsTable).values(
         chunk.map((uid) => ({
           userId: uid,
-          actorId: uid,
-          type: notifType as "official_announcement",
-          message: [title, body].filter(Boolean).join(": "),
-          postId: postId ?? null,
-          isRead: false,
-        })),
-      );
-
-      // Emit socket events
-      for (const uid of chunk) {
-        io?.to(`user:${uid}`).emit("notification", {
+          actorId: officialAccountId,
           type: notifType,
           title,
-          body,
-          relatedPostId: postId,
-        });
+          message: body || title,
+          postId: postId ?? null,
+          url: postId ? `/post/${postId}` : "/notifications",
+          category: "admin",
+          isRead: false,
+        })),
+      ).returning();
+
+      for (const notification of created) {
+        await deliverCreatedNotification(notification);
       }
     }
   } catch (err) {

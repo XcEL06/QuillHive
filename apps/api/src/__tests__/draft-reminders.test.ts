@@ -10,11 +10,21 @@ const mocks = vi.hoisted(() => {
       where: () => query,
       for: () => query,
       limit: () => Promise.resolve(state.selectResults.shift() ?? []),
+      // Some queries (notification preference lookup) await the builder
+      // directly instead of calling .limit().
+      then: (resolve: (value: unknown) => unknown) => resolve(state.selectResults.shift() ?? []),
     };
     return query;
   });
   db.transaction = vi.fn(async (callback: (tx: typeof db) => Promise<unknown>) => callback(db));
-  db.insert = vi.fn(() => ({ values: vi.fn().mockResolvedValue(undefined) }));
+  db.insert = vi.fn(() => ({
+    values: vi.fn(() => ({
+      returning: vi.fn().mockResolvedValue([{
+        id: 1, userId: 7, actorId: null, type: "draft_reminder",
+        message: "reminder", title: null, url: "/write?draftId=42", postId: 42,
+      }]),
+    })),
+  }));
   return { db, state };
 });
 
@@ -35,7 +45,7 @@ describe("sendDraftReminders", () => {
   });
 
   it("does not create a reminder when a selected draft no longer exists", async () => {
-    mocks.state.selectResults = [[draft], []];
+    mocks.state.selectResults = [[draft], [], []];
 
     await sendDraftReminders();
 
@@ -44,7 +54,7 @@ describe("sendDraftReminders", () => {
   });
 
   it("uses the current draft and skips reminders that already exist", async () => {
-    mocks.state.selectResults = [[draft], [{ ...draft, title: "Updated title" }], [{ id: 10 }]];
+    mocks.state.selectResults = [[draft], [], [{ ...draft, title: "Updated title" }], [{ id: 10 }]];
 
     await sendDraftReminders();
 
@@ -52,7 +62,7 @@ describe("sendDraftReminders", () => {
   });
 
   it("inserts a reminder for a still-eligible draft using its current title", async () => {
-    mocks.state.selectResults = [[draft], [{ ...draft, title: "Current title" }], []];
+    mocks.state.selectResults = [[draft], [], [{ ...draft, title: "Current title" }], []];
 
     await sendDraftReminders();
 

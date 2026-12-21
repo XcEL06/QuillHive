@@ -440,7 +440,10 @@ router.post("/:id/posts", async (req, res) => {
   import("../features/mentions/mentions.routes")
     .then(module => module.processMentions(post.id, cleanContent, viewerId))
     .catch(() => {});
-  if (type === "announcement") {
+  // Only notify once the announcement is actually published; pending
+  // announcements notify from the approval endpoint instead (notifying
+  // here too sent members to a post they could not see, then duplicated).
+  if (type === "announcement" && !needsApproval) {
     const recipients = await db.select({ userId: groupMembersTable.userId })
       .from(groupMembersTable)
       .where(and(eq(groupMembersTable.groupId, groupId), inArray(groupMembersTable.status, ["active", "muted"])));
@@ -790,6 +793,8 @@ router.post("/:id/join", async (req, res) => {
     privacy: groupsTable.privacy,
     type: groupsTable.type,
     minJoinReputation: groupsTable.minJoinReputation,
+    name: groupsTable.name,
+    creatorId: groupsTable.creatorId,
   }).from(groupsTable).where(eq(groupsTable.id, id));
   if (!group) return res.status(404).json({ error: "Group not found" });
   if (group.type === "secret") return res.status(404).json({ error: "Secret groups are invite-only" });
@@ -832,6 +837,22 @@ router.post("/:id/join", async (req, res) => {
           .onConflictDoUpdate({ target: [groupMembersTable.groupId, groupMembersTable.userId], set: { status: "pending", mutedUntil: null } });
       });
       await db.insert(groupActivityLogsTable).values({ groupId: id, actorId: viewerId, action: requiresReputationReview ? "reputation_join_review_requested" : "join_request_created", details: { reviewReason } });
+      // Alert the people who can approve the request; without this, join
+      // requests sat unseen until a moderator happened to check.
+      const moderators = await db.select({ userId: groupMembersTable.userId }).from(groupMembersTable)
+        .where(and(eq(groupMembersTable.groupId, id), inArray(groupMembersTable.role, ["admin", "moderator"]), eq(groupMembersTable.status, "active")));
+      const recipientIds = [...new Set([group.creatorId, ...moderators.map((m) => m.userId)])]
+        .filter((userId) => userId > 0 && userId !== viewerId);
+      const { notify } = await import("../features/notifications/notification.service");
+      await Promise.all(recipientIds.map((userId) => notify({
+        userId,
+        actorId: viewerId,
+        type: "group_invite",
+        title: "New group join request",
+        message: `asked to join ${group.name ?? "your group"}`,
+        url: `/groups/${id}`,
+        groupId: id,
+      })));
       return res.json({ isMember: false, hasPendingJoinRequest: true, reviewReason });
     }
     await db.insert(groupMembersTable).values({ groupId: id, userId: viewerId, role: "member", trustScoreAtJoin: await readTrustScoreAtJoin(viewerId) });

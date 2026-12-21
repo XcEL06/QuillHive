@@ -1,3 +1,5 @@
+import { useI18n } from './i18n';
+
 const WORDS_PER_MINUTE = 220;
 
 export function stripHtml(html: string): string {
@@ -20,5 +22,5 @@ export function readingTimeMinutes(html: string): number {
 export function readingTimeLabel(html: string): string {
   const m = readingTimeMinutes(html);
   if (!m) return "";
-  return `${m} min read`;
+  return useI18n.getState().t('post.minRead', '{{count}} min read', { count: m });
 }

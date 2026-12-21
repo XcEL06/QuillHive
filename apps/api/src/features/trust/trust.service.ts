@@ -8,10 +8,10 @@ import {
   appreciationsTable,
   userTrustScoresTable,
   behaviorEventsTable,
-  notificationsTable,
   usersTable,
 } from "@workspace/db/schema";
 import { eq, and, gte, sql, count } from "drizzle-orm";
+import { logger } from "../../lib/logger";
 
 /**
  * Trust Score (UTI) is earned evidence, not a measure of account age.
@@ -262,15 +262,17 @@ export async function updateUserTrustScore(userId: number) {
           };
           const label = levelLabels[newLevel];
           if (label) {
-            await db.insert(notificationsTable).values({
+            const { notify } = await import("../notifications/notification.service");
+            await notify({
               userId,
-              actorId: userId,
               type: "level_up",
               message: `You've reached ${label}! Your voice is finding its place in the hive.`,
-              isRead: false,
+              url: "/dashboard",
             });
           }
-        } catch { /* non-fatal */ }
+        } catch (err) {
+          logger.warn({ err, userId }, "level_up_notification_failed");
+        }
       })();
     }
 

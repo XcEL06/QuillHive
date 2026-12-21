@@ -15,6 +15,7 @@ import {
 import { eq, and, desc, ilike, or, inArray } from "drizzle-orm";
 import { requireCreatorIncomeEnabled } from "../../middleware/creatorIncome";
 import { mediaUrlSchema } from "../uploads/upload.logic";
+import { notify } from "../notifications/notification.service";
 
 export const serviceListingsRouter = Router();
 export const endorsementsRouter = Router();
@@ -186,13 +187,13 @@ serviceListingsRouter.post("/:id/commission", requireAuth, validateParams(z.obje
     status: "pending",
   }).returning();
   await db.update(serviceListingsTable).set({ inquiryCount: (listing.inquiryCount ?? 0) + 1 }).where(eq(serviceListingsTable.id, listing.id));
-  await db.insert(notificationsTable).values({
+  await notify({
     userId: listing.creatorId,
     actorId: req.currentUser.id,
     type: "commission_request",
     message: `You have a new commission request: "${data.title.slice(0, 60)}"`,
-    category: "opportunity",
-  }).onConflictDoNothing();
+    url: "/workspace",
+  });
   return res.status(201).json(commission);
 });
 
@@ -274,13 +275,13 @@ serviceListingsRouter.patch("/commissions/:id/respond", requireAuth, validatePar
     respondedAt: new Date(),
     updatedAt: new Date(),
   }).where(eq(commissionRequestsTable.id, commission.id)).returning();
-  await db.insert(notificationsTable).values({
+  await notify({
     userId: commission.fromUserId,
     actorId: req.currentUser.id,
     type: "commission_response",
     message: `Your commission request "${commission.title.slice(0, 50)}" was ${status}.`,
-    category: "opportunity",
-  }).onConflictDoNothing();
+    url: "/workspace",
+  });
   return res.json(updated);
 });
 
@@ -311,13 +312,13 @@ endorsementsRouter.post("/users/:username/endorse", requireAuth, validateParams(
     .limit(1);
 
   if (!existing) {
-    await db.insert(notificationsTable).values({
+    await notify({
       userId: target.id,
       actorId: req.currentUser.id,
       type: "skill_endorsement",
-      message: `Someone endorsed your skill: "${skill}"`,
-      category: "growth",
-    }).onConflictDoNothing();
+      message: `endorsed your skill: "${skill}"`,
+      url: "/profile",
+    });
   }
   return res.status(201).json({ success: true });
 });

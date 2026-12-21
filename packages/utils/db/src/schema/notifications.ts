@@ -8,7 +8,10 @@ export const notificationsTable = pgTable("notifications", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull().references(() => usersTable.id),
   type: text("type").notNull(),
-  actorId: integer("actor_id").notNull().references(() => usersTable.id),
+  // Null for system-generated notifications (milestones, boosts, official
+  // system notices, ...). ON DELETE SET NULL so deleting an actor account
+  // does not block on, or cascade-delete, other users' notifications.
+  actorId: integer("actor_id").references(() => usersTable.id, { onDelete: "set null" }),
   postId: integer("post_id"),
   groupId: integer("group_id"),
   url: text("url"),
@@ -23,6 +26,7 @@ export const notificationsTable = pgTable("notifications", {
   idxNotificationsUserId: index("idx_notifications_user_id").on(t.userId),
   idxNotificationsIsRead: index("idx_notifications_is_read").on(t.isRead),
   idxNotificationsCreatedAt: index("idx_notifications_created_at").on(t.createdAt),
+  idxNotificationsUserUnreadCreated: index("idx_notifications_user_unread_created").on(t.userId, t.isRead, t.createdAt),
   idxBirthdayNotificationsUserYear: uniqueIndex("idx_birthday_notifications_user_year")
     .on(t.userId, t.digestGroup)
     .where(sql`${t.type} = 'birthday'`),

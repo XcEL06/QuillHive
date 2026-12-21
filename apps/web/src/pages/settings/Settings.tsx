@@ -103,9 +103,10 @@ export default function Settings() {
   const t = useT();
   const [language, setLanguage] = useState((user as any)?.lang || localStorage.getItem('qh_lang') || currentLang || 'en');
   useEffect(() => {
-    const saved = (user as any)?.lang;
-    if (saved) setLanguage(saved);
-  }, [(user as any)?.lang]);
+    // Keep the selector in step with the account language and with
+    // changes made elsewhere (e.g. the header LanguageSwitcher).
+    setLanguage((user as any)?.lang || currentLang || 'en');
+  }, [(user as any)?.lang, currentLang]);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
@@ -769,7 +770,7 @@ export default function Settings() {
     { id: 'account' as Section, icon: Lock, label: t('settings.account') },
     { id: 'security' as Section, icon: KeyRound, label: t('settings.security', 'Security') },
     { id: 'privacy' as Section, icon: Shield, label: t('settings.privacy') },
-    { id: 'creatorTools' as Section, icon: Briefcase, label: 'Creator tools' },
+    { id: 'creatorTools' as Section, icon: Briefcase, label: t('settings.creatorTools', 'Creator tools') },
     { id: 'experience' as Section, icon: Briefcase, label: t('settings.workExperience') },
     { id: 'education' as Section, icon: GraduationCap, label: t('settings.educationSection') },
     { id: 'notifications' as Section, icon: Bell, label: t('settings.notifications') },
@@ -779,18 +780,18 @@ export default function Settings() {
     { id: 'invites' as Section, icon: User, label: t('settings.inviteFriends') },
     { id: 'warnings' as Section, icon: AlertTriangle, label: t('settings.warnings') },
     { id: 'blocked' as Section, icon: Eye, label: t('settings.blockedUsers') },
-    { id: 'billing' as Section, icon: CreditCard, label: 'Billing & Boosts' },
+    { id: 'billing' as Section, icon: CreditCard, label: t('settings.billingBoosts', 'Billing & Boosts') },
     ...((user as { role?: string } | null)?.role === 'super_admin' ? [{ id: 'apiKeys' as Section, icon: KeyRound, label: t('settings.apiKeys') }] : []),
     { id: 'danger' as Section, icon: Trash2, label: t('settings.deleteAccount'), danger: true },
   ];
   const sectionGroups = [
-    { id: 'account', icon: User, label: 'Account', description: 'Your account is the name people find and the language QuillHive speaks with you.', defaultSection: 'account' as Section },
-    { id: 'privacy', icon: Eye, label: 'Privacy', description: 'Choose what your hive can see and how people can reach you.', defaultSection: 'privacy' as Section },
-    { id: 'security', icon: Shield, label: 'Security', description: 'Keep the keys to your voice in your hands.', defaultSection: 'security' as Section },
-    { id: 'notifications', icon: Bell, label: 'Notifications', description: 'Choose which signals are worth a tap, and where they should land.', defaultSection: 'notifications' as Section },
-    { id: 'sessions', icon: Smartphone, label: 'Sessions', description: 'See where your account is signed in and close doors you no longer use.', defaultSection: 'sessions' as Section },
-    { id: 'creator', icon: Briefcase, label: 'Creator', description: 'Shape how your work is discovered and where it can grow.', defaultSection: 'creatorTools' as Section },
-    { id: 'danger', icon: Trash2, label: 'Danger zone', description: 'Take your data with you or close your QuillHive account.', defaultSection: 'danger' as Section },
+    { id: 'account', icon: User, label: t('settings.account', 'Account'), description: t('settings.groupAccountDesc', 'Your account is the name people find and the language QuillHive speaks with you.'), defaultSection: 'account' as Section },
+    { id: 'privacy', icon: Eye, label: t('settings.groupPrivacy', 'Privacy'), description: t('settings.groupPrivacyDesc', 'Choose what your hive can see and how people can reach you.'), defaultSection: 'privacy' as Section },
+    { id: 'security', icon: Shield, label: t('settings.groupSecurity', 'Security'), description: t('settings.groupSecurityDesc', 'Keep the keys to your voice in your hands.'), defaultSection: 'security' as Section },
+    { id: 'notifications', icon: Bell, label: t('settings.notifications', 'Notifications'), description: t('settings.groupNotificationsDesc', 'Choose which signals are worth a tap, and where they should land.'), defaultSection: 'notifications' as Section },
+    { id: 'sessions', icon: Smartphone, label: t('settings.groupSessions', 'Sessions'), description: t('settings.groupSessionsDesc', 'See where your account is signed in and close doors you no longer use.'), defaultSection: 'sessions' as Section },
+    { id: 'creator', icon: Briefcase, label: t('settings.groupCreator', 'Creator'), description: t('settings.groupCreatorDesc', 'Shape how your work is discovered and where it can grow.'), defaultSection: 'creatorTools' as Section },
+    { id: 'danger', icon: Trash2, label: t('settings.groupDanger', 'Danger zone'), description: t('settings.groupDangerDesc', 'Take your data with you or close your QuillHive account.'), defaultSection: 'danger' as Section },
   ];
   const getGroupId = (section: Section) => {
     if (section === 'privacy' || section === 'security' || section === 'notifications' || section === 'sessions' || section === 'danger') return section;
@@ -1617,15 +1618,13 @@ export default function Settings() {
                   </div>
                   <Button className="rounded-xl" onClick={async () => {
                     try {
-                      const res = await apiFetch('/api/user/language', {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-                        body: JSON.stringify({ lang: language }),
-                      });
-                      const updated = await res.json().catch(() => ({}));
-                      if (!res.ok) throw new Error(updated.error || 'Could not save your language preference.');
-                      await setLang(language);
-                      setUser(updated as any);
+                      // Applies immediately (re-renders keyed UI, sets
+                      // dir/lang + localStorage) and PUTs to
+                      // /api/user/language; rejects if the sync fails so
+                      // the error toast below fires instead of a silent
+                      // local-only change.
+                      await setLang(language, true);
+                      if (user) setUser({ ...user, lang: language } as any);
                       toast({ title: t('settings.languageSaved', 'Language saved'), description: t('settings.languageSavedDesc', 'Your preference is synced and UI updated.') });
                     } catch (error) {
                       toast({ title: error instanceof Error ? error.message : t('settings.errSavingPreferences'), variant: 'destructive' });

@@ -49,3 +49,19 @@ self.addEventListener('push', (event) => {
                 })
         );
 });
+
+self.addEventListener('notificationclick', (event) => {
+      event.notification.close();
+      const targetUrl = new URL(event.notification.data?.url || '/notifications', self.location.origin).href;
+      event.waitUntil(
+            self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+                  for (const client of clients) {
+                        if (new URL(client.url).origin === self.location.origin && 'focus' in client) {
+                              client.navigate(targetUrl);
+                              return client.focus();
+                        }
+                  }
+                  return self.clients.openWindow(targetUrl);
+            })
+      );
+});

@@ -6,6 +6,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { getInitials } from '@/lib/utils';
 import { getStoredToken } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 
 interface SearchUser {
   id: number;
@@ -44,6 +45,7 @@ function useDebounce<T>(value: T, delay: number): T {
 }
 
 export function GlobalSearch() {
+  const t = useT();
   const [, navigate] = useLocation();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResults | null>(null);
@@ -110,7 +112,7 @@ export function GlobalSearch() {
           onChange={e => setQuery(e.target.value)}
           onFocus={() => setFocused(true)}
           onKeyDown={handleKeyDown}
-          placeholder="Search people, posts, topics..."
+          placeholder={t('search.globalPlaceholder', 'Search people, posts, topics...')}
           className="pl-9 pr-4 h-9 rounded-full bg-muted/60 border-transparent focus:border-primary/30 focus:bg-background text-sm transition-all"
         />
         {query && (
@@ -133,7 +135,7 @@ export function GlobalSearch() {
                 onChange={e => setQuery(e.target.value)}
                 onFocus={() => setFocused(true)}
                 onKeyDown={handleKeyDown}
-                placeholder="Search..."
+                placeholder={t('search.shortPlaceholder', 'Search...')}
                 className="pl-9 pr-4 h-9 rounded-full bg-muted/60 text-sm"
               />
             </div>
@@ -160,7 +162,7 @@ export function GlobalSearch() {
             <>
               {results.users.length > 0 && (
                 <div>
-                  <div className="px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b border-border/50">People</div>
+                  <div className="px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b border-border/50">{t('common.people', 'People')}</div>
                   {results.users.map(u => (
                     <button key={u.id} onClick={() => { navigate(`/profile/${u.username}`); setFocused(false); setQuery(''); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-muted/60 transition-colors text-left">
                       <Avatar className="w-8 h-8 shrink-0">
@@ -177,12 +179,12 @@ export function GlobalSearch() {
               )}
               {results.posts.length > 0 && (
                 <div>
-                  <div className="px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b border-border/50 border-t border-t-border/30">Posts</div>
+                  <div className="px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b border-border/50 border-t border-t-border/30">{t('common.posts', 'Posts')}</div>
                   {results.posts.map(p => (
                     <button key={p.id} onClick={() => { navigate(`/post/${p.id}`); setFocused(false); setQuery(''); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-muted/60 transition-colors text-left">
                       <FileText className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
                       <div className="min-w-0">
-                        <p className="text-sm font-medium truncate">{p.title || p.excerpt || 'Untitled'}</p>
+                        <p className="text-sm font-medium truncate">{p.title || p.excerpt || t('common.untitled', 'Untitled')}</p>
                         {p.tags && p.tags.length > 0 && (
                           <div className="flex gap-1 mt-0.5 flex-wrap">
                             {p.tags.slice(0, 3).map(tag => (
@@ -197,13 +199,13 @@ export function GlobalSearch() {
               )}
               {results.topics.length > 0 && (
                 <div>
-                  <div className="px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b border-border/50 border-t border-t-border/30">Topics</div>
+                  <div className="px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b border-border/50 border-t border-t-border/30">{t('common.topics', 'Topics')}</div>
                   {results.topics.map(topic => (
                     <button key={topic.id} onClick={() => { navigate(`/explore?topic=${topic.slug}`); setFocused(false); setQuery(''); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-muted/60 transition-colors text-left">
                       <Hash className="w-4 h-4 text-muted-foreground shrink-0" />
                       <div className="min-w-0 flex items-center gap-2">
                         <p className="text-sm font-medium">{topic.name}</p>
-                        {topic.postCount != null && <span className="text-xs text-muted-foreground">{topic.postCount} posts</span>}
+                        {topic.postCount != null && <span className="text-xs text-muted-foreground">{t('search.postsCount', '{{count}} posts', { count: topic.postCount })}</span>}
                       </div>
                     </button>
                   ))}
@@ -211,7 +213,7 @@ export function GlobalSearch() {
               )}
               <button onClick={goToResults} className="w-full text-left px-3 py-3 text-sm text-primary font-medium hover:bg-muted/60 transition-colors border-t border-border/50 flex items-center gap-2">
                 <Search className="w-3.5 h-3.5" />
-                See all results for "<span className="font-semibold">{query}</span>"
+                {t('search.seeAllResultsFor', 'See all results for "{{query}}"', { query })}
               </button>
             </>
           )}

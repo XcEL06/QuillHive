@@ -2,17 +2,19 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'wouter';
 import { Plus, X, Newspaper, Zap, BarChart3, Film, Megaphone } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 
 const CREATE_OPTIONS = [
-  { href: '/write', icon: Newspaper, label: 'Article', color: 'bg-violet-500', desc: 'Essays, deep dives & proof of work' },
-  { href: '/write?type=spark', icon: Zap, label: 'Spark', color: 'bg-amber-500', desc: 'Quick thought or work update' },
-  { href: '/write?type=poll', icon: BarChart3, label: 'Poll', color: 'bg-blue-500', desc: 'Ask your audience' },
-  { href: '/motion/upload', icon: Film, label: 'Motion', color: 'bg-pink-500', desc: 'Upload a video' },
-  { href: '/ads/new', icon: Megaphone, label: 'Create Ad', color: 'bg-emerald-500', desc: 'Sponsored post in feeds' },
+  { href: '/write', icon: Newspaper, labelKey: 'create.article', label: 'Article', color: 'bg-violet-500', descKey: 'create.articleDesc', desc: 'Essays, deep dives & proof of work' },
+  { href: '/write?type=spark', icon: Zap, labelKey: 'create.spark', label: 'Spark', color: 'bg-amber-500', descKey: 'create.sparkDesc', desc: 'Quick thought or work update' },
+  { href: '/write?type=poll', icon: BarChart3, labelKey: 'create.poll', label: 'Poll', color: 'bg-blue-500', descKey: 'create.pollDesc', desc: 'Ask your audience' },
+  { href: '/motion/upload', icon: Film, labelKey: 'create.motion', label: 'Motion', color: 'bg-pink-500', descKey: 'create.motionDesc', desc: 'Upload a video' },
+  { href: '/ads/new', icon: Megaphone, labelKey: 'nav.createAd', label: 'Create Ad', color: 'bg-emerald-500', descKey: 'create.adDesc', desc: 'Sponsored post in feeds' },
 ];
 
 export function FloatingCreateMenu() {
   const [open, setOpen] = useState(false);
+  const t = useT();
 
   return (
     <div className="md:hidden fixed bottom-[4.5rem] right-4 z-50 flex flex-col items-end gap-2">
@@ -38,8 +40,8 @@ export function FloatingCreateMenu() {
                   <Link href={opt.href} onClick={() => setOpen(false)}>
                     <div className="flex items-center gap-3 bg-card border border-border/60 rounded-2xl px-3.5 py-2.5 shadow-lg hover:shadow-xl transition-all">
                       <div className="flex flex-col items-end min-w-0">
-                        <span className="text-sm font-semibold text-foreground">{opt.label}</span>
-                        <span className="text-[10px] text-muted-foreground">{opt.desc}</span>
+                        <span className="text-sm font-semibold text-foreground">{t(opt.labelKey, opt.label)}</span>
+                        <span className="text-[10px] text-muted-foreground">{t(opt.descKey, opt.desc)}</span>
                       </div>
                       <div className={`w-9 h-9 rounded-xl ${opt.color} flex items-center justify-center shrink-0 shadow-sm`}>
                         <Icon className="w-4 h-4 text-white" />

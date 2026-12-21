@@ -544,7 +544,7 @@ export default function Profile() {
           title: 'This creator limits who can message them',
           description: 'They accept messages only from people they follow. You can follow them here; they may need to follow you before messaging is available.',
           action: !data.user.isFollowing ? (
-            <ToastAction altText="Follow this creator" onClick={() => toggleFollow({ username })}>Follow</ToastAction>
+            <ToastAction altText={t('profile.followCreatorAlt', 'Follow this creator')} onClick={() => toggleFollow({ username })}>{t('profile.follow', 'Follow')}</ToastAction>
           ) : undefined,
         });
         return;
@@ -594,9 +594,9 @@ export default function Profile() {
     return (
       <AppLayout>
         <div className="mx-auto max-w-xl px-4 py-20 text-center">
-          <p className="font-medium text-foreground">This profile is unavailable right now.</p>
-          <p className="mt-2 text-sm text-muted-foreground">Your hive is still here. Try loading this profile again.</p>
-          <Button onClick={() => void refetch()} variant="outline" size="sm" className="mt-5 rounded-lg">Try again</Button>
+          <p className="font-medium text-foreground">{t('profile.unavailable', 'This profile is unavailable right now.')}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{t('profile.unavailableDesc', 'Your hive is still here. Try loading this profile again.')}</p>
+          <Button onClick={() => void refetch()} variant="outline" size="sm" className="mt-5 rounded-lg">{t('common.tryAgain', 'Try again')}</Button>
         </div>
       </AppLayout>
     );
@@ -625,9 +625,9 @@ export default function Profile() {
             onError={() => setCoverImageError(true)}
           />
         ) : coverImageError ? (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-muted to-muted/60 text-muted-foreground" role="img" aria-label="Cover photo placeholder">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-muted to-muted/60 text-muted-foreground" role="img" aria-label={t('profile.coverPlaceholder', 'Cover photo placeholder')}>
             <Camera className="h-8 w-8 opacity-60" />
-            {isMe && <span className="text-sm">Add a cover photo</span>}
+            {isMe && <span className="text-sm">{t('profile.addCover', 'Add a cover photo')}</span>}
           </div>
         ) : (
           <img
@@ -658,7 +658,7 @@ export default function Profile() {
               aria-busy={uploadingCover}
               className="absolute bottom-3 right-3 flex min-h-11 items-center gap-1.5 text-xs font-medium bg-black/65 text-white px-3 py-2 rounded-full hover:bg-black/80 transition-colors"
             >
-              {uploadingCover ? <><Loader2 className="h-4 w-4 animate-spin" /> Uploading cover…</> : <><Camera className="h-4 w-4" /> Change cover</>}
+              {uploadingCover ? <><Loader2 className="h-4 w-4 animate-spin" /> {t('profile.uploadingCover', 'Uploading cover…')}</> : <><Camera className="h-4 w-4" /> {t('profile.changeCover', 'Change cover')}</>}
             </button>
           </>
         )}
@@ -755,11 +755,11 @@ export default function Profile() {
           ) : isMe ? (
             <div className="mb-4 flex max-w-2xl flex-col gap-3 rounded-2xl border border-dashed border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-sm font-semibold text-foreground">Tell people a little about yourself</p>
-                <p className="mt-1 text-sm text-muted-foreground">A short bio helps your voice stand out in the hive.</p>
+                <p className="text-sm font-semibold text-foreground">{t('profile.tellAboutYourself', 'Tell people a little about yourself')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t('profile.bioDesc', 'A short bio helps your voice stand out in the hive.')}</p>
               </div>
               <Link href="/settings">
-                <Button variant="outline" size="sm" className="w-full rounded-xl sm:w-auto">Add a bio</Button>
+                <Button variant="outline" size="sm" className="w-full rounded-xl sm:w-auto">{t('profile.addBio', 'Add a bio')}</Button>
               </Link>
             </div>
           ) : null}
@@ -858,7 +858,7 @@ export default function Profile() {
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0 rounded-lg" aria-label="More profile actions" title="More profile actions">
+              <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0 rounded-lg" aria-label={t('profile.moreActions', 'More profile actions')} title={t('profile.moreActions', 'More profile actions')}>
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -876,8 +876,8 @@ export default function Profile() {
                   {profileCvPremiumOnly ? "Download ATS-friendly CV (Premium)" : "Download ATS-friendly CV"}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onSelect={() => void shareProfile()}><Share2 className="mr-2 h-4 w-4" />Share profile</DropdownMenuItem>
-              {!isMe && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setIsReportOpen(true)} className="text-destructive focus:text-destructive">Report</DropdownMenuItem></>}
+              <DropdownMenuItem onSelect={() => void shareProfile()}><Share2 className="mr-2 h-4 w-4" />{t('profile.shareProfile', 'Share profile')}</DropdownMenuItem>
+              {!isMe && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setIsReportOpen(true)} className="text-destructive focus:text-destructive">{t('profile.report', 'Report')}</DropdownMenuItem></>}
             </DropdownMenuContent>
           </DropdownMenu>
           {!isMe && <ReportDialog targetType="user" targetId={user.id} hideTrigger open={isReportOpen} onOpenChange={setIsReportOpen} />}
@@ -899,8 +899,8 @@ export default function Profile() {
           <TabsContent value="posts" className="space-y-6 focus-visible:outline-none">
             {profileContentError ? (
               <div className="rounded-2xl border border-border/60 bg-card px-5 py-10 text-center">
-                <p className="text-sm text-muted-foreground">Posts could not be loaded. Nothing has been changed.</p>
-                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setProfileContentRetryCount(count => count + 1)}>Try again</Button>
+                <p className="text-sm text-muted-foreground">{t('profile.postsLoadFailed', 'Posts could not be loaded. Nothing has been changed.')}</p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setProfileContentRetryCount(count => count + 1)}>{t('common.tryAgain', 'Try again')}</Button>
               </div>
             ) : profileContentLoading && profileContentPosts.length === 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -910,7 +910,7 @@ export default function Profile() {
               <div className="rounded-2xl border border-dashed border-border bg-muted/20 px-5 py-10 text-center">
                 <p className="font-medium text-foreground">{profileContentHasMore ? 'No posts on this page yet.' : isMe ? 'Your voice starts with a post.' : t('profile.noPostsYet', 'No posts here yet.')}</p>
                 <p className="mt-2 text-sm text-muted-foreground">{profileContentHasMore ? 'There may be older posts in the hive.' : isMe ? 'Put an idea into words and let it find its people.' : 'Check back when this creator shares something new.'}</p>
-                {isMe && !profileContentHasMore && <Link href="/write"><Button className="mt-4 rounded-lg"><Pencil className="mr-2 h-4 w-4" />Write a post</Button></Link>}
+                {isMe && !profileContentHasMore && <Link href="/write"><Button className="mt-4 rounded-lg"><Pencil className="mr-2 h-4 w-4" />{t('profile.writePost', 'Write a post')}</Button></Link>}
               </div>
             ) : (
               <div className="space-y-6">
@@ -923,8 +923,8 @@ export default function Profile() {
           <TabsContent value="sparks" className="space-y-6 focus-visible:outline-none">
             {profileContentError ? (
               <div className="rounded-2xl border border-border/60 bg-card px-5 py-10 text-center">
-                <p className="text-sm text-muted-foreground">Sparks could not be loaded. Nothing has been changed.</p>
-                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setProfileContentRetryCount(count => count + 1)}>Try again</Button>
+                <p className="text-sm text-muted-foreground">{t('profile.sparksLoadFailed', 'Sparks could not be loaded. Nothing has been changed.')}</p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setProfileContentRetryCount(count => count + 1)}>{t('common.tryAgain', 'Try again')}</Button>
               </div>
             ) : profileContentLoading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -934,7 +934,7 @@ export default function Profile() {
               <div className="rounded-2xl border border-dashed border-border bg-muted/20 px-5 py-10 text-center">
                 <p className="font-medium text-foreground">{profileContentHasMore ? 'No Sparks on this page yet.' : isMe ? 'A small spark can start something big.' : 'No Sparks here yet.'}</p>
                 <p className="mt-2 text-sm text-muted-foreground">{profileContentHasMore ? 'There may be older Sparks to discover.' : isMe ? 'Share a quick thought, a work-in-progress, or a bright idea.' : 'Come back when this creator has a thought to share.'}</p>
-                {isMe && !profileContentHasMore && <Link href="/write?type=spark"><Button className="mt-4 rounded-lg"><Sparkles className="mr-2 h-4 w-4" />Share a Spark</Button></Link>}
+                {isMe && !profileContentHasMore && <Link href="/write?type=spark"><Button className="mt-4 rounded-lg"><Sparkles className="mr-2 h-4 w-4" />{t('profile.shareSpark', 'Share a Spark')}</Button></Link>}
               </div>
             ) : (
               <div className="space-y-6">
@@ -978,7 +978,7 @@ export default function Profile() {
           <div className="py-2 space-y-4">
             <p className="text-sm text-muted-foreground">{t('profile.collaborateDesc', 'Describe your collaboration idea.')} {user?.displayName} {t('profile.collaborateDescTail', 'will receive your request and can accept or decline.')}</p>
             <Textarea
-              placeholder={t('profile.collaboratePlaceholder', `Hi ${user?.displayName}, I'd love to collaborate on...`)}
+              placeholder={t('profile.collaboratePlaceholder', "Hi {{name}}, I'd love to collaborate on...", { name: user?.displayName ?? '' })}
               value={collaborateMsg}
               onChange={e => setCollaborateMsg(e.target.value)}
               className="rounded-xl min-h-[120px] resize-none"

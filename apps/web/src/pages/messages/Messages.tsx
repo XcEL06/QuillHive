@@ -392,7 +392,7 @@ export default function Messages() {
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input placeholder={t('messages.searchPlaceholder')} className="pl-9 bg-background rounded-xl border-border/60" />
             </div>
-            <div className="mt-3 flex gap-1" role="tablist" aria-label="Message folder">
+            <div className="mt-3 flex gap-1" role="tablist" aria-label={t('messages.folder', 'Message folder')}>
               {(['inbox', 'requests'] as const).map((folder) => (
                 <button
                   key={folder}
@@ -402,12 +402,12 @@ export default function Messages() {
                   onClick={() => setConversationFolder(folder)}
                   className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${conversationFolder === folder ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                 >
-                  {folder === 'inbox' ? 'Inbox' : <>Requests{messageRequests.length > 0 && <span className="ml-1.5">{messageRequests.length}</span>}</>}
+                  {folder === 'inbox' ? t('messages.inbox', 'Inbox') : <>{t('messages.requests', 'Requests')}{messageRequests.length > 0 && <span className="ml-1.5">{messageRequests.length}</span>}</>}
                 </button>
               ))}
             </div>
             {conversationFolder === 'inbox' && (
-              <div className="mt-2 flex gap-1" role="tablist" aria-label="Conversation filter">
+              <div className="mt-2 flex gap-1" role="tablist" aria-label={t('messages.conversationFilter', 'Conversation filter')}>
                 {(['all', 'unread'] as const).map((filter) => (
                   <button
                     key={filter}
@@ -417,7 +417,7 @@ export default function Messages() {
                     onClick={() => setConversationFilter(filter)}
                     className={`flex-1 rounded-lg px-3 py-1 text-xs font-medium transition-colors ${conversationFilter === filter ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                   >
-                    {filter === 'all' ? 'All' : 'Unread'}
+                    {filter === 'all' ? t('messages.all', 'All') : t('messages.unread', 'Unread')}
                   </button>
                 ))}
               </div>
@@ -427,14 +427,14 @@ export default function Messages() {
           <ScrollArea className="min-h-0 flex-1">
             {conversationFolder === 'requests' ? (
               isRequestsLoading ? (
-                <div className="p-6 text-center text-sm text-muted-foreground">Loading message requests...</div>
+                <div className="p-6 text-center text-sm text-muted-foreground">{t('messages.loadingRequests', 'Loading message requests...')}</div>
               ) : requestsFailed ? (
-                <div className="p-6 text-center text-sm text-destructive">Could not load message requests. Please try again.</div>
+                <div className="p-6 text-center text-sm text-destructive">{t('messages.requestsLoadFailed', 'Could not load message requests. Please try again.')}</div>
               ) : messageRequests.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center px-6 py-16 text-center text-muted-foreground">
                   <MessageCircle className="mb-3 h-8 w-8 opacity-40" />
-                  <p className="text-sm font-medium">No message requests</p>
-                  <p className="mt-1 text-xs">Requests from people you do not follow will appear here.</p>
+                  <p className="text-sm font-medium">{t('messages.noRequests', 'No message requests')}</p>
+                  <p className="mt-1 text-xs">{t('messages.noRequestsDesc', 'Requests from people you do not follow will appear here.')}</p>
                 </div>
               ) : messageRequests.map((request) => (
                 <div key={request.id} className="flex items-center gap-3 border-b border-border/30 p-4">
@@ -452,12 +452,12 @@ export default function Messages() {
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{request.requester.displayName}</p>
-                    <p className="text-xs text-muted-foreground">Message request</p>
-                    {request.contextCard && <Link href={request.contextCard.url} className="text-xs text-primary hover:underline" onClick={(event) => event.stopPropagation()}>About: {request.contextCard.title}</Link>}
+                    <p className="text-xs text-muted-foreground">{t('messages.request', 'Message request')}</p>
+                    {request.contextCard && <Link href={request.contextCard.url} className="text-xs text-primary hover:underline" onClick={(event) => event.stopPropagation()}>{t('messages.about', 'About: {{title}}', { title: request.contextCard.title })}</Link>}
                   </div>
                   <div className="flex shrink-0 gap-2">
-                    <Button size="sm" className="h-8 px-3 text-xs" disabled={respondingRequestId === request.id} onClick={() => void respondToRequest(request.id, 'accept')}>Accept</Button>
-                    <Button size="sm" variant="outline" className="h-8 px-3 text-xs" disabled={respondingRequestId === request.id} onClick={() => void respondToRequest(request.id, 'decline')}>Decline</Button>
+                    <Button size="sm" className="h-8 px-3 text-xs" disabled={respondingRequestId === request.id} onClick={() => void respondToRequest(request.id, 'accept')}>{t('messages.accept', 'Accept')}</Button>
+                    <Button size="sm" variant="outline" className="h-8 px-3 text-xs" disabled={respondingRequestId === request.id} onClick={() => void respondToRequest(request.id, 'decline')}>{t('messages.decline', 'Decline')}</Button>
                   </div>
                 </div>
               ))
@@ -488,7 +488,7 @@ export default function Messages() {
             ) : visibleConversations?.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full py-16 px-6 text-center text-muted-foreground">
                 <MessageCircle className="w-8 h-8 mb-3 opacity-40" />
-                <p className="font-medium text-sm">No unread conversations</p>
+                <p className="font-medium text-sm">{t('messages.noUnread', 'No unread conversations')}</p>
               </div>
             ) : visibleConversations?.map((conv) => {
               const typedConv = conv as { id: number; isGroup?: boolean; groupName?: string; lastMessageContent?: string; lastMessageAt?: string; participants: Array<{ id: number; displayName?: string; avatarUrl?: string | null; username?: string }> };
@@ -542,10 +542,10 @@ export default function Messages() {
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground truncate">
-                      {conv.lastMessage?.content || 'Say hi!'}
+                      {conv.lastMessage?.content || t('messages.sayHi', 'Say hi!')}
                     </p>
                     {(conv as { requestStatus?: string }).requestStatus === 'pending_request' && (
-                      <p className="mt-1 text-[10px] font-medium text-primary">Message request sent</p>
+                      <p className="mt-1 text-[10px] font-medium text-primary">{t('messages.requestSent', 'Message request sent')}</p>
                     )}
                   </div>
                   {conv.unreadCount > 0 && (
@@ -561,7 +561,7 @@ export default function Messages() {
 
         {activeConv?.contextCard && (
           <div className="border-b border-border/50 bg-primary/5 px-6 py-2 text-xs">
-            <span className="text-muted-foreground">Conversation context · </span>
+            <span className="text-muted-foreground">{t('messages.conversationContext', 'Conversation context · ')}</span>
             <Link href={activeConv.contextCard.url} className="font-medium text-primary hover:underline">{activeConv.contextCard.title}</Link>
           </div>
         )}
@@ -574,8 +574,8 @@ export default function Messages() {
               <div className="min-h-16 border-b border-border/50 flex flex-wrap items-center px-3 sm:px-6 py-2 bg-card shrink-0 gap-2 sm:gap-3 shadow-sm z-10">
                 <button
                   type="button"
-                  aria-label="Back to conversations"
-                  title="Back to conversations"
+                  aria-label={t('messages.backToConversations', 'Back to conversations')}
+                  title={t('messages.backToConversations', 'Back to conversations')}
                   className="rounded-full p-2 -ml-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => {
                     setActiveConvId(null);
@@ -629,19 +629,19 @@ export default function Messages() {
                 <div className="flex min-h-full flex-col justify-end gap-3">
                   {!activeConv && (
                     <div className="my-auto text-center text-sm text-muted-foreground">
-                      This conversation is unavailable in your inbox. Check Requests to review a message request.
+                      {t('messages.conversationUnavailable', 'This conversation is unavailable in your inbox. Check Requests to review a message request.')}
                     </div>
                   )}
                   {isMsgsError && activeConv && (
                     <div className="my-auto text-center text-sm text-destructive">
-                      Could not load this conversation. Please try again.
+                      {t('messages.conversationLoadFailed', 'Could not load this conversation. Please try again.')}
                     </div>
                   )}
                   {isMsgsLoading && localMessages.length === 0 && (
                     <div className="text-center text-muted-foreground">{t('messages.loadingMessages')}</div>
                   )}
                   {!isMsgsLoading && localMessages.length === 0 && (
-                    <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><MessageCircle className="w-5 h-5 text-muted-foreground" /></div><p className="text-sm font-medium">No messages yet</p><p className="text-xs text-muted-foreground mt-1">Start the conversation and say hello.</p></div>
+                    <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><MessageCircle className="w-5 h-5 text-muted-foreground" /></div><p className="text-sm font-medium">{t('messages.noMessagesYet', 'No messages yet')}</p><p className="text-xs text-muted-foreground mt-1">{t('messages.startConversation', 'Start the conversation and say hello.')}</p></div>
                   )}
                   {localMessages.map((msg) => {
                     const isMine = msg.senderId === currentUser?.id;
@@ -669,30 +669,30 @@ export default function Messages() {
                         <div className={`rounded-2xl px-3.5 py-2 text-sm shadow-sm sm:px-4 ${isMine ? 'bg-primary text-primary-foreground rounded-tr-sm' : 'bg-muted/60 text-foreground border border-border/50 rounded-tl-sm'}`}>
                           {!isMine && sender?.isOfficialAccount && (
                             <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
-                              <BadgeCheck className="h-3.5 w-3.5" /> Official QuillHive account · @{sender.username}
+                              <BadgeCheck className="h-3.5 w-3.5" /> {t('messages.officialAccount', 'Official QuillHive account')} · @{sender.username}
                             </p>
                           )}
                           <p className="whitespace-pre-wrap break-words">{renderMessageContent(msg.content)}</p>
                           <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] opacity-80">
                             <Timestamp value={msg.createdAt} />
                             {isMine && (
-                              <div className="inline-flex items-center gap-0.5" title={msg.seenAt ? `Seen ${formatPostTimestamp(msg.seenAt)?.title ?? ''}` : msg.deliveredAt ? 'Delivered' : 'Sent'}>
+                              <div className="inline-flex items-center gap-0.5" title={msg.seenAt ? `${t('messages.seen', 'Seen')} ${formatPostTimestamp(msg.seenAt)?.title ?? ''}` : msg.deliveredAt ? t('messages.delivered', 'Delivered') : t('messages.sent', 'Sent')}>
                                 {msg.seenAt ? (
-                                  <CheckCheck className="h-3.5 w-3.5 text-sky-200" aria-label="Seen" />
+                                  <CheckCheck className="h-3.5 w-3.5 text-sky-200" aria-label={t('messages.seen', 'Seen')} />
                                 ) : msg.deliveredAt ? (
-                                  <CheckCheck className="h-3.5 w-3.5 text-primary-foreground/80" aria-label="Delivered" />
+                                  <CheckCheck className="h-3.5 w-3.5 text-primary-foreground/80" aria-label={t('messages.delivered', 'Delivered')} />
                                 ) : (
-                                  <Check className="h-3.5 w-3.5 text-primary-foreground/60" aria-label="Sent" />
+                                  <Check className="h-3.5 w-3.5 text-primary-foreground/60" aria-label={t('messages.sent', 'Sent')} />
                                 )}
                               </div>
                             )}
                           </div>
                           {showSeenLabel && messageSeenAt && (
                             <div className="mt-1 text-[10px] text-primary-foreground/80 text-right">
-                              Seen <Timestamp value={messageSeenAt} />
+                              {t('messages.seen', 'Seen')} <Timestamp value={messageSeenAt} />
                             </div>
                           )}
-                          {!isMine && <ReportDialog targetType="message" targetId={msg.id} label="Report" className="mt-1 h-5 px-1 text-[9px]" />}
+                          {!isMine && <ReportDialog targetType="message" targetId={msg.id} label={t('messages.report', 'Report')} className="mt-1 h-5 px-1 text-[9px]" />}
                         </div>
                       </div>
                     );
