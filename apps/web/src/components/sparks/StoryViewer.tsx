@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { sparkPlaybackSequence } from "./sparksOrdering";
+import { InlineTranslate } from "@/components/post/InlineTranslate";
 
 interface StorySpark {
   id: number;
@@ -408,6 +409,9 @@ export function StoryViewer({
         ) : (
           <p className="text-xl font-medium leading-relaxed text-white">{current.content}</p>
         )}
+        <div data-spark-controls>
+          <InlineTranslate entityType="post" entityId={current.id} text={current.content} className="mt-3 [&>p]:text-white" />
+        </div>
       </div>
 
       <div data-spark-controls className="absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3">
@@ -473,6 +477,7 @@ export function StoryViewer({
                 <div className="min-w-0 flex-1 rounded-xl bg-muted/60 px-3 py-2">
                   {comment.author?.username ? <Link href={`/u/${encodeURIComponent(comment.author.username)}`} className="text-xs font-semibold hover:text-primary hover:underline">{comment.author.displayName || comment.author.username}</Link> : <p className="text-xs font-semibold">{comment.author?.displayName || "Member"}</p>}
                   <p className="whitespace-pre-wrap break-words text-sm">{comment.content}</p>
+                  <InlineTranslate entityType="comment" entityId={comment.id} text={comment.content} className="mt-1" />
                 </div>
               </article>
             ))}

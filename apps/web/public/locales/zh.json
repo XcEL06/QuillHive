@@ -409,7 +409,10 @@
     "perkFeaturedExplore": "在探索中精选",
     "perkHomepageNewsletter": "首页 + 通讯",
     "payAndBoost": "付款并推广",
-    "imageAlt": "帖子图片"
+    "imageAlt": "帖子图片",
+    "translate": "翻译",
+    "showTranslation": "显示译文",
+    "machineTranslatedNote": "机器翻译。使用“显示原文”可恢复原文。"
   },
   "notifications": {
     "title": "通知",
@@ -769,7 +772,11 @@
     "failedToEnableTwoFA": "启用双重验证失败",
     "failedToDisableTwoFA": "禁用双重验证失败",
     "failedToDeleteAccount": "删除账户失败",
-    "failedToAcknowledge": "确认失败"
+    "failedToAcknowledge": "确认失败",
+    "identityLabel": "哪一项最能描述你",
+    "identityPlaceholder": "选择最适合你的",
+    "identityNotSpecified": "未指定",
+    "identityHint": "QuillHive 属于每一个人——创作者、学生、专业人士、爱好者，以及任何有东西想分享的人。这会显示在你的主页上。"
   },
   "common": {
     "loading": "加载中...",
@@ -917,7 +924,10 @@
     "postsLoadFailed": "无法加载帖子。没有任何更改。",
     "sparksLoadFailed": "无法加载 Spark。没有任何更改。",
     "writePost": "写帖子",
-    "shareSpark": "分享 Spark"
+    "shareSpark": "分享 Spark",
+    "creator": "创作者",
+    "hobbyist": "爱好者",
+    "otherIdentity": "其他"
   },
   "topics": {
     "browseTopics": "浏览话题",

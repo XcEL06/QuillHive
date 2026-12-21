@@ -12,11 +12,16 @@ interface AuthedReq extends Request {
 
 export const notificationPrefsRouter = Router();
 
+// Partial on purpose: toggling one channel must not require (or reset)
+// the others. Missing channels keep their saved/default values below.
 const channelSchema = z.object({
-  inApp: z.boolean(),
-  push: z.boolean(),
-  email: z.boolean(),
-});
+  inApp: z.boolean().optional(),
+  push: z.boolean().optional(),
+  email: z.boolean().optional(),
+}).refine(
+  (value) => value.inApp !== undefined || value.push !== undefined || value.email !== undefined,
+  { message: "At least one channel preference is required" },
+);
 
 const updatePrefsSchema = z.record(z.string(), channelSchema);
 
@@ -40,7 +45,14 @@ notificationPrefsRouter.get("/preferences", requireAuth, async (req: Request, re
       .limit(1);
     return res.json({ preferences: mergeNotificationPrefs(user?.notificationPrefs) });
   } catch (error) {
-    if (isMissingPrefsColumn(error)) return res.json({ preferences: DEFAULT_PREFS });
+    if (isMissingPrefsColumn(error)) {
+      // Do not mask a missing column with defaults: Settings would show
+      // choices that can never persist. Surface it so it gets fixed.
+      return res.status(503).json({
+        error: "notification_preferences_unavailable",
+        message: "Notification preferences cannot be loaded until the database schema is updated.",
+      });
+    }
     return next(error);
   }
 });
@@ -56,16 +68,34 @@ notificationPrefsRouter.patch("/preferences", requireAuth, async (req: Request, 
       .from(usersTable)
       .where(eq(usersTable.id, userId))
       .limit(1);
-    const existing = (user?.notificationPrefs ?? {}) as Record<string, { inApp: boolean; push: boolean; email: boolean }>;
+    const existing = (user?.notificationPrefs ?? {}) as Record<string, Partial<{ inApp: boolean; push: boolean; email: boolean }>>;
     // Only persist known notification types; unknown keys would otherwise
-    // accumulate in the JSON column and never take effect.
-    const knownUpdates = Object.fromEntries(
-      Object.entries(parsed.data).filter(([type]) => type in DEFAULT_PREFS),
-    );
-    const updated = { ...existing, ...knownUpdates };
+    // accumulate in the JSON column and never take effect. Merge per
+    // channel so a partial update preserves the other channels' choices
+    // (including saved `false` values).
+    const updated: Record<string, { inApp: boolean; push: boolean; email: boolean }> = {};
+    for (const [type, channels] of Object.entries(existing)) {
+      if (type in DEFAULT_PREFS) {
+        updated[type] = { ...DEFAULT_PREFS[type], ...channels };
+      }
+    }
+    for (const [type, channels] of Object.entries(parsed.data)) {
+      if (!(type in DEFAULT_PREFS)) continue;
+      updated[type] = { ...(updated[type] ?? DEFAULT_PREFS[type]), ...channels };
+    }
 
-    await db.update(usersTable).set({ notificationPrefs: updated, updatedAt: new Date() }).where(eq(usersTable.id, userId));
-    return res.json({ ok: true, preferences: mergeNotificationPrefs(updated), prefs: updated });
+    const written = await db
+      .update(usersTable)
+      .set({ notificationPrefs: updated, updatedAt: new Date() })
+      .where(eq(usersTable.id, userId))
+      .returning({ notificationPrefs: usersTable.notificationPrefs });
+    if (!written[0]) {
+      return res.status(404).json({ error: "user_not_found", message: "Your account could not be found." });
+    }
+    // Respond with what is actually stored, read back from the write, so
+    // the client resyncs to persisted truth rather than its own payload.
+    const persisted = written[0].notificationPrefs;
+    return res.json({ ok: true, preferences: mergeNotificationPrefs(persisted), prefs: persisted });
   } catch (error) {
     if (isMissingPrefsColumn(error)) {
       return res.status(503).json({

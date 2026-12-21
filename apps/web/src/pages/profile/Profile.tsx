@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { identityLabel } from '@/lib/identity';
 import { Timestamp } from '@/lib/postTimestamp';
 import { useRoute, Link, useLocation, useSearch } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
@@ -736,11 +737,7 @@ export default function Profile() {
           <div className="flex items-center gap-2 mb-3 flex-wrap">
             <p className="text-lg text-muted-foreground">@{user.username}</p>
             {user.identityType && (() => {
-              const identityLabels: Record<string, string> = {
-                everyone: t('profile.member', 'Member'), reader: t('profile.reader', 'Reader'), writer: t('profile.writer', 'Writer'), artist: t('profile.artist', 'Artist'),
-                professional: t('profile.professional', 'Professional'), student: t('profile.student', 'Student'), builder: t('profile.builder', 'Builder'), community: t('profile.community', 'Community'),
-              };
-              const label = identityLabels[user.identityType ?? ''];
+              const label = identityLabel(user.identityType, t);
               if (!label) return null;
               return (
                 <Badge variant="outline" className="text-xs rounded-full px-2.5 py-0.5 bg-primary/5 text-primary border-primary/30">

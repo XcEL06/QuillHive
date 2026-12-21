@@ -59,6 +59,7 @@ import { boostRouter } from "../features/boost/boost.routes";
 import { adsRouter } from "../features/ads/ad.routes";
 import { libraryRouter } from "../features/library/library.routes";
 import { notificationPrefsRouter } from "../features/notifications/notificationPrefs.routes";
+import { translateRouter } from "../features/translation/translate.routes";
 import { paymentRouter } from "../features/payments/payment.routes";
 import { serviceListingsRouter, endorsementsRouter } from "../features/creator-economy/serviceListing.routes";
 import { opportunitiesRouter } from "../features/creator-economy/opportunities.routes";
@@ -95,6 +96,8 @@ router.use("/push", pushRouter);
 router.use("/achievements", achievementsRouter);
 router.use("/writing-streaks", writingStreaksRouter);
 router.use("/ai", aiRouter);
+// Inline post/comment translation (any signed-in user; not admin-gated)
+router.use("/translate", translateRouter);
 router.use(appreciationsRouter);
 router.use("/admin", adminRouter);
 router.use("/admin/master", masterAdminRouter);

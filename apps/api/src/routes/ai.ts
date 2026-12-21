@@ -100,7 +100,7 @@ export function logAiConfiguration(): void {
   logger.warn("AI features disabled: ANTHROPIC_API_KEY missing");
 }
 
-async function callAnthropic(system: string, user: string, maxTokens = 1024): Promise<string> {
+export async function callAnthropic(system: string, user: string, maxTokens = 1024): Promise<string> {
   const config = getAnthropicConfig();
   if (!config) throw new Error("AI service not configured");
 

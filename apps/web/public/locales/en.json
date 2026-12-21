@@ -412,7 +412,10 @@
     "perkFeaturedExplore": "Featured in Explore",
     "perkHomepageNewsletter": "Homepage + newsletter",
     "payAndBoost": "Pay & Boost",
-    "imageAlt": "Post image"
+    "imageAlt": "Post image",
+    "translate": "Translate",
+    "showTranslation": "Show translation",
+    "machineTranslatedNote": "Machine-translated. Use \"Show original\" to restore the original."
   },
   "notifications": {
     "title": "Notifications",
@@ -772,7 +775,11 @@
     "groupCreator": "Creator",
     "groupCreatorDesc": "Shape how your work is discovered and where it can grow.",
     "groupDanger": "Danger zone",
-    "groupDangerDesc": "Take your data with you or close your QuillHive account."
+    "groupDangerDesc": "Take your data with you or close your QuillHive account.",
+    "identityLabel": "What best describes you",
+    "identityPlaceholder": "Choose what fits you best",
+    "identityNotSpecified": "Not specified",
+    "identityHint": "QuillHive is for everyone — creators, students, professionals, hobbyists and anyone with something to share. This appears on your profile."
   },
   "common": {
     "somethingWrong": "Something went wrong",
@@ -1035,7 +1042,10 @@
     "postsLoadFailed": "Posts could not be loaded. Nothing has been changed.",
     "sparksLoadFailed": "Sparks could not be loaded. Nothing has been changed.",
     "writePost": "Write a post",
-    "shareSpark": "Share a Spark"
+    "shareSpark": "Share a Spark",
+    "creator": "Creator",
+    "hobbyist": "Hobbyist",
+    "otherIdentity": "Other"
   },
   "write": {
     "title": "New Post",

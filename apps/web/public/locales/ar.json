@@ -409,7 +409,10 @@
     "perkFeaturedExplore": "مميز في الاستكشاف",
     "perkHomepageNewsletter": "الصفحة الرئيسية + النشرة",
     "payAndBoost": "ادفع وعزّز",
-    "imageAlt": "صورة المنشور"
+    "imageAlt": "صورة المنشور",
+    "translate": "ترجمة",
+    "showTranslation": "عرض الترجمة",
+    "machineTranslatedNote": "ترجمة آلية. استخدم «عرض الأصل» لاستعادة النص الأصلي."
   },
   "notifications": {
     "title": "الإشعارات",
@@ -769,7 +772,11 @@
     "failedToEnableTwoFA": "فشل تفعيل المصادقة الثنائية",
     "failedToDisableTwoFA": "فشل تعطيل المصادقة الثنائية",
     "failedToDeleteAccount": "فشل حذف الحساب",
-    "failedToAcknowledge": "فشل التأكيد"
+    "failedToAcknowledge": "فشل التأكيد",
+    "identityLabel": "ما الذي يصفك بشكل أفضل",
+    "identityPlaceholder": "اختر ما يناسبك أكثر",
+    "identityNotSpecified": "غير محدد",
+    "identityHint": "QuillHive للجميع — المبدعون والطلاب والمحترفون والهواة وكل من لديه ما يشاركه. يظهر هذا في ملفك الشخصي."
   },
   "common": {
     "loading": "جارٍ التحميل...",
@@ -917,7 +924,10 @@
     "postsLoadFailed": "تعذر تحميل المنشورات. لم يتغير شيء.",
     "sparksLoadFailed": "تعذر تحميل الشرارات. لم يتغير شيء.",
     "writePost": "كتابة منشور",
-    "shareSpark": "مشاركة شرارة"
+    "shareSpark": "مشاركة شرارة",
+    "creator": "منشئ محتوى",
+    "hobbyist": "هاوٍ",
+    "otherIdentity": "أخرى"
   },
   "topics": {
     "browseTopics": "تصفح المواضيع",

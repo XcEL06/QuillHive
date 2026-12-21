@@ -24,7 +24,7 @@ import { clsx } from 'clsx';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { ReadingProgressBar } from '@/components/post/ReadingProgressBar';
 import { TableOfContents, buildToc } from '@/components/post/TableOfContents';
-import { TranslateButton } from '@/components/post/TranslateButton';
+import { InlineTranslate, InlineTranslateButton, useInlineTranslation } from '@/components/post/InlineTranslate';
 import { ReaderModeToggle } from '@/components/post/ReaderModeToggle';
 import { OriginalityPanel } from '@/components/post/OriginalityPanel';
 import { ShareSheet } from '@/components/post/ShareSheet';
@@ -36,7 +36,6 @@ import { MoreLikeThis } from '@/components/post/MoreLikeThis';
 import { ImageLightbox } from '@/components/post/ImageLightbox';
 import { BackButton } from '@/components/ui/BackButton';
 import { useRecordRead } from '@/hooks/useReadingStreak';
-import { useFeature } from '@/lib/features';
 import { PollComposer, type DraftPoll } from '@/components/post/PollComposer';
 import { LiveReadCounter } from '@/components/post/LiveReadCounter';
 
@@ -276,6 +275,7 @@ function CommentNode({
               <Timestamp value={comment.createdAt} className="text-xs text-muted-foreground" />
             </div>
             <p className="text-sm text-foreground/90 whitespace-pre-wrap">{comment.content}</p>
+            <InlineTranslate entityType="comment" entityId={comment.id} text={comment.content} className="mt-1" />
           </div>
 
           <div className="flex items-center gap-3 mt-1.5 ml-1">
@@ -372,16 +372,16 @@ export default function PostDetail() {
 
   const [commentText, setCommentText] = useState('');
   const [readerMode, setReaderMode] = useState(false);
-  const [translated, setTranslated] = useState<string | null>(null);
   const [showPollDialog, setShowPollDialog] = useState(false);
   const [pollDraft, setPollDraft] = useState<DraftPoll | null>(null);
   const [showLibraryDialog, setShowLibraryDialog] = useState(false);
   const [showBoostModal, setShowBoostModal] = useState(false);
   const [cwAcknowledged, setCwAcknowledged] = useState(false);
   const { user } = useAuthStore();
-  const aiToolsAvailable = useFeature('ai_tools_enabled') && (user?.role === 'admin' || user?.role === 'super_admin');
 
   const { data: post, isLoading: isLoadingPost } = useGetPost(postId);
+  const translation = useInlineTranslation('post', postId, post?.content ?? '');
+  const translated = translation.showTranslated ? translation.translatedText : null;
   const interactionPost = post as (typeof post & {
     commentsEnabled?: boolean;
     likesEnabled?: boolean;
@@ -476,7 +476,6 @@ export default function PostDetail() {
   const isOwner = user?.id === post.author.id;
   const isPollPost = Boolean((post as typeof post & { hasPoll?: boolean }).hasPoll);
   const duplicatePollCopy = isPollPost && samePollText(post.title ?? '', post.content ?? '');
-  const sourceText = post.content?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() ?? '';
   const { html: contentHtml, headings } = buildToc(post.content || '');
   const displayHtml = linkifyHashtags(
     translated
@@ -582,7 +581,7 @@ export default function PostDetail() {
 
             <div className="flex gap-2 items-center flex-wrap justify-end">
               <ReaderModeToggle active={readerMode} onToggle={() => setReaderMode((v) => !v)} />
-              {aiToolsAvailable && <TranslateButton postId={post.id} sourceText={sourceText} onTranslated={setTranslated} />}
+              <InlineTranslateButton translation={translation} />
               {isOwner && (
                 <>
                   {isPollPost ? (
@@ -688,7 +687,7 @@ export default function PostDetail() {
             )}
             {translated && (
               <p className="text-xs text-muted-foreground italic mb-8">
-                Machine-translated. Click "Translate" again to restore the original.
+                {t('post.machineTranslatedNote', 'Machine-translated. Use "Show original" to restore the original.')}
               </p>
             )}
 

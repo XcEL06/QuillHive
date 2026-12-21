@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { identityTypeSchema } from "./identity";
 import * as ProfileController from "./profile.controller";
 import * as Recovery from "./auth-recovery.controller";
 import { preventSpam } from "../../middleware/abuseProtection";
@@ -62,7 +63,7 @@ const profileSchema = z.object({
   showEmail: z.boolean().optional(),
   showWebsite: z.boolean().optional(),
   showLocation: z.boolean().optional(),
-  identityType: z.enum(["everyone","reader","writer","artist","professional","student","builder","community"]).nullable().optional(),
+  identityType: identityTypeSchema.nullable().optional(),
 });
 
 const creatorSchema = z.object({

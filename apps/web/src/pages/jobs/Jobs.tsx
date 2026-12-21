@@ -182,7 +182,7 @@ function AvailableCreatorsBoard() {
 
   const IDENTITY_LABELS: Record<string, string> = {
     writer: 'Writer', artist: 'Artist', builder: 'Builder',
-    professional: 'Professional', student: 'Student', community: 'Community',
+    professional: 'Professional', student: 'Student', community: 'Community', creator: 'Creator', hobbyist: 'Hobbyist', other: 'Other', reader: 'Reader', everyone: 'Member',
   };
 
   return (

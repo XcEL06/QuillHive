@@ -24,6 +24,9 @@ const IDENTITY_LABELS: Record<string, string> = {
   student: "Student",
   builder: "Builder",
   community: "Community",
+  creator: "Creator",
+  hobbyist: "Hobbyist",
+  other: "Other",
 };
 
 interface FeaturedPost {

@@ -22,13 +22,16 @@ const INTERESTS = [
 
 const IDENTITY_TYPES = [
   { id: 'everyone', label: 'Just here', icon: Globe, desc: 'I want to read, learn, and connect' },
+  { id: 'creator', label: 'Creator', icon: Sparkles, desc: 'I create and share things I love' },
   { id: 'reader', label: 'Reader', icon: BookOpen, desc: 'I discover stories and ideas I love' },
   { id: 'writer', label: 'Writer', icon: Feather, desc: 'I share words, essays, or stories' },
   { id: 'artist', label: 'Artist', icon: Palette, desc: 'I share visual art or photography' },
   { id: 'professional', label: 'Professional', icon: Briefcase, desc: 'I share work, expertise, or insight' },
   { id: 'student', label: 'Student / Learner', icon: GraduationCap, desc: 'I am here to learn and grow' },
   { id: 'builder', label: 'Builder / Maker', icon: Code, desc: 'I build things and share what I make' },
-  { id: 'community', label: 'Community member', icon: Heart, desc: 'I want to be part of a kind community' },
+  { id: 'hobbyist', label: 'Hobbyist', icon: Heart, desc: 'I share a hobby or passion project' },
+  { id: 'community', label: 'Community member', icon: Users, desc: 'I want to be part of a kind community' },
+  { id: 'other', label: 'Other', icon: Globe, desc: 'Something else brings me here' },
 ];
 
 const CREATOR_GOALS = [
@@ -99,7 +102,7 @@ export default function Onboarding() {
   const [isLoading, setIsLoading] = useState(false);
   const [activeSkillCategory, setActiveSkillCategory] = useState(0);
 
-  const isCreatorType = ['writer', 'artist', 'professional', 'builder'].includes(identityType);
+  const isCreatorType = ['creator', 'writer', 'artist', 'professional', 'builder', 'hobbyist'].includes(identityType);
 
   const toggleInterest = (interest: string) => {
     setSelectedInterests(prev =>

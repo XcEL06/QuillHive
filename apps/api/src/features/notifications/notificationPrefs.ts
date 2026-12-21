@@ -67,12 +67,23 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefsMap = {
 
 const FALLBACK_PREFS: NotificationChannelPrefs = { inApp: true, push: false, email: false };
 
-function isChannelPrefs(value: unknown): value is NotificationChannelPrefs {
-  if (!value || typeof value !== "object") return false;
+/**
+ * Overlay a saved (possibly partial, e.g. legacy) channel object on the
+ * defaults channel-by-channel. Previously a saved object missing any one
+ * channel was discarded wholesale, so a stored `false` silently reverted
+ * to the default on read-back and at send time.
+ */
+function overlayChannelPrefs(
+  defaults: NotificationChannelPrefs,
+  value: unknown,
+): NotificationChannelPrefs {
+  if (!value || typeof value !== "object") return defaults;
   const prefs = value as Record<string, unknown>;
-  return typeof prefs.inApp === "boolean"
-    && typeof prefs.push === "boolean"
-    && typeof prefs.email === "boolean";
+  return {
+    inApp: typeof prefs.inApp === "boolean" ? prefs.inApp : defaults.inApp,
+    push: typeof prefs.push === "boolean" ? prefs.push : defaults.push,
+    email: typeof prefs.email === "boolean" ? prefs.email : defaults.email,
+  };
 }
 
 /**
@@ -87,8 +98,7 @@ export function resolveNotificationPrefs(
   const savedForType = saved && typeof saved === "object"
     ? (saved as Record<string, unknown>)[type]
     : undefined;
-  if (isChannelPrefs(savedForType)) return savedForType;
-  return DEFAULT_NOTIFICATION_PREFS[type] ?? FALLBACK_PREFS;
+  return overlayChannelPrefs(DEFAULT_NOTIFICATION_PREFS[type] ?? FALLBACK_PREFS, savedForType);
 }
 
 /** Defaults overlaid with the user's saved choices, for the Settings UI. */
@@ -97,7 +107,7 @@ export function mergeNotificationPrefs(saved: unknown): NotificationPrefsMap {
   if (saved && typeof saved === "object") {
     for (const type of Object.keys(merged)) {
       const savedForType = (saved as Record<string, unknown>)[type];
-      if (isChannelPrefs(savedForType)) merged[type] = savedForType;
+      merged[type] = overlayChannelPrefs(merged[type], savedForType);
     }
   }
   return merged;

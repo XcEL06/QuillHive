@@ -47,6 +47,9 @@ const IDENTITY_KEYWORDS: Record<string, string[]> = {
   professional: ["consulting", "business", "marketing", "strategy", "brand", "pr", "comms"],
   student:      ["research", "academic", "education", "intern", "entry-level"],
   community:    ["community", "social", "engagement", "moderator", "growth"],
+  creator: ["content", "creator", "media", "video", "design"],
+  hobbyist: ["hobby", "craft", "community", "creative"],
+  other: [],
 };
 
 function scoreJobForCreator(

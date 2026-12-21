@@ -409,7 +409,10 @@
     "perkFeaturedExplore": "In Entdecken hervorgehoben",
     "perkHomepageNewsletter": "Startseite + Newsletter",
     "payAndBoost": "Zahlen & boosten",
-    "imageAlt": "Beitragsbild"
+    "imageAlt": "Beitragsbild",
+    "translate": "Übersetzen",
+    "showTranslation": "Übersetzung anzeigen",
+    "machineTranslatedNote": "Maschinell übersetzt. Mit „Original anzeigen\" kehrst du zum Original zurück."
   },
   "notifications": {
     "title": "Benachrichtigungen",
@@ -769,7 +772,11 @@
     "failedToEnableTwoFA": "2FA konnte nicht aktiviert werden",
     "failedToDisableTwoFA": "2FA konnte nicht deaktiviert werden",
     "failedToDeleteAccount": "Konto konnte nicht gelöscht werden",
-    "failedToAcknowledge": "Bestätigung fehlgeschlagen"
+    "failedToAcknowledge": "Bestätigung fehlgeschlagen",
+    "identityLabel": "Was beschreibt dich am besten",
+    "identityPlaceholder": "Wähle, was am besten zu dir passt",
+    "identityNotSpecified": "Nicht angegeben",
+    "identityHint": "QuillHive ist für alle — Creator, Studierende, Berufstätige, Hobbyisten und alle, die etwas zu teilen haben. Das erscheint auf deinem Profil."
   },
   "common": {
     "loading": "Laden...",
@@ -917,7 +924,10 @@
     "postsLoadFailed": "Beiträge konnten nicht geladen werden. Nichts wurde geändert.",
     "sparksLoadFailed": "Sparks konnten nicht geladen werden. Nichts wurde geändert.",
     "writePost": "Beitrag schreiben",
-    "shareSpark": "Spark teilen"
+    "shareSpark": "Spark teilen",
+    "creator": "Creator",
+    "hobbyist": "Hobbyist",
+    "otherIdentity": "Andere"
   },
   "topics": {
     "browseTopics": "Themen durchsuchen",

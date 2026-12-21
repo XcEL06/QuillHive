@@ -409,7 +409,10 @@
     "perkFeaturedExplore": "Destaque em Explorar",
     "perkHomepageNewsletter": "Página inicial + newsletter",
     "payAndBoost": "Pagar e impulsionar",
-    "imageAlt": "Imagem da publicação"
+    "imageAlt": "Imagem da publicação",
+    "translate": "Traduzir",
+    "showTranslation": "Mostrar tradução",
+    "machineTranslatedNote": "Tradução automática. Use «Mostrar original» para ver o original."
   },
   "notifications": {
     "title": "Notificações",
@@ -769,7 +772,11 @@
     "failedToEnableTwoFA": "Falha ao ativar o 2FA",
     "failedToDisableTwoFA": "Falha ao desativar o 2FA",
     "failedToDeleteAccount": "Falha ao excluir conta",
-    "failedToAcknowledge": "Falha ao confirmar"
+    "failedToAcknowledge": "Falha ao confirmar",
+    "identityLabel": "O que melhor descreve você",
+    "identityPlaceholder": "Escolha o que combina com você",
+    "identityNotSpecified": "Não especificado",
+    "identityHint": "O QuillHive é para todos — criadores, estudantes, profissionais, entusiastas e qualquer pessoa com algo para compartilhar. Isto aparece no seu perfil."
   },
   "common": {
     "loading": "Carregando...",
@@ -917,7 +924,10 @@
     "postsLoadFailed": "Não foi possível carregar as publicações. Nada foi alterado.",
     "sparksLoadFailed": "Não foi possível carregar os sparks. Nada foi alterado.",
     "writePost": "Escrever uma publicação",
-    "shareSpark": "Compartilhar um Spark"
+    "shareSpark": "Compartilhar um Spark",
+    "creator": "Criador",
+    "hobbyist": "Entusiasta",
+    "otherIdentity": "Outro"
   },
   "topics": {
     "browseTopics": "Navegar por tópicos",

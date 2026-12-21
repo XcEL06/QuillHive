@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Heart, MessageCircle, Share2, Bookmark, Copy, Check, Repeat2, ShieldCheck, AlertTriangle, Languages, HelpCircle, Code2, Clock, Zap, History, Pin, Rocket, Loader2, TrendingUp, BadgeCheck, Eye, Megaphone, Star, Lightbulb, Trophy, Sparkles, Bell, Users, ExternalLink, Quote as QuoteIcon } from 'lucide-react';
+import { Heart, MessageCircle, Share2, Bookmark, Copy, Check, Repeat2, ShieldCheck, AlertTriangle, HelpCircle, Code2, Clock, Zap, History, Pin, Rocket, Loader2, TrendingUp, BadgeCheck, Eye, Megaphone, Star, Lightbulb, Trophy, Sparkles, Bell, Users, ExternalLink, Quote as QuoteIcon } from 'lucide-react';
 import { EditHistoryModal } from './EditHistoryModal';
 import type { TrustTier } from './TrustIndicator';
 import { AttachmentList } from './AttachmentList';
@@ -27,7 +27,7 @@ import { PostOptionsMenu, type PostOptionAction, type PostOptionPost, type PostO
 import { ReportDialog } from '@/components/report/ReportDialog';
 import { ImageLightbox } from './ImageLightbox';
 import { formatPostTimestamp } from '@/lib/postTimestamp';
-import { useFeature } from '@/lib/features';
+import { InlineTranslateButton, useInlineTranslation } from './InlineTranslate';
 
 type CtaButton = { label: string; url: string; style: 'primary' | 'secondary' | 'outline' };
 
@@ -378,7 +378,6 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   const [, setLocation] = useLocation();
   const { user: currentUser } = useAuthStore();
   const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
-  const aiToolsAvailable = useFeature('ai_tools_enabled') && isAdmin;
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -389,10 +388,6 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   const [copied, setCopied] = useState(false);
   const [isReposting, setIsReposting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [translatedContent, setTranslatedContent] = useState<string | null>(null);
-  const [isTranslating, setIsTranslating] = useState(false);
-  const [showTranslated, setShowTranslated] = useState(false);
-  const [translateError, setTranslateError] = useState(false);
   const [showWhyDialog, setShowWhyDialog] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -412,6 +407,8 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   const token = getStoredToken();
   const t = useT();
   const { lang } = useI18n();
+  const translation = useInlineTranslation('post', post.id, post.content || post.excerpt || '');
+  const { translatedText: translatedContent, showTranslated } = translation;
 
   useEffect(() => {
     setPost(initialPost);
@@ -482,39 +479,6 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
     }
   };
 
-  const handleTranslate = async () => {
-    if (showTranslated && translatedContent) {
-      setShowTranslated(false);
-      return;
-    }
-    if (translatedContent) {
-      setShowTranslated(true);
-      return;
-    }
-    const textToTranslate = post.excerpt || post.content || post.title || '';
-    if (!textToTranslate.trim()) return;
-
-    setIsTranslating(true);
-    setTranslateError(false);
-    try {
-      const res = await fetch('/api/ai/translate', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ text: textToTranslate.slice(0, 2000), targetLang: lang }),
-      });
-      if (!res.ok) throw new Error('Failed');
-      const data = await res.json();
-      setTranslatedContent(data.translatedText);
-      setShowTranslated(true);
-    } catch {
-      setTranslateError(true);
-    } finally {
-      setIsTranslating(false);
-    }
-  };
 
   const { mutate: toggleLike, isPending: isLiking } = useLikePost({
     mutation: {
@@ -1080,21 +1044,10 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
 
         <Link href={`/post/${post.id}`} className="block group" onClick={handleAbClickTrack}>
 
-          {aiToolsAvailable && lang !== 'en' && (
-            <button
-              type="button"
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleTranslate(); }}
-              disabled={isTranslating}
-              className="mt-2 mb-3 flex items-center gap-1 text-xs text-primary/70 hover:text-primary transition-colors disabled:opacity-50"
-            >
-              <Languages className="w-3.5 h-3.5" />
-              {isTranslating
-                ? t('post.translating')
-                : showTranslated
-                  ? t('post.showOriginal')
-                  : t('post.viewInYourLanguage')}
-              {translateError && <span className="text-destructive ml-1">({t('common.error')})</span>}
-            </button>
+          {translation.offer && (
+            <div className="mt-2 mb-3">
+              <InlineTranslateButton translation={translation} />
+            </div>
           )}
 
           {post.tags && post.tags.length > 0 && (

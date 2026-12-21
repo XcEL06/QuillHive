@@ -409,7 +409,10 @@
     "perkFeaturedExplore": "探索で注目",
     "perkHomepageNewsletter": "ホームページ + ニュースレター",
     "payAndBoost": "支払ってブースト",
-    "imageAlt": "投稿画像"
+    "imageAlt": "投稿画像",
+    "translate": "翻訳",
+    "showTranslation": "翻訳を表示",
+    "machineTranslatedNote": "機械翻訳です。「原文を表示」で原文に戻れます。"
   },
   "notifications": {
     "title": "通知",
@@ -769,7 +772,11 @@
     "failedToEnableTwoFA": "2FAの有効化に失敗しました",
     "failedToDisableTwoFA": "2FAの無効化に失敗しました",
     "failedToDeleteAccount": "アカウントの削除に失敗しました",
-    "failedToAcknowledge": "確認に失敗しました"
+    "failedToAcknowledge": "確認に失敗しました",
+    "identityLabel": "あなたを最もよく表すもの",
+    "identityPlaceholder": "一番合うものを選んでください",
+    "identityNotSpecified": "指定なし",
+    "identityHint": "QuillHiveはすべての人のための場所です。クリエイター、学生、プロ、趣味で楽しむ人、シェアしたいことがある誰でも歓迎です。これはプロフィールに表示されます。"
   },
   "common": {
     "loading": "読み込み中...",
@@ -917,7 +924,10 @@
     "postsLoadFailed": "投稿を読み込めませんでした。何も変更されていません。",
     "sparksLoadFailed": "Sparkを読み込めませんでした。何も変更されていません。",
     "writePost": "投稿を書く",
-    "shareSpark": "Sparkを共有"
+    "shareSpark": "Sparkを共有",
+    "creator": "クリエイター",
+    "hobbyist": "趣味で参加",
+    "otherIdentity": "その他"
   },
   "topics": {
     "browseTopics": "トピックを見る",

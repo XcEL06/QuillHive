@@ -409,7 +409,10 @@
     "perkFeaturedExplore": "एक्सप्लोर में विशेष",
     "perkHomepageNewsletter": "होमपेज + न्यूज़लेटर",
     "payAndBoost": "भुगतान करें और बूस्ट करें",
-    "imageAlt": "पोस्ट छवि"
+    "imageAlt": "पोस्ट छवि",
+    "translate": "अनुवाद करें",
+    "showTranslation": "अनुवाद दिखाएँ",
+    "machineTranslatedNote": "मशीन-अनुवादित। मूल देखने के लिए «मूल दिखाएँ» का उपयोग करें।"
   },
   "notifications": {
     "title": "सूचनाएँ",
@@ -769,7 +772,11 @@
     "failedToEnableTwoFA": "2FA चालू नहीं हो सका",
     "failedToDisableTwoFA": "2FA बंद नहीं हो सका",
     "failedToDeleteAccount": "खाता हटाया नहीं जा सका",
-    "failedToAcknowledge": "पुष्टि विफल"
+    "failedToAcknowledge": "पुष्टि विफल",
+    "identityLabel": "आपको सबसे अच्छी तरह क्या दर्शाता है",
+    "identityPlaceholder": "वह चुनें जो आप पर सबसे सही बैठे",
+    "identityNotSpecified": "निर्दिष्ट नहीं",
+    "identityHint": "QuillHive सबके लिए है — क्रिएटर, छात्र, पेशेवर, शौकीन और हर वह व्यक्ति जिसके पास साझा करने को कुछ है। यह आपकी प्रोफ़ाइल पर दिखता है।"
   },
   "common": {
     "loading": "लोड हो रहा है...",
@@ -917,7 +924,10 @@
     "postsLoadFailed": "पोस्ट लोड नहीं हो सकीं। कुछ नहीं बदला है।",
     "sparksLoadFailed": "स्पार्क लोड नहीं हो सके। कुछ नहीं बदला है।",
     "writePost": "पोस्ट लिखें",
-    "shareSpark": "स्पार्क साझा करें"
+    "shareSpark": "स्पार्क साझा करें",
+    "creator": "क्रिएटर",
+    "hobbyist": "शौकीन",
+    "otherIdentity": "अन्य"
   },
   "topics": {
     "browseTopics": "विषय ब्राउज़ करें",

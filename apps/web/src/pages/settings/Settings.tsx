@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { apiFetch, apiUrl, getApiErrorMessage, getStoredToken, mediaUrl } from '@/lib/api';
 import { uploadFile } from '@/lib/uploadFile';
 import { useI18n, useT, SUPPORTED_LANGS } from '@/lib/i18n';
+import { IDENTITY_VALUES, identityLabel } from '@/lib/identity';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { SessionsCard } from '@/components/settings/SessionsCard';
 import { BackButton } from '@/components/ui/BackButton';
@@ -628,7 +629,7 @@ export default function Settings() {
       const res = await apiFetch('/api/notifications/preferences', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ [type]: updated }),
+        body: JSON.stringify({ [type]: { [channel]: value } }),
       });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not save notification preferences.'));
       const data = await res.json().catch(() => null) as { preferences?: NotifPrefs } | null;
@@ -920,15 +921,15 @@ export default function Settings() {
                     </div>
                     <div><Label>{t('settings.bio')}</Label><Textarea value={profileForm.bio} onChange={e => setProfileForm(f => ({ ...f, bio: e.target.value }))} className="mt-1.5 rounded-xl resize-none" rows={3} placeholder={t('settings.bioPlaceholder')} /></div>
                     <div>
-                      <Label>Professional identity</Label>
+                      <Label>{t('settings.identityLabel', 'What best describes you')}</Label>
                       <Select value={profileForm.identityType || 'none'} onValueChange={value => setProfileForm(f => ({ ...f, identityType: value === 'none' ? null : value }))}>
-                        <SelectTrigger className="mt-1.5 rounded-xl"><SelectValue placeholder="Choose how you want to be discovered" /></SelectTrigger>
+                        <SelectTrigger className="mt-1.5 rounded-xl"><SelectValue placeholder={t('settings.identityPlaceholder', 'Choose what fits you best')} /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="none">Not specified</SelectItem>
-                          {['reader', 'writer', 'artist', 'professional', 'student', 'builder', 'community'].map((identity) => <SelectItem key={identity} value={identity}>{identity.charAt(0).toUpperCase() + identity.slice(1)}</SelectItem>)}
+                          <SelectItem value="none">{t('settings.identityNotSpecified', 'Not specified')}</SelectItem>
+                          {IDENTITY_VALUES.map((identity) => <SelectItem key={identity} value={identity}>{identityLabel(identity, t)}</SelectItem>)}
                         </SelectContent>
                       </Select>
-                      <p className="mt-1 text-xs text-muted-foreground">This appears on your profile and helps people understand your work.</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{t('settings.identityHint', 'QuillHive is for everyone — creators, students, professionals, hobbyists and anyone with something to share. This appears on your profile.')}</p>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div><Label>{t('settings.locationLabel')}</Label><Input value={profileForm.location} onChange={e => setProfileForm(f => ({ ...f, location: e.target.value }))} className="mt-1.5 rounded-xl" placeholder={t('settings.locationPlaceholder')} /></div>
@@ -1500,40 +1501,38 @@ export default function Settings() {
                         </div>
                         <Switch
                           checked={creatorSettings.emailDigestEnabled}
-                          onCheckedChange={(checked) => setCreatorSettings(s => ({ ...s, emailDigestEnabled: checked }))}
+                          disabled={isSavingCreatorSettings}
+                          onCheckedChange={async (checked) => {
+                            // Save immediately like every other notification
+                            // toggle; previously this only staged local state
+                            // behind a separate Save button, so toggling and
+                            // leaving silently lost the change.
+                            const previous = creatorSettings.emailDigestEnabled;
+                            setCreatorSettings(s => ({ ...s, emailDigestEnabled: checked }));
+                            setIsSavingCreatorSettings(true);
+                            try {
+                              const res = await apiFetch('/api/users/me/settings', {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ emailDigestEnabled: checked }),
+                              });
+                              if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not save notification preferences.'));
+                              const updated = await res.json();
+                              setUser(updated as any);
+                              setCreatorSettings((settings) => ({ ...settings, emailDigestEnabled: updated.emailDigestEnabled ?? checked }));
+                              toast({ title: t('settings.preferencesSaved') });
+                            } catch (error) {
+                              setCreatorSettings(s => ({ ...s, emailDigestEnabled: previous }));
+                              toast({ title: error instanceof Error ? error.message : t('settings.errSavingPreferences'), variant: 'destructive' });
+                            } finally {
+                              setIsSavingCreatorSettings(false);
+                            }
+                          }}
                         />
                       </div>
                     </div>
                   </div>
-                  <Button
-                    className="rounded-xl"
-                    disabled={isSavingCreatorSettings}
-                    onClick={async () => {
-                      setIsSavingCreatorSettings(true);
-                      try {
-                        const res = await apiFetch('/api/users/me/settings', {
-                          method: 'PATCH',
-                          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-                          body: JSON.stringify({ emailDigestEnabled: creatorSettings.emailDigestEnabled }),
-                        });
-                        if (res.ok) {
-                          const updated = await res.json();
-                          setUser(updated as any);
-                          setCreatorSettings((settings) => ({ ...settings, emailDigestEnabled: updated.emailDigestEnabled ?? settings.emailDigestEnabled }));
-                          toast({ title: t('settings.preferencesSaved') });
-                        } else {
-                          toast({ title: t('settings.errSavingPreferences'), variant: 'destructive' });
-                        }
-                      } catch {
-                        toast({ title: t('settings.errSavingPreferences'), variant: 'destructive' });
-                      } finally {
-                        setIsSavingCreatorSettings(false);
-                      }
-                    }}
-                  >
-                    {isSavingCreatorSettings ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-                    {t('settings.savePreferences')}
-                  </Button>
+
                 </div>
               )}
 
