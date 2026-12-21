@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { ChevronLeft, ChevronRight, Eye, Heart, MessageCircle, Send, X } from "lucide-react";
 import { apiRequest, apiUrl, getStoredToken, mediaUrl } from "@/lib/api";
@@ -7,6 +7,7 @@ import { useAuthStore } from "@/store/auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { sparkPlaybackSequence } from "./sparksOrdering";
 
 interface StorySpark {
   id: number;
@@ -32,14 +33,27 @@ interface StoryGroup {
   sparks: StorySpark[];
 }
 
+const SPARK_DURATION_MS = 5000;
+const HOLD_THRESHOLD_MS = 250;
+
 export function StoryViewer({
-  group,
+  groups,
+  startIndex = 0,
   onClose,
+  onGroupFullyWatched,
 }: {
-  group: StoryGroup;
+  /** The ordered Sparks line; playback auto-advances through every user. */
+  groups: StoryGroup[];
+  startIndex?: number;
   onClose: () => void;
+  /** Fired once per author when their last Spark finishes/is skipped past. */
+  onGroupFullyWatched?: (authorId: number) => void;
 }) {
+  const sequence = useMemo(() => sparkPlaybackSequence(groups, startIndex), [groups, startIndex]);
+  const [groupIndex, setGroupIndex] = useState(0);
+  const group = sequence[groupIndex] ?? sequence[0];
   const [index, setIndex] = useState(0);
+  const [holding, setHolding] = useState(false);
   const [progress, setProgress] = useState(0);
   const [viewCount, setViewCount] = useState(0);
   const [likesCount, setLikesCount] = useState(0);
@@ -52,6 +66,11 @@ export function StoryViewer({
   const [submittingComment, setSubmittingComment] = useState(false);
   const [liking, setLiking] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const elapsedRef = useRef(0);
+  const pressStartedAtRef = useRef<number | null>(null);
+  const suppressClickUntilRef = useRef(0);
+  const watchedNotifiedRef = useRef<Set<number>>(new Set());
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const { user } = useAuthStore();
   const { toast } = useToast();
   const current = group.sparks[index];
@@ -66,6 +85,42 @@ export function StoryViewer({
     setCommentText("");
     setCommentsError(false);
   }, [current?.id]);
+
+
+  const notifyFullyWatched = useCallback((authorId: number) => {
+    if (watchedNotifiedRef.current.has(authorId)) return;
+    watchedNotifiedRef.current.add(authorId);
+    onGroupFullyWatched?.(authorId);
+  }, [onGroupFullyWatched]);
+
+  const goNext = useCallback(() => {
+    if (!group) return;
+    if (index < group.sparks.length - 1) {
+      setIndex(index + 1);
+      return;
+    }
+    // Last Spark of this user: mark watched and auto-advance to next user.
+    notifyFullyWatched(group.authorId);
+    if (groupIndex < sequence.length - 1) {
+      setGroupIndex(groupIndex + 1);
+      setIndex(0);
+    } else {
+      onClose();
+    }
+  }, [group, groupIndex, index, notifyFullyWatched, onClose, sequence.length]);
+
+  const goPrevious = useCallback(() => {
+    if (index > 0) {
+      setIndex(index - 1);
+    } else if (groupIndex > 0) {
+      const previousGroup = sequence[groupIndex - 1];
+      setGroupIndex(groupIndex - 1);
+      setIndex(Math.max(0, (previousGroup?.sparks.length ?? 1) - 1));
+    }
+  }, [groupIndex, index, sequence]);
+
+  const goNextRef = useRef(goNext);
+  goNextRef.current = goNext;
 
   useEffect(() => {
     if (!current) return;
@@ -94,51 +149,89 @@ export function StoryViewer({
     };
   }, [current, isOwner]);
 
+  // Reset progress only when the Spark itself changes, so pausing
+  // (hold or open comments) resumes from the remaining progress.
+  useEffect(() => {
+    elapsedRef.current = 0;
+    setProgress(0);
+  }, [current?.id]);
+
+  const paused = holding || threadOpen;
+
   useEffect(() => {
     if (!current) {
       onClose();
       return;
     }
-    setProgress(0);
-    if (threadOpen) return;
-
-    const duration = 5000;
+    if (paused) return;
     const stepMs = 50;
-    let elapsed = 0;
     timerRef.current = setInterval(() => {
-      elapsed += stepMs;
-      setProgress(Math.min(100, (elapsed / duration) * 100));
-      if (elapsed >= duration) {
+      elapsedRef.current += stepMs;
+      setProgress(Math.min(100, (elapsedRef.current / SPARK_DURATION_MS) * 100));
+      if (elapsedRef.current >= SPARK_DURATION_MS) {
         if (timerRef.current) clearInterval(timerRef.current);
-        if (index < group.sparks.length - 1) {
-          setIndex((currentIndex) => currentIndex + 1);
-        } else {
-          onClose();
-        }
+        goNextRef.current();
       }
     }, stepMs);
-
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [current, group.sparks.length, index, onClose, threadOpen]);
+  }, [current, onClose, paused]);
+
+  // Pause/resume video media together with the progress timer.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (paused) video.pause();
+    else void video.play().catch(() => { /* Autoplay may be blocked; progress still advances. */ });
+  }, [paused, current?.id]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return;
       if (event.key === "Escape") onClose();
-      if (event.key === "ArrowLeft" && index > 0) setIndex((currentIndex) => currentIndex - 1);
-      if (event.key === "ArrowRight") {
-        if (index < group.sparks.length - 1) setIndex((currentIndex) => currentIndex + 1);
-        else onClose();
+      if (event.key === "ArrowLeft") goPrevious();
+      if (event.key === "ArrowRight") goNext();
+      if (event.key === " " && !event.repeat) {
+        event.preventDefault();
+        setHolding(true);
       }
     };
-
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.key === " ") setHolding(false);
+    };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [group.sparks.length, index, onClose]);
+    window.addEventListener("keyup", handleKeyUp);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+    };
+  }, [goNext, goPrevious, onClose]);
 
   if (!current) return null;
+
+
+  // Hold-to-pause (WhatsApp Status / Instagram Stories style): pressing and
+  // holding anywhere on the Spark pauses progress and media; releasing
+  // resumes. A quick tap still navigates; a hold suppresses the tap click
+  // that fires on release. Interactive controls opt out via
+  // data-spark-controls so like/comment/close never stick paused.
+  const handlePointerDown = (event: React.PointerEvent) => {
+    if ((event.target as HTMLElement).closest("[data-spark-controls], textarea, input, a")) return;
+    pressStartedAtRef.current = Date.now();
+    setHolding(true);
+  };
+  const endPress = () => {
+    if (pressStartedAtRef.current !== null && Date.now() - pressStartedAtRef.current >= HOLD_THRESHOLD_MS) {
+      suppressClickUntilRef.current = Date.now() + 350;
+    }
+    pressStartedAtRef.current = null;
+    setHolding(false);
+  };
+  const tapGuard = (action: () => void) => () => {
+    if (Date.now() < suppressClickUntilRef.current) return;
+    action();
+  };
 
   const toggleLike = async () => {
     if (!user) {
@@ -221,6 +314,11 @@ export function StoryViewer({
       role="dialog"
       aria-modal="true"
       aria-label={`Stories from ${group.authorDisplayName}`}
+      onPointerDown={handlePointerDown}
+      onPointerUp={endPress}
+      onPointerCancel={endPress}
+      onPointerLeave={endPress}
+      onContextMenu={(event) => event.preventDefault()}
     >
       <div className="absolute left-3 right-3 top-3 z-10 flex gap-1">
         {group.sparks.map((spark, sparkIndex) => (
@@ -238,6 +336,7 @@ export function StoryViewer({
       <button
         type="button"
         onClick={onClose}
+        data-spark-controls
         className="absolute right-4 top-8 z-10 text-white"
         aria-label="Close story viewer"
       >
@@ -266,34 +365,52 @@ export function StoryViewer({
 
       <button
         type="button"
-        onClick={() => index > 0 && setIndex((currentIndex) => currentIndex - 1)}
+        onClick={tapGuard(goPrevious)}
         className="absolute bottom-0 left-0 top-0 flex w-1/3 items-center justify-start pl-2"
         aria-label="Previous story"
       >
-        {index > 0 && <ChevronLeft className="h-6 w-6 text-white/50" />}
+        {(index > 0 || groupIndex > 0) && <ChevronLeft className="h-6 w-6 text-white/50" />}
       </button>
       <button
         type="button"
-        onClick={() => (index < group.sparks.length - 1 ? setIndex((currentIndex) => currentIndex + 1) : onClose())}
+        onClick={tapGuard(goNext)}
         className="absolute bottom-0 right-0 top-0 flex w-1/3 items-center justify-end pr-2"
         aria-label="Next story"
       >
         <ChevronRight className="h-6 w-6 text-white/50" />
       </button>
 
-      <div className="w-full max-w-md px-8 text-center">
-        {current.mediaUrl ? (
+      {holding && (
+        <span className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-black/50 px-3 py-1 text-xs text-white" aria-live="polite">
+          Paused
+        </span>
+      )}
+
+      <div className="pointer-events-none w-full max-w-md px-8 text-center">
+        {current.mediaUrl && /\.(mp4|webm|mov)(\?|$)/i.test(current.mediaUrl) ? (
+          <video
+            ref={videoRef}
+            src={mediaUrl(current.mediaUrl)}
+            className="max-h-[70vh] w-full rounded-lg object-contain"
+            autoPlay
+            muted
+            playsInline
+            loop
+            aria-label={current.content || "Spark video"}
+          />
+        ) : current.mediaUrl ? (
           <img
             src={mediaUrl(current.mediaUrl)}
             alt={current.content || "Spark media"}
-            className="max-h-[70vh] w-full rounded-lg object-contain"
+            className="max-h-[70vh] w-full select-none rounded-lg object-contain"
+            draggable={false}
           />
         ) : (
           <p className="text-xl font-medium leading-relaxed text-white">{current.content}</p>
         )}
       </div>
 
-      <div className="absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3">
+      <div data-spark-controls className="absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3">
         <Button
           type="button"
           variant="secondary"
@@ -322,6 +439,7 @@ export function StoryViewer({
       {threadOpen && (
         <section
           className="absolute inset-x-0 bottom-0 z-30 mx-auto flex max-h-[58vh] w-full max-w-md flex-col rounded-t-2xl border border-white/15 bg-background text-foreground shadow-2xl"
+          data-spark-controls
           aria-label="Spark comments"
           onClick={(event) => event.stopPropagation()}
         >

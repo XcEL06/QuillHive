@@ -52,6 +52,7 @@ const Collections = lazy(() => import("@/pages/collections/Collections"));
 const Series = lazy(() => import("@/pages/series/Series"));
 const IncomePage = lazy(() => import("@/pages/income/IncomePage"));
 const PromotionsPage = lazy(() => import("@/pages/promotions/PromotionsPage"));
+const CreateAdPage = lazy(() => import("@/pages/ads/CreateAd"));
 const InvitePage = lazy(() => import("@/pages/invite/InvitePage"));
 const Portfolio = lazy(() => import("@/pages/portfolio/Portfolio"));
 const Inbox = lazy(() => import("@/pages/collaboration/Inbox"));
@@ -401,6 +402,12 @@ function Router() {
       </Route>
       <Route path="/promotions">
         <AuthGuard><PromotionsPage /></AuthGuard>
+      </Route>
+      <Route path="/ads">
+        <AuthGuard><CreateAdPage /></AuthGuard>
+      </Route>
+      <Route path="/ads/new">
+        <AuthGuard><CreateAdPage /></AuthGuard>
       </Route>
       <Route path="/carousel">
         {user?.role === 'admin' || user?.role === 'super_admin'

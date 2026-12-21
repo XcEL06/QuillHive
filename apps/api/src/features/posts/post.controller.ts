@@ -418,8 +418,22 @@ export const listRecentSparks = async (req: Request, res: Response) => {
     stories.set(row.authorId, story);
   }
 
+  // Sparks line order: users with unviewed Sparks first, most recent Spark
+  // first within each group; fully watched users go to the back. Viewed
+  // state is persisted in posts.viewed_by (see viewSpark), so this order
+  // survives reloads. The viewer's own Sparks count as unviewed (authors
+  // are never added to viewed_by), so they sit in the front group ordered
+  // by recency like everyone else.
+  const latestSparkAt = (story: { sparks: Array<{ createdAt: Date }> }) =>
+    story.sparks.reduce((latest, spark) => Math.max(latest, spark.createdAt.getTime()), 0);
+  const orderedStories = [...stories.values()].sort((a, b) => {
+    const watchedDelta = Number(!a.hasUnviewed) - Number(!b.hasUnviewed);
+    if (watchedDelta !== 0) return watchedDelta;
+    return latestSparkAt(b) - latestSparkAt(a);
+  });
+
   return res.json({
-    stories: [...stories.values()].map(story => ({
+    stories: orderedStories.map(story => ({
       ...story,
       sparks: [...story.sparks].reverse(),
     })),

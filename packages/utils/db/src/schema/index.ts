@@ -48,3 +48,4 @@ export * from "./profileViews";
 export * from "./mutedUsers";
 export * from "./spamReview";
 export * from "./coinLedger";
+export * from "./adCampaigns";

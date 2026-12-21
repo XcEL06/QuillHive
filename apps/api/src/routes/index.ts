@@ -56,6 +56,7 @@ import { privacyRouter } from "../features/profiles/privacy.routes";
 import { originalityRouter } from "../features/safety/originality.routes";
 import { challengesRouter } from "../features/challenges/challenges.routes";
 import { boostRouter } from "../features/boost/boost.routes";
+import { adsRouter } from "../features/ads/ad.routes";
 import { libraryRouter } from "../features/library/library.routes";
 import { notificationPrefsRouter } from "../features/notifications/notificationPrefs.routes";
 import { paymentRouter } from "../features/payments/payment.routes";
@@ -171,6 +172,9 @@ router.use("/challenges", challengesRouter);
 
 // Post boost requests
 router.use("/boost", boostRouter);
+
+// Paid Create Ad campaigns (sponsored posts, separate from Boost)
+router.use("/ads", adsRouter);
 
 // Creator economy: service listings, commissions, skill endorsements, availability
 router.use("/services", serviceListingsRouter);

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Timestamp } from '@/lib/postTimestamp';
-import { Zap, TrendingUp, Eye, MousePointerClick, Clock, CheckCircle2, XCircle, Plus, BarChart3 } from "lucide-react";
+import { Zap, TrendingUp, Eye, MousePointerClick, Clock, CheckCircle2, XCircle, Plus, BarChart3, Megaphone } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
@@ -238,6 +238,13 @@ export default function PromotionsPage() {
               </button>
             ))}
           </div>
+          <a
+            href="/ads/new"
+            className="flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-4 py-2 rounded-xl transition-colors text-sm"
+          >
+            <Megaphone className="w-4 h-4" />
+            Create Ad
+          </a>
           <button
             onClick={handleBoostPickerOpen}
             className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-black font-bold px-4 py-2 rounded-xl transition-colors text-sm"

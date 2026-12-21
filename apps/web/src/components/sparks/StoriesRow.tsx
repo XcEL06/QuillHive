@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { Plus } from "lucide-react";
 import { apiUrl, getStoredToken } from "@/lib/api";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { sortSparkGroups } from "./sparksOrdering";
 
 interface StoryGroup {
   authorId: number;
@@ -13,7 +14,15 @@ interface StoryGroup {
   hasUnviewed: boolean;
 }
 
-export function StoriesRow({ onOpenViewer }: { onOpenViewer: (group: StoryGroup) => void }) {
+export function StoriesRow({
+  onOpenViewer,
+  watchedAuthorIds,
+}: {
+  /** Receives the tapped group plus the full ordered line for auto-advance. */
+  onOpenViewer: (group: StoryGroup, orderedGroups: StoryGroup[]) => void;
+  /** Authors fully watched this session; moved to the end immediately. */
+  watchedAuthorIds?: ReadonlySet<number>;
+}) {
   const [groups, setGroups] = useState<StoryGroup[]>([]);
   const [, navigate] = useLocation();
 
@@ -41,6 +50,8 @@ export function StoriesRow({ onOpenViewer }: { onOpenViewer: (group: StoryGroup)
     };
   }, []);
 
+  const orderedGroups = sortSparkGroups(groups, watchedAuthorIds);
+
   return (
     <div className="flex gap-3 overflow-x-auto px-1 pb-3 scrollbar-hide" aria-label="Stories">
       <button
@@ -55,17 +66,17 @@ export function StoriesRow({ onOpenViewer }: { onOpenViewer: (group: StoryGroup)
         <span className="text-[11px] text-muted-foreground">Add</span>
       </button>
 
-      {groups.map((group) => (
+      {orderedGroups.map((group) => (
         <button
           type="button"
           key={group.authorId}
-          onClick={() => onOpenViewer(group)}
+          onClick={() => onOpenViewer(group, orderedGroups)}
           className="flex shrink-0 flex-col items-center gap-1"
           aria-label={`View stories from ${group.authorDisplayName}`}
         >
           <div
             className={`h-14 w-14 rounded-full p-[2px] ${
-              group.hasUnviewed
+              group.hasUnviewed && !watchedAuthorIds?.has(group.authorId)
                 ? "bg-gradient-to-tr from-violet-700 via-primary to-amber-400"
                 : "bg-muted"
             }`}

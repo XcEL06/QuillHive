@@ -77,3 +77,42 @@ export function constructStripeEvent(rawBody: Buffer | string, signature: string
   if (!webhookSecret) throw new Error("stripe_not_configured");
   return getStripeClient().webhooks.constructEvent(rawBody, signature, webhookSecret);
 }
+
+/** Stripe Checkout for a Create Ad campaign (separate from Boost records). */
+export async function createAdCheckoutSession(opts: {
+  amountUsd: number;
+  adCampaignId: number;
+  userId: number;
+  headline: string;
+  durationDays: number;
+  customerEmail: string;
+  successUrl: string;
+  cancelUrl: string;
+}): Promise<Stripe.Checkout.Session> {
+  if (!isStripeConfigured()) throw new Error("stripe_not_configured");
+  const metadata = {
+    adCampaignId: String(opts.adCampaignId),
+    userId: String(opts.userId),
+    kind: "ad_campaign",
+  };
+  return getStripeClient().checkout.sessions.create({
+    mode: "payment",
+    customer_email: opts.customerEmail,
+    client_reference_id: `qh-ad-${opts.adCampaignId}`,
+    line_items: [{
+      quantity: 1,
+      price_data: {
+        currency: "usd",
+        unit_amount: Math.round(opts.amountUsd * 100),
+        product_data: {
+          name: `QuillHive Ad: ${opts.headline.slice(0, 80)}`,
+          description: `${opts.durationDays} day sponsored post campaign on QuillHive`,
+        },
+      },
+    }],
+    metadata,
+    payment_intent_data: { metadata },
+    success_url: opts.successUrl,
+    cancel_url: opts.cancelUrl,
+  });
+}

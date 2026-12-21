@@ -6,7 +6,7 @@ import {
   Compass, PenLine, MessageCircle, User as UserIcon,
   Bell, Moon, Sun, LogOut, Briefcase, Film, Settings, ShieldCheck,
   BarChart3, BookOpen, Users, Users2, Handshake,
-  Bookmark, FileText, Star, Sparkles, Link2, LifeBuoy, Archive,
+  Bookmark, FileText, Star, Sparkles, Megaphone, Link2, LifeBuoy, Archive,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
 import { useTheme } from "@/hooks/use-theme";
@@ -323,6 +323,11 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                   <DropdownMenuItem asChild>
                     <Link href="/promotions" className="cursor-pointer w-full flex items-center gap-2">
                       <Sparkles className="w-4 h-4" /> Promotions
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/ads/new" className="cursor-pointer w-full flex items-center gap-2">
+                      <Megaphone className="w-4 h-4" /> Create Ad
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>

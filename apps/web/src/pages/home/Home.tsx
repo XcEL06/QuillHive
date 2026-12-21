@@ -21,6 +21,7 @@ import { StreakChip } from '@/components/profile/StreakWidget';
 import { StoriesRow } from '@/components/sparks/StoriesRow';
 import { StoryViewer } from '@/components/sparks/StoryViewer';
 import { AdSlot, isAdSenseConfigured } from '@/components/ads/AdSlot';
+import { SponsoredAdCard, type SponsoredAd } from '@/components/ads/SponsoredAdCard';
 import { getFeedAdPlacementPostIds } from '@/components/ads/feedAdPlacements';
 import { useFeature } from '@/lib/features';
 
@@ -507,7 +508,9 @@ function AuthenticatedHome() {
   const [feedPosts, setFeedPosts] = useState<import('@workspace/api-client-react').Post[] | null>(null);
   const [feedLoading, setFeedLoading] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
-  const [activeStoryGroup, setActiveStoryGroup] = useState<any>(null);
+  const [storyViewer, setStoryViewer] = useState<{ groups: any[]; startIndex: number } | null>(null);
+  const [watchedSparkAuthorIds, setWatchedSparkAuthorIds] = useState<ReadonlySet<number>>(new Set());
+  const [sponsoredAds, setSponsoredAds] = useState<SponsoredAd[]>([]);
   const [latestSeenTimestamp, setLatestSeenTimestamp] = useState<string | null>(null);
   const [newPostsAvailable, setNewPostsAvailable] = useState(0);
 
@@ -556,6 +559,16 @@ function AuthenticatedHome() {
   useEffect(() => {
     if (feedSource === 'explore') fetchAlgorithmicFeed('algorithmic');
   }, [feedSource, token]);
+
+  useEffect(() => {
+    if (!user) { setSponsoredAds([]); return; }
+    let active = true;
+    apiFetch('/api/ads/feed')
+      .then(async (res) => (res.ok ? res.json() as Promise<{ ads?: SponsoredAd[] }> : { ads: [] }))
+      .then((data) => { if (active) setSponsoredAds(data.ads ?? []); })
+      .catch(() => { if (active) setSponsoredAds([]); });
+    return () => { active = false; };
+  }, [user, feedSource]);
 
   useEffect(() => {
     const removeDeletedPost = (event: Event) => {
@@ -646,7 +659,13 @@ function AuthenticatedHome() {
 
         {(feedSource === 'explore' || feedSource === 'following') && (
           <div className="sticky top-16 z-50 -mx-4 md:-mx-6 border-b border-border/50 bg-background/95 px-4 md:px-6 backdrop-blur">
-            <StoriesRow onOpenViewer={setActiveStoryGroup} />
+            <StoriesRow
+              watchedAuthorIds={watchedSparkAuthorIds}
+              onOpenViewer={(group, orderedGroups) => setStoryViewer({
+                groups: orderedGroups,
+                startIndex: Math.max(0, orderedGroups.findIndex((g) => g.authorId === group.authorId)),
+              })}
+            />
           </div>
         )}
 
@@ -707,14 +726,20 @@ function AuthenticatedHome() {
             </div>
           )}
 
-          {displayPosts.map((post) => (
-            <Fragment key={post.id}>
-              <PostCard post={post} feedStyle />
-              {adPlacementPostIds.has(post.id) && (
-                <AdSlot key={`home-explore-${post.id}`} placementId={`home-explore-${post.id}`} />
-              )}
-            </Fragment>
-          ))}
+          {displayPosts.map((post, postIndex) => {
+            const sponsoredAd = postIndex >= 2 && (postIndex - 2) % 6 === 0
+              ? sponsoredAds[(postIndex - 2) / 6]
+              : undefined;
+            return (
+              <Fragment key={post.id}>
+                <PostCard post={post} feedStyle />
+                {sponsoredAd && <SponsoredAdCard ad={sponsoredAd} />}
+                {adPlacementPostIds.has(post.id) && (
+                  <AdSlot key={`home-explore-${post.id}`} placementId={`home-explore-${post.id}`} />
+                )}
+              </Fragment>
+            );
+          })}
         </div>
         </div>
 
@@ -733,8 +758,18 @@ function AuthenticatedHome() {
       </div>
       </div>
     </AppLayout>
-    {activeStoryGroup && (
-      <StoryViewer group={activeStoryGroup} onClose={() => setActiveStoryGroup(null)} />
+    {storyViewer && (
+      <StoryViewer
+        groups={storyViewer.groups}
+        startIndex={storyViewer.startIndex}
+        onClose={() => setStoryViewer(null)}
+        onGroupFullyWatched={(authorId) => setWatchedSparkAuthorIds((current) => {
+          if (current.has(authorId)) return current;
+          const next = new Set(current);
+          next.add(authorId);
+          return next;
+        })}
+      />
     )}
     </>
   );

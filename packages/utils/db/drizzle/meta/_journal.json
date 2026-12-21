@@ -316,6 +316,13 @@
       "when": 1797690900000,
       "tag": "0048_admin_post_moderation",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797690900001,
+      "tag": "0049_ad_campaigns",
+      "breakpoints": true
     }
   ]
 }

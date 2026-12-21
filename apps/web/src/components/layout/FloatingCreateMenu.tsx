@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'wouter';
-import { Plus, X, Newspaper, Zap, BarChart3, Film } from 'lucide-react';
+import { Plus, X, Newspaper, Zap, BarChart3, Film, Megaphone } from 'lucide-react';
 
 const CREATE_OPTIONS = [
   { href: '/write', icon: Newspaper, label: 'Article', color: 'bg-violet-500', desc: 'Essays, deep dives & proof of work' },
   { href: '/write?type=spark', icon: Zap, label: 'Spark', color: 'bg-amber-500', desc: 'Quick thought or work update' },
   { href: '/write?type=poll', icon: BarChart3, label: 'Poll', color: 'bg-blue-500', desc: 'Ask your audience' },
   { href: '/motion/upload', icon: Film, label: 'Motion', color: 'bg-pink-500', desc: 'Upload a video' },
+  { href: '/ads/new', icon: Megaphone, label: 'Create Ad', color: 'bg-emerald-500', desc: 'Sponsored post in feeds' },
 ];
 
 export function FloatingCreateMenu() {
