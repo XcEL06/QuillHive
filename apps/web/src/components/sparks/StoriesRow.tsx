@@ -29,21 +29,24 @@ export function StoriesRow({
 
   useEffect(() => {
     let active = true;
+    let loadedOnce = false;
     const token = getStoredToken();
     const loadStories = async () => {
+      if (document.visibilityState !== "visible" && loadedOnce) return;
       try {
         const response = await apiFetch("/api/sparks/active", {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!response.ok) throw new Error("Could not load Sparks");
         const data = await response.json();
+        loadedOnce = true;
         if (active) setGroups(Array.isArray(data?.stories) ? data.stories : []);
       } catch {
         if (active) setGroups([]);
       }
     };
     void loadStories();
-    const refreshInterval = window.setInterval(() => void loadStories(), 15_000);
+    const refreshInterval = window.setInterval(() => void loadStories(), 60_000);
 
     return () => {
       active = false;

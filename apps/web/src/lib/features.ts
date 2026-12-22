@@ -51,7 +51,7 @@ export function useFeatureFlags(): FeatureFlags {
     },
     // Short stale window so an admin toggle reflects promptly on reload /
     // navigation; the endpoint itself is served no-store.
-    staleTime: 10_000,
+    staleTime: 60_000,
     gcTime: 5 * 60_000,
   });
   return data ?? {};

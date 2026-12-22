@@ -610,19 +610,24 @@ function AuthenticatedHome() {
   useEffect(() => {
     if (!latestSeenTimestamp) return;
     const pollForNewPosts = async () => {
+      // Background tabs do not need a live badge; polling them burned
+      // bandwidth forever. The count refreshes on return to the tab.
+      if (document.visibilityState !== "visible") return;
       try {
-        const res = await apiFetch(`/api/feed?since=${encodeURIComponent(latestSeenTimestamp)}&limit=100`, {
+        // Count-only: previously this downloaded up to 100 full post
+        // payloads every 30s and used only the array length.
+        const res = await apiFetch(`/api/feed?since=${encodeURIComponent(latestSeenTimestamp)}&count=1`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!res.ok) return;
-        const data = await res.json() as { posts?: unknown };
-        setNewPostsAvailable(Array.isArray(data.posts) ? data.posts.length : 0);
+        const data = await res.json() as { count?: unknown };
+        setNewPostsAvailable(typeof data.count === "number" ? data.count : 0);
       } catch (error) {
         console.error('[home] new-post polling failed', error);
         reportCaughtError(error, { action: 'poll_new_posts' });
       }
     };
-    const interval = window.setInterval(() => void pollForNewPosts(), 30_000);
+    const interval = window.setInterval(() => void pollForNewPosts(), 60_000);
     return () => window.clearInterval(interval);
   }, [latestSeenTimestamp, token]);
 

@@ -8,6 +8,10 @@ var InMemoryStore = class {
   connections = /* @__PURE__ */ new Map();
   activity = [];
   published = [];
+  /** Lifetime counts by kind, so trimming `published` never rewrites stats. */
+  publishedTotals = {};
+  /** Last session attempt per agent (success or failure) for retry backoff. */
+  lastAttemptAt = {};
   interactions = /* @__PURE__ */ new Set();
   /** When we will answer a message (a short human-like delay). Transient on purpose. */
   dmWait = /* @__PURE__ */ new Map();
@@ -93,6 +97,13 @@ var InMemoryStore = class {
   addApproval(r) {
     const full = { ...r, id: `apr_${this.seq++}`, status: "pending", createdAt: (/* @__PURE__ */ new Date()).toISOString() };
     this.approvals.set(full.id, full);
+    // Bound decided-approval history (pending are never trimmed).
+    if (this.approvals.size > 1e3) {
+      for (const [id, a] of this.approvals) {
+        if (this.approvals.size <= 1e3) break;
+        if (a.status !== "pending") this.approvals.delete(id);
+      }
+    }
     this.log("approval_requested", `${r.action}: ${r.reasons.join("; ")}`, r.agentId);
     return full;
   }
@@ -110,7 +121,21 @@ var InMemoryStore = class {
     return a;
   }
   recordPublished(agentId, kind, text, at = Date.now()) {
-    this.published.push({ agentId, kind, text, at });
+    this.publishedTotals[kind] = (this.publishedTotals[kind] ?? 0) + 1;
+    // Stored text is only for recent-text dedupe; cap it so the state
+    // blob stays bounded. The full text lives in the posts table.
+    this.published.push({ agentId, kind, text: String(text ?? "").slice(0, 500), at });
+    // Bound the blob: readers need today (countToday) + recent texts.
+    // Keep the newest 5,000 and never trim today's entries (daily caps).
+    if (this.published.length > 5e3) {
+      const dayStart = new Date(at);
+      dayStart.setUTCHours(0, 0, 0, 0);
+      let drop = this.published.length - 5e3;
+      while (drop > 0 && this.published[0].at < dayStart.getTime()) {
+        this.published.shift();
+        drop--;
+      }
+    }
     this.changed();
   }
   hasDone(key) {
@@ -190,6 +215,8 @@ var InMemoryStore = class {
       approvals: [...this.approvals.values()],
       connections: [...this.connections.values()],
       published: this.published,
+      publishedTotals: this.publishedTotals,
+      lastAttemptAt: this.lastAttemptAt,
       activity: this.activity,
       interactions: [...this.interactions]
     };
@@ -208,6 +235,11 @@ var InMemoryStore = class {
     this.approvals = new Map(d.approvals.map((a) => [a.id, a]));
     this.connections = new Map(d.connections.map((c) => [c.id, c]));
     this.published = d.published;
+    this.publishedTotals = d.publishedTotals ?? {};
+    if (!d.publishedTotals) {
+      for (const p of this.published) this.publishedTotals[p.kind] = (this.publishedTotals[p.kind] ?? 0) + 1;
+    }
+    this.lastAttemptAt = d.lastAttemptAt ?? {};
     this.activity = d.activity;
     this.interactions = new Set(d.interactions ?? []);
   }
@@ -231,10 +263,13 @@ var DbStore = class _DbStore extends InMemoryStore {
   }
   schedule() {
     if (this.timer) return;
+    // Debounce whole-snapshot DB writes: at 1.5s a busy tick rewrote
+    // the entire store many times; 30s coalesces them (at most 30s of
+    // AI-network bookkeeping is lost on a hard crash).
     this.timer = setTimeout(() => {
       this.timer = void 0;
       void this.flush();
-    }, 1500);
+    }, 30e3);
     this.timer.unref?.();
   }
   async flush() {
@@ -3773,6 +3808,8 @@ function clusterItems(items, now, maxAgeHours = 24) {
 var NewsMonitor = class {
   f;
   nextAt = /* @__PURE__ */ new Map();
+  /** Parsed items per feed URL, shared by agents in the same category. */
+  feedCache = /* @__PURE__ */ new Map();
   constructor(fetchFn = fetch) {
     this.f = fetchFn;
   }
@@ -3793,12 +3830,19 @@ var NewsMonitor = class {
     }
     this.nextAt.set(agent.id, now + cat.everyMin * 6e4 * (0.9 + hashStr2(agent.id + now) % 20 / 100));
     let items = [];
-    try {
-      const res = await this.f(googleNewsUrl(cat.query, cat.region), { signal: AbortSignal.timeout(15e3), headers: { "user-agent": "Mozilla/5.0 (compatible; QuillHiveNewsBot)" } });
-      if (!res.ok) return null;
-      items = parseRss(await res.text());
-    } catch {
-      return null;
+    const feedUrl = googleNewsUrl(cat.query, cat.region);
+    const cachedFeed = this.feedCache.get(feedUrl);
+    if (cachedFeed && now - cachedFeed.at < cat.everyMin * 6e4 * 0.9) {
+      items = cachedFeed.items;
+    } else {
+      try {
+        const res = await this.f(feedUrl, { signal: AbortSignal.timeout(15e3), headers: { "user-agent": "Mozilla/5.0 (compatible; QuillHiveNewsBot)" } });
+        if (!res.ok) return null;
+        items = parseRss(await res.text());
+        this.feedCache.set(feedUrl, { at: now, items });
+      } catch {
+        return null;
+      }
     }
     for (const c of clusterItems(items, now)) {
       if (c.sources.length < 2) continue;
@@ -4161,14 +4205,23 @@ async function runTick(d) {
   } catch (e) {
     d.store.log("error", `news: ${String(e.message)}`);
   }
+  const dueAgents = d.store.listAgents().filter(
+    (agent) => agent.status === "active" && agent.quillhiveUserId && isDue(agent.id, d.now(), d.store.lastPublishedAt(agent.id))
+      // Retry backoff: a session that publishes nothing (provider down,
+      // cap-blocked, fact-check reject) must not re-run every minute
+      // for the rest of its slot, burning LLM calls each time.
+      && d.now() - (d.store.lastAttemptAt[agent.id] ?? 0) >= 30 * 6e4
+  );
+  for (const agent of dueAgents) d.store.lastAttemptAt[agent.id] = d.now();
+  if (dueAgents.length) d.store.changed();
   let discussions = [];
-  try {
-    discussions = await d.client.listDiscussions(30);
-  } catch {
+  if (dueAgents.length > 0) {
+    try {
+      discussions = await d.client.listDiscussions(30);
+    } catch {
+    }
   }
-  for (const agent of d.store.listAgents()) {
-    if (agent.status !== "active" || !agent.quillhiveUserId) continue;
-    if (!isDue(agent.id, d.now(), d.store.lastPublishedAt(agent.id))) continue;
+  for (const agent of dueAgents) {
     out.considered++;
     try {
       const r = await runSession(d, agent, discussions);
@@ -4326,8 +4379,8 @@ function createHandler(d, adminToken, opts = {}) {
           paused: ag.filter((x) => x.status === "paused").length,
           retired: ag.filter((x) => x.status === "retired").length,
           pendingApprovals: d.store.listApprovals("pending").length,
-          publishedQuillHive: pub.filter((p) => p.kind.startsWith("quillhive_")).length,
-          publishedExternal: pub.filter((p) => p.kind.startsWith("external_")).length,
+          publishedQuillHive: Object.entries(d.store.publishedTotals).filter(([k]) => k.startsWith("quillhive_")).reduce((n, [, v]) => n + v, 0),
+          publishedExternal: Object.entries(d.store.publishedTotals).filter(([k]) => k.startsWith("external_")).reduce((n, [, v]) => n + v, 0),
           connections: [...d.store.connections.values()].filter((x) => !x.revoked).length,
           failed: d.store.listApprovals("failed").length,
           networkPaused: d.store.networkPaused,
@@ -4339,13 +4392,13 @@ function createHandler(d, adminToken, opts = {}) {
           holdSensitive: d.store.sensitiveApproval,
           holdExternal: d.store.externalApproval,
           usage: opts.usage?.() ?? null,
-          sparks: pub.filter((p) => p.kind === "quillhive_spark").length,
-          posts: pub.filter((p) => p.kind === "quillhive_post").length,
-          comments: pub.filter((p) => p.kind === "quillhive_comment").length,
-          likes: pub.filter((p) => p.kind === "quillhive_like").length,
-          follows: pub.filter((p) => p.kind === "quillhive_follow").length,
-          groupsJoined: pub.filter((p) => p.kind === "quillhive_group_join").length,
-          groupsCreated: pub.filter((p) => p.kind === "quillhive_group_create").length
+          sparks: (d.store.publishedTotals["quillhive_spark"] ?? 0),
+          posts: (d.store.publishedTotals["quillhive_post"] ?? 0),
+          comments: (d.store.publishedTotals["quillhive_comment"] ?? 0),
+          likes: (d.store.publishedTotals["quillhive_like"] ?? 0),
+          follows: (d.store.publishedTotals["quillhive_follow"] ?? 0),
+          groupsJoined: (d.store.publishedTotals["quillhive_group_join"] ?? 0),
+          groupsCreated: (d.store.publishedTotals["quillhive_group_create"] ?? 0)
         });
       }
       if (m === "GET" && a === "agents" && !b) {

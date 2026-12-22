@@ -25,7 +25,6 @@ import {
   MessageCircle, Zap, Camera, Share2, MoreHorizontal, Download,
 } from 'lucide-react';
 import { format } from 'date-fns';
-import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx';
 import { apiFetch, apiUrl, getStoredToken, mediaUrl } from '@/lib/api';
 import { uploadFile } from '@/lib/uploadFile';
 import { useT } from '@/lib/i18n';
@@ -116,7 +115,10 @@ interface CvDownloadData {
   links: Array<{ label: string; url: string }>;
 }
 
-function createCvDocument(data: CvDownloadData): Document {
+// docx is ~100KB gz and only needed on CV download: load it on click
+// instead of shipping it in the Profile chunk for every visitor.
+async function createCvBlob(data: CvDownloadData): Promise<Blob> {
+  const { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } = await import('docx');
   const { user } = data;
   const fullName = user.displayName.trim();
   const contact = [
@@ -140,7 +142,7 @@ function createCvDocument(data: CvDownloadData): Document {
     Boolean(entry.school?.trim() || entry.degree?.trim() || entry.field?.trim() || entry.description?.trim()),
   );
   const links = data.links.filter(link => Boolean(link.label?.trim() || link.url?.trim()));
-  const children: Paragraph[] = [
+  const children: InstanceType<typeof Paragraph>[] = [
     ...(fullName ? [new Paragraph({
       text: fullName,
       heading: HeadingLevel.TITLE,
@@ -163,7 +165,7 @@ function createCvDocument(data: CvDownloadData): Document {
       spacing: { after: 240 },
     }),
   ];
-  const addSection = (title: string, paragraphs: Paragraph[]) => {
+  const addSection = (title: string, paragraphs: InstanceType<typeof Paragraph>[]) => {
     if (paragraphs.length === 0) return;
     children.push(new Paragraph({
       text: title,
@@ -217,7 +219,7 @@ function createCvDocument(data: CvDownloadData): Document {
     spacing: { after: 80 },
   })));
 
-  return new Document({
+  return Packer.toBlob(new Document({
     sections: [{
       properties: {
         page: {
@@ -226,7 +228,7 @@ function createCvDocument(data: CvDownloadData): Document {
       },
       children,
     }],
-  });
+  }));
 }
 
 const AVAILABLE_FOR_OPTIONS = [
@@ -336,7 +338,7 @@ export default function Profile() {
       if (!response.ok || !data || !("user" in data)) {
         throw new Error(data && "error" in data ? data.error ?? "Could not download CV." : "Could not download CV.");
       }
-      const blob = await Packer.toBlob(createCvDocument(data));
+      const blob = await createCvBlob(data);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;

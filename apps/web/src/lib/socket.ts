@@ -13,9 +13,9 @@ export function getSocket(): Socket {
       autoConnect: false,
       transports: ["websocket", "polling"],
       reconnection: true,
-      reconnectionAttempts: Infinity,
+      reconnectionAttempts: 20,
       reconnectionDelay: 1000,
-      reconnectionDelayMax: 30000,
+      reconnectionDelayMax: 60000,
       randomizationFactor: 0.5,
       // Evaluated on every connection attempt, so reconnects always
       // present the freshest access token instead of the (15-minute)
@@ -32,10 +32,14 @@ export function getSocket(): Socket {
     socket.on("connect", () => {
       if (currentUserId !== null) socket?.emit("join:user", currentUserId);
     });
+    let refreshAttemptedForEpisode = false;
+    socket.on("connect", () => { refreshAttemptedForEpisode = false; });
     socket.on("connect_error", (error) => {
-      // An expired access token is the common cause; refresh once so the
-      // next automatic reconnection attempt presents a valid token.
-      if (error.message === "Unauthorized") {
+      // An expired access token is the common cause; refresh once per
+      // disconnect episode (not on every retry, which hammered
+      // /api/auth/refresh while the API was down).
+      if (error.message === "Unauthorized" && !refreshAttemptedForEpisode) {
+        refreshAttemptedForEpisode = true;
         void refreshAccessToken();
       }
     });

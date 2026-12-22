@@ -120,7 +120,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
     queryKey: ["/api/notifications/count"],
     enabled: !!user,
     refetchOnWindowFocus: true,
-    refetchInterval: 60_000,
+    refetchInterval: 5 * 60_000,
     queryFn: async ({ signal }) => {
       const response = await apiFetch("/api/notifications/count", { signal });
       if (!response.ok) throw new Error("Could not load unread alert count.");

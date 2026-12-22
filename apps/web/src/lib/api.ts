@@ -46,6 +46,24 @@ export function mediaUrl(path: string | null | undefined): string {
   return /^https?:\/\//i.test(path) ? path : apiUrl(path);
 }
 
+/**
+ * Sized variant of an uploaded image so feeds/avatars do not download
+ * multi-MB originals: Cloudinary URLs get a transform segment, local
+ * /api/file/:id URLs get the server's ?w= WebP variant. Anything else
+ * (external images, videos) is returned unchanged.
+ */
+export function mediaThumb(path: string | null | undefined, width: 400 | 800 | 1600): string {
+  const url = mediaUrl(path);
+  if (!url) return url;
+  if (/res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(url) && !/\/upload\/[a-z0-9_,]*w_\d/.test(url)) {
+    return url.replace("/image/upload/", `/image/upload/w_${width},c_limit,f_auto,q_auto/`);
+  }
+  if (/\/api\/file\/\d+(\?|$)/.test(url) && !/[?&]w=/.test(url)) {
+    return `${url}${url.includes("?") ? "&" : "?"}w=${width}`;
+  }
+  return url;
+}
+
 export async function getApiErrorMessage(
   response: Response,
   fallback = "Something went wrong. Please try again.",

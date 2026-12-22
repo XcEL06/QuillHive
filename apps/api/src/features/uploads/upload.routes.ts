@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile, access, unlink } from "fs/promises";
+import { mkdir, readFile, writeFile, access, unlink, stat } from "fs/promises";
+import { createReadStream } from "fs";
 import path from "path";
 import { randomBytes } from "crypto";
 import { Router, type Request, type Response } from "express";
@@ -163,6 +164,7 @@ async function processUpload({
     mimeType: declaredMimeType,
     byteLength: buffer.byteLength,
     buffer,
+    category,
   });
   if (!validation.ok) {
     return res.status(validation.status).json({ error: validation.error });
@@ -399,6 +401,13 @@ uploadRouter.get(
     res.setHeader("X-Content-Type-Options", "nosniff");
 
     if (/^https:\/\//i.test(file.storagePath)) {
+      // Let browsers/CDNs cache the redirect for public files so repeat
+      // views go straight to the CDN instead of hitting this API (and
+      // its bandwidth) every time. Private files stay no-store.
+      res.setHeader(
+        "Cache-Control",
+        isPrivateFile ? "private, no-store" : "public, max-age=86400",
+      );
       return res.redirect(302, file.storagePath);
     }
 
@@ -423,7 +432,7 @@ uploadRouter.get(
     }
 
     try {
-      const data = await readFile(file.storagePath);
+      const info = await stat(file.storagePath);
       const inline =
         INLINE_MIME_PREFIXES.some((prefix) => file.mimeType.startsWith(prefix)) ||
         file.mimeType === "application/pdf" ||
@@ -439,7 +448,25 @@ uploadRouter.get(
           ? "private, no-store"
           : "public, max-age=31536000, immutable",
       );
-      return res.send(data);
+      // Stream with HTTP Range support: previously the whole file was
+      // read into memory and sent in full on every request, so video
+      // playback/seeking re-downloaded the entire file repeatedly.
+      res.setHeader("Accept-Ranges", "bytes");
+      const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+      if (range && (range[1] !== "" || range[2] !== "")) {
+        let start = range[1] === "" ? Math.max(0, info.size - Number(range[2])) : Number(range[1]);
+        let end = range[1] === "" || range[2] === "" ? info.size - 1 : Math.min(Number(range[2]), info.size - 1);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= info.size) {
+          res.setHeader("Content-Range", `bytes */${info.size}`);
+          return res.status(416).end();
+        }
+        res.status(206);
+        res.setHeader("Content-Range", `bytes ${start}-${end}/${info.size}`);
+        res.setHeader("Content-Length", String(end - start + 1));
+        return createReadStream(file.storagePath, { start, end }).pipe(res);
+      }
+      res.setHeader("Content-Length", String(info.size));
+      return createReadStream(file.storagePath).pipe(res);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         logger.warn({ fileId: file.id }, "uploaded_file_bytes_missing");

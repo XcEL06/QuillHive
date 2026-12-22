@@ -1,6 +1,6 @@
 import { attachmentIcon, type Attachment } from './AttachmentPicker';
 import { Download } from 'lucide-react';
-import { apiUrl } from '@/lib/api';
+import { apiUrl, mediaThumb } from '@/lib/api';
 
 interface AttachmentListProps {
   attachments: Attachment[];
@@ -25,20 +25,20 @@ export function AttachmentList({ attachments }: AttachmentListProps) {
         <div className={`grid gap-2 ${images.length === 1 ? 'grid-cols-1' : images.length === 2 ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-3'}`}>
           {images.map((a, i) => (
             <a key={`img-${i}`} href={resolveUrl(a.url)} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-2xl bg-muted ring-1 ring-inset ring-border/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <img src={resolveUrl(a.url)} alt={a.filename || 'attachment'} className="w-full h-full object-cover max-h-96" />
+              <img src={mediaThumb(a.url, 800)} alt={a.filename || 'attachment'} loading="lazy" decoding="async" className="w-full h-full object-cover max-h-96" />
             </a>
           ))}
         </div>
       )}
       {videos.map((a, i) => (
-        <video key={`vid-${i}`} controls preload="metadata" className="max-h-96 w-full rounded-2xl bg-black ring-1 ring-inset ring-border/50">
+        <video key={`vid-${i}`} controls preload="none" className="max-h-96 w-full rounded-2xl bg-black ring-1 ring-inset ring-border/50">
           <source src={resolveUrl(a.url)} type={a.mimeType} />
         </video>
       ))}
       {audios.map((a, i) => (
         <div key={`aud-${i}`} className="rounded-2xl bg-muted/60 p-3 ring-1 ring-inset ring-border/50">
           <p className="text-xs text-muted-foreground mb-1.5 truncate">{a.filename || 'Audio'}</p>
-          <audio controls preload="metadata" className="w-full">
+          <audio controls preload="none" className="w-full">
             <source src={resolveUrl(a.url)} type={a.mimeType} />
           </audio>
         </div>

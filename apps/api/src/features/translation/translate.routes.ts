@@ -13,7 +13,7 @@ import {
 import { requireAuth } from "../../middleware/admin";
 import { rateLimit } from "../../middleware/rateLimit";
 import { logger } from "../../lib/logger";
-import { callAnthropic, getAnthropicConfig } from "../../routes/ai";
+import { callAnthropic, consumeAnthropicTranslateBudget, getAnthropicConfig } from "../../routes/ai";
 import { postVisibilityCondition } from "../posts/postVisibility";
 import {
   SUPPORTED_TRANSLATE_LANGS,
@@ -196,8 +196,12 @@ translateRouter.post(
           {
             anthropic: {
               configured: Boolean(getAnthropicConfig()),
-              translateChunk: (system, chunk, maxTokens, signal) =>
-                callAnthropic(system, chunk, maxTokens, signal),
+              translateChunk: (system, chunk, maxTokens, signal) => {
+                if (!consumeAnthropicTranslateBudget(chunk.length)) {
+                  throw new Error("Daily Anthropic translation budget reached");
+                }
+                return callAnthropic(system, chunk, maxTokens, signal);
+              },
             },
           },
         );

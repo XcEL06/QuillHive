@@ -85,7 +85,8 @@ export async function getConversations(viewerId: number) {
   const participations = await db
     .select()
     .from(conversationParticipantsTable)
-    .where(eq(conversationParticipantsTable.userId, viewerId));
+    .where(eq(conversationParticipantsTable.userId, viewerId))
+    .limit(200);
 
   const conversations = await Promise.all(
     participations.map(async p => {
@@ -287,15 +288,21 @@ export async function getConversationMessages(convId: number, viewerId: number) 
   ) throw new Error("RequestPending");
   if (conversation && await hasBlockedConversationParticipant(viewerId, convId, conversation.isGroup)) throw new Error("Forbidden");
 
-  const messages = await db
+  // Latest 200 messages (was: entire thread history + one author
+  // lookup per message, unbounded as threads grow).
+  const recent = await db
     .select()
     .from(messagesTable)
     .where(eq(messagesTable.conversationId, convId))
-    .orderBy(messagesTable.createdAt);
+    .orderBy(desc(messagesTable.createdAt))
+    .limit(200);
+  const messages = recent.reverse();
 
+  const senderCache = new Map<number, ReturnType<typeof getUserWithCounts>>();
   const enriched = await Promise.all(
     messages.map(async m => {
-      const sender = await getUserWithCounts(m.senderId, null);
+      if (!senderCache.has(m.senderId)) senderCache.set(m.senderId, getUserWithCounts(m.senderId, null));
+      const sender = await senderCache.get(m.senderId);
       return { ...m, sender };
     })
   );

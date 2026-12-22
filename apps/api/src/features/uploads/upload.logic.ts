@@ -179,10 +179,24 @@ export type UploadValidation =
   | { ok: true; mimeType: string }
   | { ok: false; status: number; error: string };
 
+const MB = 1024 * 1024;
+/** Per-type/category size caps (free-tier storage protection). Video
+ * keeps the full 50MB; images/documents/profile media are far smaller
+ * in practice and variants are served anyway. */
+export function maxUploadBytes(mimeType: string, category?: string): number {
+  if (category === "profile" || category === "group") return 5 * MB;
+  if (category === "support" || category === "ad") return 10 * MB;
+  if (mimeType.startsWith("image/")) return 15 * MB;
+  if (mimeType.startsWith("audio/")) return 25 * MB;
+  if (mimeType.startsWith("video/")) return MAX_UPLOAD_SIZE;
+  return 20 * MB;
+}
+
 export function validateUpload(input: {
   mimeType: unknown;
   byteLength: number;
   buffer?: Buffer;
+  category?: string;
 }): UploadValidation {
   const mimeType = normalizeMimeType(input.mimeType);
   if (!isAllowedUploadMimeType(mimeType)) {
@@ -195,8 +209,9 @@ export function validateUpload(input: {
   if (!Number.isFinite(input.byteLength) || input.byteLength <= 0) {
     return { ok: false, status: 400, error: "The uploaded file is empty." };
   }
-  if (input.byteLength > MAX_UPLOAD_SIZE) {
-    return { ok: false, status: 413, error: "File exceeds the 50MB limit." };
+  const cap = maxUploadBytes(mimeType, input.category);
+  if (input.byteLength > cap) {
+    return { ok: false, status: 413, error: `File exceeds the ${Math.round(cap / MB)}MB limit for this type.` };
   }
   if (input.buffer && mimeType.startsWith("image/") && !imageSignatureMatches(mimeType, input.buffer)) {
     return {

@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { X } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { mediaThumb } from '@/lib/api';
 
 type ImageLightboxProps = {
   src: string;
@@ -35,7 +36,7 @@ export function ImageLightbox({ src, alt, className, imageClassName }: ImageLigh
         onKeyDown={handleKeyDown}
         className={`cursor-zoom-in ${className ?? ''}`}
       >
-        <img src={src} alt={alt} className={imageClassName} />
+        <img src={mediaThumb(src, 800)} alt={alt} loading="lazy" decoding="async" className={imageClassName} />
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="h-screen w-screen max-w-none rounded-none border-0 bg-black/95 p-4 shadow-none sm:rounded-none">

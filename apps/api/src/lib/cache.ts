@@ -1,4 +1,5 @@
 import { getRedis } from "./redis";
+import { memGet, memSet, memDeletePattern } from "./memCache";
 import { logger } from "./logger";
 
 const cacheMetrics = {
@@ -21,9 +22,13 @@ export function getCacheMetrics() {
 export async function getCache<T>(key: string): Promise<T | null> {
   const client = getRedis();
   if (!client) {
-    cacheMetrics.misses++;
+    // No Redis configured (free tier): fall back to the bounded
+    // in-process cache instead of hitting the database on every
+    // request. Same TTLs, same keys; single-instance only.
     cacheMetrics.redisUnavailable++;
-    return null;
+    const hit = memGet<T>(key);
+    if (hit !== null) cacheMetrics.hits++; else cacheMetrics.misses++;
+    return hit;
   }
   try {
     const raw = await client.get(key);
@@ -52,6 +57,10 @@ export async function setCache(key: string, value: unknown, ttlSeconds: number):
   const client = getRedis();
   if (!client) {
     cacheMetrics.redisUnavailable++;
+    // Skip very large values so 500 entries cannot balloon memory.
+    try {
+      if (JSON.stringify(value).length <= 262_144) memSet(key, value, ttlSeconds);
+    } catch { /* unserializable values simply are not cached */ }
     return;
   }
   try {
@@ -66,6 +75,7 @@ export async function deleteCache(key: string): Promise<void> {
   const client = getRedis();
   if (!client) {
     cacheMetrics.redisUnavailable++;
+    memDeletePattern(key);
     return;
   }
   try {
@@ -80,6 +90,7 @@ export async function deleteCachePattern(pattern: string): Promise<void> {
   const client = getRedis();
   if (!client) {
     cacheMetrics.redisUnavailable++;
+    memDeletePattern(pattern.replace(/\*$/, ""));
     return;
   }
   try {

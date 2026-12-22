@@ -80,7 +80,7 @@ async function loadLocale(lang: string): Promise<Translations | null> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {
-    const res = await fetch(`/locales/${lang}.json?v=${Date.now()}`, { signal: controller.signal });
+    const res = await fetch(`/locales/${lang}.json`, { signal: controller.signal });
     if (!res.ok) throw new Error(`Failed to load locale ${lang} (HTTP ${res.status})`);
     return (await res.json()) as Translations;
   } catch (error) {

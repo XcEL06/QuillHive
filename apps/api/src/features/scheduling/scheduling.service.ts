@@ -1,6 +1,6 @@
 import { db } from "@workspace/db";
 import { appUrl as getAppUrl } from "../../lib/appUrl";
-import { postsTable, usersTable, boostRequestsTable, jobsTable, systemSettingsTable, adCampaignsTable, creatorPaymentTransactionsTable, commissionRequestsTable, opportunityApplicationsTable } from "@workspace/db/schema";
+import { postsTable, usersTable, boostRequestsTable, jobsTable, systemSettingsTable, adCampaignsTable, creatorPaymentTransactionsTable, commissionRequestsTable, opportunityApplicationsTable, sessionsTable, revokedTokensTable, emailVerificationTokensTable, magicLinkTokensTable, loginEmailChallengesTable } from "@workspace/db/schema";
 import { and, eq, lte, isNotNull, lt, isNull, or, inArray, sql } from "drizzle-orm";
 import { logger } from "../../lib/logger";
 import { runScheduledJob } from "./scheduledJobRunner";
@@ -1001,13 +1001,34 @@ function scheduleJob(jobName: string, job: () => Promise<unknown>): void {
   void runScheduledJob(jobName, job).catch(() => {});
 }
 
+
+/**
+ * Daily retention for dead auth artifacts. Expired sessions/tokens/
+ * challenges can never be used again, but without cleanup their tables
+ * grow forever (storage + index bloat on every auth lookup). Only rows
+ * past expiry are removed; nothing user-visible changes.
+ */
+export async function cleanupExpiredAuthArtifacts(now = new Date()): Promise<void> {
+  const results = await Promise.all([
+    db.delete(sessionsTable).where(lt(sessionsTable.expiresAt, now)).returning({ id: sessionsTable.id }),
+    db.delete(revokedTokensTable).where(lt(revokedTokensTable.expiresAt, now)).returning({ id: revokedTokensTable.id }),
+    db.delete(emailVerificationTokensTable).where(lt(emailVerificationTokensTable.expiresAt, now)).returning({ id: emailVerificationTokensTable.id }),
+    db.delete(magicLinkTokensTable).where(lt(magicLinkTokensTable.expiresAt, now)).returning({ id: magicLinkTokensTable.id }),
+    db.delete(loginEmailChallengesTable).where(lt(loginEmailChallengesTable.expiresAt, now)).returning({ id: loginEmailChallengesTable.id }),
+  ]);
+  const removed = results.reduce((sum, rows) => sum + rows.length, 0);
+  if (removed > 0) logger.info({ removed }, "expired auth artifacts cleaned up");
+}
+
 export function startScheduling(): void {
   if (schedulingTimer) return;
   const weeklyDigestIntervalMs = getWeeklyDigestIntervalMs();
   if (process.env.NODE_ENV === "production" && process.env.API_URL) {
+    // 10 minutes is enough to stay ahead of free-host idle spin-down
+    // (~15 min) at 60% fewer self-requests than the old 4-minute ping.
     setInterval(() => {
       fetch(`${process.env.API_URL}/api/healthz`).catch(() => {});
-    }, 4 * 60 * 1000);
+    }, 10 * 60 * 1000);
   }
   const HOUR = 60 * 60_000;
   const DAY = 24 * HOUR;
@@ -1025,6 +1046,7 @@ export function startScheduling(): void {
     void runIfDue("sendNurtureEmails", DAY, sendNurtureEmails);
     void runIfDue("sendOpportunityNotifications", DAY, sendOpportunityNotifications);
     void runIfDue("runScheduledModerationRules", DAY, runScheduledModerationRules);
+    void runIfDue("cleanupExpiredAuthArtifacts", DAY, () => cleanupExpiredAuthArtifacts());
     void runIfDue("sendProfileViewNotifications", 7 * DAY, sendProfileViewNotifications);
     void runIfDue("sendBirthdayNotifications", HOUR, () => sendBirthdayNotifications());
   }, 60_000);

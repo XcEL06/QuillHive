@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetch } from "@/lib/api";
+import { apiFetch, mediaThumb } from "@/lib/api";
 import { Link } from 'wouter';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -159,10 +159,10 @@ function MotionShowcaseCard({
         <video
           ref={videoRef}
           src={video.url}
-          poster={post.imageUrl || undefined}
+          poster={post.imageUrl ? mediaThumb(post.imageUrl, 800) : undefined}
           muted={muted}
           playsInline
-          preload="metadata"
+          preload="none"
           controls={hasStarted && isPlaying}
           className="h-full w-full bg-black object-contain"
           data-testid={`video-${post.id}`}

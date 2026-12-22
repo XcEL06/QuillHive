@@ -241,8 +241,8 @@ export const getDraft = async (req: Request, res: Response) => {
 export const listPosts = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   const type = req.query.type as string | undefined;
-  const page = parseInt(req.query.page as string) || 1;
-  const limit = parseInt(req.query.limit as string) || 20;
+  const page = Math.max(1, parseInt(req.query.page as string) || 1);
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
   const feed = req.query.feed as string | undefined;
   const mine = req.query.mine === "true";
 
@@ -366,7 +366,8 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       activeSparkCondition(now),
       postVisibilityCondition(viewerId),
     ))
-    .orderBy(desc(postsTable.createdAt));
+    .orderBy(desc(postsTable.createdAt))
+    .limit(1000);
   const mine = new Set(authorIds);
   const aiShown = new Set<number>();
   const rows = allRows.filter(row => {
@@ -698,8 +699,8 @@ export const getCurators = async (req: Request, res: Response) => {
 export const getFeed = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   const type = (req.query.type as string) || "algorithmic";
-  const page = parseInt(req.query.page as string) || 1;
-  const limit = parseInt(req.query.limit as string) || 20;
+  const page = Math.max(1, parseInt(req.query.page as string) || 1);
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
   const since = typeof req.query.since === "string" ? new Date(req.query.since) : null;
   const hasSince = since && !Number.isNaN(since.getTime());
   const [mutedIds, blockedSet] = await Promise.all([
@@ -734,6 +735,16 @@ export const getFeed = async (req: Request, res: Response) => {
       ? [notInArray(postsTable.authorId, [...new Set([...mutedIds, ...blockedIds])])]
       : []),
   ];
+  // Count-only mode for the client's "new posts" poll: it only needs
+  // the number, so answer with a single COUNT instead of downloading
+  // up to 100 full post payloads every poll cycle.
+  if (req.query.count === "1" && hasSince) {
+    const [row] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(postsTable)
+      .where(and(...feedConds, gt(postsTable.createdAt, since)));
+    return res.json({ count: Math.min(Number(row?.count ?? 0), 100) });
+  }
   let posts = await db
     .select(PostService.stablePostSelection)
     .from(postsTable)

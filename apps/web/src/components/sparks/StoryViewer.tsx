@@ -143,7 +143,7 @@ export function StoryViewer({
     };
     void refreshViewCount();
     const viewCountInterval = isOwner
-      ? window.setInterval(() => void refreshViewCount(), 15_000)
+      ? window.setInterval(() => void refreshViewCount(), 60_000)
       : null;
 
     return () => {

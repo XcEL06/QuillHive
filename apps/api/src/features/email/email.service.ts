@@ -185,12 +185,20 @@ export function getPublicAppUrl(): string {
  * provider outage.
  */
 export async function sendEmail(opts: SendEmailOptions): Promise<{ ok: boolean; provider: string; error?: string }> {
+  // AI-network accounts use reserved @ai-agents.invalid addresses.
+  // Emailing them burns provider quota and bounce reputation for mail
+  // that can never arrive; skip at this single choke point so every
+  // digest/nurture/notification path is covered.
+  if (/@ai-agents\.invalid$/i.test(opts.to.trim()) || /\.invalid$/i.test(opts.to.trim())) {
+    return { ok: true, provider: "skipped-ai-address" };
+  }
   const from = opts.from || process.env.EMAIL_FROM || process.env.MAIL_FROM || `no-reply@${process.env.MAIL_DOMAIN || "quillhive.app"}`;
   const resendKey = process.env.RESEND_API_KEY;
   if (resendKey) {
     try {
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
+        signal: AbortSignal.timeout(10_000),
         headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ from, to: opts.to, subject: opts.subject, html: opts.html, text: opts.text, headers: opts.headers }),
       });
@@ -207,6 +215,9 @@ export async function sendEmail(opts: SendEmailOptions): Promise<{ ok: boolean; 
     try {
       const nodemailer = (await import("nodemailer")).default;
       const transporter = nodemailer.createTransport({
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 15_000,
         host: smtpHost,
         port: Number(process.env.SMTP_PORT || 587),
         secure: process.env.SMTP_SECURE === "true",

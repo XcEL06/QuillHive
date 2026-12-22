@@ -41,6 +41,11 @@ if (process.env.NODE_ENV === "production") {
 app.use(
   pinoHttp({
     logger,
+    // Health checks (Render + keep-alive ping) would otherwise write a
+    // log line every few minutes forever; they carry no signal.
+    autoLogging: {
+      ignore: (req) => req.url === "/api/healthz" || req.url === "/healthz",
+    },
     serializers: {
       req(req) {
         return {
@@ -63,6 +68,9 @@ app.use(
     threshold: 1024,
     filter: (req, res) => {
       if (req.headers["x-no-compression"]) return false;
+      // Never gzip a Range response: it breaks byte-range semantics
+      // and forces full re-downloads of media.
+      if (req.headers.range) return false;
       return compression.filter(req, res);
     },
   }),
@@ -229,6 +237,7 @@ app.get("/post/:id", async (req, res, next) => {
       ));
     if (!post) return next();
     const origin = getAppUrl();
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
     res.send(injectOgMeta(html, {
       title: post.title || "A post on QuillHive",
       description: (post.excerpt || (post.content ?? "").replace(/<[^>]+>/g, "").slice(0, 160)).trim(),
@@ -260,6 +269,7 @@ app.get("/profile/:username", async (req, res, next) => {
       ));
     if (!user) return next();
     const origin = getAppUrl();
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
     res.send(injectOgMeta(html, {
       title: `${user.displayName || req.params.username} on QuillHive`,
       description: (user.bio || `Discover ${user.displayName || req.params.username}'s work on QuillHive - where everyone grows, gets discovered, and finds real opportunities.`).slice(0, 160),
@@ -350,6 +360,7 @@ app.get("/library/:slug", async (req, res, next) => {
     <meta name="twitter:description" content="${escapeHtmlAttr(entry.summary)}" />
     <meta name="twitter:image" content="${escapeHtmlAttr(imageUrl)}" />
     <script type="application/ld+json">${schemaOrg}</script>`;
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
     return res.send(html.replace("</head>", inject + "\n  </head>"));
   } catch {
     return next();
@@ -416,6 +427,7 @@ app.get("/u/:username", async (req, res, next) => {
     <meta name="twitter:description" content="${escapeHtmlAttr(description)}" />
     <meta name="twitter:image" content="${escapeHtmlAttr(image)}" />
     <script type="application/ld+json">${personSchema}</script>`;
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
     return res.send(html.replace("</head>", inject + "\n  </head>"));
   } catch {
     return next();

@@ -19,14 +19,20 @@ describe("Redis cache fallback", () => {
     loggerMocks.warn.mockClear();
   });
 
-  it("continues as a cache miss when Redis is not configured", async () => {
-    const { getCache, getCacheMetrics, setCache } = await import("../lib/cache");
+  it("falls back to the bounded in-process cache when Redis is not configured", async () => {
+    const { getCache, getCacheMetrics, setCache, deleteCachePattern } = await import("../lib/cache");
+    await deleteCachePattern("public-feed*");
     const before = getCacheMetrics();
     expect(await getCache("public-feed")).toBeNull();
     await expect(setCache("public-feed", { posts: [] }, 30)).resolves.toBeUndefined();
+    // Second read is served from memory instead of the database.
+    await expect(getCache("public-feed")).resolves.toEqual({ posts: [] });
     const after = getCacheMetrics();
     expect(after.misses - before.misses).toBe(1);
-    expect(after.redisUnavailable - before.redisUnavailable).toBe(2);
+    expect(after.hits - before.hits).toBe(1);
+    // Pattern invalidation clears the in-process entries too.
+    await deleteCachePattern("public-feed*");
+    expect(await getCache("public-feed")).toBeNull();
   });
 
   it("falls back to the database path when Redis reads or writes fail", async () => {

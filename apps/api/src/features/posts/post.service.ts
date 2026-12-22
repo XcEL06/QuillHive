@@ -916,7 +916,8 @@ export async function getComments(postId: number, viewerId: number | null) {
     .select()
     .from(commentsTable)
     .where(eq(commentsTable.postId, postId))
-    .orderBy(desc(commentsTable.createdAt));
+    .orderBy(desc(commentsTable.createdAt))
+    .limit(500);
 
   const likedCommentIds = viewerId !== null && comments.length > 0
     ? new Set((await db.select({ commentId: commentLikesTable.commentId })
@@ -927,9 +928,11 @@ export async function getComments(postId: number, viewerId: number | null) {
       ))).map(row => row.commentId))
     : new Set<number>();
 
+  const authorCache = new Map<number, ReturnType<typeof getUserWithCounts>>();
   const enriched = await Promise.all(
     comments.map(async c => {
-      const author = await getUserWithCounts(c.authorId, viewerId);
+      if (!authorCache.has(c.authorId)) authorCache.set(c.authorId, getUserWithCounts(c.authorId, viewerId));
+      const author = await authorCache.get(c.authorId);
       return { ...c, author, isLiked: likedCommentIds.has(c.id) };
     })
   );

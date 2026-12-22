@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { ImageUploadField } from '@/components/media/ImageUploadField';
 import { Timestamp } from '@/lib/postTimestamp';
+import { mediaThumb } from '@/lib/api';
 import {
   Upload, Heart, ExternalLink, Image as ImageIcon, X, Loader2, ImageOff, Filter
 } from 'lucide-react';
@@ -123,7 +124,7 @@ export default function Gallery() {
                 className="group relative aspect-square rounded-2xl overflow-hidden bg-muted border border-border/40 hover:border-primary/40 transition-all hover:shadow-lg"
               >
                 {post.imageUrl ? (
-                  <img src={post.imageUrl} alt={post.title || ''} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                  <img src={mediaThumb(post.imageUrl, 400)} alt={post.title || ''} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center">
                     <ImageIcon className="w-10 h-10 text-muted-foreground/30" />

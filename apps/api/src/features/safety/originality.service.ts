@@ -19,7 +19,14 @@ export function shingleHashes(text: string): string[] {
     const slice = tokens.slice(i, i + SHINGLE_SIZE).join(" ");
     hashes.add(crypto.createHash("sha1").update(slice).digest("hex").slice(0, 16));
   }
-  return [...hashes];
+  // Deterministic 1-in-4 sampling (same function indexes and queries,
+  // so similarity ratios stay comparable): one row per word was a
+  // 20-30x storage multiplier on all writing. Short posts keep all
+  // shingles so small-text detection is unchanged.
+  const all = [...hashes];
+  if (all.length <= 40) return all;
+  const sampled = all.filter((h) => parseInt(h[0], 16) < 4);
+  return sampled.length >= 10 ? sampled.slice(0, 250) : all.slice(0, 250);
 }
 
 export function combinedFingerprint(hashes: string[]): string {

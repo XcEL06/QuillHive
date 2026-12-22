@@ -435,6 +435,13 @@
       "when": 1797690900013,
       "tag": "0061_ad_suspension",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797690900014,
+      "tag": "0062_resource_burn_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -107,6 +107,25 @@ export function logAiConfiguration(): void {
   );
 }
 
+// Daily cap on characters sent to Anthropic for translation. Free
+// providers run first; without this, exhausting the free MyMemory quota
+// silently fell through to unlimited paid Anthropic calls. In-memory
+// (single instance); resets at UTC midnight. Env-overridable.
+let anthropicTranslateDay = "";
+let anthropicTranslateChars = 0;
+export function consumeAnthropicTranslateBudget(chars: number): boolean {
+  const day = new Date().toISOString().slice(0, 10);
+  if (day !== anthropicTranslateDay) {
+    anthropicTranslateDay = day;
+    anthropicTranslateChars = 0;
+  }
+  const cap = Number.parseInt(process.env.TRANSLATE_ANTHROPIC_DAILY_CHARS ?? "200000", 10);
+  if (!Number.isFinite(cap) || cap <= 0) return true;
+  if (anthropicTranslateChars + chars > cap) return false;
+  anthropicTranslateChars += chars;
+  return true;
+}
+
 export async function callAnthropic(
   system: string,
   user: string,
@@ -312,8 +331,12 @@ router.post("/translate", async (req, res) => {
       {
         anthropic: {
           configured: Boolean(getAnthropicConfig()),
-          translateChunk: (system, chunk, maxTokens, signal) =>
-            callAnthropic(system, chunk, maxTokens, signal),
+          translateChunk: (system, chunk, maxTokens, signal) => {
+            if (!consumeAnthropicTranslateBudget(chunk.length)) {
+              throw new Error("Daily Anthropic translation budget reached");
+            }
+            return callAnthropic(system, chunk, maxTokens, signal);
+          },
         },
       },
     );
