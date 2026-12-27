@@ -1027,7 +1027,7 @@ export function startScheduling(): void {
     // 10 minutes is enough to stay ahead of free-host idle spin-down
     // (~15 min) at 60% fewer self-requests than the old 4-minute ping.
     setInterval(() => {
-      fetch(`${process.env.API_URL}/api/healthz`).catch(() => {});
+      fetch(`${process.env.API_URL}/api/healthz`, { signal: AbortSignal.timeout(5_000) }).catch(() => {});
     }, 10 * 60 * 1000);
   }
   const HOUR = 60 * 60_000;

@@ -6,41 +6,74 @@ import { getRedis } from "../lib/redis";
 import { getAnthropicConfig } from "./ai";
 import { requireAdmin } from "../middleware/admin";
 import { logger } from "../lib/logger";
+import { isShuttingDown, withTimeout } from "../lib/resilience";
 
 const router: IRouter = Router();
 
-router.get(["/healthz", "/api/healthz"], async (_req, res) => {
-  const checks: Record<string, "ok" | "fail"> = {};
+// Shallow probe for uptime monitors and host health checks. Deliberately
+// does NOT touch the database or Redis: a monitor hitting this every few
+// minutes must not burn Neon compute hours or Upstash commands, and the
+// process only starts listening after migrations + DB verification, so
+// "listening" already implies the deploy was healthy. Returns 503 while
+// draining on SIGTERM so balancers stop sending new work.
+router.get(["/healthz", "/api/healthz"], (_req, res) => {
+  if (isShuttingDown()) {
+    return res.status(503).json({ status: "draining", timestamp: new Date().toISOString() });
+  }
+  return res.json({ status: "ok", timestamp: new Date().toISOString() });
+});
 
-  // Database
+// Deep health for admins: DB ping (bounded), cache, media storage,
+// version. Result cached briefly so repeated checks cannot burn Neon
+// compute; admin-only so internals/version never leak publicly.
+let deepHealthCache: { at: number; status: number; body: Record<string, unknown> } | null = null;
+const DEEP_HEALTH_CACHE_MS = 30_000;
+
+router.get("/health", requireAdmin, async (_req, res) => {
+  if (deepHealthCache && Date.now() - deepHealthCache.at < DEEP_HEALTH_CACHE_MS) {
+    return res.status(deepHealthCache.status).json(deepHealthCache.body);
+  }
+  const checks: Record<string, string> = {};
+  const start = Date.now();
   try {
-    await pool.query("SELECT 1");
+    await withTimeout(pool.query("SELECT 1"), 2_000, "database");
     checks.database = "ok";
   } catch {
     checks.database = "fail";
   }
+  const dbLatencyMs = Date.now() - start;
 
-  // Redis (non-critical - degrade gracefully)
   try {
     const redis = getRedis();
-    if (redis) {
-      await redis.set("healthz:ping", "1", { ex: 10 });
-      checks.redis = "ok";
+    if (!redis) {
+      checks.cache = "in-process-fallback";
     } else {
-      checks.redis = "ok"; // not configured is not a failure
+      await withTimeout(redis.get("healthz:ping"), 2_000, "cache");
+      checks.cache = "ok";
     }
   } catch {
-    checks.redis = "fail";
+    checks.cache = "fail";
   }
 
-  const allOk = checks.database === "ok";
-  // Public probe: status only. Version/uptime/internals are admin-only
-  // (see the /health/* detail endpoints below).
-  return res.status(allOk ? 200 : 503).json({
-    status: allOk ? "ok" : "degraded",
+  const storage = resolveStorageConfig();
+  checks.media_storage = storage.kind;
+
+  const ok = checks.database === "ok" && !isShuttingDown();
+  const body: Record<string, unknown> = {
+    status: ok ? "ok" : "degraded",
     checks,
-    timestamp: new Date().toISOString(),
-  });
+    database_latency_ms: dbLatencyMs,
+    version:
+      process.env.RENDER_GIT_COMMIT?.slice(0, 12) ||
+      process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 12) ||
+      process.env.GIT_COMMIT_SHA?.slice(0, 12) ||
+      null,
+    uptime_seconds: Math.round(process.uptime()),
+    checked_at: new Date().toISOString(),
+  };
+  const status = ok ? 200 : 503;
+  deepHealthCache = { at: Date.now(), status, body };
+  return res.status(status).json(body);
 });
 
 router.get("/health/db", requireAdmin, async (_req, res) => {

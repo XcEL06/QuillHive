@@ -14,6 +14,11 @@ export async function initSentry(): Promise<void> {
     dsn,
     environment: process.env.SENTRY_ENVIRONMENT || process.env.NODE_ENV || "development",
     tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE ?? 0.05),
+    release:
+      process.env.SENTRY_RELEASE ||
+      process.env.RENDER_GIT_COMMIT ||
+      process.env.RAILWAY_GIT_COMMIT_SHA ||
+      undefined,
     beforeSend(event) {
       if (event.request) {
         delete event.request.cookies;

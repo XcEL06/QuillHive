@@ -5,7 +5,7 @@ let stripeClient: Stripe | null = null;
 function getStripeClient(): Stripe {
   const secretKey = process.env.STRIPE_SECRET_KEY;
   if (!secretKey) throw new Error("stripe_not_configured");
-  if (!stripeClient) stripeClient = new Stripe(secretKey);
+  if (!stripeClient) stripeClient = new Stripe(secretKey, { timeout: 10_000, maxNetworkRetries: 1 });
   return stripeClient;
 }
 

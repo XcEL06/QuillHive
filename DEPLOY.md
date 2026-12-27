@@ -151,3 +151,71 @@ setting). Without a DSN, Sentry is disabled and behavior is unchanged.
 | API | 9000 | `pnpm --filter @workspace/api-server dev` (migrates, builds, starts) |
 | Web | 5173 | `pnpm --filter @workspace/quillhive dev` |
 | Public web | 3001 | `node apps/public-web/server.mjs` |
+
+## Resilience runbook (free tier)
+
+### Health endpoints
+- `GET /api/healthz` — shallow probe for uptime monitors and host health
+  checks. Touches no database/Redis, so monitoring cannot burn Neon
+  compute hours or Upstash commands. Returns 503 `draining` during
+  graceful shutdown (SIGTERM). The process only listens after migrations
+  and DB verification, so "up" implies a healthy deploy.
+- `GET /api/health` — deep check, admin-only, cached 30s: DB ping
+  (2s bound), cache status, media storage kind, version, uptime.
+  Detail endpoints: `/api/health/db|cache|email|ai|cdn|payments` (admin).
+
+### Uptime monitoring (UptimeRobot free)
+1. uptimerobot.com → sign up free (no card) → Add New Monitor.
+2. Type HTTP(s), URL `https://<api-host>/api/healthz`, interval 5 minutes.
+3. Alert contact: your email. Optional second monitor on
+   `https://quillhive.pages.dev` for the web app.
+
+### Database backups (Neon free)
+- Before risky changes: Neon console → Branches → Create branch from
+  production (instant snapshot, free within plan limits).
+- Restore test (do once): create a branch, point a local/staging
+  `DATABASE_URL` at it, boot the API, confirm login + a post load.
+  An untested backup is a hope, not a backup.
+- Production `DATABASE_URL` should be Neon's pooled (`-pooler`) string.
+
+### Error tracking (Sentry free)
+1. sentry.io → free plan → create two projects: Node (API) and React (web).
+2. API host env: `SENTRY_DSN`, `SENTRY_ENVIRONMENT=production`,
+   `SENTRY_TRACES_SAMPLE_RATE=0.05`.
+3. Cloudflare Pages build env: `VITE_SENTRY_DSN`,
+   `VITE_SENTRY_ENVIRONMENT=production` — then rebuild Pages (VITE_*
+   vars are embedded at build time).
+Without DSNs Sentry is a no-op; no PII/cookies/headers are sent.
+
+### Cache/queues (Upstash free, optional)
+API works without Redis (in-process fallback), but state then dies on
+restart and only one instance is safe. To enable:
+1. upstash.com → free Redis database (same region as the API host).
+2. REST API tab → `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`
+   (cache + rate limiting).
+3. Connect tab (ioredis) → `BULLMQ_REDIS_URL` as `rediss://…`
+   (background jobs). Both point at the same database.
+
+### Media (Cloudinary free)
+Set `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` /
+`CLOUDINARY_API_SECRET` on the API host so uploads survive API disk
+loss and media bytes bypass the API host. Verify `GET /api/health/cdn`.
+Do not set `UPLOADS_DIR` on ephemeral hosts (Railway/Render free).
+
+### Fallback host redeploy checklist
+Data (Neon) and web (Cloudflare Pages) are independent of the API host,
+so an API-host outage is a redeploy, not a rebuild:
+1. New service from `XcEL06/QuillHive` main; build
+   `pnpm install --frozen-lockfile && pnpm --filter @workspace/api-server build`;
+   start `pnpm --filter @workspace/db db:migrate && node apps/api/dist/index.mjs`;
+   health check path `/api/healthz`.
+2. Copy env vars by NAME from `apps/api/.env.example` (values from the old
+   host's dashboard — `DATABASE_URL` and `JWT_SECRET` must be identical).
+   Never paste values into chat/tickets. Leave `PORT` to the host;
+   leave `API_URL` unset until the new public URL exists, then set it.
+3. Point Cloudflare Pages `VITE_API_URL` at the new API URL and redeploy
+   Pages. Update Flutterwave/Stripe webhook URLs to the new origin.
+4. Verify in order: `/api/healthz` 200 → migration logs clean → login →
+   create post → profile-picture upload → admin toggles (earnings OFF).
+5. Rollback: redeploy the previous commit on the host (migrations are
+   additive/idempotent; never hand-edit production schema to roll back).

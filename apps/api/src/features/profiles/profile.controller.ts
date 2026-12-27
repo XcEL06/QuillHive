@@ -130,6 +130,7 @@ export const register = async (req: Request, res: Response) => {
     const token = (req.body as any).turnstileToken;
     try {
       const verifyRes = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+        signal: AbortSignal.timeout(5_000),
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

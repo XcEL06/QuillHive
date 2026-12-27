@@ -14,6 +14,7 @@ import { requireAuth } from "../../middleware/admin";
 import { validateBody, validateParams, validateQuery } from "../../middleware/validate";
 import { logger } from "../../lib/logger";
 import { rateLimit } from "../../middleware/rateLimit";
+import { withTimeout } from "../../lib/resilience";
 import { isFeatureEnabled } from "../../lib/featureFlags";
 import {
   MAX_UPLOAD_SIZE,
@@ -44,7 +45,7 @@ async function uploadToCloudinary(
   });
   const resourceType = cloudinaryResourceType(mimeType);
 
-  const result = await new Promise<{ secure_url: string; public_id: string }>((resolve, reject) => {
+  const result = await withTimeout(new Promise<{ secure_url: string; public_id: string }>((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
         resource_type: resourceType,
@@ -62,7 +63,7 @@ async function uploadToCloudinary(
       },
     );
     stream.end(buffer);
-  });
+  }), 60_000, "cloudinary");
 
   const isImgVariant = mimeType.startsWith("image/") && mimeType !== "image/gif";
   const variants: Record<number, string> | undefined = isImgVariant

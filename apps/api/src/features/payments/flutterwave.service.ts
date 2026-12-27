@@ -1,6 +1,7 @@
 import { flutterwaveWebhookHashFromEnv, verifyFlutterwaveWebhookHash } from "./money.logic";
 import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { logger } from "../../lib/logger";
+import { fetchWithTimeout, withProviderCooldown } from "../../lib/resilience";
 
 // Support both naming conventions - FLW_ (short) and FLUTTERWAVE_ (full)
 const FLW_SECRET =
@@ -67,11 +68,13 @@ export async function initiatePayment(opts: InitiatePaymentOpts): Promise<{ link
     },
   };
 
-  const res = await fetch(`${BASE}/payments`, {
-    method: "POST",
-    headers: headers(),
-    body: JSON.stringify(body),
-  });
+  const res = await withProviderCooldown("flutterwave", () =>
+    fetchWithTimeout(`${BASE}/payments`, {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify(body),
+    }, 10_000),
+  );
   if (!res.ok) {
     const err = await res.text();
     logger.error({ err, txRef: opts.txRef }, "flutterwave_initiate_failed");
@@ -86,9 +89,11 @@ export async function initiatePayment(opts: InitiatePaymentOpts): Promise<{ link
 
 export async function verifyTransaction(transactionId: string): Promise<VerifyResult> {
   if (!isConfigured()) throw new Error("flutterwave_not_configured");
-  const res = await fetch(`${BASE}/transactions/${transactionId}/verify`, {
-    headers: headers(),
-  });
+  const res = await withProviderCooldown("flutterwave", () =>
+    fetchWithTimeout(`${BASE}/transactions/${transactionId}/verify`, {
+      headers: headers(),
+    }, 10_000),
+  );
   if (!res.ok) throw new Error(`flutterwave_verify_failed_${res.status}`);
   const json = (await res.json()) as {
     status: string;

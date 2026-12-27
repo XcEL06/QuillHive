@@ -336,6 +336,7 @@ Review this content and respond with ONLY a JSON object, no extra text:
 Content to review: ${post.title ?? '(untitled)'} - ${excerpt}`;
 
       const response = await fetch('https://api.anthropic.com/v1/messages', {
+        signal: AbortSignal.timeout(15_000),
         method: 'POST',
         headers: {
           'x-api-key': apiKey,

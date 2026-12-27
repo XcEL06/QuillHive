@@ -41,9 +41,17 @@ async function apiRequest(path: string, init?: RequestInit) {
 }
 
 describe('Health Check', () => {
-  it('GET /api/healthz reports database readiness', async () => {
+  it('GET /api/healthz is a shallow probe (no DB/Redis checks, monitor-safe)', async () => {
     const res = await apiRequest('/api/healthz');
-    expect([200, 503]).toContain(res.status);
-    expect((res.body as { checks?: { database?: string } }).checks?.database).toBe(res.status === 200 ? 'ok' : 'fail');
+    expect(res.status).toBe(200);
+    expect((res.body as { status?: string }).status).toBe('ok');
+    // Shallow by design: deep checks live on admin-only /api/health so
+    // uptime monitors cannot burn Neon compute / Upstash commands.
+    expect((res.body as { checks?: unknown }).checks).toBeUndefined();
+  });
+
+  it('GET /api/health deep check requires admin', async () => {
+    const res = await apiRequest('/api/health');
+    expect([401, 403]).toContain(res.status);
   });
 });

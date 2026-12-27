@@ -2,12 +2,13 @@ import { createServer } from "http";
 import { logger } from "./lib/logger";
 import { setupSocket } from "./lib/socket";
 import { runSeed } from "./scripts/seed";
-import { startWorker } from "./lib/queue/worker";
-import { startScheduling } from "./features/scheduling/scheduling.service";
-import { captureError, initSentry } from "./lib/sentry";
+import { startWorker, stopWorker } from "./lib/queue/worker";
+import { startScheduling, stopScheduling } from "./features/scheduling/scheduling.service";
+import { captureError, flushSentry, initSentry } from "./lib/sentry";
+import { markShuttingDown } from "./lib/resilience";
 import { startDailyDigest, startAnomalyMonitor } from "./lib/alertEngine";
 import { seedFeatureFlags } from "./lib/featureFlags";
-import { pool, testConnection } from "@workspace/db";
+import { pool, testConnectionWithRetry } from "@workspace/db";
 import { logAiConfiguration } from "./routes/ai";
 
 // Idle-client pool errors (e.g. DB restart) must not crash the process.
@@ -25,7 +26,10 @@ process.on("unhandledRejection", (reason) => {
 process.on("uncaughtException", (err) => {
   logger.fatal({ err }, "Uncaught exception - exiting for a clean restart");
   captureError(err, { tags: { source: "uncaughtException" } });
-  process.exit(1);
+  // Best-effort flush so the fatal event reaches Sentry, bounded so a
+  // dead network cannot keep a broken process alive.
+  void flushSentry(2_000).finally(() => process.exit(1));
+  setTimeout(() => process.exit(1), 2_500).unref();
 });
 
 const rawPort = process.env["PORT"];
@@ -46,7 +50,7 @@ if (Number.isNaN(port) || port <= 0) {
 
 const { default: app } = await import("./app");
 
-const dbReady = await testConnection();
+const dbReady = await testConnectionWithRetry();
 if (!dbReady) {
   logger.error("Database connection failed on startup - exiting");
   process.exit(1);
@@ -69,7 +73,7 @@ await seedFeatureFlags();
 logger.info("Feature flags seeded");
 
 const httpServer = createServer(app);
-setupSocket(httpServer);
+const io = setupSocket(httpServer);
 
 startWorker();
 startScheduling();
@@ -91,6 +95,41 @@ try {
   }
   logger.warn({ err }, "optional plugin not loaded");
 }
+
+// Graceful shutdown: hosts send SIGTERM on every deploy/restart. Stop
+// accepting new work (health probe reports "draining"), let in-flight
+// HTTP/Socket.io/job work finish, then close the DB pool. Bounded at
+// 25s so a stuck connection cannot block the host killing us anyway.
+let shutdownStarted = false;
+async function shutdown(signal: string): Promise<void> {
+  if (shutdownStarted) return;
+  shutdownStarted = true;
+  markShuttingDown();
+  logger.info({ signal }, "Shutting down gracefully");
+  const force = setTimeout(() => {
+    logger.error("Graceful shutdown timed out - forcing exit");
+    process.exit(1);
+  }, 25_000);
+  force.unref();
+  try {
+    stopScheduling();
+    // Socket.io first (disconnects realtime clients), then HTTP drain.
+    await Promise.allSettled([
+      new Promise<void>((resolve) => io.close(() => resolve())),
+      stopWorker(),
+    ]);
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    await pool.end();
+    await flushSentry(2_000);
+    logger.info("Shutdown complete");
+    process.exit(0);
+  } catch (err) {
+    logger.error({ err }, "Error during shutdown");
+    process.exit(1);
+  }
+}
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
 
 httpServer.listen(port, (err?: Error) => {
   if (err) {

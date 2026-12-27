@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { fetchWithTimeout, withProviderCooldown } from "../../lib/resilience";
 
 const FLW_BASE = "https://api.flutterwave.com/v3";
 
@@ -16,9 +17,11 @@ export async function verifyTransaction(transactionId: string | number): Promise
   const secretKey = process.env.FLW_SECRET_KEY ?? process.env.FLUTTERWAVE_SECRET_KEY;
   if (!secretKey) throw new Error("FLW_SECRET_KEY / FLUTTERWAVE_SECRET_KEY is not configured");
 
-  const res = await fetch(`${FLW_BASE}/transactions/${transactionId}/verify`, {
-    headers: { Authorization: `Bearer ${secretKey}` },
-  });
+  const res = await withProviderCooldown("flutterwave", () =>
+    fetchWithTimeout(`${FLW_BASE}/transactions/${transactionId}/verify`, {
+      headers: { Authorization: `Bearer ${secretKey}` },
+    }, 10_000),
+  );
 
   if (!res.ok) {
     const body = await res.text();
