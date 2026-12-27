@@ -789,7 +789,7 @@ function GroupDetail({ id }: { id: number }) {
 
   if (groupLoading) return (
     <AppLayout publicPage={!user}>
-      <div className="max-w-4xl mx-auto px-4 animate-pulse space-y-4">
+      <div className="max-w-4xl mx-auto animate-pulse space-y-4">
         <Skeleton className="w-full h-48 rounded-2xl" />
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-4 w-full" />
@@ -809,8 +809,8 @@ function GroupDetail({ id }: { id: number }) {
   const hasMorePosts = (postsPage * (postsData?.limit ?? 20)) < (postsData?.total ?? 0);
   if (!user && (groupView.privacy === 'private' || groupView.type === 'secret')) {
     return <AppLayout publicPage>
-      <div className="mx-auto max-w-xl px-4 py-20 text-center">
-        <h1 className="font-serif text-2xl font-bold">{group.name}</h1>
+      <div className="mx-auto max-w-xl py-20 text-center">
+        <h1 className="text-2xl font-bold">{group.name}</h1>
         <p className="mt-2 text-sm text-muted-foreground">This group is invite-only. Sign in with an account that has an invitation to continue.</p>
         <Button asChild className="mt-5"><Link href="/login">Sign in</Link></Button>
       </div>
@@ -898,18 +898,18 @@ function GroupDetail({ id }: { id: number }) {
 
   return (
     <AppLayout publicPage={!user}>
-      <div className="mx-auto w-full max-w-6xl px-4 pb-8 md:px-6">
+      <div className="mx-auto w-full max-w-6xl pb-8">
         <Link href="/groups" className="mb-4 flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" /> {t('groups.backToGroups', 'Back to Groups')}
         </Link>
 
         <div className="relative aspect-[16/5] w-full">
           <div className="absolute inset-0 overflow-hidden rounded-xl bg-muted">
-            {(groupView.coverImage || group.coverUrl) ? <img src={groupView.coverImage || group.coverUrl || ''} alt={`${group.name} cover`} className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center bg-primary/10 text-6xl font-serif font-bold text-primary/35">{group.name[0]}</div>}
+            {(groupView.coverImage || group.coverUrl) ? <img src={groupView.coverImage || group.coverUrl || ''} alt={`${group.name} cover`} className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center bg-primary/10 text-6xl font-bold text-primary/35">{group.name[0]}</div>}
             <div className="absolute inset-0 bg-gradient-to-t from-black/35 to-transparent" />
             {groupView.isPromoted && <Badge variant="secondary" className="absolute end-3 top-3">{t('groups.featuredCommunity', 'Featured community')}</Badge>}
           </div>
-          <div className="absolute -bottom-8 start-4 z-10 flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl border-4 border-background bg-primary/10 text-3xl font-serif font-bold text-primary shadow-sm">
+          <div className="absolute -bottom-8 start-4 z-10 flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl border-4 border-background bg-primary/10 text-3xl font-bold text-primary shadow-sm">
             {(groupView.iconImage || group.avatarUrl) ? <img src={groupView.iconImage || group.avatarUrl || ''} alt={`${group.name} icon`} className="h-full w-full object-cover" /> : group.name[0]}
           </div>
         </div>
@@ -917,7 +917,7 @@ function GroupDetail({ id }: { id: number }) {
         <header className="border-b border-border/70 px-4 pb-4 pt-12">
           <div className="min-w-0">
             <div className="flex min-w-0 flex-nowrap items-center gap-2">
-              <h1 className="min-w-0 flex-1 truncate text-xl font-serif font-bold sm:text-2xl">{group.name}</h1>
+              <h1 className="min-w-0 flex-1 truncate text-xl font-bold sm:text-2xl">{group.name}</h1>
               {groupView.isVerified && <BadgeCheck className="h-5 w-5 shrink-0 text-blue-500" aria-label={t('groups.verifiedCommunity', 'Verified community')} />}
               <Badge variant="outline" className="shrink-0">{groupView.privacy === 'private' ? t('groups.private', 'Private') : groupView.privacy === 'public' ? t('groups.public', 'Public') : t('groups.open', 'Open')}</Badge>
             </div>
@@ -1245,7 +1245,7 @@ function GroupsList() {
 
   return (
     <AppLayout>
-      <div className="max-w-5xl mx-auto px-4 md:px-0 py-4">
+      <div className="max-w-5xl mx-auto py-4">
         <section className="relative mb-7 overflow-hidden rounded-3xl border border-primary/15 bg-gradient-to-br from-primary/10 via-card to-accent/10 p-5 sm:p-8">
           <div className="pointer-events-none absolute -end-10 -top-16 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
           <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
@@ -1253,7 +1253,7 @@ function GroupsList() {
               <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-background/70 px-3 py-1 text-xs font-medium text-primary">
                 <Users className="h-3.5 w-3.5" /> {t('groups.heroBadge', 'Community, built around what you care about')}
               </div>
-              <h1 className="text-3xl font-serif font-bold tracking-tight sm:text-4xl">{t('groups.title', 'Groups & Communities')}</h1>
+              <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{t('groups.title', 'Groups & Communities')}</h1>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:text-base">{t('groups.subtitle', 'Find your people and shared interests')}</p>
             </div>
             <Button onClick={() => setCreateOpen(true)} className="shrink-0 gap-2 rounded-xl">
@@ -1304,7 +1304,7 @@ function GroupsList() {
         ) : groups.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-border bg-muted/20 py-16 text-center text-muted-foreground">
             <Users className="mx-auto mb-4 h-14 w-14 opacity-30" />
-            <h3 className="mb-2 text-xl font-serif font-medium">{scope === 'joined' ? t('groups.yourCommunitiesHere', 'Your communities will show up here') : search || category ? t('groups.noMatchFilters', 'No communities match those filters') : t('groups.noGroupsYet', 'No groups yet')}</h3>
+            <h3 className="mb-2 text-xl font-medium">{scope === 'joined' ? t('groups.yourCommunitiesHere', 'Your communities will show up here') : search || category ? t('groups.noMatchFilters', 'No communities match those filters') : t('groups.noGroupsYet', 'No groups yet')}</h3>
             <p className="mb-6 text-sm">{scope === 'joined' ? t('groups.joinCommunityDesc', 'Join a community to keep its conversations close.') : search || category ? t('groups.tryAnotherKeyword', 'Try another keyword or clear a filter to explore more groups.') : t('groups.startFirstGroup', 'Start the first group for creatives like you.')}</p>
             {scope === 'joined' ? (
               <Button type="button" onClick={() => { setScope('discover'); setPage(1); }} className="rounded-xl"><Compass className="me-2 h-4 w-4" />{t('groups.exploreCommunities', 'Explore communities')}</Button>
@@ -1326,7 +1326,7 @@ function GroupsList() {
                   {group.coverUrl ? (
                     <img src={group.coverUrl} alt={`${group.name} cover`} className="h-full w-full object-cover" />
                   ) : (
-                    <div className="flex h-full items-center justify-center text-5xl font-bold text-primary/30 font-serif" aria-hidden="true">
+                    <div className="flex h-full items-center justify-center text-5xl font-bold text-primary/30" aria-hidden="true">
                       {group.name[0]?.toUpperCase()}
                     </div>
                   )}
@@ -1336,7 +1336,7 @@ function GroupsList() {
                   {(group as GroupView).isPromoted && <Badge className="absolute end-3 top-3 border border-amber-500/30 bg-background/90 text-amber-700 dark:text-amber-300"><Megaphone className="me-1 h-3 w-3" />{t('groups.featured', 'Featured')}</Badge>}
                 </div>
                 <div className="flex flex-1 flex-col p-4 pt-8">
-                  <h3 className="mb-1 flex items-center gap-1.5 font-serif text-lg font-bold transition-colors group-hover:text-primary">
+                  <h3 className="mb-1 flex items-center gap-1.5 text-lg font-bold transition-colors group-hover:text-primary">
                     {group.name}
                     {(group as GroupView).isVerified && (
                       <BadgeCheck className="w-4 h-4 text-blue-500 fill-blue-500/15 shrink-0" />
@@ -1391,7 +1391,7 @@ function GroupsList() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="sm:max-w-md rounded-3xl border-border/50">
           <DialogHeader>
-            <DialogTitle className="font-serif text-xl flex items-center gap-2">
+            <DialogTitle className="text-xl flex items-center gap-2">
               <Users className="w-5 h-5 text-primary" /> {t('groups.createAGroup', 'Create a Group')}
             </DialogTitle>
           </DialogHeader>
@@ -1513,7 +1513,7 @@ function GroupMembersRoute({ slug }: { slug: string }) {
   }, [slug, attempt]);
   if (loading) return <AppLayout><div className="mx-auto max-w-5xl p-6 text-sm text-muted-foreground">Loading members...</div></AppLayout>;
   if (error || !group) return <AppLayout><div className="py-20 text-center"><p className={`text-sm ${error === 'Group not found.' || !error ? 'text-muted-foreground' : 'text-destructive'}`} role={error && error !== 'Group not found.' ? 'alert' : undefined}>{error || 'Group not found.'}</p>{error && error !== 'Group not found.' && <Button type="button" variant="outline" className="mt-4" onClick={() => setAttempt(value => value + 1)}>Retry</Button>}</div></AppLayout>;
-  return <AppLayout><main className="mx-auto max-w-5xl space-y-5 px-4 py-6">
+  return <AppLayout><main className="mx-auto max-w-5xl space-y-5 py-6">
     <Link href={`/g/${slug}`} className="text-sm text-muted-foreground hover:text-foreground">← Back to {group.name}</Link>
     <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4"><div><p className="text-xs font-semibold uppercase text-muted-foreground">{group.name}</p><h1 className="mt-1 text-2xl font-semibold">Member management</h1></div><span className="text-sm text-muted-foreground">{group.memberCount ?? group.membersCount} members</span></header>
     <GroupMembersList groupId={group.id} />

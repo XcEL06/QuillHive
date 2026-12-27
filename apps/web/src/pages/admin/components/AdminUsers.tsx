@@ -34,6 +34,16 @@ export default function AdminUsers({ token, toast, currentUser }: AdminProps) {
   const [changingBanId, setChangingBanId] = useState<number | null>(null);
   const [revivingId, setRevivingId] = useState<number | null>(null);
   const [showDeletedAccounts, setShowDeletedAccounts] = useState(false);
+  const [banningUser, setBanningUser] = useState<any | null>(null);
+  const [banReason, setBanReason] = useState("");
+  const [submittingBan, setSubmittingBan] = useState(false);
+  const [roleUser, setRoleUser] = useState<any | null>(null);
+  const [nextRole, setNextRole] = useState<"user" | "moderator" | "admin">("user");
+  const [changingRole, setChangingRole] = useState(false);
+  const [moderatingUser, setModeratingUser] = useState<{ user: any; kind: "warn" | "strike" } | null>(null);
+  const [moderationReason, setModerationReason] = useState("");
+  const [strikeSeverity, setStrikeSeverity] = useState(3);
+  const [submittingModeration, setSubmittingModeration] = useState(false);
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
@@ -62,10 +72,12 @@ export default function AdminUsers({ token, toast, currentUser }: AdminProps) {
   const banAll = async (cluster: any) => {
     const activeAccounts = cluster.accounts.filter((account: any) => !account.isBanned);
     if (!activeAccounts.length) return;
-    if (!window.confirm(`Ban all ${activeAccounts.length} active accounts in this cluster?`)) return;
+    const reason = window.prompt(`Ban all ${activeAccounts.length} active accounts in this cluster indefinitely? They will be signed out and shown this reason. Reason (at least 10 characters):`, "Suspicious signup cluster: multiple accounts created together in violation of platform rules.");
+    if (!reason || reason.trim().length < 10) return;
+    if (!window.confirm(`Ban ${activeAccounts.length} accounts indefinitely? This signs them out immediately. Each can be restored individually later.`)) return;
     setBanningCluster(cluster.id);
     try {
-      const results = await Promise.allSettled(activeAccounts.map((account: any) => fetchAdmin(`/api/admin/users/${account.id}/ban`, { method: "POST" })));
+      const results = await Promise.allSettled(activeAccounts.map((account: any) => fetchAdmin(`/api/admin/users/${account.id}/ban`, { method: "POST", body: JSON.stringify({ action: "ban", reason: reason.trim() }) })));
       const bannedIds = new Set(activeAccounts.filter((_: any, i: number) => results[i].status === "fulfilled").map((a: any) => a.id));
       const failed = results.length - bannedIds.size;
       setClusters((current) => current.map((item) => item.id === cluster.id ? { ...item, accounts: item.accounts.map((account: any) => bannedIds.has(account.id) ? { ...account, isBanned: true } : account) } : item));
@@ -78,29 +90,91 @@ export default function AdminUsers({ token, toast, currentUser }: AdminProps) {
       setBanningCluster(null);
     }
   };
-  const toggleBan = async (account: any) => {
-    const nextBanned = !account.isBanned;
-    const action = nextBanned ? "suspend" : "restore";
-    if (!window.confirm(`${nextBanned ? "Suspend" : "Restore"} @${account.username}?`)) return;
+  const unbanAccount = async (account: any) => {
+    if (!window.confirm(`Restore @${account.username}? They will be able to sign in again immediately. Their ban reason is cleared.`)) return;
     setChangingBanId(account.id);
     try {
-      const result = await fetchAdmin(`/api/admin/users/${account.id}/ban`, { method: "POST" });
+      const result = await fetchAdmin(`/api/admin/users/${account.id}/ban`, { method: "POST", body: JSON.stringify({ action: "unban" }) });
       setUsers((current) => current.map((user) => user.id === account.id ? {
-        ...user,
-        isBanned: Boolean(result.isBanned),
-        bannedAt: result.isBanned ? new Date().toISOString() : null,
-        bannedUntil: null,
-        banReason: null,
+        ...user, isBanned: Boolean(result.isBanned), bannedAt: null, bannedUntil: null, banReason: null,
       } : user));
       setClusters((current) => current.map((cluster) => ({
         ...cluster,
         accounts: cluster.accounts.map((user: any) => user.id === account.id ? { ...user, isBanned: Boolean(result.isBanned) } : user),
       })));
-      toast({ title: result.isBanned ? "Account suspended" : "Account restored", description: `@${account.username} can ${result.isBanned ? "no longer" : "now"} sign in.` });
+      toast({ title: "Account restored", description: `@${account.username} can now sign in.` });
     } catch (error) {
-      toast({ title: `Could not ${action} account`, description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
+      toast({ title: "Could not restore account", description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
     } finally {
       setChangingBanId(null);
+    }
+  };
+  const banAccount = async () => {
+    if (!banningUser || banReason.trim().length < 10) return;
+    setSubmittingBan(true);
+    try {
+      const result = await fetchAdmin(`/api/admin/users/${banningUser.id}/ban`, {
+        method: "POST",
+        body: JSON.stringify({ action: "ban", reason: banReason.trim() }),
+      });
+      setUsers((current) => current.map((user) => user.id === banningUser.id ? {
+        ...user, isBanned: true, bannedAt: new Date().toISOString(), bannedUntil: null, banReason: result.banReason ?? banReason.trim(),
+      } : user));
+      toast({ title: "Account banned indefinitely", description: `@${banningUser.username} has been signed out and will see the reason.` });
+      setBanningUser(null);
+      setBanReason("");
+    } catch (error) {
+      toast({ title: "Could not ban account", description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
+    } finally {
+      setSubmittingBan(false);
+    }
+  };
+  const changeRole = async () => {
+    if (!roleUser || nextRole === roleUser.role) return;
+    const consequence = nextRole === "admin"
+      ? "Admins can ban users, manage content, money, support and settings."
+      : nextRole === "moderator"
+        ? "Moderators can review reports, warn/strike and limit reach, but cannot ban, see money, or change settings."
+        : "They lose all staff access immediately.";
+    if (!window.confirm(`Change @${roleUser.username} from ${roleUser.role} to ${nextRole}? ${consequence} Their sessions are signed out.`)) return;
+    setChangingRole(true);
+    try {
+      const updated = await fetchAdmin(`/api/admin/users/${roleUser.id}/role`, {
+        method: "PATCH",
+        body: JSON.stringify({ role: nextRole }),
+      });
+      setUsers((current) => current.map((user) => user.id === roleUser.id ? { ...user, role: updated.role } : user));
+      toast({ title: "Role changed", description: `@${roleUser.username} is now ${updated.role}.` });
+      setRoleUser(null);
+    } catch (error) {
+      toast({ title: "Could not change role", description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
+    } finally {
+      setChangingRole(false);
+    }
+  };
+  const submitModeration = async () => {
+    if (!moderatingUser || moderationReason.trim().length < 5) return;
+    const { user, kind } = moderatingUser;
+    setSubmittingModeration(true);
+    try {
+      await fetchAdmin(kind === "warn" ? `/api/admin/users/${user.id}/warn` : `/api/admin/users/${user.id}/strikes`, {
+        method: "POST",
+        body: JSON.stringify(kind === "warn"
+          ? { reason: moderationReason.trim() }
+          : { reason: moderationReason.trim(), severity: strikeSeverity }),
+      });
+      toast({
+        title: kind === "warn" ? "Warning issued" : "Strike issued",
+        description: kind === "warn"
+          ? `@${user.username} has been notified of the warning.`
+          : `@${user.username} received a severity ${strikeSeverity}/10 strike on their record.`,
+      });
+      setModeratingUser(null);
+      setModerationReason("");
+    } catch (error) {
+      toast({ title: `Could not issue ${kind}`, description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
+    } finally {
+      setSubmittingModeration(false);
     }
   };
   const temporarilyRestrictUser = async () => {
@@ -203,10 +277,80 @@ export default function AdminUsers({ token, toast, currentUser }: AdminProps) {
       </div>
       <div className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
         <div className="hidden grid-cols-[minmax(0,1fr)_130px_100px_100px_310px] gap-4 border-b border-border/70 bg-muted/30 px-5 py-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:grid"><span>User</span><span>Trust score</span><span>Role</span><span>Status</span><span>Actions</span></div>
-        {loading ? <div className="space-y-3 p-5">{[1, 2, 3, 4].map((row) => <div key={row} className="h-12 animate-pulse rounded bg-muted" />)}</div> : filtered.length === 0 ? <div className="p-12 text-center"><p className="text-sm font-medium">No users found</p><p className="mt-1 text-xs text-muted-foreground">Try a different search.</p></div> : <div className="divide-y divide-border/60">{filtered.map((u) => { const protectedAccount = u.id === currentUser.id || u.role === "super_admin" || (u.role === "admin" && currentUser.role !== "super_admin"); const userContent = <div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{u.displayName?.[0] ?? u.username?.[0] ?? "?"}</div><div className="min-w-0"><p className="truncate text-sm font-medium">{u.displayName || "Unnamed user"}{u.isOfficialAccount && <Badge variant="secondary" className="ms-2 text-[10px]">Official</Badge>}</p><p className="truncate text-xs text-muted-foreground">@{u.username} · {u.email}</p></div></div>; return <div key={u.id} className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_130px_100px_100px_310px] sm:items-center">{u.isDeleted ? <div className="min-w-0">{userContent}<p className="mt-1 ps-12 text-[10px] text-muted-foreground">Deleted <Timestamp value={u.deletedAt} mode="datetime" /></p></div> : <Link href={`/profile/${encodeURIComponent(u.username)}`} target="_blank" rel="noreferrer" aria-label={`Open ${u.displayName || u.username}'s profile in a new tab`} className="hover:underline">{userContent}</Link>}<div><p className="text-sm font-semibold tabular-nums">{Math.round(Number(u.uti) || 0)} / 100</p><p className="text-[10px] capitalize text-muted-foreground">{String(u.creatorLevel || "new_voice").replace(/_/g, " ")}</p></div><Badge variant="outline" className="w-fit text-[10px] capitalize">{u.role}</Badge><div><Badge variant={u.isDeleted ? "outline" : u.isBanned ? "destructive" : "secondary"} className="w-fit text-[10px]">{u.isDeleted ? "Deleted" : u.isBanned && u.bannedUntil ? "Temporarily restricted" : u.isBanned ? "Banned" : "Active"}</Badge>{u.isBanned && u.bannedUntil && <p className="mt-1 text-[10px] text-muted-foreground">Until <Timestamp value={u.bannedUntil} mode="datetime" /></p>}</div><div className="flex flex-wrap gap-1"><Button variant="outline" size="sm" className="h-8" onClick={() => void openUserDetail(u)}><Eye className="me-1 h-3.5 w-3.5" />Details</Button>{u.isDeleted && currentUser.role === "super_admin" ? <Button variant="outline" size="sm" className="h-8" disabled={revivingId === u.id} onClick={() => void reviveAccount(u)}><RotateCcw className="me-1 h-3.5 w-3.5" />{revivingId === u.id ? "Reviving..." : "Revive"}</Button> : canBan && !protectedAccount && <>{u.isBanned ? <Button variant="outline" size="sm" className="h-8" disabled={changingBanId === u.id} onClick={() => void toggleBan(u)}><Ban className="me-1 h-3.5 w-3.5" />{changingBanId === u.id ? "Working…" : "Restore"}</Button> : <><Button variant="destructive" size="sm" className="h-8" disabled={changingBanId === u.id} onClick={() => void toggleBan(u)}><Ban className="me-1 h-3.5 w-3.5" />Ban indefinitely</Button><Button variant="outline" size="sm" className="h-8" onClick={() => { setRestrictionDays(7); setRestrictionReason(""); setRestrictingUser(u); }}>Restrict</Button></>}</>}{currentUser.role === "super_admin" && !u.isDeleted && <Button variant="outline" size="sm" className="h-8" onClick={() => setNoticeUser(u)}><Send className="me-1 h-3.5 w-3.5" />Notice</Button>}</div></div>; })}</div>}
+        {loading ? <div className="space-y-3 p-5">{[1, 2, 3, 4].map((row) => <div key={row} className="h-12 animate-pulse rounded bg-muted" />)}</div> : filtered.length === 0 ? <div className="p-12 text-center"><p className="text-sm font-medium">No users found</p><p className="mt-1 text-xs text-muted-foreground">Try a different search.</p></div> : <div className="divide-y divide-border/60">{filtered.map((u) => { const protectedAccount = u.id === currentUser.id || u.role === "super_admin" || (u.role === "admin" && currentUser.role !== "super_admin"); const userContent = <div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{u.displayName?.[0] ?? u.username?.[0] ?? "?"}</div><div className="min-w-0"><p className="truncate text-sm font-medium">{u.displayName || "Unnamed user"}{u.isOfficialAccount && <Badge variant="secondary" className="ms-2 text-[10px]">Official</Badge>}</p><p className="truncate text-xs text-muted-foreground">@{u.username} · {u.email}</p></div></div>; return <div key={u.id} className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_130px_100px_100px_310px] sm:items-center">{u.isDeleted ? <div className="min-w-0">{userContent}<p className="mt-1 ps-12 text-[10px] text-muted-foreground">Deleted <Timestamp value={u.deletedAt} mode="datetime" /></p></div> : <Link href={`/profile/${encodeURIComponent(u.username)}`} target="_blank" rel="noreferrer" aria-label={`Open ${u.displayName || u.username}'s profile in a new tab`} className="hover:underline">{userContent}</Link>}<div><p className="text-sm font-semibold tabular-nums">{Math.round(Number(u.uti) || 0)} / 100</p><p className="text-[10px] capitalize text-muted-foreground">{String(u.creatorLevel || "new_voice").replace(/_/g, " ")}</p></div><Badge variant="outline" className="w-fit text-[10px] capitalize">{u.role}</Badge><div><Badge variant={u.isDeleted ? "outline" : u.isBanned ? "destructive" : "secondary"} className="w-fit text-[10px]">{u.isDeleted ? "Deleted" : u.isBanned && u.bannedUntil ? "Temporarily restricted" : u.isBanned ? "Banned" : "Active"}</Badge>{u.isBanned && u.bannedUntil && <p className="mt-1 text-[10px] text-muted-foreground">Until <Timestamp value={u.bannedUntil} mode="datetime" /></p>}</div><div className="flex flex-wrap gap-1"><Button variant="outline" size="sm" className="h-8" onClick={() => void openUserDetail(u)}><Eye className="me-1 h-3.5 w-3.5" />Details</Button>{u.isDeleted && currentUser.role === "super_admin" ? <Button variant="outline" size="sm" className="h-8" disabled={revivingId === u.id} onClick={() => void reviveAccount(u)}><RotateCcw className="me-1 h-3.5 w-3.5" />{revivingId === u.id ? "Reviving..." : "Revive"}</Button> : canBan && !protectedAccount && <>{u.isBanned ? <Button variant="outline" size="sm" className="h-8" disabled={changingBanId === u.id} onClick={() => void unbanAccount(u)}><Ban className="me-1 h-3.5 w-3.5" />{changingBanId === u.id ? "Working…" : "Restore"}</Button> : <><Button variant="destructive" size="sm" className="h-8" disabled={changingBanId === u.id} onClick={() => { setBanReason(""); setBanningUser(u); }}><Ban className="me-1 h-3.5 w-3.5" />Ban indefinitely</Button><Button variant="outline" size="sm" className="h-8" onClick={() => { setRestrictionDays(7); setRestrictionReason(""); setRestrictingUser(u); }}>Restrict</Button></>}</>}{!u.isDeleted && !protectedAccount && <><Button variant="outline" size="sm" className="h-8" onClick={() => { setModerationReason(""); setModeratingUser({ user: u, kind: "warn" }); }}>Warn</Button><Button variant="outline" size="sm" className="h-8" onClick={() => { setModerationReason(""); setStrikeSeverity(3); setModeratingUser({ user: u, kind: "strike" }); }}>Strike</Button></>}
+{currentUser.role === "super_admin" && !u.isDeleted && u.id !== currentUser.id && u.role !== "super_admin" && <Button variant="outline" size="sm" className="h-8" onClick={() => { setNextRole(u.role === "admin" || u.role === "moderator" ? u.role : "user"); setRoleUser(u); }}>Role</Button>}
+{currentUser.role === "super_admin" && !u.isDeleted && <Button variant="outline" size="sm" className="h-8" onClick={() => setNoticeUser(u)}><Send className="me-1 h-3.5 w-3.5" />Notice</Button>}</div></div>; })}</div>}
       </div>
       <div className="flex items-center justify-end gap-2"><Button variant="outline" size="sm" disabled={page === 1 || loading} onClick={() => setPage((current) => current - 1)}><ChevronLeft className="me-1 h-4 w-4" />Previous</Button><span className="text-xs text-muted-foreground">Page {page} of {Math.max(1, Math.ceil(totalUsers / 25))}</span><Button variant="outline" size="sm" disabled={page * 25 >= totalUsers || loading} onClick={() => setPage((current) => current + 1)}>Next<ChevronRight className="ms-1 h-4 w-4" /></Button></div>
     </section>
+    <Dialog open={!!banningUser} onOpenChange={(open) => { if (!open && !submittingBan) setBanningUser(null); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Ban @{banningUser?.username} indefinitely?</DialogTitle>
+          <DialogDescription>They are signed out immediately and cannot sign in again until an admin restores the account. They will see the reason below. Use Restrict instead for a timed ban.</DialogDescription>
+        </DialogHeader>
+        <label className="space-y-2 text-sm font-medium">
+          Reason (shown to the user)
+          <Textarea value={banReason} onChange={(event) => setBanReason(event.target.value)} minLength={10} maxLength={1000} rows={4} placeholder="Why is this account being banned?" />
+        </label>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setBanningUser(null)} disabled={submittingBan}>Cancel</Button>
+          <Button variant="destructive" onClick={() => void banAccount()} disabled={submittingBan || banReason.trim().length < 10}>
+            {submittingBan ? "Banning…" : "Ban indefinitely"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Dialog open={!!roleUser} onOpenChange={(open) => { if (!open && !changingRole) setRoleUser(null); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Change role for @{roleUser?.username}</DialogTitle>
+          <DialogDescription>Current role: {roleUser?.role}. Super admin cannot be assigned here. Changing role signs out their sessions and is audit-logged.</DialogDescription>
+        </DialogHeader>
+        <label className="space-y-2 text-sm font-medium">
+          New role
+          <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={nextRole} onChange={(event) => setNextRole(event.target.value as typeof nextRole)}>
+            <option value="user">User — no staff access</option>
+            <option value="moderator">Moderator — reports, warn/strike, reach limits</option>
+            <option value="admin">Admin — bans, content, money, support, settings</option>
+          </select>
+        </label>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setRoleUser(null)} disabled={changingRole}>Cancel</Button>
+          <Button onClick={() => void changeRole()} disabled={changingRole || nextRole === roleUser?.role}>
+            {changingRole ? "Changing…" : "Change role"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Dialog open={!!moderatingUser} onOpenChange={(open) => { if (!open && !submittingModeration) setModeratingUser(null); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{moderatingUser?.kind === "warn" ? "Warn" : "Issue strike to"} @{moderatingUser?.user?.username}</DialogTitle>
+          <DialogDescription>{moderatingUser?.kind === "warn"
+            ? "The user is notified and a severity 1 strike is recorded on their moderation history."
+            : "A strike is recorded on their moderation history and counts toward trust and repeat-offence decisions. The user can appeal it."}</DialogDescription>
+        </DialogHeader>
+        <label className="space-y-2 text-sm font-medium">
+          Reason
+          <Textarea value={moderationReason} onChange={(event) => setModerationReason(event.target.value)} minLength={5} maxLength={1000} rows={4} placeholder="What rule was broken?" />
+        </label>
+        {moderatingUser?.kind === "strike" && (
+          <label className="space-y-2 text-sm font-medium">
+            Severity (1–10)
+            <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={strikeSeverity} onChange={(event) => setStrikeSeverity(Number(event.target.value))}>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => <option key={value} value={value}>{value}{value === 1 ? " — minor" : value === 10 ? " — most serious" : ""}</option>)}
+            </select>
+          </label>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setModeratingUser(null)} disabled={submittingModeration}>Cancel</Button>
+          <Button variant={moderatingUser?.kind === "strike" ? "destructive" : "default"} onClick={() => void submitModeration()} disabled={submittingModeration || moderationReason.trim().length < 5}>
+            {submittingModeration ? "Working…" : moderatingUser?.kind === "warn" ? "Issue warning" : "Issue strike"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     {currentUser.role === "super_admin" && <Dialog open={!!noticeUser} onOpenChange={(open) => { if (!open) { setNoticeUser(null); setNotice(""); } }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Send official notice</DialogTitle></DialogHeader>

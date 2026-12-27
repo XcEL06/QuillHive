@@ -40,13 +40,13 @@ export default function PaymentComplete() {
 
   return (
     <AppLayout>
-      <div className="max-w-lg mx-auto px-4 py-8">
+      <div className="max-w-lg mx-auto py-8">
         <BackButton fallback="/workspace?tab=services" />
         <div className="pt-8 text-center space-y-5">
         {state === 'loading' && <Loader2 className="w-12 h-12 mx-auto text-primary animate-spin" />}
         {state === 'success' && <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-500" />}
         {state === 'error' && <XCircle className="w-12 h-12 mx-auto text-destructive" />}
-        <h1 className="text-2xl font-serif font-bold">{state === 'success' ? t('payment.complete', 'Payment complete') : state === 'error' ? t('payment.attention', 'Payment needs attention') : t('payment.confirming', 'Confirming payment')}</h1>
+        <h1 className="text-2xl font-bold">{state === 'success' ? t('payment.complete', 'Payment complete') : state === 'error' ? t('payment.attention', 'Payment needs attention') : t('payment.confirming', 'Confirming payment')}</h1>
         <p className="text-sm text-muted-foreground">{message}</p>
         {state !== 'loading' && <Button asChild className="rounded-xl"><Link href="/workspace?tab=services">{t('payment.returnWorkspace', 'Return to Workspace')}</Link></Button>}
         </div>

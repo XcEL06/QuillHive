@@ -19,7 +19,7 @@ import { permanentlyDeleteAccountData } from "../features/profiles/accountDeleti
 describe("permanent account deletion", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it("keeps a restorable account tombstone and permanently removes authored feed content", async () => {
+  it("scrubs identity, revokes credentials and permanently removes authored feed content", async () => {
     let selectedTable: unknown;
     const updates: Array<{ table: unknown; values: unknown }> = [];
     const deletedTables: unknown[] = [];
@@ -29,6 +29,7 @@ describe("permanent account deletion", () => {
         return selectBuilder;
       }),
       where: vi.fn(async () => {
+        if (selectedTable === schema.usersTable) return [{ email: "person@example.com" }];
         if (selectedTable === schema.postsTable) return [{ id: 11 }];
         if (selectedTable === schema.commentsTable) return [{ id: 12 }];
         if (selectedTable === schema.seriesTable) return [{ id: 14 }];
@@ -73,12 +74,28 @@ describe("permanent account deletion", () => {
     expect(deletedTables).toContain(schema.serviceListingsTable);
     expect(deletedTables).toContain(schema.sessionsTable);
     expect(deletedTables).toContain(schema.emailVerificationTokensTable);
-    expect(deletedTables).not.toContain(schema.followsTable);
+    for (const table of [
+      schema.oauthAccountsTable,
+      schema.passkeysTable,
+      schema.apiKeysTable,
+      schema.pushSubscriptionsTable,
+      schema.loginEmailChallengesTable,
+      schema.magicLinkTokensTable,
+      schema.followsTable,
+      schema.likesTable,
+      schema.savedPostsTable,
+      schema.notificationsTable,
+      schema.mutedUsersTable,
+      schema.safetyPreferencesTable,
+      schema.workHistoryTable,
+      schema.educationHistoryTable,
+      schema.cvProfilesTable,
+      schema.creatorProfilesTable,
+    ]) {
+      expect(deletedTables).toContain(table);
+    }
     expect(deletedTables).not.toContain(schema.libraryEntriesTable);
-    expect(deletedTables).not.toContain(schema.workHistoryTable);
-    expect(deletedTables).not.toContain(schema.educationHistoryTable);
     expect(deletedTables).not.toContain(schema.portfolioItemsTable);
-    expect(deletedTables).not.toContain(schema.creatorProfilesTable);
     expect(deletedTables).not.toContain(schema.conversationsTable);
     expect(updates).toContainEqual(expect.objectContaining({
       table: schema.conversationsTable,
@@ -95,9 +112,20 @@ describe("permanent account deletion", () => {
     const tombstoneUpdate = updates.find(({ table }) => table === schema.usersTable)?.values as Record<string, unknown>;
     expect(tombstoneUpdate.isDeleted).toBe(true);
     expect(tombstoneUpdate.passwordHash).toBe("revoked-password-hash");
-    for (const field of ["email", "username", "displayName", "bio"]) {
-      expect(tombstoneUpdate).not.toHaveProperty(field);
-    }
+    expect(tombstoneUpdate.username).toBe("deleted_7");
+    expect(tombstoneUpdate.email).toBe("deleted-7@deleted.invalid");
+    expect(tombstoneUpdate.displayName).toBe("Deleted user");
+    expect(tombstoneUpdate.bio).toBeNull();
+    expect(tombstoneUpdate.hasPassword).toBe(false);
+    expect(tombstoneUpdate.twoFactorEnabled).toBe(false);
+    expect(tombstoneUpdate.twoFactorSecret).toBeNull();
+    expect(tombstoneUpdate.twoFactorRecoveryCodeHashes).toBeNull();
+    expect(tombstoneUpdate.pendingEmail).toBeNull();
+    expect(tombstoneUpdate.pendingEmailTokenHash).toBeNull();
+    expect(tombstoneUpdate.profileVisibility).toBe("private");
+    expect(tombstoneUpdate.showInSearch).toBe(false);
+    expect(tombstoneUpdate.notificationPrefs).toBeNull();
+    expect(tombstoneUpdate.quietHoursEnabled).toBe(false);
     expect(mocks.disconnectUserSockets).toHaveBeenCalledWith(7);
     expect(mocks.invalidateUserCache).toHaveBeenCalledWith(7);
   });

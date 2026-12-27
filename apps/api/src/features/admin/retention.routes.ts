@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import { requireAdmin } from "../../middleware/admin";
+import { requirePermission } from "../../middleware/admin";
 
 /**
  * First-party retention (D1/D7/D30), aggregate only.
@@ -72,7 +72,7 @@ export function shapeRetention(rows: CohortRow[]) {
 }
 
 export const retentionRouter: IRouter = Router();
-retentionRouter.use(requireAdmin);
+retentionRouter.use(requirePermission("view_analytics"));
 
 retentionRouter.get("/", async (req: Request, res: Response) => {
   const requestedWeeks = Number(req.query.weeks);

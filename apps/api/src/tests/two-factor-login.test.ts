@@ -39,7 +39,7 @@ describe("2FA login challenge", () => {
   it("issues a challenge body containing no session tokens", () => {
     const body = twoFactorChallengeBody(user);
     expect(body.requiresTwoFactor).toBe(true);
-    expect(body.twoFactor.methods).toEqual(["totp"]);
+    expect(body.twoFactor.methods).toEqual(["totp", "recovery_code"]);
     expect(body.twoFactor.expiresIn).toBe(300);
     expect(body).not.toHaveProperty("token");
     expect(body).not.toHaveProperty("refreshToken");

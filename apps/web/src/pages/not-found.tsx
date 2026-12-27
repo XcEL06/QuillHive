@@ -14,7 +14,7 @@ export default function NotFound() {
             <Compass className="h-9 w-9" aria-hidden="true" />
           </div>
           <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-primary">404</p>
-          <h1 className="text-3xl font-serif font-bold text-foreground">{t("notFound.heading", "This page wandered off")}</h1>
+          <h1 className="text-3xl font-bold text-foreground">{t("notFound.heading", "This page wandered off")}</h1>
           <p className="mt-4 max-w-sm text-muted-foreground">
             {t("notFound.body", "We couldn't find the page you were looking for, but there's plenty more to explore in the hive.")}
           </p>

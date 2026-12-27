@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import { requireAdmin, requireAuth } from "../../middleware/admin";
+import { requireAuth, requirePermission } from "../../middleware/admin";
 import { validateBody, validateParams } from "../../middleware/validate";
 import {
   initiatePayment,
@@ -30,6 +30,7 @@ import {
 } from "./money.logic";
 import { fulfilServicePayment, getCreatorBalances } from "./serviceFulfilment";
 import { notify } from "../notifications/notification.service";
+import { isFeatureEnabled } from "../../lib/featureFlags";
 
 interface AuthedReq extends Request {
   currentUser: { id: number; email?: string; displayName?: string };
@@ -267,7 +268,11 @@ paymentRouter.post("/webhook", async (req: Request, res: Response) => {
 // an admin pays out-of-band, then marks it paid. The UI must say exactly
 // that — earnings are never "credited"/"paid" before release + payout.
 
-paymentRouter.get("/earnings/balance", requireCreatorIncomeEnabled, requireAuth, async (req: Request, res: Response) => {
+// Reading your own balance/requests is deliberately NOT gated by
+// creator_income_enabled: switching earnings off must not hide money
+// already earned or requests already in flight. Creating a withdrawal
+// (below) stays gated.
+paymentRouter.get("/earnings/balance", requireAuth, async (req: Request, res: Response) => {
   const creatorId = (req as AuthedReq).currentUser.id;
   const [balances, requests] = await Promise.all([
     getCreatorBalances(creatorId),
@@ -280,6 +285,7 @@ paymentRouter.get("/earnings/balance", requireCreatorIncomeEnabled, requireAuth,
     balances,
     withdrawRequests: requests.map((r) => ({ ...r, payoutDetails: undefined })),
     payoutMethod: "manual_admin_processing",
+    earningsEnabled: await isFeatureEnabled("creator_income_enabled"),
   });
 });
 
@@ -338,7 +344,7 @@ paymentRouter.post("/earnings/withdraw", requireCreatorIncomeEnabled, requireAut
 // Admin withdrawal processing is deliberately NOT gated by
 // creator_income_enabled: turning the feature off must not strand
 // already-reserved funds that an admin still has to pay or reject.
-paymentRouter.get("/earnings/withdrawals/admin", requireAdmin, async (req: Request, res: Response) => {
+paymentRouter.get("/earnings/withdrawals/admin", requirePermission("manage_payments"), async (req: Request, res: Response) => {
   const rawLimit = Number(req.query.limit);
   const rawOffset = Number(req.query.offset);
   const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(200, rawLimit) : 100;
@@ -379,7 +385,7 @@ const withdrawActionSchema = z.object({
 
 paymentRouter.patch(
   "/earnings/withdrawals/:id",
-  requireAdmin,
+  requirePermission("manage_payments"),
   validateParams(z.object({ id: z.coerce.number().int().positive() })),
   validateBody(withdrawActionSchema),
   async (req: Request, res: Response) => {
@@ -424,7 +430,7 @@ paymentRouter.patch(
     };
     await notify({
       userId: existing.creatorId,
-      type: "system",
+      type: "withdrawal_update",
       title: "Withdrawal update",
       message: messages[action],
       url: "/workspace?tab=services",

@@ -169,7 +169,7 @@ export function ApplicationsPanel() {
       )}
 
       {loading && applications.length === 0 ? (
-        <div className="space-y-3">{[0, 1].map(i => <Skeleton key={i} className="h-28 rounded-2xl" />)}</div>
+        <div className="space-y-3">{[0, 1].map(i => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
       ) : !error && applications.length === 0 ? (
         <Card className="p-10 text-center">
           <Inbox className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />

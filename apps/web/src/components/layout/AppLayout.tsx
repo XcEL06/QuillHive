@@ -195,7 +195,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
       return (
         <button
           onClick={() => setCreateOpen(true)}
-          className="flex items-center gap-3 px-3 py-2.5 rounded-xl w-full text-start bg-primary text-primary-foreground hover:bg-primary/90 font-semibold transition-all"
+          className="flex min-h-10 items-center gap-3 px-3 py-2 rounded-lg w-full text-start bg-primary text-primary-foreground hover:bg-primary/90 font-semibold transition-all"
         >
           <Icon className="w-5 h-5 shrink-0" />
           <span className="text-sm">{item.label}</span>
@@ -206,7 +206,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
       <Link
         href={item.href}
         onClick={() => handleNavClick(item.href)}
-        className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl w-full transition-all ${
+        className={`relative flex min-h-10 items-center gap-3 px-3 py-2 rounded-lg w-full transition-all ${
           active ? "bg-primary/10 text-primary font-semibold" : "text-muted-foreground hover:bg-muted hover:text-foreground"
         }`}
       >
@@ -228,7 +228,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
           <div className="max-w-7xl mx-auto flex h-16 items-center justify-between px-4">
             <Link href="/" className="flex items-center gap-2">
               <img src="/images/logo-icon-192.png" alt="QuillHive" className="w-8 h-8 rounded-lg" />
-              <span className="font-serif text-lg font-bold"><span className="text-foreground">Quill</span><span className="text-primary">Hive</span></span>
+              <span className="text-lg font-bold"><span className="text-foreground">Quill</span><span className="text-primary">Hive</span></span>
             </Link>
             <div className="flex items-center gap-3 text-sm">
               {user ? <Link href="/" className="rounded-lg bg-primary px-3 py-2 font-medium text-primary-foreground">{t("nav.goToQuillHive", "Go to QuillHive")}</Link> : <>
@@ -252,7 +252,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2 group shrink-0">
             <img src="/images/logo-icon-192.png" alt="QuillHive" className="w-8 h-8 rounded-lg group-hover:scale-105 transition-transform" />
-            <span className="font-serif font-bold text-lg tracking-tight hidden sm:block"><span className="text-foreground">Quill</span><span className="text-primary">Hive</span></span>
+            <span className="font-bold text-lg tracking-tight hidden sm:block"><span className="text-foreground">Quill</span><span className="text-primary">Hive</span></span>
           </Link>
 
           {/* Search - fills centre */}
@@ -264,7 +264,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
             <Link
               href="/messages"
               onClick={() => { setLiveMessageCount(0); setBaseMessageCount(0); }}
-              className="relative p-2 text-muted-foreground hover:text-foreground rounded-full hover:bg-muted transition-colors"
+              className="relative flex h-10 w-10 items-center justify-center text-muted-foreground hover:text-foreground rounded-full hover:bg-muted transition-colors"
               aria-label={t("nav.messages", "Messages")}
               title={t("nav.messages", "Messages")}
             >
@@ -288,7 +288,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                     </Avatar>
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-64 rounded-2xl">
+                <DropdownMenuContent align="end" className="w-60 rounded-xl">
                   <div className="px-3 py-3">
                     <p className="font-semibold truncate text-sm">{user.displayName || user.username}</p>
                     <p className="text-xs text-muted-foreground">@{user.username}</p>
@@ -465,7 +465,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
             ))}
           </nav>
           <div className="p-3 border-t border-border">
-            <Button variant="ghost" size="sm" onClick={toggleTheme} className="w-full justify-start gap-2 text-muted-foreground text-sm rounded-xl">
+            <Button variant="ghost" size="sm" onClick={toggleTheme} className="w-full justify-start gap-2 text-muted-foreground text-sm rounded-lg">
               {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               {theme === "dark" ? t("nav.lightMode", "Light mode") : t("nav.darkMode", "Dark mode")}
             </Button>
@@ -505,10 +505,10 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
               >
                 <div className={`relative flex items-center justify-center rounded-xl transition-all duration-200 ${
                   isCreate
-                    ? "w-12 h-12 bg-primary text-primary-foreground shadow-lg shadow-primary/30 -translate-y-2 rounded-2xl"
+                    ? "w-11 h-11 bg-primary text-primary-foreground shadow-md shadow-primary/30 -translate-y-2 rounded-xl"
                     : active ? "p-2.5 bg-primary/10 text-primary" : "p-2.5 text-muted-foreground"
                 }`}>
-                  <Icon className={isCreate ? "w-6 h-6" : "w-5 h-5"} />
+                  <Icon className="w-5 h-5" />
                   {showAlertBadge && (
                     <span
                       className="absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white ring-2 ring-background"

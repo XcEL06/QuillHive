@@ -99,7 +99,7 @@ function GettingStartedChecklist() {
   if (dismissed || doneCount === items.length) return null;
 
   return (
-    <div className="bg-gradient-to-br from-primary/10 to-primary/5 border border-primary/20 rounded-2xl p-4 mb-5">
+    <div className="bg-gradient-to-br from-primary/10 to-primary/5 border border-primary/20 rounded-xl p-4 mb-3">
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-semibold text-sm flex items-center gap-2">
           <BookOpen className="w-4 h-4 text-primary" />
@@ -172,27 +172,27 @@ function SuggestedCreators() {
 
   if (!loading && loadError) {
     return (
-      <div className="flex flex-col items-center text-center py-10 px-4 mb-6 rounded-2xl border border-dashed border-border bg-card" role="alert">
+      <div className="flex flex-col items-center text-center py-8 px-4 mb-4 rounded-xl border border-dashed border-border bg-card" role="alert">
         <p className="text-sm font-medium">{t('home.suggestedLoadError', "Couldn't load suggestions")}</p>
         <p className="text-xs text-muted-foreground mt-1">{t('home.suggestedLoadErrorDesc', 'Check your connection and try again.')}</p>
-        <Button size="sm" variant="outline" className="mt-4 rounded-xl" onClick={() => void load()}>{t('common.retry', 'Retry')}</Button>
+        <Button size="sm" variant="outline" className="mt-4 rounded-lg" onClick={() => void load()}>{t('common.retry', 'Retry')}</Button>
       </div>
     );
   }
 
   if (!loading && creators.length === 0) {
     return (
-      <div className="flex flex-col items-center text-center py-16 px-4 mb-6 rounded-2xl border border-dashed border-border bg-card">
+      <div className="flex flex-col items-center text-center py-10 px-4 mb-4 rounded-xl border border-dashed border-border bg-card">
         <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><UserPlus className="w-5 h-5 text-muted-foreground" /></div>
         <p className="text-sm font-medium">{t('home.networkWaiting', 'Your network is waiting')}</p>
         <p className="text-xs text-muted-foreground mt-1">{t('home.networkWaitingDesc', 'Explore creators and find voices worth following.')}</p>
-        <Button asChild size="sm" className="mt-4 rounded-xl"><Link href="/explore"><UserPlus className="w-4 h-4 me-1.5" /> {t('home.exploreCreators', 'Explore creators')}</Link></Button>
+        <Button asChild size="sm" className="mt-4 rounded-lg"><Link href="/explore"><UserPlus className="w-4 h-4 me-1.5" /> {t('home.exploreCreators', 'Explore creators')}</Link></Button>
       </div>
     );
   }
 
   return (
-    <div className="bg-card border border-border/60 rounded-2xl p-4 mb-6">
+    <div className="bg-card border border-border/60 rounded-xl p-4 mb-4">
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-semibold text-sm text-foreground flex items-center gap-2">
           <UserPlus className="w-4 h-4 text-primary" />
@@ -264,18 +264,18 @@ function NewVoicesSection() {
 
   if (!loading && posts.length === 0) {
     return (
-      <div className="flex flex-col items-center text-center py-16 px-4 mb-6 rounded-2xl border border-dashed border-border">
+      <div className="flex flex-col items-center text-center py-10 px-4 mb-4 rounded-xl border border-dashed border-border">
         <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><Sparkles className="w-5 h-5 text-muted-foreground" /></div>
         <p className="text-sm font-medium">{t('home.freshVoices', 'Fresh voices are on their way')}</p>
         <p className="text-xs text-muted-foreground mt-1">{t('home.freshVoicesDesc', 'Explore the hive to discover more creators.')}</p>
-        <Button asChild size="sm" variant="outline" className="mt-4 rounded-xl"><Link href="/explore"><Sparkles className="w-4 h-4 me-1.5" /> {t('home.exploreHive', 'Explore the hive')}</Link></Button>
+        <Button asChild size="sm" variant="outline" className="mt-4 rounded-lg"><Link href="/explore"><Sparkles className="w-4 h-4 me-1.5" /> {t('home.exploreHive', 'Explore the hive')}</Link></Button>
       </div>
     );
   }
 
   return (
-    <div className="mb-6">
-      <div className="flex items-center justify-between mb-3">
+    <div className="mb-4">
+      <div className="flex items-center justify-between mb-2.5">
         <h2 className="font-semibold text-sm text-foreground flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-violet-500" />
           {t('home.freshVoicesTitle', 'Fresh Voices')}
@@ -288,7 +288,7 @@ function NewVoicesSection() {
 
       <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide -mx-1 px-1">
         {loading && [1, 2, 3, 4].map(i => (
-          <div key={i} className="flex-shrink-0 w-52 bg-card border border-border/60 rounded-2xl p-4 space-y-3">
+          <div key={i} className="flex-shrink-0 w-52 bg-card border border-border/60 rounded-xl p-3.5 space-y-2.5">
             <div className="flex items-center gap-2">
               <Skeleton className="w-8 h-8 rounded-full" />
               <div className="space-y-1.5 flex-1">
@@ -308,7 +308,7 @@ function NewVoicesSection() {
 
           return (
             <Link key={post.id} href={`/post/${post.id}`}>
-              <div className="flex-shrink-0 w-52 bg-card border border-border/60 rounded-2xl p-4 space-y-2.5 hover:border-violet-500/40 hover:shadow-md transition-all cursor-pointer group">
+              <div className="flex-shrink-0 w-52 bg-card border border-border/60 rounded-xl p-3.5 space-y-2 hover:border-violet-500/40 transition-all cursor-pointer group">
                 <div className="flex items-center gap-2">
                   <Avatar className="w-8 h-8 border border-border flex-shrink-0">
                     <AvatarImage src={author.avatarUrl || ''} />
@@ -404,48 +404,48 @@ export default function Home() {
     return (
       <PublicLayout>
         <div className="relative overflow-hidden bg-[radial-gradient(circle_at_85%_8%,hsl(263_70%_41%_/_0.12),transparent_30%),linear-gradient(180deg,hsl(0_0%_100%_/_0.4),transparent_35%)]">
-          <section className="max-w-6xl mx-auto px-5 sm:px-8 pt-16 pb-20 lg:pt-24 lg:pb-28">
-            <div className="grid lg:grid-cols-[1.04fr_.96fr] gap-14 lg:gap-20 items-center">
+          <section className="max-w-6xl mx-auto px-5 sm:px-8 pt-10 pb-12 lg:pt-16 lg:pb-20">
+            <div className="grid lg:grid-cols-[1.04fr_.96fr] gap-10 lg:gap-14 items-center">
               <div className="relative z-10 landing-rise">
-                <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary mb-7">
+                <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary mb-5">
                   <span className="h-px w-8 bg-primary" /> {t('home.forWorkStillBecoming', 'For work still becoming')}
                 </p>
-                <h1 className="max-w-3xl text-5xl sm:text-6xl lg:text-7xl leading-[0.98] font-serif font-semibold tracking-[-0.04em] text-foreground">
+                <h1 className="max-w-3xl text-4xl sm:text-5xl lg:text-6xl leading-[1.02] font-serif font-semibold tracking-[-0.04em] text-foreground">
                   {t('home.heroTitle', 'Your voice deserves a place to grow.')}
                 </h1>
-                <p className="max-w-xl mt-7 text-lg leading-relaxed text-muted-foreground">
+                <p className="max-w-xl mt-5 text-base sm:text-lg leading-relaxed text-muted-foreground">
                   {t('home.heroSub', 'Your quill is your voice. Your hive is where it grows. Publish your ideas, make your progress visible, and find the people and opportunities that fit your work.')}
                 </p>
-                <div className="flex flex-wrap items-center gap-3 mt-9">
-                  <Link href="/login?mode=register" className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full bg-primary text-primary-foreground font-semibold shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-transform">
+                <div className="flex flex-wrap items-center gap-3 mt-7">
+                  <Link href="/login?mode=register" className="inline-flex min-h-11 sm:min-h-12 items-center gap-2 px-5 py-2.5 rounded-full bg-primary text-primary-foreground font-semibold shadow-md shadow-primary/20 hover:-translate-y-0.5 transition-transform">
                     {t('home.getStarted', 'Get started')} <ArrowUpRight className="w-4 h-4" />
                   </Link>
-                  <Link href="/login" className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full border border-border bg-card/70 font-semibold hover:border-primary/50 transition-colors">
+                  <Link href="/login" className="inline-flex min-h-11 sm:min-h-12 items-center gap-2 px-5 py-2.5 rounded-full border border-border bg-card/70 font-semibold hover:border-primary/50 transition-colors">
                     {t('nav.login', 'Log in')}
                   </Link>
-                  <Link href="/explore" className="inline-flex items-center gap-2 px-5 py-3.5 text-primary font-semibold hover:gap-3 transition-all">
+                  <Link href="/explore" className="inline-flex min-h-11 sm:min-h-12 items-center gap-2 px-3 py-2.5 text-primary font-semibold hover:gap-3 transition-all">
                     {t('nav.explore', 'Explore')} <Compass className="w-4 h-4" />
                   </Link>
                 </div>
               </div>
 
-              <div className="relative min-h-[410px] lg:min-h-[500px] landing-rise landing-rise-delay">
-                <div className="absolute inset-4 sm:inset-8 rounded-[2rem] overflow-hidden bg-[#25133d] shadow-2xl shadow-primary/20">
+              <div className="relative min-h-[320px] lg:min-h-[420px] landing-rise landing-rise-delay">
+                <div className="absolute inset-3 sm:inset-6 rounded-2xl overflow-hidden bg-[#25133d] shadow-lg shadow-primary/20">
                   <img src="/images/auth-bg.png" alt={t('home.inkAlt', 'Ink and paint texture')} className="absolute inset-0 h-full w-full object-cover opacity-80" />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#1a1028] via-[#33184d]/25 to-transparent" />
                   <div className="absolute top-6 start-6 end-6 flex items-center justify-between text-white/80 text-xs uppercase tracking-[0.14em]">
                     <span>{t('home.fieldNotes', 'Field notes / 01')}</span><span>QuillHive</span>
                   </div>
-                  <div className="absolute left-7 right-7 bottom-8 text-white">
+                  <div className="absolute left-6 right-6 bottom-6 text-white">
                     <p className="text-sm text-white/70 mb-3">{t('home.heroCardDesc', 'A home for essays, experiments, questions, and the work after the work.')}</p>
-                    <p className="text-3xl sm:text-4xl font-serif leading-tight">{t('home.heroCardTitle', 'Make something worth finding.')}</p>
+                    <p className="text-2xl sm:text-3xl font-serif leading-tight">{t('home.heroCardTitle', 'Make something worth finding.')}</p>
                   </div>
                 </div>
-                <div className="absolute -start-1 sm:-start-5 top-12 bg-card border border-border/70 rounded-2xl p-4 shadow-xl max-w-[200px]">
+                <div className="absolute -start-1 sm:-start-5 top-12 bg-card border border-border/70 rounded-xl p-3.5 shadow-lg max-w-[200px]">
                   <div className="flex items-center gap-2 text-primary mb-2"><Feather className="w-4 h-4" /><span className="text-xs font-semibold">{t('home.bodyOfWork', 'Your body of work')}</span></div>
                   <p className="text-sm leading-relaxed text-muted-foreground">{t('home.bodyOfWorkDesc', 'A profile that grows as you publish, connect, and keep going.')}</p>
                 </div>
-                <div className="absolute -end-1 sm:-end-5 bottom-12 bg-[#fff9ee] text-[#2d2117] border border-[#eadbc2] rounded-2xl p-4 shadow-xl max-w-[205px]">
+                <div className="absolute -end-1 sm:-end-5 bottom-12 bg-[#fff9ee] text-[#2d2117] border border-[#eadbc2] rounded-xl p-3.5 shadow-lg max-w-[205px]">
                   <Search className="w-5 h-5 text-[#e58a32] mb-2" /><p className="text-sm font-medium leading-relaxed">{t('home.beFound', 'Be found for the work you actually want to do.')}</p>
                 </div>
               </div>
@@ -453,10 +453,10 @@ export default function Home() {
           </section>
 
           <section id="why" className="border-y border-border/70 bg-card/50">
-            <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 lg:py-20 grid lg:grid-cols-[.8fr_1.2fr] gap-12 lg:gap-24 items-start">
+            <div className="max-w-6xl mx-auto px-5 sm:px-8 py-12 lg:py-16 grid lg:grid-cols-[.8fr_1.2fr] gap-8 lg:gap-16 items-start">
               <div>
                 <p className="text-xs uppercase tracking-[0.18em] text-primary mb-3">{t('home.whyEyebrow', 'Why QuillHive exists')}</p>
-                <h2 className="text-3xl sm:text-4xl font-serif font-semibold leading-tight">{t('home.whyTitle', 'The internet is full of noise. Your work needs a trail.')}</h2>
+                <h2 className="text-[28px] sm:text-4xl font-serif font-semibold leading-tight">{t('home.whyTitle', 'The internet is full of noise. Your work needs a trail.')}</h2>
               </div>
               <div className="space-y-5 text-muted-foreground leading-relaxed">
                 <p>{t('home.whyPara1', 'Early work is easy to lose: a draft in one place, a project in another, a useful conversation disappearing under a scroll. QuillHive brings those pieces into a public, growing record.')}</p>
@@ -465,16 +465,16 @@ export default function Home() {
             </div>
           </section>
 
-          <section id="features" className="max-w-6xl mx-auto px-5 sm:px-8 py-20 lg:py-24">
-            <div className="max-w-2xl mb-12">
+          <section id="features" className="max-w-6xl mx-auto px-5 sm:px-8 py-12 lg:py-16">
+            <div className="max-w-2xl mb-8">
               <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground mb-3">{t('home.surfaceEyebrow', 'The working surface')}</p>
-              <h2 className="text-3xl sm:text-4xl font-serif font-semibold">{t('home.surfaceTitle', 'Small signals. A stronger creative identity.')}</h2>
+              <h2 className="text-[28px] sm:text-4xl font-serif font-semibold">{t('home.surfaceTitle', 'Small signals. A stronger creative identity.')}</h2>
               <p className="mt-4 text-muted-foreground leading-relaxed">{t('home.surfaceDesc', 'QuillHive gives your practice somewhere to accumulate, so discovery is connected to what you make.')}</p>
             </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-8">
               {features.map(({ icon: Icon, label, text }, index) => (
                 <article key={label} className={`landing-rise landing-rise-delay-${Math.min(index + 1, 3)}`}>
-                  <div className="w-11 h-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-5"><Icon className="w-5 h-5" /></div>
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-3"><Icon className="w-5 h-5" /></div>
                   <h3 className="text-xl font-serif font-semibold mb-2">{label}</h3>
                   <p className="text-sm leading-relaxed text-muted-foreground">{text}</p>
                 </article>
@@ -483,18 +483,18 @@ export default function Home() {
           </section>
 
           <section id="how-it-works" className="border-y border-border/70 bg-[#21112f] text-white">
-            <div className="max-w-6xl mx-auto px-5 sm:px-8 py-20 lg:py-24">
-              <div className="max-w-2xl mb-12">
+            <div className="max-w-6xl mx-auto px-5 sm:px-8 py-12 lg:py-16">
+              <div className="max-w-2xl mb-8">
                 <p className="text-xs uppercase tracking-[0.18em] text-violet-200 mb-3">{t('home.howEyebrow', 'How it works')}</p>
-                <h2 className="text-3xl sm:text-4xl font-serif font-semibold">{t('home.howTitle', 'Start with one honest signal.')}</h2>
+                <h2 className="text-[28px] sm:text-4xl font-serif font-semibold">{t('home.howTitle', 'Start with one honest signal.')}</h2>
               </div>
-              <div className="grid md:grid-cols-3 gap-10 lg:gap-16">
+              <div className="grid md:grid-cols-3 gap-8 lg:gap-12">
                 {[
                   { number: '01', title: t('home.how1Title', 'Set your point of view'), text: t('home.how1Text', 'Create a profile that says what you care about, what you make, and where you are headed.') },
                   { number: '02', title: t('home.how2Title', 'Publish and connect'), text: t('home.how2Text', 'Share posts and sparks, follow thoughtful voices, and take part in conversations around real interests.') },
                   { number: '03', title: t('home.how3Title', 'Let the record compound'), text: t('home.how3Text', 'Keep publishing, use your workspace, and make it easier for the right people to discover your work.') },
                 ].map(({ number, title, text }) => (
-                  <div key={number} className="border-t border-white/20 pt-5">
+                  <div key={number} className="border-t border-white/20 pt-4">
                     <span className="text-sm font-mono text-violet-200">{number}</span>
                     <h3 className="text-xl font-serif font-semibold mt-5 mb-2">{title}</h3>
                     <p className="text-sm leading-relaxed text-white/65">{text}</p>
@@ -504,15 +504,15 @@ export default function Home() {
             </div>
           </section>
 
-          <section className="max-w-6xl mx-auto px-5 sm:px-8 py-20 lg:py-28">
-            <div className="relative overflow-hidden rounded-[2rem] border border-primary/20 bg-gradient-to-br from-primary/15 via-card to-amber-500/10 px-6 py-14 sm:px-12 sm:py-16 text-center">
+          <section className="max-w-6xl mx-auto px-5 sm:px-8 py-12 lg:py-16">
+            <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/15 via-card to-amber-500/10 px-5 py-10 sm:px-10 sm:py-12 text-center">
               <div className="relative max-w-2xl mx-auto">
                 <p className="text-xs uppercase tracking-[0.18em] text-primary mb-4">{t('home.firstMarkEyebrow', 'Make the first mark')}</p>
-                <h2 className="text-4xl sm:text-5xl font-serif font-semibold leading-tight">{t('home.firstMarkTitle', 'Your next chapter can start small.')}</h2>
+                <h2 className="text-3xl sm:text-4xl font-serif font-semibold leading-tight">{t('home.firstMarkTitle', 'Your next chapter can start small.')}</h2>
                 <p className="mt-5 text-muted-foreground leading-relaxed">{t('home.firstMarkDesc', 'Bring one idea, one project, or one question. Give it a place to grow.')}</p>
-                <div className="flex flex-wrap justify-center items-center gap-3 mt-8">
-                  <Link href="/login?mode=register" className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full bg-primary text-primary-foreground font-semibold shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-transform">{t('home.getStarted', 'Get started')} <ArrowUpRight className="w-4 h-4" /></Link>
-                  <Link href="/explore" className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full border border-border bg-card/70 font-semibold hover:border-primary/50 transition-colors">{t('home.exploreFirst', 'Explore first')}</Link>
+                <div className="flex flex-wrap justify-center items-center gap-3 mt-6">
+                  <Link href="/login?mode=register" className="inline-flex min-h-11 sm:min-h-12 items-center gap-2 px-5 py-2.5 rounded-full bg-primary text-primary-foreground font-semibold shadow-md shadow-primary/20 hover:-translate-y-0.5 transition-transform">{t('home.getStarted', 'Get started')} <ArrowUpRight className="w-4 h-4" /></Link>
+                  <Link href="/explore" className="inline-flex min-h-11 sm:min-h-12 items-center gap-2 px-5 py-2.5 rounded-full border border-border bg-card/70 font-semibold hover:border-primary/50 transition-colors">{t('home.exploreFirst', 'Explore first')}</Link>
                 </div>
               </div>
             </div>
@@ -739,16 +739,16 @@ function AuthenticatedHome() {
   return (
     <>
     <AppLayout>
-      <div className="max-w-6xl mx-auto px-4 md:px-6">
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="max-w-6xl mx-auto">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 max-w-2xl">
-        <div className="flex flex-col gap-4 mb-6 pt-4">
+        <div className="flex flex-col gap-3 mb-3 pt-3">
           <div className="flex items-center justify-between">
-            <h1 className="text-3xl font-serif font-bold text-foreground flex items-center gap-3">
+            <h1 className="text-xl font-bold text-foreground flex items-center gap-3">
               <StreakChip />
             </h1>
             <Tabs value={feedSource} onValueChange={(v) => handleSourceChange(v as FeedSource)}>
-              <TabsList className="flex gap-0.5 bg-muted/50 p-1 rounded-xl">
+              <TabsList className="flex gap-0.5 bg-muted/50 p-1 rounded-lg">
                 <TabsTrigger value="explore" className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm text-xs shrink-0 px-2.5" data-testid="tab-explore">{t('home.tabs.explore')}</TabsTrigger>
                 <TabsTrigger value="following" className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm text-xs shrink-0 px-2.5" data-testid="tab-following">{t('home.tabs.following')}</TabsTrigger>
               </TabsList>
@@ -758,7 +758,7 @@ function AuthenticatedHome() {
         </div>
 
         {(feedSource === 'explore' || feedSource === 'following') && (
-          <div className="sticky top-16 z-50 -mx-4 md:-mx-6 border-b border-border/50 bg-background/95 px-4 md:px-6 backdrop-blur">
+          <div className="sticky top-16 z-50 -mx-4 sm:-mx-6 border-b border-border/50 bg-background/95 px-4 sm:px-6 backdrop-blur">
             <StoriesRow
               watchedAuthorIds={watchedSparkAuthorIds}
               onOpenViewer={(group, orderedGroups) => setStoryViewer({
@@ -769,7 +769,7 @@ function AuthenticatedHome() {
           </div>
         )}
 
-        <div className="space-y-4">
+        <div className="space-y-3">
           {feedSource === 'explore' && newPostsAvailable > 0 && !isDisplayLoading && (
             <button
               type="button"
@@ -784,7 +784,7 @@ function AuthenticatedHome() {
 
           {isDisplayLoading && (
             Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="rounded-xl border border-border/70 bg-card p-4 shadow-sm space-y-4">
+              <div key={i} className="rounded-xl border border-border/70 bg-card p-3.5 space-y-3">
                 <div className="flex items-center gap-3">
                   <Skeleton className="w-10 h-10 rounded-full" />
                   <div className="space-y-2">
@@ -799,7 +799,7 @@ function AuthenticatedHome() {
           )}
 
           {feedLoadFailed && !isDisplayLoading && (
-            <div className="text-center py-12 text-destructive bg-destructive/10 rounded-2xl border border-destructive/20">
+            <div className="text-center py-10 text-destructive bg-destructive/10 rounded-xl border border-destructive/20">
               <p>{feedError || t('home.failedToLoad', 'Failed to load feed. Please try again.')}</p>
               <Button type="button" variant="outline" className="mt-4" onClick={() => void handleRefreshFeed()}>
                 {t('common.retry', 'Retry')}
@@ -808,11 +808,11 @@ function AuthenticatedHome() {
           )}
 
           {displayPosts.length === 0 && !isDisplayLoading && !feedLoadFailed && (
-            <div className="text-center py-16 bg-muted/20 rounded-3xl border border-dashed border-border">
-              <div className="bg-gradient-to-br from-primary/10 to-violet-500/10 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+            <div className="text-center py-10 bg-muted/20 rounded-xl border border-dashed border-border">
+              <div className="bg-gradient-to-br from-primary/10 to-violet-500/10 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3">
                 {feedSource === 'following' ? <UserPlus className="w-8 h-8 text-primary" /> : <Rocket className="w-8 h-8 text-primary" />}
               </div>
-              <h3 className="text-xl font-serif font-semibold mb-2">
+              <h3 className="text-xl font-semibold mb-2">
                 {feedSource === 'following' ? t('home.welcomeTitle', 'Welcome to QuillHive') : t('home.beFirst', 'Be the first to share')}
               </h3>
               <p className="text-muted-foreground max-w-xs mx-auto text-sm mb-5">
@@ -846,12 +846,12 @@ function AuthenticatedHome() {
               {loadMoreError ? (
                 <>
                   <p className="text-sm text-destructive" role="alert">{t('home.loadMoreFailed', "Couldn't load more posts.")}</p>
-                  <Button type="button" variant="outline" className="rounded-xl" onClick={handleLoadMore} disabled={loadingMore}>
+                  <Button type="button" variant="outline" className="rounded-lg" onClick={handleLoadMore} disabled={loadingMore}>
                     {t('common.retry', 'Retry')}
                   </Button>
                 </>
               ) : feedHasMorePages ? (
-                <Button type="button" variant="outline" className="rounded-xl" onClick={handleLoadMore} disabled={loadingMore} aria-busy={loadingMore}>
+                <Button type="button" variant="outline" className="rounded-lg" onClick={handleLoadMore} disabled={loadingMore} aria-busy={loadingMore}>
                   {loadingMore ? t('home.loadingMore', 'Loading more…') : t('home.loadMore', 'Load more')}
                 </Button>
               ) : feedPage > 1 ? (
@@ -862,13 +862,13 @@ function AuthenticatedHome() {
         </div>
         </div>
 
-        <aside className="hidden lg:block pt-4">
+        <aside className="hidden lg:block pt-3">
           <div className="sticky top-24">
             <GettingStartedChecklist />
             <SuggestedCreators />
-            <div className="rounded-2xl border border-border/60 bg-gradient-to-br from-primary/10 via-card to-violet-500/5 p-5">
+            <div className="rounded-xl border border-border/60 bg-gradient-to-br from-primary/10 via-card to-violet-500/5 p-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-primary">{t('home.whyQuillhive', 'Why QuillHive')}</p>
-              <h2 className="mt-2 font-serif text-xl font-bold">{t('home.growWithYourVoice', 'Grow with your voice.')}</h2>
+              <h2 className="mt-2 text-xl font-bold">{t('home.growWithYourVoice', 'Grow with your voice.')}</h2>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t('home.growWithYourVoiceDesc', 'Share meaningful work, meet collaborators, and turn consistent practice into real opportunities.')}</p>
               <Link href="/explore" className="mt-4 inline-flex text-sm font-semibold text-primary hover:underline">{t('home.discoverCreators', 'Discover creators')} →</Link>
             </div>

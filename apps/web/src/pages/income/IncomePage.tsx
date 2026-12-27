@@ -99,10 +99,10 @@ export default function IncomePage() {
 
   return (
     <AppLayout>
-      <div className="max-w-3xl mx-auto px-4 md:px-0 pb-20 space-y-6">
+      <div className="max-w-3xl mx-auto pb-20 space-y-6">
         <div className="pt-4 flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-serif font-bold flex items-center gap-2">
+            <h1 className="text-3xl font-bold flex items-center gap-2">
               <Wallet className="w-7 h-7 text-emerald-500" />
               {t('income.title', 'Income Tracker')}
             </h1>

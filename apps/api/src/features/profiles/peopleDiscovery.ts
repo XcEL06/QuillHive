@@ -1,4 +1,4 @@
-import { and, eq, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import { followsTable, usersTable } from "@workspace/db/schema";
 
@@ -34,6 +34,7 @@ export function peopleDiscoveryCondition(
   return and(
     eq(usersTable.isDeleted, false),
     eq(usersTable.isBanned, false),
+    isNull(usersTable.deactivatedAt),
     eq(usersTable.showInSearch, true),
     visibility,
     ...(viewerId !== null ? [ne(usersTable.id, viewerId)] : []),

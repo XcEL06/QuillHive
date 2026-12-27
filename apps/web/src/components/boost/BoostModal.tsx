@@ -118,14 +118,16 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
   const [boostEndsAt, setBoostEndsAt] = useState<string>("");
   const [gateway, setGateway] = useState<Gateway>("flutterwave");
   const [availableGateways, setAvailableGateways] = useState<{ flutterwave: boolean; stripe: boolean }>({ flutterwave: true, stripe: false });
+  const [boostEnabled, setBoostEnabled] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const dialogRef = useModalFocus<HTMLDivElement>(onClose);
 
   useEffect(() => {
     void apiFetch("/api/boost/payment-methods", { credentials: "include" })
-      .then(res => res.ok ? res.json() as Promise<{ flutterwave?: boolean; stripe?: boolean }> : null)
+      .then(res => res.ok ? res.json() as Promise<{ flutterwave?: boolean; stripe?: boolean; boostEnabled?: boolean }> : null)
       .then(data => {
         if (!data) return;
+        if (data.boostEnabled === false) setBoostEnabled(false);
         const configured = { flutterwave: Boolean(data.flutterwave), stripe: Boolean(data.stripe) };
         setAvailableGateways(configured);
         if (!configured.flutterwave && configured.stripe) setGateway("stripe");
@@ -280,7 +282,14 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
         </div>
 
         <div className="p-5">
-          {step === "select" && (
+          {step === "select" && !boostEnabled && (
+            <div className="py-6 text-center">
+              <p className="font-medium">Boost is currently unavailable</p>
+              <p className="mt-1 text-sm text-muted-foreground">New boosts are paused. Any boost you already paid for keeps running normally.</p>
+              <button type="button" onClick={onClose} className="mt-4 rounded-lg border border-border px-4 py-2 text-sm hover:bg-muted">Close</button>
+            </div>
+          )}
+          {step === "select" && boostEnabled && (
             <>
               <p className="text-sm text-muted-foreground mb-4">
                 Amplify your post reach with a 3.5× visibility multiplier in the discovery feed.

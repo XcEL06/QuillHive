@@ -48,7 +48,7 @@ export default function ForgotPasswordPage() {
           <Link href="/login" className="text-sm text-muted-foreground hover:text-primary inline-flex items-center gap-1 mb-6">
             <ArrowLeft className="w-4 h-4" /> {t("auth.backToSignIn", "Back to sign in")}
           </Link>
-          <h1 className="text-2xl font-serif font-bold mb-2">{t("auth.forgotTitle", "Forgot password?")}</h1>
+          <h1 className="text-2xl font-bold mb-2">{t("auth.forgotTitle", "Forgot password?")}</h1>
           <p className="text-muted-foreground mb-6">{t("auth.forgotSubtitle", "Enter your email and we'll send a reset link.")}</p>
           {sent ? (
             <p className="p-4 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-sm">

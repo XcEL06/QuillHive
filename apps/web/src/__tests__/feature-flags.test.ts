@@ -17,10 +17,10 @@ describe("web feature flag defaults", () => {
     ]) {
       expect(DEFAULT_FEATURE_FLAGS[key], key).toBe(false);
     }
-    for (const key of ["registration_open", "post_creation_enabled", "quick_posts_enabled", "polls_enabled"]) {
+    for (const key of ["registration_open", "post_creation_enabled", "quick_posts_enabled", "polls_enabled", "boost_enabled"]) {
       expect(DEFAULT_FEATURE_FLAGS[key], key).toBe(true);
     }
-    expect(Object.keys(DEFAULT_FEATURE_FLAGS)).toHaveLength(25);
+    expect(Object.keys(DEFAULT_FEATURE_FLAGS)).toHaveLength(26);
   });
 
   it("server values win over defaults in both directions", () => {

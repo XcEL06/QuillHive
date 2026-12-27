@@ -234,7 +234,7 @@ export default function Write() {
     onUpdate: ({ editor: updatedEditor }) => setContent(updatedEditor.getHTML()),
     editorProps: {
       attributes: {
-        class: 'qh-editor mx-auto min-h-[50vh] w-full max-w-[72ch] px-5 py-8 text-base leading-8 focus:outline-none sm:px-8 sm:py-12 sm:text-lg',
+        class: 'qh-editor mx-auto min-h-[50vh] w-full max-w-[72ch] px-4 py-5 text-base leading-7 focus:outline-none sm:px-6 sm:py-6 sm:text-lg',
       },
     },
   });
@@ -836,11 +836,11 @@ export default function Write() {
 
   return (
     <AppLayout>
-      <div className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl pb-16 pt-3">
         <BackButton />
 
         {quotedPost && (
-          <div className="mb-5 rounded-xl border border-border/70 bg-muted/20 p-4">
+          <div className="mb-4 rounded-xl border border-border/70 bg-muted/20 p-3.5">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-muted-foreground">Quoting {quotedPost.author?.displayName || 'this post'}</span>
               <button type="button" onClick={() => { setQuotedPost(null); setQuoteTargetId(null); }} className="text-muted-foreground hover:text-foreground" aria-label="Remove quote">
@@ -853,18 +853,18 @@ export default function Write() {
         )}
 
         {hasDraft && !draftRestored && (
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/40 bg-amber-50 p-4 dark:bg-amber-950/20">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/40 bg-amber-50 p-3.5 dark:bg-amber-950/20">
             <p className="text-sm text-amber-900 dark:text-amber-200">
               <Save className="w-4 h-4 inline me-1" /> {t('write.unsavedDraft')}
             </p>
             <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={discardDraft} className="rounded-xl">{t('write.discard')}</Button>
-              <Button size="sm" onClick={restoreDraft} className="rounded-xl">{t('write.restoreDraft')}</Button>
+              <Button size="sm" variant="outline" onClick={discardDraft} className="rounded-lg">{t('write.discard')}</Button>
+              <Button size="sm" onClick={restoreDraft} className="rounded-lg">{t('write.restoreDraft')}</Button>
             </div>
           </div>
         )}
         {/* Header */}
-        <div className="mb-6 flex flex-col gap-5 rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/10 via-card to-card p-5 shadow-sm sm:flex-row sm:items-end sm:justify-between sm:p-7">
+        <div className="mb-4 flex flex-col gap-3 border-b border-border/60 pb-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <Badge variant="outline" className="font-medium">
@@ -872,7 +872,7 @@ export default function Write() {
               </Badge>
               {showSaved && <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400" role="status">Saved</span>}
             </div>
-            <h1 className="break-words text-3xl font-serif font-bold tracking-tight sm:text-4xl">
+            <h1 className="break-words text-xl font-semibold tracking-tight sm:text-2xl">
               {editingPollId ? 'Edit your poll' : editPostId ? 'Edit your post' : t('write.newPiece', 'Create a post')}
             </h1>
             <p className="mt-1 max-w-xl text-sm text-muted-foreground">
@@ -886,7 +886,7 @@ export default function Write() {
                 variant="outline"
                 onClick={() => handlePublish(false)}
                 disabled={isCreating || isUploadingImage || isUploadingAttachments}
-                className="min-w-0 flex-1 rounded-xl sm:flex-none"
+                className="min-w-0 flex-1 rounded-lg sm:flex-none"
               >
                 <Save className="w-4 h-4 me-2" /> {t('write.draft')}
               </Button>
@@ -895,7 +895,7 @@ export default function Write() {
               type="button"
               onClick={() => handlePublish(true)}
               disabled={isCreating || isSavingEdit || isLoadingEdit || isUploadingImage || isUploadingAttachments || (!editPostId && enableSchedule && !scheduledAt)}
-              className="min-w-0 flex-1 rounded-xl bg-gradient-to-r from-primary to-violet-500 text-white shadow-lg sm:flex-none"
+              className="min-w-0 flex-1 rounded-lg bg-gradient-to-r from-primary to-violet-500 text-white sm:flex-none"
             >
               {isCreating || isSavingEdit || isLoadingEdit
                 ? <Loader2 className="w-4 h-4 me-2 animate-spin" />
@@ -905,11 +905,11 @@ export default function Write() {
           </div>
         </div>
 
-        <div className="mb-8 overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm sm:rounded-3xl">
+        <div className="mb-6 overflow-hidden rounded-xl border border-border/70 bg-card">
           {isLoadingEdit && <div className="p-6 text-sm text-muted-foreground">Loading post editor...</div>}
 
           {/* Metadata */}
-          {!editingPollId && !isLoadingEdit && <div className="grid grid-cols-1 gap-x-8 gap-y-6 border-b border-border/60 bg-card p-4 sm:p-7 md:grid-cols-2">
+          {!editingPollId && !isLoadingEdit && <div className="grid grid-cols-1 gap-x-6 gap-y-4 border-b border-border/60 bg-card p-4 sm:p-5 md:grid-cols-2">
 
             {/* Type */}
             <div className="col-span-1 space-y-3 md:col-span-2">
@@ -931,7 +931,7 @@ export default function Write() {
                       type="button"
                       onClick={() => setType(pt.value)}
                       aria-pressed={isActive}
-                      className={`flex min-w-0 items-start gap-3 rounded-xl border p-4 text-start transition-colors ${
+                      className={`flex min-h-14 min-w-0 items-start gap-3 rounded-xl border p-3 text-start transition-colors ${
                         isActive
                           ? `${pt.activeBg} shadow-sm`
                           : 'border-border/70 bg-background hover:border-primary/40 hover:bg-muted/30'
@@ -995,8 +995,8 @@ export default function Write() {
               </div>
               {enableAB ? (
                 <div className="space-y-2">
-                  <Input aria-label="Title A" placeholder={t('write.titleAPlaceholder')} value={titleA} onChange={e => setTitleA(e.target.value)} className="h-12 rounded-xl bg-background font-serif text-lg" />
-                  <Input aria-label="Title B" placeholder={t('write.titleBPlaceholder')} value={titleB} onChange={e => setTitleB(e.target.value)} className="h-12 rounded-xl bg-background font-serif text-lg" />
+                  <Input aria-label="Title A" placeholder={t('write.titleAPlaceholder')} value={titleA} onChange={e => setTitleA(e.target.value)} className="h-11 rounded-lg bg-background font-serif text-lg" />
+                  <Input aria-label="Title B" placeholder={t('write.titleBPlaceholder')} value={titleB} onChange={e => setTitleB(e.target.value)} className="h-11 rounded-lg bg-background font-serif text-lg" />
                   <p className="text-xs text-muted-foreground">{t('write.abTestHint')}</p>
                 </div>
               ) : (
@@ -1005,7 +1005,7 @@ export default function Write() {
                   placeholder={t('write.titlePlaceholder')}
                   value={title}
                   onChange={e => setTitle(e.target.value)}
-                  className="h-14 rounded-xl bg-background px-4 font-serif text-xl sm:text-2xl"
+                  className="h-11 rounded-lg bg-background px-3.5 font-serif text-lg sm:text-xl"
                 />
               )}
             </div>
@@ -1019,7 +1019,7 @@ export default function Write() {
                 placeholder={t('write.tagsInputPlaceholder')}
                 value={tagsStr}
                 onChange={e => setTagsStr(e.target.value)}
-                className="h-11 rounded-xl bg-background"
+                className="h-11 rounded-lg bg-background"
               />
               <p className="text-xs leading-relaxed text-muted-foreground">Add a few relevant topics, separated by commas.</p>
             </div>
@@ -1031,7 +1031,7 @@ export default function Write() {
                   <BookOpen className="w-4 h-4" /> Add to Series
                 </Label>
                 <Select value={seriesId} onValueChange={setSeriesId}>
-                  <SelectTrigger className="rounded-xl bg-background">
+                  <SelectTrigger className="rounded-lg bg-background">
                     <SelectValue placeholder="None (standalone post)" />
                   </SelectTrigger>
                   <SelectContent>
@@ -1046,14 +1046,14 @@ export default function Write() {
             )}
 
             {/* Cover image */}
-            <div className="min-w-0 space-y-2 rounded-xl border border-border/60 bg-muted/20 p-4">
+            <div className="min-w-0 space-y-2 rounded-xl border border-border/60 bg-muted/20 p-3.5">
               <Label className="flex items-center gap-2">
                 <ImageIcon className="w-4 h-4" /> {t('write.coverImage', 'Cover image')}
               </Label>
               <ImageUploadField value={imageUrl} onChange={setImageUrl} onUploadingChange={setIsUploadingImage} category="post" label={t('write.chooseCoverImage', 'Choose cover image')} />
             </div>
             {/* Attachments */}
-            <div className="col-span-1 min-w-0 space-y-2 rounded-xl border border-border/60 bg-muted/20 p-4 md:col-span-2">
+            <div className="col-span-1 min-w-0 space-y-2 rounded-xl border border-border/60 bg-muted/20 p-3.5 md:col-span-2">
               <Label className="flex items-center gap-2">
                 <ImageIcon className="w-4 h-4" /> {t('write.attachFilesLabel')}
               </Label>
@@ -1079,7 +1079,7 @@ export default function Write() {
                     value={scheduledAt}
                     onChange={e => setScheduledAt(e.target.value)}
                     min={new Date(Date.now() + 5 * 60_000).toISOString().slice(0, 16)}
-                    className="rounded-xl bg-background"
+                    className="rounded-lg bg-background"
                   />
                   <p className="text-xs text-muted-foreground mt-1">{t('write.scheduleHint')}</p>
                 </div>
@@ -1100,7 +1100,7 @@ export default function Write() {
 
           {!editingPollId && !isLoadingEdit && <>
           {/* Toolbar */}
-          <div className="sticky top-16 z-30 flex flex-wrap items-center gap-1 border-b border-border/60 bg-background/95 p-2 shadow-sm backdrop-blur">
+          <div className="sticky top-16 z-30 flex flex-wrap items-center gap-1 border-b border-border/60 bg-background/95 p-1.5 backdrop-blur">
             <Button type="button" size="icon" variant="ghost" aria-label="Bold" title="Bold" onClick={() => editor.chain().focus().toggleBold().run()} className={editor.isActive('bold') ? 'bg-muted' : ''}>
               <Bold className="w-4 h-4" />
             </Button>
@@ -1153,7 +1153,7 @@ export default function Write() {
           <div className="bg-card cursor-text" onClick={() => editor.commands.focus()}>
             <EditorContent editor={editor} />
             {(isLinkPreviewLoading || linkPreview) && (
-              <div className="mx-4 mb-5 overflow-hidden rounded-2xl border border-border/70 bg-background/80 shadow-sm">
+              <div className="mx-4 mb-4 overflow-hidden rounded-xl border border-border/70 bg-background/80">
                 {isLinkPreviewLoading ? (
                   <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading link preview...</div>
                 ) : linkPreview && (
@@ -1170,7 +1170,7 @@ export default function Write() {
               </div>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-5 py-3 text-xs text-muted-foreground sm:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground sm:px-6">
             <span>{wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'}</span>
             <span>{showSaved ? 'Draft saved to your account' : lastSavedAt ? 'Local draft saved' : 'Local autosave runs every 30 seconds'}</span>
           </div>
@@ -1180,9 +1180,9 @@ export default function Write() {
 
       {/* AI Panel - Writing Assist */}
       <Dialog open={aiToolsAvailable && aiPanel === 'assist'} onOpenChange={(o) => { if (!o) setAiPanel(null); }}>
-        <DialogContent className="sm:max-w-lg border-border/50 rounded-2xl shadow-2xl">
+        <DialogContent className="sm:max-w-lg border-border/50 rounded-2xl shadow-lg">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-serif">
+            <DialogTitle className="flex items-center gap-2 text-lg">
               <Sparkles className="w-5 h-5 text-amber-500" /> {t('write.aiAssistTitle')}
             </DialogTitle>
             <DialogDescription>{t('write.aiAssistDesc')}</DialogDescription>
@@ -1191,7 +1191,7 @@ export default function Write() {
             <div className="space-y-2">
               <Label>{t('write.aiModeLabel')}</Label>
               <Select value={aiMode} onValueChange={setAiMode}>
-                <SelectTrigger className="rounded-xl"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="rounded-lg"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="continue">{t('write.aiModeContinue')}</SelectItem>
                   <SelectItem value="improve">{t('write.aiModeImprove')}</SelectItem>
@@ -1202,12 +1202,12 @@ export default function Write() {
             </div>
             <div className="space-y-2">
               <Label>{t('write.aiInstructions')}</Label>
-              <Input placeholder={t('write.aiInstructionsPlaceholder')} value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} className="rounded-xl" onKeyDown={e => e.key === 'Enter' && handleAiAssist()} />
+              <Input placeholder={t('write.aiInstructionsPlaceholder')} value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} className="rounded-lg" onKeyDown={e => e.key === 'Enter' && handleAiAssist()} />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-xl">{t('write.cancel')}</Button>
-            <Button onClick={handleAiAssist} disabled={isAiLoading || !aiPrompt} className="rounded-xl bg-amber-500 text-white hover:bg-amber-600">
+            <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-lg">{t('write.cancel')}</Button>
+            <Button onClick={handleAiAssist} disabled={isAiLoading || !aiPrompt} className="rounded-lg bg-amber-500 text-white hover:bg-amber-600">
               {isAiLoading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Sparkles className="w-4 h-4 me-2" />} {t('write.generate')}
             </Button>
           </DialogFooter>
@@ -1216,9 +1216,9 @@ export default function Write() {
 
       {/* AI Panel - Caption Generator */}
       <Dialog open={aiToolsAvailable && aiPanel === 'caption'} onOpenChange={(o) => { if (!o) setAiPanel(null); }}>
-        <DialogContent className="sm:max-w-lg border-border/50 rounded-2xl shadow-2xl">
+        <DialogContent className="sm:max-w-lg border-border/50 rounded-2xl shadow-lg">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-serif">
+            <DialogTitle className="flex items-center gap-2 text-lg">
               <MessageSquare className="w-5 h-5 text-violet-500" /> {t('write.captionTitle')}
             </DialogTitle>
             <DialogDescription>{t('write.captionDesc')}</DialogDescription>
@@ -1237,7 +1237,7 @@ export default function Write() {
             )}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-xl">{t('write.close')}</Button>
+            <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-lg">{t('write.close')}</Button>
             <Button onClick={handleAiCaption} disabled={isAiLoading || !captionTopic} className="rounded-xl bg-violet-600 text-white hover:bg-violet-700">
               {isAiLoading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <MessageSquare className="w-4 h-4 me-2" />} {t('write.generate')}
             </Button>
@@ -1247,9 +1247,9 @@ export default function Write() {
 
       {/* AI Panel - Improve Content */}
       <Dialog open={aiToolsAvailable && aiPanel === 'improve'} onOpenChange={(o) => { if (!o) setAiPanel(null); }}>
-        <DialogContent className="sm:max-w-lg border-border/50 rounded-2xl shadow-2xl">
+        <DialogContent className="sm:max-w-lg border-border/50 rounded-2xl shadow-lg">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-serif">
+            <DialogTitle className="flex items-center gap-2 text-lg">
               <Wand2 className="w-5 h-5 text-blue-500" /> {t('write.improveTitle')}
             </DialogTitle>
             <DialogDescription>{t('write.improveDesc')}</DialogDescription>
@@ -1258,7 +1258,7 @@ export default function Write() {
             <div className="space-y-2">
               <Label>{t('write.improveFocusLabel')}</Label>
               <Select value={improveFocus} onValueChange={setImproveFocus}>
-                <SelectTrigger className="rounded-xl"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="rounded-lg"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="clarity">{t('write.focusClarity')}</SelectItem>
                   <SelectItem value="engagement">{t('write.focusEngagement')}</SelectItem>
@@ -1269,7 +1269,7 @@ export default function Write() {
             </div>
             <div className="space-y-2">
               <Label>{t('write.improveContentLabel')}</Label>
-              <Textarea placeholder={t('write.improveContentPlaceholder')} value={improveContent} onChange={e => setImproveContent(e.target.value)} className="rounded-xl min-h-[80px]" />
+              <Textarea placeholder={t('write.improveContentPlaceholder')} value={improveContent} onChange={e => setImproveContent(e.target.value)} className="rounded-lg min-h-[80px]" />
             </div>
             {aiResult && (
               <div className="space-y-2">
@@ -1281,7 +1281,7 @@ export default function Write() {
             )}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-xl">{t('write.close')}</Button>
+            <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-lg">{t('write.close')}</Button>
             <Button onClick={handleAiImprove} disabled={isAiLoading} className="rounded-xl bg-blue-600 text-white hover:bg-blue-700">
               {isAiLoading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Wand2 className="w-4 h-4 me-2" />} {t('write.aiImprove')}
             </Button>
@@ -1291,9 +1291,9 @@ export default function Write() {
 
       {/* AI Panel - Idea Generator */}
       <Dialog open={aiToolsAvailable && aiPanel === 'ideas'} onOpenChange={(o) => { if (!o) setAiPanel(null); }}>
-        <DialogContent className="sm:max-w-lg border-border/50 rounded-2xl shadow-2xl">
+        <DialogContent className="sm:max-w-lg border-border/50 rounded-2xl shadow-lg">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-serif">
+            <DialogTitle className="flex items-center gap-2 text-lg">
               <Lightbulb className="w-5 h-5 text-emerald-500" /> {t('write.ideasTitle')}
             </DialogTitle>
             <DialogDescription>{t('write.ideasDesc')}</DialogDescription>
@@ -1318,7 +1318,7 @@ export default function Write() {
             )}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-xl">{t('write.close')}</Button>
+            <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-lg">{t('write.close')}</Button>
             <Button onClick={handleAiIdeas} disabled={isAiLoading || !ideasTheme} className="rounded-xl bg-emerald-600 text-white hover:bg-emerald-700">
               {isAiLoading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Lightbulb className="w-4 h-4 me-2" />} {t('write.generateIdeas')}
             </Button>
@@ -1328,9 +1328,9 @@ export default function Write() {
 
       {/* AI Panel - Title Suggestions */}
       <Dialog open={aiToolsAvailable && aiPanel === 'titles'} onOpenChange={(o) => { if (!o) setAiPanel(null); }}>
-        <DialogContent className="sm:max-w-lg border-border/50 rounded-2xl shadow-2xl">
+        <DialogContent className="sm:max-w-lg border-border/50 rounded-2xl shadow-lg">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-serif">
+            <DialogTitle className="flex items-center gap-2 text-lg">
               <Type className="w-5 h-5 text-rose-500" /> {t('write.aiTitlesTitle', 'Title Suggestions')}
             </DialogTitle>
             <DialogDescription>{t('write.aiTitlesDesc', 'Generate 3 compelling title options based on your content.')}</DialogDescription>
@@ -1357,7 +1357,7 @@ export default function Write() {
             ))}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-xl">{t('write.close')}</Button>
+            <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-lg">{t('write.close')}</Button>
             <Button onClick={handleAiTitles} disabled={isAiLoading} className="rounded-xl bg-rose-500 text-white hover:bg-rose-600">
               {isAiLoading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Type className="w-4 h-4 me-2" />} {t('write.generateTitles', 'Generate')}
             </Button>
@@ -1367,9 +1367,9 @@ export default function Write() {
 
       {/* AI Panel - Hashtag Suggestions */}
       <Dialog open={aiToolsAvailable && aiPanel === 'hashtags'} onOpenChange={(o) => { if (!o) setAiPanel(null); }}>
-        <DialogContent className="sm:max-w-lg border-border/50 rounded-2xl shadow-2xl">
+        <DialogContent className="sm:max-w-lg border-border/50 rounded-2xl shadow-lg">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-serif">
+            <DialogTitle className="flex items-center gap-2 text-lg">
               <Hash className="w-5 h-5 text-teal-500" /> {t('write.aiHashtagsTitle', 'Tag Suggestions')}
             </DialogTitle>
             <DialogDescription>{t('write.aiHashtagsDesc', 'Auto-generate relevant tags to reach your ideal audience.')}</DialogDescription>
@@ -1395,7 +1395,7 @@ export default function Write() {
             )}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-xl">{t('write.close')}</Button>
+            <Button variant="ghost" onClick={() => setAiPanel(null)} className="rounded-lg">{t('write.close')}</Button>
             <Button onClick={handleAiHashtags} disabled={isAiLoading} className="rounded-xl bg-teal-600 text-white hover:bg-teal-700">
               {isAiLoading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Hash className="w-4 h-4 me-2" />} {t('write.generateTags', 'Generate tags')}
             </Button>
@@ -1407,7 +1407,7 @@ export default function Write() {
       <Dialog open={!!boostCtaPostId} onOpenChange={(open) => { if (!open && boostCtaPostId) { setLocation(`/post/${boostCtaPostId}`); setBoostCtaPostId(null); } }}>
         <DialogContent className="sm:max-w-md border-border/50 rounded-2xl shadow-2xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-serif">
+            <DialogTitle className="flex items-center gap-2 text-lg">
               <Rocket className="w-5 h-5 text-violet-500" /> {t('write.boostCtaTitle', "Your post is live!")}
             </DialogTitle>
             <DialogDescription>

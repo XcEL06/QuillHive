@@ -15,7 +15,11 @@ import { sendPushToUser, type PushPayload } from "./push.service";
 import {
   resolveNotificationPrefs,
   hasExplicitChannelPref,
+  canonicalNotificationType,
+  isInQuietHours,
+  QUIET_HOURS_EXEMPT_TYPES,
   type NotificationChannelPrefs,
+  type QuietHours,
 } from "./notificationPrefs";
 import { getBlockedByUser, getMutedByUser } from "../safety/blocks.service";
 import { getPublicAppUrl, sendEmail } from "../email/email.service";
@@ -35,6 +39,10 @@ export type NotificationType =
   | "appreciation"
   | "share"
   | "highlight"
+  | "message"
+  | "withdrawal_update"
+  | "workspace_update"
+  | "application_update"
   | "system"
   | "birthday"
   | "admin_action"
@@ -48,7 +56,6 @@ export type NotificationType =
   | "group_announcement"
   | "milestone"
   | "trending"
-  | "trending_notif"
   | "view_milestone"
   | "level_up"
   | "topic_post"
@@ -119,6 +126,10 @@ const NOTIFICATION_CATEGORY_MAP: Record<NotificationType, string> = {
   appreciation: "social",
   share: "social",
   highlight: "social",
+  message: "social",
+  withdrawal_update: "opportunity",
+  workspace_update: "opportunity",
+  application_update: "opportunity",
   admin_action: "admin",
   admin_alert: "admin",
   official_notice: "admin",
@@ -132,7 +143,6 @@ const NOTIFICATION_CATEGORY_MAP: Record<NotificationType, string> = {
   group_announcement: "social",
   milestone: "growth",
   trending: "growth",
-  trending_notif: "growth",
   view_milestone: "growth",
   level_up: "growth",
   topic_post: "social",
@@ -162,7 +172,6 @@ const NOTIFICATION_CATEGORY_MAP: Record<NotificationType, string> = {
 const NOTIFICATION_TITLE_MAP: Partial<Record<NotificationType, string>> = {
   milestone: "A QuillHive milestone",
   trending: "Your voice is gaining momentum",
-  trending_notif: "Your voice is gaining momentum",
   view_milestone: "Your post is being read",
   level_up: "You levelled up",
   referral_reward: "A new friend joined the hive",
@@ -170,6 +179,9 @@ const NOTIFICATION_TITLE_MAP: Partial<Record<NotificationType, string>> = {
   streak_milestone: "Your sharing streak",
   opportunity_nudge: "A new opportunity",
   collaboration_request: "A collaboration request",
+  withdrawal_update: "Withdrawal update",
+  workspace_update: "Workspace update",
+  application_update: "Application update",
   digest: "Your QuillHive recap",
   group_announcement: "A new group announcement",
   system: "A QuillHive update",
@@ -192,13 +204,13 @@ const SELF_SYSTEM_TYPES = new Set<NotificationType>([
   "birthday",
   "milestone",
   "trending",
-  "trending_notif",
   "view_milestone",
   "level_up",
   "achievement",
   "streak_milestone",
   "opportunity_nudge",
   "referral_reward",
+  "withdrawal_update",
   "draft_reminder",
   "digest",
   "dormant_nudge",
@@ -227,6 +239,7 @@ interface RecipientInfo {
   id: number;
   email: string;
   notificationPrefs: unknown;
+  quietHours?: QuietHours;
   isDeleted: boolean;
   isBanned?: boolean;
   isAi?: boolean;
@@ -243,11 +256,25 @@ async function loadRecipient(userId: number): Promise<RecipientInfo | null> {
       isBanned: usersTable.isBanned,
       isAi: usersTable.isAi,
       createdAt: usersTable.createdAt,
+      quietHoursEnabled: usersTable.quietHoursEnabled,
+      quietHoursStart: usersTable.quietHoursStart,
+      quietHoursEnd: usersTable.quietHoursEnd,
+      quietHoursTimezone: usersTable.quietHoursTimezone,
     })
     .from(usersTable)
     .where(eq(usersTable.id, userId))
     .limit(1);
-  return recipient ?? null;
+  if (!recipient) return null;
+  const { quietHoursEnabled, quietHoursStart, quietHoursEnd, quietHoursTimezone, ...rest } = recipient;
+  return {
+    ...rest,
+    quietHours: {
+      enabled: quietHoursEnabled,
+      start: quietHoursStart,
+      end: quietHoursEnd,
+      timezone: quietHoursTimezone,
+    },
+  };
 }
 
 interface ActorRow extends NotificationActor {
@@ -292,6 +319,7 @@ async function deliverChannels(args: {
   postId?: number | null;
   /** Await the email send and report it (official notices); default fire-and-forget. */
   awaitEmail?: boolean;
+  quietHours?: QuietHours;
 }): Promise<{ emailSent: boolean }> {
   const { prefs, notif, actor } = args;
   const actorName = actor?.displayName || actor?.username;
@@ -307,7 +335,13 @@ async function deliverChannels(args: {
     emitToUser(args.userId, "notification:new", { ...notif, actor });
   }
 
-  if (prefs.push) {
+  // Quiet hours hold push/email (never the in-app row). Held messages
+  // are not queued for later — the in-app notification is the record —
+  // and account/safety types are exempt.
+  const held = !QUIET_HOURS_EXEMPT_TYPES.has(canonicalNotificationType(args.type))
+    && isInQuietHours(args.quietHours);
+
+  if (prefs.push && !held) {
     void sendPushToUser(args.userId, {
       title: heading,
       body,
@@ -317,7 +351,7 @@ async function deliverChannels(args: {
   }
 
   let emailSent = false;
-  if (prefs.email && args.recipientEmail) {
+  if (prefs.email && !held && args.recipientEmail) {
     const appUrl = getPublicAppUrl();
     const link = `${appUrl}${url}`;
     const sending = sendEmail({
@@ -545,6 +579,7 @@ async function createNotification(
       url: opts.url ?? null,
       postId: opts.postId ?? null,
       awaitEmail: options.awaitEmail,
+      quietHours: recipient.quietHours,
     });
     return { created: Boolean(notif) || !inAppEnabled, emailSent: delivered.emailSent };
   } catch (err) {
@@ -659,6 +694,7 @@ export async function deliverCreatedNotification(
       message: notif.message,
       url: notif.url,
       postId: notif.postId,
+      quietHours: recipient.quietHours,
     });
   } catch (err) {
     logger.error({ err, notificationId: notif.id }, "notification_delivery_failed");
@@ -679,6 +715,7 @@ export async function sendPushIfEnabled(
     if (!recipient || recipient.isDeleted || recipient.isBanned) return;
     const prefs = resolveNotificationPrefs(recipient.notificationPrefs, type);
     if (!prefs.push) return;
+    if (!QUIET_HOURS_EXEMPT_TYPES.has(canonicalNotificationType(type)) && isInQuietHours(recipient.quietHours)) return;
     await sendPushToUser(userId, { ...payload, type });
   } catch (err) {
     logger.error({ err, userId, type }, "notification_push_failed");
@@ -794,6 +831,10 @@ async function notifyManyInternal(
       isBanned: usersTable.isBanned,
       isAi: usersTable.isAi,
       createdAt: usersTable.createdAt,
+      quietHoursEnabled: usersTable.quietHoursEnabled,
+      quietHoursStart: usersTable.quietHoursStart,
+      quietHoursEnd: usersTable.quietHoursEnd,
+      quietHoursTimezone: usersTable.quietHoursTimezone,
     })
     .from(usersTable)
     .where(inArray(usersTable.id, uniqueIds));
@@ -964,6 +1005,12 @@ async function notifyManyInternal(
       message,
       url: opts.url ?? null,
       postId: opts.postId ?? null,
+      quietHours: {
+        enabled: recipient.quietHoursEnabled,
+        start: recipient.quietHoursStart,
+        end: recipient.quietHoursEnd,
+        timezone: recipient.quietHoursTimezone,
+      },
     });
     result.delivered += 1;
   }

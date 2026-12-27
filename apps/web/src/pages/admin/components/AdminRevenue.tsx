@@ -16,6 +16,7 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
   const [boosts, setBoosts] = useState<any[]>([]);
   const [ads, setAds] = useState<any[]>([]);
   const [adTotals, setAdTotals] = useState<any>(null);
+  const [boostTotals, setBoostTotals] = useState<any>(null);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [withdrawalsError, setWithdrawalsError] = useState<string | null>(null);
   const [adsError, setAdsError] = useState<string | null>(null);
@@ -25,7 +26,7 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
   const load = async () => {
     setLoading(true);
     try {
-      const data = await fetchAdmin("/api/boost/admin"); setBoosts(Array.isArray(data?.requests) ? data.requests : []);
+      const data = await fetchAdmin("/api/boost/admin"); setBoosts(Array.isArray(data?.requests) ? data.requests : []); setBoostTotals(data?.totals ?? null);
       try {
         const withdrawData = await fetchAdmin("/api/payments/earnings/withdrawals/admin");
         setWithdrawals(Array.isArray(withdrawData?.requests) ? withdrawData.requests : []);
@@ -49,7 +50,9 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
   };
   useEffect(() => { void load(); }, [fetchAdmin]);
   const act = async (id: number, action: "approve" | "reject" | "revoke") => {
-    if (action !== "approve" && !window.confirm(`${action === "revoke" ? "Revoke" : "Reject"} boost #${id}? A pro-rata refund credit is recorded for paid boosts.`)) return;
+    if (!window.confirm(action === "approve"
+      ? `Approve boost #${id}? It goes live immediately and starts using its paid window.`
+      : `${action === "revoke" ? "Revoke" : "Reject"} boost #${id}? ${action === "revoke" ? "It stops delivering now and" : "It will not run and"} a pro-rata refund credit is recorded for any unused paid time.`)) return;
     try { await fetchAdmin(`/api/boost/${id}/${action}`, { method: "POST", body: JSON.stringify({}) }); toast({ title: `Boost ${action === "approve" ? "approved" : action === "revoke" ? "revoked" : "rejected"}` }); await load(); }
     catch (err) { toast({ title: `Could not ${action} boost`, description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
   };
@@ -82,29 +85,39 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
       await load();
     } catch (err) { toast({ title: "Could not reject ad", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
   };
+  const markBoostRefundPaid = async (boost: any) => {
+    if (!window.confirm(`Mark the $${(boost.refundCreditCents / 100).toFixed(2)} refund credit for boost #${boost.id} as paid out? Only do this after the money has actually been sent — this closes the credit and notifies the buyer.`)) return;
+    try { await fetchAdmin(`/api/boost/${boost.id}/refund`, { method: "PATCH", body: JSON.stringify({}) }); toast({ title: "Boost refund marked paid" }); await load(); }
+    catch (err) { toast({ title: "Could not mark refund paid", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
+  };
   const markAdRefundPaid = async (ad: any) => {
-    if (!window.confirm(`Mark the $${(ad.refundCreditCents / 100).toFixed(2)} refund credit for ad #${ad.id} as paid out?`)) return;
+    if (!window.confirm(`Mark the $${(ad.refundCreditCents / 100).toFixed(2)} refund credit for ad #${ad.id} as paid out? Only do this after the money has actually been sent — this closes the credit and notifies the advertiser.`)) return;
     try { await fetchAdmin(`/api/ads/${ad.id}/refund`, { method: "PATCH", body: JSON.stringify({}) }); await load(); }
     catch (err) { toast({ title: "Could not mark refund paid", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
   };
   const actWithdraw = async (id: number, action: "approved" | "paid" | "rejected") => {
-    if (!window.confirm(`Mark withdrawal #${id} as ${action}?`)) return;
+    if (!window.confirm(action === "paid"
+      ? `Mark withdrawal #${id} as paid? Only do this after the money has actually been sent to the creator.`
+      : action === "rejected"
+        ? `Reject withdrawal #${id}? The reserved amount returns to the creator's withdrawable balance.`
+        : `Approve withdrawal #${id}? It stays reserved until you pay it out-of-band and mark it paid.`)) return;
     try {
       await fetchAdmin(`/api/payments/earnings/withdrawals/${id}`, { method: "PATCH", body: JSON.stringify({ action }) });
       toast({ title: `Withdrawal ${action}` });
       await load();
     } catch (err) { toast({ title: `Could not ${action} withdrawal`, description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
   };
-  const pendingBoosts = boosts.filter(boost => boost.status === "pending" || boost.status === "pending_payment").length;
-  const approvedBoosts = boosts.filter(boost => boost.status === "approved" && boost.boostEndsAt && new Date(boost.boostEndsAt) > new Date() && (!boost.boostStartsAt || new Date(boost.boostStartsAt) <= new Date())).length;
-  const paidCents = boosts.reduce((total, boost) => total + Math.max(0, (Number(boost.paidAmountCents) || 0) - (Number(boost.refundCreditCents) || 0)), 0);
+  const pendingBoosts = boostTotals?.pendingCount ?? boosts.filter(boost => boost.status === "pending").length;
+  const approvedBoosts = boostTotals?.activeCount ?? 0;
+  const paidCents = boostTotals?.paidCents ?? 0;
 
   return <>
     <AdminOverviewStats items={[
-      { label: "Boost requests", value: boosts.length, detail: "Returned promotion records" },
-      { label: "Awaiting review", value: pendingBoosts },
-      { label: "Live campaigns", value: approvedBoosts },
-      { label: "Recorded boost payments", value: `$${(paidCents / 100).toFixed(2)}`, detail: "Returned paid amounts net of refund credits" },
+      { label: "Boost requests", value: boostTotals?.totalCount ?? boosts.length, detail: `All records · ${boosts.length} shown below` },
+      { label: "Awaiting review", value: pendingBoosts, detail: "Pending decision (unpaid checkouts excluded)" },
+      { label: "Live boosts", value: approvedBoosts, detail: "Approved and inside their window now" },
+      { label: "Boost payments received", value: `$${(paidCents / 100).toFixed(2)}`, detail: "Gross paid, all boosts" },
+      { label: "Boost refund credits owed", value: `$${(((boostTotals?.refundOwedCents) || 0) / 100).toFixed(2)}`, detail: `$${(((boostTotals?.refundPaidCents) || 0) / 100).toFixed(2)} already paid out` },
       { label: "Ad revenue (paid campaigns)", value: `$${(((adTotals?.paidCents) || 0) / 100).toFixed(2)}`, detail: `${adTotals?.activeCount ?? 0} active · ${adTotals?.suspendedCount ?? 0} suspended` },
       { label: "Ad refund credits owed", value: `$${(((adTotals?.refundOwedCents) || 0) / 100).toFixed(2)}` },
     ]} />
@@ -116,7 +129,9 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
         {b.postId && <button type="button" onClick={() => void openPostPreview(b.postId)} title="Preview post" aria-label={`Preview post ${b.postId}`} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><Eye className="h-4 w-4" /></button>}
         {b.status === "pending" && <><button onClick={() => void act(b.id, "approve")} title="Approve" className="rounded-lg p-2 text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400"><Check className="h-4 w-4" /></button><button onClick={() => void act(b.id, "reject")} title="Reject" className="rounded-lg p-2 text-destructive hover:bg-destructive/10"><X className="h-4 w-4" /></button></>}
       </div>
-      {(b.status === "approved" || b.status === "paused") && <button onClick={() => void act(b.id, "revoke")} className="text-xs text-destructive hover:underline">Revoke</button>}</div>
+      {(b.status === "approved" || b.status === "paused") && <button onClick={() => void act(b.id, "revoke")} className="text-xs text-destructive hover:underline">Revoke</button>}
+      {b.refundStatus === "credit_owed" && b.refundCreditCents > 0 && <span className="text-xs text-amber-600 dark:text-amber-400">Refund credit ${(b.refundCreditCents / 100).toFixed(2)} owed <button onClick={() => void markBoostRefundPaid(b)} className="text-emerald-600 hover:underline dark:text-emerald-400">Mark refund paid</button></span>}
+      {b.refundStatus === "refunded" && b.refundCreditCents > 0 && <span className="text-xs text-muted-foreground">Refund credit ${(b.refundCreditCents / 100).toFixed(2)} paid</span>}</div>
     </div>)}</div>}
     </section>
     <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
@@ -157,17 +172,6 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
         <Badge variant="outline" className="text-[10px] capitalize">{w.status}</Badge>
         {w.status === "pending" && <><Button size="sm" variant="outline" onClick={() => void actWithdraw(w.id, "approved")}>Approve</Button><Button size="sm" variant="outline" onClick={() => void actWithdraw(w.id, "rejected")}>Reject</Button></>}
         {w.status === "approved" && <><Button size="sm" onClick={() => void actWithdraw(w.id, "paid")}>Mark paid</Button><Button size="sm" variant="outline" onClick={() => void actWithdraw(w.id, "rejected")}>Reject</Button></>}
-      </div>)}</div>}
-    </section>
-    <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
-      <div className="border-b border-border/70 px-5 py-4"><h2 className="text-sm font-semibold">Ad campaigns</h2><p className="text-xs text-muted-foreground">Paid Create Ad campaigns. Rejecting records a pro-rata refund credit.</p></div>
-      {adsError ? <p className="p-8 text-center text-sm text-destructive">Could not load ad campaigns: {adsError}</p> : ads.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No ad campaigns.</p> : <div className="divide-y divide-border/60">{ads.map((ad) => <div key={ad.id} className="flex flex-wrap items-center gap-3 px-5 py-4 text-sm">
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">#{ad.id} · {ad.headline}</p>
-          <p className="truncate text-xs text-muted-foreground">{ad.advertiserDisplayName || (ad.advertiserUsername ? `@${ad.advertiserUsername}` : `Advertiser #${ad.advertiserId}`)} · {ad.paidAmountCents != null ? `$${(ad.paidAmountCents / 100).toFixed(2)} paid` : "Unpaid"} · {ad.impressions} impressions · {ad.clicks} clicks</p>
-        </div>
-        <Badge variant="outline" className="text-[10px] capitalize">{String(ad.status).replace(/_/g, " ")}</Badge>
-        {["pending_payment", "active", "paused"].includes(ad.status) && <Button size="sm" variant="destructive" onClick={() => void rejectAd(ad)}>Reject</Button>}
       </div>)}</div>}
     </section>
     <Dialog open={!!previewPost} onOpenChange={(open) => { if (!open) setPreviewPost(null); }}>

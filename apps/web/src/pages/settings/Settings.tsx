@@ -22,6 +22,8 @@ import { useI18n, useT, SUPPORTED_LANGS } from '@/lib/i18n';
 import { IDENTITY_VALUES, identityLabel } from '@/lib/identity';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { SessionsCard } from '@/components/settings/SessionsCard';
+import QRCode from 'qrcode';
+import { enablePushNotifications } from '@/hooks/usePushNotifications';
 import { TrustBadge } from '@/components/trust/TrustBadge';
 import {
   previewTrustBadge,
@@ -35,10 +37,10 @@ import {
   User, Lock, Bell, Palette, Shield, Trash2, Moon, Sun, ChevronRight, Save, Loader2, Eye, Globe, Link2,
   MessageCircle, GraduationCap, Briefcase, Plus, Pencil, X, Upload, Camera, Facebook, Linkedin,
   Twitter, Instagram, KeyRound, Smartphone, Download, AlertTriangle, CreditCard, Rocket, Coins, Copy,
-  CheckCircle2, Clock, XCircle,
+  CheckCircle2, Clock, XCircle, MonitorSmartphone, VolumeX, RotateCcw, BellRing,
 } from 'lucide-react';
 
-const SECTION_IDS: Section[] = ['profile', 'account', 'security', 'privacy', 'experience', 'education', 'notifications', 'appearance', 'connectedApps', 'language', 'invites', 'warnings', 'blocked', 'billing', 'apiKeys', 'sessions', 'creatorTools', 'danger'];
+const SECTION_IDS: Section[] = ['profile', 'account', 'security', 'privacy', 'experience', 'education', 'notifications', 'appearance', 'connectedApps', 'language', 'invites', 'warnings', 'blocked', 'billing', 'apiKeys', 'sessions', 'creatorTools', 'danger', 'muted'];
 function sectionFromHash(): Section {
   if (typeof window === 'undefined') return 'account';
   const raw = window.location.hash.replace(/^#/, '');
@@ -46,11 +48,40 @@ function sectionFromHash(): Section {
   if (aliases[raw]) return aliases[raw];
   return (SECTION_IDS as string[]).includes(raw) ? (raw as Section) : 'account';
 }
-type Section = 'profile' | 'account' | 'security' | 'privacy' | 'experience' | 'education' | 'notifications' | 'appearance' | 'connectedApps' | 'language' | 'invites' | 'warnings' | 'blocked' | 'billing' | 'apiKeys' | 'sessions' | 'creatorTools' | 'danger';
+type Section = 'profile' | 'account' | 'security' | 'privacy' | 'experience' | 'education' | 'notifications' | 'appearance' | 'connectedApps' | 'language' | 'invites' | 'warnings' | 'blocked' | 'billing' | 'apiKeys' | 'sessions' | 'creatorTools' | 'danger' | 'muted';
 
 interface WorkEntry { id: number; title: string; organization: string; startYear: number; endYear?: number | null; description?: string | null; }
 interface EduEntry { id: number; school: string; degree: string; field?: string | null; startYear: number; endYear?: number | null; description?: string | null; }
 type NotifPrefs = Record<string, { inApp: boolean; push: boolean; email: boolean }>;
+type NotifChannel = 'inApp' | 'push' | 'email';
+interface NotifRegistryEntry {
+  key: string;
+  label: string;
+  group: string;
+  description?: string;
+  unavailableChannels?: NotifChannel[];
+  forcedChannels?: NotifChannel[];
+  earningsOnly?: boolean;
+}
+interface QuietHoursState { enabled: boolean; start: string; end: string; timezone: string | null }
+
+function CharCounter({ value, max }: { value: string; max: number }) {
+  const over = value.length > max;
+  return (
+    <span className={`text-[11px] tabular-nums ${over ? 'text-destructive' : 'text-muted-foreground'}`} aria-live="polite">
+      {value.length}/{max}
+    </span>
+  );
+}
+
+function DirtyBadge({ dirty }: { dirty: boolean }) {
+  if (!dirty) return null;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400" role="status">
+      <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden /> Unsaved changes
+    </span>
+  );
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -110,7 +141,7 @@ export default function Settings() {
   const creatorIncomeEnabled = useFeature('creator_income_enabled');
   const passkeyEnabled = useFeature('passkey_enabled');
   const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
-  const { theme, toggleTheme } = useTheme();
+  const { theme, preference: themePreference, setTheme } = useTheme();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const token = getStoredToken();
@@ -182,6 +213,21 @@ export default function Settings() {
   }, [user]);
 
   const [notifPrefs, setNotifPrefs] = useState<NotifPrefs | null>(null);
+  const [notifRegistry, setNotifRegistry] = useState<NotifRegistryEntry[]>([]);
+  const [quietHours, setQuietHours] = useState<QuietHoursState>({ enabled: false, start: '22:00', end: '07:00', timezone: null });
+  const [quietHoursSaved, setQuietHoursSaved] = useState<QuietHoursState | null>(null);
+  const [isSavingQuietHours, setIsSavingQuietHours] = useState(false);
+  const [pushPermission, setPushPermission] = useState<string>(
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
+  );
+  const [isEnablingPush, setIsEnablingPush] = useState(false);
+  // Shared re-authentication proof for sensitive actions in this page.
+  const [reauthPassword, setReauthPassword] = useState('');
+  const [reauthCode, setReauthCode] = useState('');
+  const reauthBody = () => ({
+    ...(reauthPassword ? { currentPassword: reauthPassword } : {}),
+    ...(reauthCode ? { totpCode: reauthCode, recoveryCode: reauthCode } : {}),
+  });
   const [isLoadingNotifPrefs, setIsLoadingNotifPrefs] = useState(false);
   const [notifPrefsLoadFailed, setNotifPrefsLoadFailed] = useState(false);
   const [isSavingNotifPref, setIsSavingNotifPref] = useState(false);
@@ -215,12 +261,22 @@ export default function Settings() {
   const [twofaStatusLoading, setTwofaStatusLoading] = useState(true);
   const [twofaStatusLoadError, setTwofaStatusLoadError] = useState<string | null>(null);
   const [twofaSecret, setTwofaSecret] = useState<string | null>(null);
+  const [twofaOtpauthUrl, setTwofaOtpauthUrl] = useState<string | null>(null);
+  const [twofaQrDataUrl, setTwofaQrDataUrl] = useState<string | null>(null);
   const [twofaCode, setTwofaCode] = useState('');
   const [twofaBusy, setTwofaBusy] = useState(false);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [recoveryCodesRemaining, setRecoveryCodesRemaining] = useState<number | null>(null);
+  const [emailChangeForm, setEmailChangeForm] = useState({ newEmail: '' });
+  const [isChangingEmail, setIsChangingEmail] = useState(false);
+  const [newPasswordForm, setNewPasswordForm] = useState({ newPassword: '', confirmPassword: '' });
+  const [isSettingPassword, setIsSettingPassword] = useState(false);
 
   // Account deletion state
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteMode, setDeleteMode] = useState<'grace' | 'immediate'>('grace');
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [isDeactivating, setIsDeactivating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
   // Privacy preferences (persisted via /api/users/me/privacy)
@@ -258,6 +314,15 @@ export default function Settings() {
   const [passkeysLoading, setPasskeysLoading] = useState(false);
   const [passkeysLoadError, setPasskeysLoadError] = useState<string | null>(null);
   const [passkeyAdding, setPasskeyAdding] = useState(false);
+  type ConnectedProvider = {
+    provider: string; enabled: boolean; configured: boolean;
+    connected: boolean; email: string | null; connectedAt: string | null;
+  };
+  const [connectedProviders, setConnectedProviders] = useState<ConnectedProvider[] | null>(null);
+  const [connectedMeta, setConnectedMeta] = useState<{ hasPassword: boolean; passkeyCount: number; loginMethodCount: number } | null>(null);
+  const [connectedLoading, setConnectedLoading] = useState(false);
+  const [connectedError, setConnectedError] = useState<string | null>(null);
+  const [connectedBusy, setConnectedBusy] = useState<string | null>(null);
 
   const fetch2faStatus = async () => {
     setTwofaStatusLoading(true);
@@ -265,9 +330,10 @@ export default function Settings() {
     try {
       const res = await apiFetch('/api/auth/2fa/status', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not load two-factor authentication status.'));
-      const data = await res.json() as { enabled?: unknown };
+      const data = await res.json() as { enabled?: unknown; recoveryCodesRemaining?: unknown };
       if (typeof data.enabled !== 'boolean') throw new Error('The two-factor status response was invalid.');
       setTwofaStatus({ enabled: data.enabled });
+      setRecoveryCodesRemaining(typeof data.recoveryCodesRemaining === 'number' ? data.recoveryCodesRemaining : null);
     } catch (error) {
       setTwofaStatus(null);
       const message = error instanceof Error ? error.message : 'Could not load two-factor authentication status.';
@@ -366,7 +432,17 @@ export default function Settings() {
       if (!optsRes.ok) throw new Error('Could not start passkey registration');
       const { challengeId, publicKeyOptions } = await optsRes.json();
       const b64uToBuf = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
-      const opts: any = { ...publicKeyOptions, challenge: b64uToBuf(publicKeyOptions.challenge), user: { ...publicKeyOptions.user, id: new TextEncoder().encode(String(publicKeyOptions.user.id)) } };
+      const opts: any = {
+        ...publicKeyOptions,
+        challenge: b64uToBuf(publicKeyOptions.challenge),
+        user: { ...publicKeyOptions.user, id: new TextEncoder().encode(String(publicKeyOptions.user.id)) },
+        // WebAuthn requires credential ids as buffers; leaving the
+        // server's base64url strings in place made create() throw for
+        // anyone who already had a passkey.
+        excludeCredentials: Array.isArray(publicKeyOptions.excludeCredentials)
+          ? publicKeyOptions.excludeCredentials.map((cred: any) => ({ ...cred, id: b64uToBuf(cred.id) }))
+          : [],
+      };
       const cred = (await navigator.credentials.create({ publicKey: opts })) as any;
       if (!cred) throw new Error('Cancelled');
       const bufToB64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -400,23 +476,86 @@ export default function Settings() {
     try {
       const res = await apiFetch(`/api/auth/passkey/${id}`, {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(reauthBody()),
       });
-      if (!res.ok) throw new Error('Delete failed');
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not remove this passkey.'));
       setPasskeys((ps) => ps.filter((p) => p.id !== id));
       toast({ title: 'Passkey removed' });
-    } catch {
-      toast({ title: t('settings.couldNotRemovePasskey'), variant: 'destructive' });
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : t('settings.couldNotRemovePasskey'), variant: 'destructive' });
+    }
+  };
+
+  const fetchConnectedAccounts = async () => {
+    setConnectedLoading(true);
+    setConnectedError(null);
+    try {
+      const res = await apiFetch('/api/auth/oauth/accounts', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not load connected accounts.'));
+      const data = await res.json();
+      setConnectedProviders(Array.isArray(data.providers) ? data.providers : []);
+      setConnectedMeta({
+        hasPassword: data.hasPassword !== false,
+        passkeyCount: typeof data.passkeyCount === 'number' ? data.passkeyCount : 0,
+        loginMethodCount: typeof data.loginMethodCount === 'number' ? data.loginMethodCount : 0,
+      });
+    } catch (error) {
+      setConnectedError(error instanceof Error ? error.message : 'Could not load connected accounts.');
+    } finally {
+      setConnectedLoading(false);
+    }
+  };
+
+  const linkProvider = async (provider: string) => {
+    setConnectedBusy(provider);
+    try {
+      const res = await apiFetch(`/api/auth/oauth/${provider}/link-start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(reauthBody()),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) throw new Error(data.error || 'Could not start linking.');
+      window.location.href = data.url;
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : 'Could not start linking.', variant: 'destructive' });
+      setConnectedBusy(null);
+    }
+  };
+
+  const unlinkProvider = async (provider: string) => {
+    if (!window.confirm(`Unlink ${provider}? You will no longer be able to sign in with it.`)) return;
+    setConnectedBusy(provider);
+    try {
+      const res = await apiFetch(`/api/auth/oauth/${provider}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(reauthBody()),
+      });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not unlink this account.'));
+      toast({ title: `${provider} unlinked` });
+      await fetchConnectedAccounts();
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : 'Could not unlink this account.', variant: 'destructive' });
+    } finally {
+      setConnectedBusy(null);
     }
   };
 
   const setup2fa = async () => {
     setTwofaBusy(true);
     try {
-      const res = await apiFetch('/api/auth/2fa/setup', { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const res = await apiFetch('/api/auth/2fa/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(reauthBody()),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
-      setTwofaSecret(data.secret || data.otpauth || null);
+      setTwofaSecret(data.secret || null);
+      setTwofaOtpauthUrl(data.otpauthUrl || null);
+      setTwofaQrDataUrl(data.otpauthUrl ? await QRCode.toDataURL(data.otpauthUrl, { width: 220, margin: 1 }) : null);
     } catch (e: any) {
       toast({ title: e?.message || t('settings.failedToStartTwoFA'), variant: 'destructive' });
     } finally { setTwofaBusy(false); }
@@ -433,9 +572,12 @@ export default function Settings() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || t('settings.enterSixDigitCode'));
-      toast({ title: t('settings.twoFaEnabled') });
+      toast({ title: t('settings.twoFaEnabled'), description: data.message });
       setTwofaSecret(null);
+      setTwofaOtpauthUrl(null);
+      setTwofaQrDataUrl(null);
       setTwofaCode('');
+      if (Array.isArray(data.recoveryCodes)) setRecoveryCodes(data.recoveryCodes);
       fetch2faStatus();
     } catch (e: any) {
       toast({ title: e?.message || t('settings.failedToEnableTwoFA'), variant: 'destructive' });
@@ -443,22 +585,81 @@ export default function Settings() {
   };
 
   const disable2fa = async () => {
-    if (!twofaCode || twofaCode.length !== 6) { toast({ title: t('settings.enterCodeToConfirm'), variant: 'destructive' }); return; }
+    if (!twofaCode || twofaCode.length < 6) { toast({ title: t('settings.enterCodeToConfirm'), variant: 'destructive' }); return; }
     setTwofaBusy(true);
     try {
       const res = await apiFetch('/api/auth/2fa/disable', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ token: twofaCode }),
+        body: JSON.stringify({ token: twofaCode, recoveryCode: twofaCode }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
-      toast({ title: t('settings.twoFaDisabled') });
+      toast({ title: t('settings.twoFaDisabled'), description: data.message });
       setTwofaCode('');
+      setRecoveryCodes(null);
       fetch2faStatus();
     } catch (e: any) {
       toast({ title: e?.message || t('settings.failedToDisableTwoFA'), variant: 'destructive' });
     } finally { setTwofaBusy(false); }
+  };
+
+  const regenerateRecoveryCodes = async () => {
+    if (!window.confirm('Generate new recovery codes? Your existing codes will stop working.')) return;
+    setTwofaBusy(true);
+    try {
+      const res = await apiFetch('/api/auth/2fa/recovery-codes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(reauthBody()),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed');
+      setRecoveryCodes(Array.isArray(data.recoveryCodes) ? data.recoveryCodes : null);
+      fetch2faStatus();
+    } catch (e: any) {
+      toast({ title: e?.message || 'Could not generate recovery codes', variant: 'destructive' });
+    } finally { setTwofaBusy(false); }
+  };
+
+  const handleSetPassword = async () => {
+    if (newPasswordForm.newPassword !== newPasswordForm.confirmPassword) {
+      toast({ title: 'New passwords do not match', variant: 'destructive' });
+      return;
+    }
+    setIsSettingPassword(true);
+    try {
+      const res = await apiFetch('/api/auth/set-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword: newPasswordForm.newPassword, ...reauthBody() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Unable to set password');
+      logout();
+      toast({ title: 'Password set', description: data.message || 'Sign in again with your new password.' });
+      window.location.href = '/login';
+    } catch (error: any) {
+      toast({ title: error?.message || 'Unable to set password', variant: 'destructive' });
+    } finally { setIsSettingPassword(false); }
+  };
+
+  const handleEmailChange = async () => {
+    setIsChangingEmail(true);
+    try {
+      const res = await apiFetch('/api/auth/change-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newEmail: emailChangeForm.newEmail.trim(), ...reauthBody() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Unable to request email change');
+      toast({ title: 'Confirmation sent', description: data.message });
+      setEmailChangeForm({ newEmail: '' });
+      if (user) setUser({ ...user, pendingEmail: data.pendingEmail } as any);
+    } catch (error: any) {
+      toast({ title: error?.message || 'Unable to request email change', variant: 'destructive' });
+    } finally { setIsChangingEmail(false); }
   };
 
   const handleExportData = async () => {
@@ -489,15 +690,38 @@ export default function Settings() {
       const res = await apiFetch('/api/auth/me', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ confirm: 'DELETE' }),
+        body: JSON.stringify({ confirm: 'DELETE', mode: deleteMode, ...reauthBody() }),
       });
-      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not delete your account. Please try again.'));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not delete your account. Please try again.');
+      toast({ title: deleteMode === 'grace' ? 'Deletion scheduled' : 'Account deleted', description: data.message });
       localStorage.removeItem('qh_token');
       localStorage.removeItem('qh_refresh_token');
       window.location.href = '/login';
     } catch (e: any) {
       toast({ title: e?.message || t('settings.failedToDeleteAccount'), variant: 'destructive' });
       setIsDeletingAccount(false);
+    }
+  };
+
+  const handleDeactivate = async () => {
+    if (!window.confirm('Deactivate your account? Your profile and posts will be hidden and every session signed out. Signing back in reactivates it.')) return;
+    setIsDeactivating(true);
+    try {
+      const res = await apiFetch('/api/auth/me/deactivate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(reauthBody()),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not deactivate your account.');
+      toast({ title: 'Account deactivated', description: data.message });
+      localStorage.removeItem('qh_token');
+      localStorage.removeItem('qh_refresh_token');
+      window.location.href = '/login';
+    } catch (error: any) {
+      toast({ title: error?.message || 'Could not deactivate your account.', variant: 'destructive' });
+      setIsDeactivating(false);
     }
   };
 
@@ -652,11 +876,22 @@ export default function Settings() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not load notification preferences.'));
-      const data = await res.json() as { preferences?: unknown };
+      const data = await res.json() as { preferences?: unknown; registry?: unknown; quietHours?: QuietHoursState };
       if (!isNotifPrefs(data.preferences)) {
         throw new Error('The notification preferences response was invalid.');
       }
       setNotifPrefs(data.preferences);
+      if (Array.isArray(data.registry)) setNotifRegistry(data.registry as NotifRegistryEntry[]);
+      if (data.quietHours) {
+        const quiet = {
+          enabled: Boolean(data.quietHours.enabled),
+          start: data.quietHours.start || '22:00',
+          end: data.quietHours.end || '07:00',
+          timezone: data.quietHours.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || null,
+        };
+        setQuietHours(quiet);
+        setQuietHoursSaved(quiet);
+      }
     } catch (error) {
       setNotifPrefsLoadFailed(true);
       toast({ title: error instanceof Error ? error.message : 'Could not load notification preferences.', variant: 'destructive' });
@@ -684,6 +919,84 @@ export default function Settings() {
     } finally { setIsSavingNotifPref(false); }
   };
 
+  const patchNotifGroup = async (keys: string[], channel: NotifChannel, value: boolean) => {
+    if (!notifPrefs || keys.length === 0) return;
+    const previous = notifPrefs;
+    setNotifPrefs((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev };
+      for (const key of keys) next[key] = { ...(next[key] ?? { inApp: true, push: false, email: false }), [channel]: value };
+      return next;
+    });
+    setIsSavingNotifPref(true);
+    try {
+      const body = Object.fromEntries(keys.map((key) => [key, { [channel]: value }]));
+      const res = await apiFetch('/api/notifications/preferences', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not save notification preferences.'));
+      const data = await res.json().catch(() => null) as { preferences?: NotifPrefs } | null;
+      if (data?.preferences && isNotifPrefs(data.preferences)) setNotifPrefs(data.preferences);
+      toast({ title: 'Notification preferences saved' });
+    } catch (error) {
+      setNotifPrefs(previous);
+      toast({ title: error instanceof Error ? error.message : 'Could not save notification preferences.', variant: 'destructive' });
+    } finally { setIsSavingNotifPref(false); }
+  };
+
+  const resetNotifPrefs = async () => {
+    if (!window.confirm('Reset all notification preferences to the defaults? Quiet hours are not changed.')) return;
+    setIsSavingNotifPref(true);
+    try {
+      const res = await apiFetch('/api/notifications/preferences/reset', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not reset notification preferences.'));
+      const data = await res.json().catch(() => null) as { preferences?: NotifPrefs } | null;
+      if (data?.preferences && isNotifPrefs(data.preferences)) setNotifPrefs(data.preferences);
+      toast({ title: 'Notification preferences reset to defaults' });
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : 'Could not reset notification preferences.', variant: 'destructive' });
+    } finally { setIsSavingNotifPref(false); }
+  };
+
+  const saveQuietHours = async () => {
+    setIsSavingQuietHours(true);
+    try {
+      const res = await apiFetch('/api/notifications/quiet-hours', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(quietHours),
+      });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not save quiet hours.'));
+      const data = await res.json();
+      if (data.quietHours) {
+        setQuietHours(data.quietHours);
+        setQuietHoursSaved(data.quietHours);
+      }
+      toast({ title: 'Quiet hours saved' });
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : 'Could not save quiet hours.', variant: 'destructive' });
+    } finally { setIsSavingQuietHours(false); }
+  };
+
+  const handleEnablePush = async () => {
+    if (!user) return;
+    setIsEnablingPush(true);
+    try {
+      const result = await enablePushNotifications(user.id);
+      setPushPermission(typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported');
+      if (result === 'subscribed') toast({ title: 'Push notifications enabled on this device' });
+      else if (result === 'denied') toast({ title: 'Push is blocked in your browser settings for this site.', variant: 'destructive' });
+      else if (result === 'unsupported') toast({ title: 'Push notifications are not supported in this browser.', variant: 'destructive' });
+      else if (result === 'not-configured') toast({ title: 'Push notifications are not configured on the server yet.', variant: 'destructive' });
+      else toast({ title: 'Could not enable push notifications.', variant: 'destructive' });
+    } finally { setIsEnablingPush(false); }
+  };
+
   useEffect(() => {
     if (activeSection === 'experience') fetchWorkHistory();
     if (activeSection === 'education') fetchEducation();
@@ -693,6 +1006,22 @@ export default function Settings() {
     }
     if (activeSection === 'privacy' && !privacyLoaded) fetchPrivacy();
     if (activeSection === 'notifications' && !notifPrefs && !isLoadingNotifPrefs) void loadNotifPrefs();
+    if (activeSection === 'connectedApps' && !connectedProviders && !connectedLoading) void fetchConnectedAccounts();
+    if (activeSection === 'connectedApps' && typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const connected = params.get('connected');
+      const connectError = params.get('connect_error');
+      if (connected || connectError) {
+        if (connected) toast({ title: `${connected} connected` });
+        if (connectError === 'already_linked') toast({ title: 'That account is already linked to a different QuillHive user.', variant: 'destructive' });
+        else if (connectError) toast({ title: 'Linking did not finish. Please try again.', variant: 'destructive' });
+        params.delete('connected');
+        params.delete('connect_error');
+        const query = params.toString();
+        window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+        void fetchConnectedAccounts();
+      }
+    }
   }, [activeSection, passkeyEnabled]);
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -756,7 +1085,10 @@ export default function Settings() {
   const openAddWork = () => { setWorkForm({ title: '', organization: '', startYear: new Date().getFullYear(), endYear: '', description: '' }); setWorkDialog({ open: true }); };
   const openEditWork = (entry: WorkEntry) => { setWorkForm({ title: entry.title, organization: entry.organization, startYear: entry.startYear, endYear: entry.endYear ? String(entry.endYear) : '', description: entry.description || '' }); setWorkDialog({ open: true, editing: entry }); };
   const handleSaveWork = async () => {
-    if (!workForm.title || !workForm.organization || !workForm.startYear) { toast({ title: t('settings.titleOrgYearRequired'), variant: 'destructive' }); return; }
+    if (!workForm.title.trim() || !workForm.organization.trim() || !workForm.startYear) { toast({ title: t('settings.titleOrgYearRequired'), variant: 'destructive' }); return; }
+    if (workForm.startYear > new Date().getFullYear()) { toast({ title: 'Start year cannot be in the future', variant: 'destructive' }); return; }
+    if (workForm.endYear && Number(workForm.endYear) < workForm.startYear) { toast({ title: 'End year cannot be before start year', variant: 'destructive' }); return; }
+    if (workForm.endYear && Number(workForm.endYear) > new Date().getFullYear()) { toast({ title: 'End year cannot be in the future — leave it blank if you still work here', variant: 'destructive' }); return; }
     setIsSavingWork(true);
     try {
       const body = { title: workForm.title, organization: workForm.organization, startYear: Number(workForm.startYear), endYear: workForm.endYear ? Number(workForm.endYear) : null, description: workForm.description || null };
@@ -784,7 +1116,9 @@ export default function Settings() {
   const openAddEdu = () => { setEduForm({ school: '', degree: '', field: '', startYear: new Date().getFullYear(), endYear: '', description: '' }); setEduDialog({ open: true }); };
   const openEditEdu = (entry: EduEntry) => { setEduForm({ school: entry.school, degree: entry.degree, field: entry.field || '', startYear: entry.startYear, endYear: entry.endYear ? String(entry.endYear) : '', description: entry.description || '' }); setEduDialog({ open: true, editing: entry }); };
   const handleSaveEdu = async () => {
-    if (!eduForm.school || !eduForm.degree || !eduForm.startYear) { toast({ title: t('settings.schoolDegreeYearRequired'), variant: 'destructive' }); return; }
+    if (!eduForm.school.trim() || !eduForm.degree.trim() || !eduForm.startYear) { toast({ title: t('settings.schoolDegreeYearRequired'), variant: 'destructive' }); return; }
+    if (eduForm.startYear > new Date().getFullYear()) { toast({ title: 'Start year cannot be in the future', variant: 'destructive' }); return; }
+    if (eduForm.endYear && Number(eduForm.endYear) < eduForm.startYear) { toast({ title: 'End year cannot be before start year', variant: 'destructive' }); return; }
     setIsSavingEdu(true);
     try {
       const body = { school: eduForm.school, degree: eduForm.degree, field: eduForm.field || null, startYear: Number(eduForm.startYear), endYear: eduForm.endYear ? Number(eduForm.endYear) : null, description: eduForm.description || null };
@@ -812,44 +1146,67 @@ export default function Settings() {
   const sections = [
     { id: 'profile' as Section, icon: User, label: t('settings.profile') },
     { id: 'account' as Section, icon: Lock, label: t('settings.account') },
-    { id: 'security' as Section, icon: KeyRound, label: t('settings.security', 'Security') },
+    { id: 'connectedApps' as Section, icon: Link2, label: t('settings.connectedApps', 'Connected Accounts') },
+    { id: 'appearance' as Section, icon: Palette, label: t('settings.appearance') },
+    { id: 'language' as Section, icon: Globe, label: t('settings.language') },
     { id: 'privacy' as Section, icon: Shield, label: t('settings.privacy') },
+    { id: 'blocked' as Section, icon: Eye, label: t('settings.blockedUsers') },
+    { id: 'muted' as Section, icon: VolumeX, label: 'Muted users' },
+    { id: 'security' as Section, icon: KeyRound, label: t('settings.security', 'Security') },
+    { id: 'sessions' as Section, icon: Smartphone, label: t('settings.groupSessions', 'Sessions') },
+    { id: 'warnings' as Section, icon: AlertTriangle, label: t('settings.warnings') },
+    { id: 'notifications' as Section, icon: Bell, label: t('settings.notifications') },
     { id: 'creatorTools' as Section, icon: Briefcase, label: t('settings.creatorTools', 'Creator tools') },
     { id: 'experience' as Section, icon: Briefcase, label: t('settings.workExperience') },
     { id: 'education' as Section, icon: GraduationCap, label: t('settings.educationSection') },
-    { id: 'notifications' as Section, icon: Bell, label: t('settings.notifications') },
-    { id: 'appearance' as Section, icon: Palette, label: t('settings.appearance') },
-    { id: 'connectedApps' as Section, icon: Link2, label: t('settings.connectedApps', 'Connected Apps') },
-    { id: 'language' as Section, icon: Globe, label: t('settings.language') },
-    { id: 'invites' as Section, icon: User, label: t('settings.inviteFriends') },
-    { id: 'warnings' as Section, icon: AlertTriangle, label: t('settings.warnings') },
-    { id: 'blocked' as Section, icon: Eye, label: t('settings.blockedUsers') },
     { id: 'billing' as Section, icon: CreditCard, label: t('settings.billingBoosts', 'Billing & Boosts') },
+    { id: 'invites' as Section, icon: User, label: t('settings.inviteFriends') },
     ...((user as { role?: string } | null)?.role === 'super_admin' ? [{ id: 'apiKeys' as Section, icon: KeyRound, label: t('settings.apiKeys') }] : []),
     { id: 'danger' as Section, icon: Trash2, label: t('settings.deleteAccount'), danger: true },
   ];
   const sectionGroups = [
-    { id: 'account', icon: User, label: t('settings.account', 'Account'), description: t('settings.groupAccountDesc', 'Your account is the name people find and the language QuillHive speaks with you.'), defaultSection: 'account' as Section },
-    { id: 'privacy', icon: Eye, label: t('settings.groupPrivacy', 'Privacy'), description: t('settings.groupPrivacyDesc', 'Choose what your hive can see and how people can reach you.'), defaultSection: 'privacy' as Section },
-    { id: 'security', icon: Shield, label: t('settings.groupSecurity', 'Security'), description: t('settings.groupSecurityDesc', 'Keep the keys to your voice in your hands.'), defaultSection: 'security' as Section },
-    { id: 'notifications', icon: Bell, label: t('settings.notifications', 'Notifications'), description: t('settings.groupNotificationsDesc', 'Choose which signals are worth a tap, and where they should land.'), defaultSection: 'notifications' as Section },
-    { id: 'sessions', icon: Smartphone, label: t('settings.groupSessions', 'Sessions'), description: t('settings.groupSessionsDesc', 'See where your account is signed in and close doors you no longer use.'), defaultSection: 'sessions' as Section },
-    { id: 'creator', icon: Briefcase, label: t('settings.groupCreator', 'Creator'), description: t('settings.groupCreatorDesc', 'Shape how your work is discovered and where it can grow.'), defaultSection: 'creatorTools' as Section },
-    { id: 'danger', icon: Trash2, label: t('settings.groupDanger', 'Danger zone'), description: t('settings.groupDangerDesc', 'Take your data with you or close your QuillHive account.'), defaultSection: 'danger' as Section },
+    { id: 'account', icon: User, label: t('settings.account', 'Account'), description: t('settings.groupAccountDesc', 'Your profile, sign-in accounts, appearance and language.'), sections: ['profile', 'account', 'connectedApps', 'appearance', 'language'] as Section[] },
+    { id: 'privacy', icon: Eye, label: t('settings.groupPrivacy', 'Privacy'), description: t('settings.groupPrivacyDesc', 'Choose what your hive can see and how people can reach you.'), sections: ['privacy', 'blocked', 'muted'] as Section[] },
+    { id: 'security', icon: Shield, label: t('settings.groupSecurity', 'Security'), description: t('settings.groupSecurityDesc', 'Keep the keys to your voice in your hands.'), sections: ['security', 'sessions', 'warnings'] as Section[] },
+    { id: 'notifications', icon: Bell, label: t('settings.notifications', 'Notifications'), description: t('settings.groupNotificationsDesc', 'Choose which signals are worth a tap, and where they should land.'), sections: ['notifications'] as Section[] },
+    { id: 'creator', icon: Briefcase, label: t('settings.groupCreator', 'Creator'), description: t('settings.groupCreatorDesc', 'Shape how your work is discovered and where it can grow.'), sections: ['creatorTools', 'experience', 'education', 'billing', 'invites', 'apiKeys'] as Section[] },
+    { id: 'danger', icon: Trash2, label: t('settings.groupDanger', 'Danger zone'), description: t('settings.groupDangerDesc', 'Take your data with you, deactivate, or delete your QuillHive account.'), sections: ['danger'] as Section[] },
   ];
-  const getGroupId = (section: Section) => {
-    if (section === 'privacy' || section === 'security' || section === 'notifications' || section === 'sessions' || section === 'danger') return section;
-    if (section === 'profile' || section === 'experience' || section === 'education' || section === 'creatorTools') return 'creator';
-    return 'account';
-  };
+  const getGroupId = (section: Section) =>
+    sectionGroups.find((group) => group.sections.includes(section))?.id ?? 'account';
   const activeGroup = sectionGroups.find((group) => group.id === getGroupId(activeSection)) ?? sectionGroups[0];
-  const groupedSections = sections.filter((section) => getGroupId(section.id) === activeGroup.id && section.id !== activeGroup.defaultSection);
+  const groupedSections = sections.filter((section) => activeGroup.sections.includes(section.id));
+
+  // Dirty indicators: compare editable forms against the saved user.
+  const profileDirty = Boolean(user) && (
+    profileForm.displayName !== (user?.displayName || '')
+    || profileForm.dateOfBirth !== ((user as any)?.dateOfBirth || '')
+    || profileForm.bio !== (user?.bio || '')
+    || profileForm.headline !== ((user as any)?.headline || '')
+    || profileForm.identityType !== ((user as any)?.identityType || null)
+    || profileForm.location !== (user?.location || '')
+    || profileForm.country !== ((user as any)?.country || '')
+    || profileForm.website !== (user?.website || '')
+    || profileForm.facebook !== ((user as any)?.facebook || '')
+    || profileForm.linkedin !== ((user as any)?.linkedin || '')
+    || profileForm.twitter !== ((user as any)?.twitter || '')
+    || profileForm.instagram !== ((user as any)?.instagram || '')
+  );
+  const accountDirty = Boolean(user) && (
+    profileForm.username.trim() !== (user?.username || '')
+    || profileForm.displayName !== (user?.displayName || '')
+  );
+  const creatorDirty = creatorSettings.hireMeEnabled !== ((user as any)?.hireMeEnabled ?? false);
+  const languageDirty = language !== ((user as any)?.lang || currentLang || 'en');
+  const quietHoursDirty = quietHoursSaved !== null
+    && JSON.stringify(quietHours) !== JSON.stringify(quietHoursSaved);
+  const hasPassword = (user as any)?.hasPassword !== false;
 
   return (
     <AppLayout>
       <div className="max-w-5xl mx-auto px-4 md:px-0 py-4">
         <BackButton />
-        <h1 className="text-3xl font-serif font-bold mb-2">{t('settings.title')}</h1>
+        <h1 className="text-2xl font-bold mb-2">{t('settings.title')}</h1>
         <p className="text-sm text-muted-foreground mb-6">Your quill is your voice. Your hive is where it grows.</p>
 
         <div className="grid grid-cols-2 gap-2 mb-5 md:hidden">
@@ -857,8 +1214,8 @@ export default function Settings() {
             const Icon = group.icon;
             const isActive = activeGroup.id === group.id;
             return (
-              <button key={group.id} onClick={() => setActiveSection(group.defaultSection)} aria-current={isActive ? 'page' : undefined}
-                className={`min-h-12 flex items-center gap-2 rounded-xl border px-3 py-2 text-start text-sm font-medium ${isActive ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border/60 bg-card text-muted-foreground'}`}>
+              <button key={group.id} onClick={() => setActiveSection(group.sections[0])} aria-current={isActive ? 'page' : undefined}
+                className={`min-h-11 flex items-center gap-2 rounded-xl border px-3 py-2 text-start text-sm font-medium ${isActive ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border/60 bg-card text-muted-foreground'}`}>
                 <Icon className="w-4 h-4 shrink-0" />{group.label}
               </button>
             );
@@ -872,8 +1229,8 @@ export default function Settings() {
                 const Icon = group.icon;
                 const isActive = activeGroup.id === group.id;
                 return (
-                  <button key={group.id} onClick={() => setActiveSection(group.defaultSection)} aria-current={isActive ? 'page' : undefined}
-                    className={`w-full min-h-12 flex items-center gap-3 rounded-xl px-4 py-3 text-start transition-colors ${isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}>
+                  <button key={group.id} onClick={() => setActiveSection(group.sections[0])} aria-current={isActive ? 'page' : undefined}
+                    className={`w-full min-h-10 flex items-center gap-3 rounded-lg px-3 py-2 text-start transition-colors ${isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}>
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="font-medium text-sm">{group.label}</span>
                     <ChevronRight className={`w-3 h-3 ms-auto ${isActive ? 'opacity-100' : 'opacity-40'}`} />
@@ -887,9 +1244,9 @@ export default function Settings() {
             <header className="mb-5">
               <h2 className="text-xl font-semibold mb-1">{activeGroup.label}</h2>
               <p className="text-sm text-muted-foreground">{activeGroup.description}</p>
-              {groupedSections.length > 0 && (
+              {groupedSections.length > 1 && (
                 <nav aria-label={`${activeGroup.label} settings`} className="flex flex-wrap gap-2 mt-4">
-                  {[{ id: activeGroup.defaultSection, label: activeGroup.label }, ...groupedSections.map(({ id, label }) => ({ id, label }))].map((section) => (
+                  {groupedSections.map((section) => (
                     <button key={section.id} onClick={() => setActiveSection(section.id)} aria-current={activeSection === section.id ? 'page' : undefined}
                       className={`min-h-10 rounded-lg border px-3 py-2 text-sm ${activeSection === section.id ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border/60 bg-card text-muted-foreground hover:text-foreground'}`}>
                       {section.label}
@@ -902,7 +1259,7 @@ export default function Settings() {
 
               {/* PROFILE SECTION */}
               {activeSection === 'profile' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div><h2 className="text-xl font-semibold mb-1">{t('settings.profileSectionTitle')}</h2><p className="text-sm text-muted-foreground">{t('settings.profileSectionDesc')}</p></div>
                   <Separator />
 
@@ -911,21 +1268,21 @@ export default function Settings() {
                     <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wider">{t('settings.profilePhotos')}</h3>
                     <div>
                       <Label className="mb-2 block">{t('settings.coverPhoto')}</Label>
-                      <div className="relative w-full h-32 rounded-xl overflow-hidden bg-muted border border-border group cursor-pointer" onClick={() => coverInputRef.current?.click()}>
+                      <button type="button" aria-label="Change cover photo" className="relative block w-full h-32 rounded-xl overflow-hidden bg-muted border border-border group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => coverInputRef.current?.click()}>
                         {profileForm.coverUrl ? <img src={mediaUrl(profileForm.coverUrl)} alt="Cover" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = `${import.meta.env.BASE_URL}images/default-cover.png`; }} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-muted-foreground"><Camera className="w-8 h-8" /></div>}
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
                           {isUploadingCover ? <Loader2 className="w-6 h-6 text-white animate-spin" /> : <Upload className="w-6 h-6 text-white" />}
-                        </div>
-                      </div>
+                        </span>
+                      </button>
                       <input ref={coverInputRef} type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} />
                     </div>
-                    <div className="flex items-center gap-5">
+                    <div className="flex items-center gap-4">
                       <div className="relative">
                         <Avatar className="w-20 h-20 border-2 border-border">
                           <AvatarImage src={mediaUrl(profileForm.avatarUrl)} />
                           <AvatarFallback className="text-xl font-serif bg-primary/10 text-primary">{profileForm.displayName.substring(0, 2).toUpperCase() || 'QH'}</AvatarFallback>
                         </Avatar>
-                        <button onClick={() => avatarInputRef.current?.click()} className="absolute -bottom-1 -end-1 bg-primary text-primary-foreground rounded-full p-1.5 shadow-md hover:bg-primary/90">
+                        <button type="button" aria-label="Change avatar" onClick={() => avatarInputRef.current?.click()} className="absolute -bottom-1 -end-1 bg-primary text-primary-foreground rounded-full p-1.5 shadow-md hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                           {isUploadingAvatar ? <Loader2 className="w-3 h-3 animate-spin" /> : <Camera className="w-3 h-3" />}
                         </button>
                         <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
@@ -948,6 +1305,7 @@ export default function Settings() {
                         id="profile-date-of-birth"
                         type="date"
                         value={profileForm.dateOfBirth}
+                        min="1900-01-01"
                         max={new Date().toISOString().slice(0, 10)}
                         onChange={event => setProfileForm(form => ({ ...form, dateOfBirth: event.target.value }))}
                         className="mt-1.5 max-w-xs rounded-xl"
@@ -955,18 +1313,18 @@ export default function Settings() {
                       <p className="mt-1 text-xs text-muted-foreground">Optional. Used only to send you a private QuillHive birthday notification; it is never shown on your public profile.</p>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div><Label>{t('settings.displayNameLabel')}</Label><Input value={profileForm.displayName} onChange={e => setProfileForm(f => ({ ...f, displayName: e.target.value }))} className="mt-1.5 rounded-xl" placeholder={t('settings.displayNamePlaceholder')} /></div>
+                      <div><div className="flex items-center justify-between gap-2"><Label htmlFor="profile-display-name">{t('settings.displayNameLabel')}</Label><CharCounter value={profileForm.displayName} max={120} /></div><Input id="profile-display-name" maxLength={120} value={profileForm.displayName} onChange={e => setProfileForm(f => ({ ...f, displayName: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.displayNamePlaceholder')} /></div>
                       <div>
-                        <Label>{t('settings.headlineLabel')}</Label>
-                        <Input value={profileForm.headline} onChange={e => setProfileForm(f => ({ ...f, headline: e.target.value }))} className="mt-1.5 rounded-xl" placeholder={t('settings.headlinePlaceholder')} />
+                        <div className="flex items-center justify-between gap-2"><Label htmlFor="profile-headline">{t('settings.headlineLabel')}</Label><CharCounter value={profileForm.headline} max={200} /></div>
+                        <Input id="profile-headline" maxLength={200} value={profileForm.headline} onChange={e => setProfileForm(f => ({ ...f, headline: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.headlinePlaceholder')} />
                         <p className="text-xs text-muted-foreground mt-1">{t('settings.headlineHint')}</p>
                       </div>
                     </div>
-                    <div><Label>{t('settings.bio')}</Label><Textarea value={profileForm.bio} onChange={e => setProfileForm(f => ({ ...f, bio: e.target.value }))} className="mt-1.5 rounded-xl resize-none" rows={3} placeholder={t('settings.bioPlaceholder')} /></div>
+                    <div><div className="flex items-center justify-between gap-2"><Label htmlFor="profile-bio">{t('settings.bio')}</Label><CharCounter value={profileForm.bio} max={1000} /></div><Textarea id="profile-bio" maxLength={1000} value={profileForm.bio} onChange={e => setProfileForm(f => ({ ...f, bio: e.target.value }))} className="mt-1.5 rounded-lg resize-none" rows={3} placeholder={t('settings.bioPlaceholder')} /></div>
                     <div>
                       <Label>{t('settings.identityLabel', 'What best describes you')}</Label>
                       <Select value={profileForm.identityType || 'none'} onValueChange={value => setProfileForm(f => ({ ...f, identityType: value === 'none' ? null : value }))}>
-                        <SelectTrigger className="mt-1.5 rounded-xl"><SelectValue placeholder={t('settings.identityPlaceholder', 'Choose what fits you best')} /></SelectTrigger>
+                        <SelectTrigger className="mt-1.5 rounded-lg"><SelectValue placeholder={t('settings.identityPlaceholder', 'Choose what fits you best')} /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="none">{t('settings.identityNotSpecified', 'Not specified')}</SelectItem>
                           {IDENTITY_VALUES.map((identity) => <SelectItem key={identity} value={identity}>{identityLabel(identity, t)}</SelectItem>)}
@@ -975,11 +1333,11 @@ export default function Settings() {
                       <p className="mt-1 text-xs text-muted-foreground">{t('settings.identityHint', 'QuillHive is for everyone — creators, students, professionals, hobbyists and anyone with something to share. This appears on your profile.')}</p>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div><Label>{t('settings.locationLabel')}</Label><Input value={profileForm.location} onChange={e => setProfileForm(f => ({ ...f, location: e.target.value }))} className="mt-1.5 rounded-xl" placeholder={t('settings.locationPlaceholder')} /></div>
+                      <div><div className="flex items-center justify-between gap-2"><Label htmlFor="profile-location">{t('settings.locationLabel')}</Label><CharCounter value={profileForm.location} max={120} /></div><Input id="profile-location" maxLength={120} value={profileForm.location} onChange={e => setProfileForm(f => ({ ...f, location: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.locationPlaceholder')} /></div>
                       <div>
                         <Label>{t('settings.countryLabel')}</Label>
                         <Select value={profileForm.country || 'none'} onValueChange={v => setProfileForm(f => ({ ...f, country: v === 'none' ? '' : v }))}>
-                          <SelectTrigger className="mt-1.5 rounded-xl"><SelectValue placeholder={t('settings.selectCountry')} /></SelectTrigger>
+                          <SelectTrigger className="mt-1.5 rounded-lg"><SelectValue placeholder={t('settings.selectCountry')} /></SelectTrigger>
                           <SelectContent className="max-h-64">
                             <SelectItem value="none">{t('settings.countryNotSpecified')}</SelectItem>
                             {COUNTRIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
@@ -987,7 +1345,7 @@ export default function Settings() {
                         </Select>
                       </div>
                     </div>
-                    <div><Label>{t('settings.websiteLabel')}</Label><Input value={profileForm.website} onChange={e => setProfileForm(f => ({ ...f, website: e.target.value }))} className="mt-1.5 rounded-xl" placeholder={t('settings.websitePlaceholder')} /></div>
+                    <div><Label htmlFor="profile-website">{t('settings.websiteLabel')}</Label><Input id="profile-website" type="url" value={profileForm.website} onChange={e => setProfileForm(f => ({ ...f, website: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.websitePlaceholder')} /></div>
                   </div>
 
                   <Separator />
@@ -1004,7 +1362,7 @@ export default function Settings() {
                       ].map(({ icon: Icon, key, placeholder, color, bg }) => (
                         <div key={key} className="flex items-center gap-2">
                           <div className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${bg}`}><Icon className={`w-4 h-4 ${color}`} /></div>
-                          <Input value={(profileForm as any)[key]} onChange={e => setProfileForm(f => ({ ...f, [key]: e.target.value }))} className="rounded-xl" placeholder={placeholder} />
+                          <Input aria-label={placeholder} type="url" value={(profileForm as any)[key]} onChange={e => setProfileForm(f => ({ ...f, [key]: e.target.value }))} className="rounded-xl" placeholder={placeholder} />
                         </div>
                       ))}
                     </div>
@@ -1012,31 +1370,37 @@ export default function Settings() {
 
                   <Separator />
 
-                  <Button onClick={() => { const { username: _username, ...profileData } = profileForm; updateProfile({ data: { ...profileData, dateOfBirth: profileForm.dateOfBirth || null } as any }); }} disabled={isSaving || !user} className="rounded-xl">
-                    {isSaving ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} {t('settings.saveProfile')}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button onClick={() => { const { username: _username, ...profileData } = profileForm; updateProfile({ data: { ...profileData, dateOfBirth: profileForm.dateOfBirth || null } as any }); }} disabled={isSaving || !user || !profileDirty} className="rounded-xl">
+                      {isSaving ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} {t('settings.saveProfile')}
+                    </Button>
+                    <DirtyBadge dirty={profileDirty} />
+                  </div>
                 </div>
               )}
 
               {/* ACCOUNT SECTION */}
               {activeSection === 'account' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div><h2 className="text-xl font-semibold mb-1">{t('settings.accountSectionTitle')}</h2><p className="text-sm text-muted-foreground">{t('settings.accountSectionDesc')}</p></div>
                   <Separator />
                   <div className="space-y-4">
                     <div>
-                      <Label>{t('settings.username')}</Label>
-                      <Input value={profileForm.username} onChange={e => setProfileForm(f => ({ ...f, username: e.target.value }))} className="mt-1.5 rounded-xl" />
-                      <p className="text-xs text-muted-foreground mt-1.5">
-                        Use 3–32 letters, numbers, or underscores. {((user as any)?.lastUsernameChangeAt && Date.now() - new Date((user as any).lastUsernameChangeAt).getTime() < 14 * 24 * 60 * 60 * 1000)
+                      <div className="flex items-center justify-between gap-2"><Label htmlFor="account-username">{t('settings.username')}</Label><CharCounter value={profileForm.username} max={32} /></div>
+                      <Input id="account-username" autoComplete="username" maxLength={32} aria-describedby="account-username-hint" value={profileForm.username} onChange={e => setProfileForm(f => ({ ...f, username: e.target.value }))} className="mt-1.5 rounded-lg" />
+                      <p id="account-username-hint" className="text-xs text-muted-foreground mt-1.5">
+                        Use 3–32 letters, numbers, or underscores. Usernames are unique regardless of capitalisation, so “Alice” and “alice” cannot both exist. {((user as any)?.lastUsernameChangeAt && Date.now() - new Date((user as any).lastUsernameChangeAt).getTime() < 14 * 24 * 60 * 60 * 1000)
                           ? `Your next handle change is available ${new Date(new Date((user as any).lastUsernameChangeAt).getTime() + 14 * 24 * 60 * 60 * 1000).toLocaleDateString()}.`
                           : 'You can change your handle once every 14 days.'}
                       </p>
                     </div>
-                    <div><Label>{t('settings.displayNameLabel', 'Display Name')}</Label><Input value={profileForm.displayName} onChange={e => setProfileForm(f => ({ ...f, displayName: e.target.value }))} className="mt-1.5 rounded-xl" /></div>
-                    <Button onClick={handleSaveAccountInfo} disabled={isSavingAccountInfo} className="rounded-xl">
-                      {isSavingAccountInfo ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} Save changes
-                    </Button>
+                    <div><div className="flex items-center justify-between gap-2"><Label htmlFor="account-display-name">{t('settings.displayNameLabel', 'Display Name')}</Label><CharCounter value={profileForm.displayName} max={120} /></div><Input id="account-display-name" maxLength={120} value={profileForm.displayName} onChange={e => setProfileForm(f => ({ ...f, displayName: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button onClick={handleSaveAccountInfo} disabled={isSavingAccountInfo || !accountDirty} className="rounded-xl">
+                        {isSavingAccountInfo ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} Save changes
+                      </Button>
+                      <DirtyBadge dirty={accountDirty} />
+                    </div>
                     <div className="rounded-xl border border-border/60 p-4">
                       <Label htmlFor="account-email">{t('settings.email')}</Label>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -1052,13 +1416,32 @@ export default function Settings() {
                           <Button variant="outline" size="sm" className="min-h-10 rounded-lg" onClick={() => void resendEmailVerification()}>Resend verification</Button>
                         </div>
                       )}
+                      {(user as any)?.pendingEmail && (
+                        <p role="status" className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+                          Confirmation pending for {(user as any).pendingEmail}. Your current email stays active until you open the confirmation link sent there. Confirming signs out every session.
+                        </p>
+                      )}
+                      <div className="mt-4 space-y-3 border-t border-border/40 pt-4">
+                        <div>
+                          <Label htmlFor="account-new-email">Change email</Label>
+                          <Input id="account-new-email" type="email" autoComplete="email" value={emailChangeForm.newEmail} onChange={e => setEmailChangeForm({ newEmail: e.target.value })} className="mt-1.5 rounded-lg" placeholder="new@example.com" />
+                          <p className="mt-1 text-xs text-muted-foreground">We email a confirmation link to the new address and a warning to the current one. Nothing changes until you confirm.</p>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div><Label htmlFor="account-reauth-password">Current password (if you have one)</Label><Input id="account-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                          <div><Label htmlFor="account-reauth-code">Authenticator or recovery code (if 2FA is on)</Label><Input id="account-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                        </div>
+                        <Button variant="outline" className="rounded-xl" disabled={isChangingEmail || !emailChangeForm.newEmail.trim()} onClick={() => void handleEmailChange()}>
+                          {isChangingEmail ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : null} Send confirmation link
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 </div>
               )}
 
               {activeSection === 'creatorTools' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div>
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                       <div className="min-w-0">
@@ -1066,13 +1449,15 @@ export default function Settings() {
                         <p className="mt-1 text-sm text-muted-foreground">{t('settings.hireMeButtonDesc', 'Show your profile in Find Talent when you are open to hiring or collaboration opportunities. This is not a service listing.')}</p>
                       </div>
                       <Switch
+                        aria-label={t('settings.hireMeButton', 'Open to opportunities')}
                         checked={creatorSettings.hireMeEnabled}
                         onCheckedChange={(checked) => setCreatorSettings((settings) => ({ ...settings, hireMeEnabled: checked }))}
                       />
                     </div>
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
                     <Button
-                      className="mt-4 rounded-xl"
-                      disabled={isSavingCreatorSettings}
+                      className="rounded-xl"
+                      disabled={isSavingCreatorSettings || !creatorDirty}
                       onClick={async () => {
                         setIsSavingCreatorSettings(true);
                         try {
@@ -1096,35 +1481,64 @@ export default function Settings() {
                       {isSavingCreatorSettings ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />}
                       Save creator settings
                     </Button>
+                    <DirtyBadge dirty={creatorDirty} />
+                    </div>
                   </div>
                 </div>
               )}
 
               {/* SECURITY / 2FA SECTION */}
               {activeSection === 'security' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div>
                     <h2 className="text-xl font-semibold mb-1">{t('settings.securitySectionTitle')}</h2>
                     <p className="text-sm text-muted-foreground">{t('settings.securitySectionDesc')}</p>
                   </div>
                   <Separator />
 
-                  <div className="rounded-2xl border border-border/60 p-5 space-y-4">
+                  <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
+                    <div>
+                      <h3 className="font-medium">Confirm it’s you</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">Sensitive changes below ask for proof again. Enter your current password, or an authenticator/recovery code if two-factor authentication is on. If your account has neither a password nor 2FA, your signed-in session is the only proof available — set a password or enable 2FA to strengthen it.</p>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div><Label htmlFor="security-reauth-password">Current password</Label><Input id="security-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="security-reauth-code">Authenticator or recovery code</Label><Input id="security-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                    </div>
+                  </div>
+
+                  {hasPassword ? (
+                  <div className="rounded-xl border border-border/60 p-4 space-y-4">
                     <div>
                       <h3 className="font-medium">{t('settings.changePassword')}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">Choose a password you do not use elsewhere.</p>
+                      <p className="mt-1 text-sm text-muted-foreground">Choose a password you do not use elsewhere. Changing it signs out every session, including this one.</p>
                     </div>
                     <div className="space-y-3">
-                      <div><Label>{t('settings.currentPassword')}</Label><Input type="password" autoComplete="current-password" value={passwordForm.currentPassword} onChange={e => setPasswordForm(f => ({ ...f, currentPassword: e.target.value }))} className="mt-1.5 rounded-xl" /></div>
-                      <div><Label>{t('settings.newPassword')}</Label><Input type="password" autoComplete="new-password" value={passwordForm.newPassword} onChange={e => setPasswordForm(f => ({ ...f, newPassword: e.target.value }))} className="mt-1.5 rounded-xl" /></div>
-                      <div><Label>{t('settings.confirmNewPassword')}</Label><Input type="password" autoComplete="new-password" value={passwordForm.confirmPassword} onChange={e => setPasswordForm(f => ({ ...f, confirmPassword: e.target.value }))} className="mt-1.5 rounded-xl" /></div>
+                      <div><Label htmlFor="security-current-password">{t('settings.currentPassword')}</Label><Input id="security-current-password" type="password" autoComplete="current-password" value={passwordForm.currentPassword} onChange={e => setPasswordForm(f => ({ ...f, currentPassword: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="security-new-password">{t('settings.newPassword')}</Label><Input id="security-new-password" type="password" autoComplete="new-password" value={passwordForm.newPassword} onChange={e => setPasswordForm(f => ({ ...f, newPassword: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="security-confirm-password">{t('settings.confirmNewPassword')}</Label><Input id="security-confirm-password" type="password" autoComplete="new-password" value={passwordForm.confirmPassword} onChange={e => setPasswordForm(f => ({ ...f, confirmPassword: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
                     </div>
                     <Button className="rounded-xl" onClick={handleChangePassword} disabled={isChangingPassword || !passwordForm.currentPassword || passwordForm.newPassword.length < 8 || !passwordForm.confirmPassword}>
                       {isChangingPassword ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} {t('settings.changePassword')}
                     </Button>
                   </div>
+                  ) : (
+                  <div className="rounded-xl border border-border/60 p-4 space-y-4">
+                    <div>
+                      <h3 className="font-medium">Set a password</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">This account was created with Google or GitHub and has no QuillHive password yet. Setting one adds another way to sign in and lets you confirm sensitive changes. It signs out every session, including this one.</p>
+                    </div>
+                    <div className="space-y-3">
+                      <div><Label htmlFor="security-set-password">New password</Label><Input id="security-set-password" type="password" autoComplete="new-password" value={newPasswordForm.newPassword} onChange={e => setNewPasswordForm(f => ({ ...f, newPassword: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="security-set-password-confirm">Confirm new password</Label><Input id="security-set-password-confirm" type="password" autoComplete="new-password" value={newPasswordForm.confirmPassword} onChange={e => setNewPasswordForm(f => ({ ...f, confirmPassword: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
+                    </div>
+                    <Button className="rounded-xl" onClick={() => void handleSetPassword()} disabled={isSettingPassword || newPasswordForm.newPassword.length < 8 || !newPasswordForm.confirmPassword}>
+                      {isSettingPassword ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <KeyRound className="w-4 h-4 me-2" />} Set password
+                    </Button>
+                  </div>
+                  )}
 
-                  <div className="rounded-2xl border border-border/60 bg-card p-5 space-y-4">
+                  <div className="rounded-xl border border-border/60 bg-card p-4 space-y-4">
                     {twofaStatusLoading ? (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Loading two-factor status…</div>
                     ) : twofaStatusLoadError ? (
@@ -1159,18 +1573,31 @@ export default function Settings() {
 
                     {!twofaStatus?.enabled && twofaSecret && (
                       <div className="space-y-3 border-t border-border/40 pt-4">
+                        {twofaQrDataUrl && (
+                          <div>
+                            <p className="text-sm font-medium">Scan this QR code with your authenticator app</p>
+                            <img src={twofaQrDataUrl} alt="QR code for setting up two-factor authentication" className="mt-2 h-[220px] w-[220px] rounded-xl border border-border bg-white p-2" />
+                          </div>
+                        )}
                         <div>
-                          <Label className="text-xs">{t('settings.scanSecret')}</Label>
-                          <Input readOnly value={twofaSecret} className="mt-1.5 rounded-xl font-mono text-xs" />
+                          <Label htmlFor="twofa-manual-secret" className="text-xs">Can’t scan? Enter this secret manually</Label>
+                          <div className="mt-1.5 flex gap-2">
+                            <Input id="twofa-manual-secret" readOnly value={twofaSecret} className="rounded-xl font-mono text-xs" />
+                            <Button type="button" variant="outline" className="rounded-xl" onClick={async () => { try { await navigator.clipboard.writeText(twofaSecret); toast({ title: 'Secret copied' }); } catch { toast({ title: 'Could not copy the secret', variant: 'destructive' }); } }}>
+                              <Copy className="w-4 h-4 me-2" /> Copy
+                            </Button>
+                          </div>
                         </div>
                         <div>
-                          <Label className="text-xs">{t('settings.enterCodeFromApp')}</Label>
+                          <Label htmlFor="twofa-enable-code" className="text-xs">{t('settings.enterCodeFromApp')}</Label>
                           <Input
+                            id="twofa-enable-code"
+                            autoComplete="one-time-code"
                             value={twofaCode}
                             onChange={e => setTwofaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                             inputMode="numeric"
                             maxLength={6}
-                            className="mt-1.5 rounded-xl tracking-widest text-center font-mono"
+                            className="mt-1.5 rounded-lg tracking-widest text-center font-mono"
                             placeholder="123456"
                           />
                         </div>
@@ -1182,28 +1609,65 @@ export default function Settings() {
                     )}
 
                     {twofaStatus?.enabled && (
-                      <div className="space-y-3 border-t border-border/40 pt-4">
+                      <div className="space-y-4 border-t border-border/40 pt-4">
+                        <p className="text-sm text-muted-foreground">
+                          Recovery codes remaining: <strong className="text-foreground">{recoveryCodesRemaining ?? '—'}</strong>. Each code works once if you lose your authenticator. Enabling, disabling, or regenerating codes signs out your other sessions.
+                        </p>
+                        <Button variant="outline" onClick={() => void regenerateRecoveryCodes()} disabled={twofaBusy} className="rounded-xl">
+                          {twofaBusy ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <RotateCcw className="w-4 h-4 me-2" />}
+                          Generate new recovery codes
+                        </Button>
                         <div>
-                          <Label className="text-xs">{t('settings.disableCodePrompt')}</Label>
+                          <Label htmlFor="twofa-disable-code" className="text-xs">Enter an authenticator code or a recovery code to disable 2FA</Label>
                           <Input
+                            id="twofa-disable-code"
+                            autoComplete="one-time-code"
                             value={twofaCode}
-                            onChange={e => setTwofaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            inputMode="numeric"
-                            maxLength={6}
-                            className="mt-1.5 rounded-xl tracking-widest text-center font-mono"
-                            placeholder="123456"
+                            onChange={e => setTwofaCode(e.target.value.slice(0, 32))}
+                            className="mt-1.5 rounded-lg tracking-widest text-center font-mono"
+                            placeholder="123456 or XXXX-XXXX-XXXX"
                           />
                         </div>
-                        <Button variant="destructive" onClick={disable2fa} disabled={twofaBusy} className="rounded-xl">
+                        <Button variant="destructive" onClick={disable2fa} disabled={twofaBusy || twofaCode.length < 6} className="rounded-xl">
                           {twofaBusy ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : null}
                           {t('settings.disable2fa')}
                         </Button>
                       </div>
                     )}
+                    {recoveryCodes && recoveryCodes.length > 0 && (
+                      <div className="space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4" role="alert">
+                        <div>
+                          <h4 className="font-medium">Save these recovery codes now</h4>
+                          <p className="mt-1 text-sm text-muted-foreground">They are shown only once and only their hashes are stored. Each code can be used once to sign in or confirm a sensitive change if you lose your authenticator.</p>
+                        </div>
+                        <ul className="grid grid-cols-1 gap-1.5 font-mono text-sm sm:grid-cols-2">
+                          {recoveryCodes.map((code) => <li key={code} className="rounded-lg bg-background px-3 py-2">{code}</li>)}
+                        </ul>
+                        <div className="flex flex-wrap gap-2">
+                          <Button type="button" variant="outline" className="rounded-xl" onClick={async () => { try { await navigator.clipboard.writeText(recoveryCodes.join('\n')); toast({ title: 'Recovery codes copied' }); } catch { toast({ title: 'Could not copy recovery codes', variant: 'destructive' }); } }}>
+                            <Copy className="w-4 h-4 me-2" /> Copy codes
+                          </Button>
+                          <Button type="button" variant="outline" className="rounded-xl" onClick={() => {
+                            const blob = new Blob([`QuillHive recovery codes\n\n${recoveryCodes.join('\n')}\n`], { type: 'text/plain' });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = 'quillhive-recovery-codes.txt';
+                            document.body.appendChild(a);
+                            a.click();
+                            a.remove();
+                            URL.revokeObjectURL(url);
+                          }}>
+                            <Download className="w-4 h-4 me-2" /> Download codes
+                          </Button>
+                          <Button type="button" className="rounded-xl" onClick={() => setRecoveryCodes(null)}>I’ve saved them</Button>
+                        </div>
+                      </div>
+                    )}
                     </>}
                   </div>
 
-                  {passkeyEnabled && <div className="rounded-2xl border border-border/60 bg-card p-5 space-y-4">
+                  {passkeyEnabled && <div className="rounded-xl border border-border/60 bg-card p-4 space-y-4">
                     <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-4">
                       <div className="flex min-w-0 items-start gap-3">
                         <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
@@ -1238,7 +1702,7 @@ export default function Settings() {
                                 {t('settings.added')} <Timestamp value={p.createdAt} mode="date" />{p.lastUsedAt && <> · {t('settings.lastUsed')} <Timestamp value={p.lastUsedAt} mode="date" /></>}
                               </p>
                             </div>
-                            <Button size="sm" variant="ghost" onClick={() => removePasskey(p.id)} className="h-8 w-8 p-0 text-destructive hover:text-destructive" data-testid={`btn-remove-passkey-${p.id}`}>
+                            <Button size="sm" variant="ghost" aria-label={`Remove passkey ${p.deviceName || p.id}`} onClick={() => removePasskey(p.id)} className="h-10 w-10 p-0 text-destructive hover:text-destructive" data-testid={`btn-remove-passkey-${p.id}`}>
                               <X className="w-4 h-4" />
                             </Button>
                           </div>
@@ -1253,7 +1717,7 @@ export default function Settings() {
 
               {/* PRIVACY SECTION */}
               {activeSection === 'privacy' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div>
                     <h2 className="text-xl font-semibold mb-1">{t('settings.privacySectionTitle')}</h2>
                     <p className="text-sm text-muted-foreground">{t('settings.privacySectionDesc')}</p>
@@ -1269,7 +1733,7 @@ export default function Settings() {
                       <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> {privacyLoading ? 'Loading your privacy settings…' : 'Preparing privacy settings…'}</div>
                     )
                   ) : (
-                    <div className="space-y-6">
+                    <div className="space-y-4">
                       <div className="max-w-lg">
                         <Label>{t('settings.profileVisibilityLabel')}</Label>
                         <Select value={privacy.profileVisibility} onValueChange={(value) => updatePrivacy('profileVisibility', value as PrivacyPrefs['profileVisibility'])}>
@@ -1382,7 +1846,7 @@ export default function Settings() {
                   <div>
                     <h3 className="text-base font-semibold mb-1">{t('settings.yourData')}</h3>
                     <p className="text-sm text-muted-foreground mb-4">
-                      {t('settings.downloadQuillhiveData')}
+                      Download a JSON copy of your profile, posts, comments, follows, likes, saved posts, work and education history, notifications, muted users, sessions, earnings and withdrawal requests, boosts, applications, opportunities, listings, commissions, and messages you sent. Messages other people sent you are listed without their content, because that content belongs to them. Very large sections are capped and the file names anything that was truncated.
                     </p>
                     <Button
                       variant="outline"
@@ -1419,7 +1883,7 @@ export default function Settings() {
 
               {/* WORK EXPERIENCE */}
               {activeSection === 'experience' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div><h2 className="text-xl font-semibold mb-1">{t('settings.workExperience')}</h2><p className="text-sm text-muted-foreground">{t('settings.workExperienceDesc')}</p></div>
                     <Button size="sm" onClick={openAddWork} className="rounded-xl gap-2"><Plus className="w-4 h-4" /> {t('settings.add')}</Button>
@@ -1433,7 +1897,7 @@ export default function Settings() {
                       <Button className="mt-3 rounded-xl" variant="outline" onClick={() => void fetchWorkHistory()}>Try again</Button>
                     </div>
                   ) : workHistory.length === 0 ? (
-                    <div className="text-center py-16 bg-muted/20 rounded-2xl border border-dashed border-border">
+                    <div className="text-center py-16 bg-muted/20 rounded-xl border border-dashed border-border">
                       <Briefcase className="w-10 h-10 text-muted-foreground mx-auto mb-3 opacity-40" />
                       <p className="text-muted-foreground font-medium">{t('settings.noWorkExperienceYet')}</p>
                       <p className="text-sm text-muted-foreground mt-1">{t('settings.addWorkExperienceHint')}</p>
@@ -1451,8 +1915,8 @@ export default function Settings() {
                                 <p className="text-xs text-muted-foreground mt-0.5">{entry.startYear} - {entry.endYear || t('settings.present')}</p>
                               </div>
                               <div className="flex shrink-0 gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-                                <Button size="sm" variant="ghost" onClick={() => openEditWork(entry)} className="h-7 w-7 p-0 rounded-lg"><Pencil className="w-3.5 h-3.5" /></Button>
-                                <Button size="sm" variant="ghost" onClick={() => handleDeleteWork(entry.id)} className="h-7 w-7 p-0 rounded-lg text-destructive hover:text-destructive"><X className="w-3.5 h-3.5" /></Button>
+                                <Button size="sm" variant="ghost" aria-label={`Edit ${entry.title}`} onClick={() => openEditWork(entry)} className="h-10 w-10 p-0 rounded-lg"><Pencil className="w-3.5 h-3.5" /></Button>
+                                <Button size="sm" variant="ghost" aria-label={`Delete ${entry.title}`} onClick={() => handleDeleteWork(entry.id)} className="h-10 w-10 p-0 rounded-lg text-destructive hover:text-destructive"><X className="w-3.5 h-3.5" /></Button>
                               </div>
                             </div>
                             {entry.description && <p className="text-sm text-muted-foreground mt-2">{entry.description}</p>}
@@ -1466,7 +1930,7 @@ export default function Settings() {
 
               {/* EDUCATION */}
               {activeSection === 'education' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div><h2 className="text-xl font-semibold mb-1">{t('settings.educationSection')}</h2><p className="text-sm text-muted-foreground">{t('settings.educationSectionDesc')}</p></div>
                     <Button size="sm" onClick={openAddEdu} className="rounded-xl gap-2"><Plus className="w-4 h-4" /> {t('settings.add')}</Button>
@@ -1480,7 +1944,7 @@ export default function Settings() {
                       <Button className="mt-3 rounded-xl" variant="outline" onClick={() => void fetchEducation()}>Try again</Button>
                     </div>
                   ) : educationHistory.length === 0 ? (
-                    <div className="text-center py-16 bg-muted/20 rounded-2xl border border-dashed border-border">
+                    <div className="text-center py-16 bg-muted/20 rounded-xl border border-dashed border-border">
                       <GraduationCap className="w-10 h-10 text-muted-foreground mx-auto mb-3 opacity-40" />
                       <p className="text-muted-foreground font-medium">{t('settings.noEducationAddedYet')}</p>
                       <p className="text-sm text-muted-foreground mt-1">{t('settings.addEducationHint')}</p>
@@ -1498,8 +1962,8 @@ export default function Settings() {
                                 <p className="text-xs text-muted-foreground mt-0.5">{entry.startYear} - {entry.endYear || t('settings.present')}</p>
                               </div>
                               <div className="flex shrink-0 gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-                                <Button size="sm" variant="ghost" onClick={() => openEditEdu(entry)} className="h-7 w-7 p-0 rounded-lg"><Pencil className="w-3.5 h-3.5" /></Button>
-                                <Button size="sm" variant="ghost" onClick={() => handleDeleteEdu(entry.id)} className="h-7 w-7 p-0 rounded-lg text-destructive hover:text-destructive"><X className="w-3.5 h-3.5" /></Button>
+                                <Button size="sm" variant="ghost" aria-label={`Edit ${entry.school}`} onClick={() => openEditEdu(entry)} className="h-10 w-10 p-0 rounded-lg"><Pencil className="w-3.5 h-3.5" /></Button>
+                                <Button size="sm" variant="ghost" aria-label={`Delete ${entry.school}`} onClick={() => handleDeleteEdu(entry.id)} className="h-10 w-10 p-0 rounded-lg text-destructive hover:text-destructive"><X className="w-3.5 h-3.5" /></Button>
                               </div>
                             </div>
                             {entry.description && <p className="text-sm text-muted-foreground mt-2">{entry.description}</p>}
@@ -1513,7 +1977,7 @@ export default function Settings() {
 
               {/* NOTIFICATIONS SECTION */}
               {activeSection === 'notifications' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div>
                     <h2 className="text-xl font-semibold mb-1">{t('settings.notificationsSection')}</h2>
                     <p className="text-sm text-muted-foreground">{t('settings.notificationsSectionDesc')}</p>
@@ -1529,81 +1993,127 @@ export default function Settings() {
                     </div>
                   )}
                   {!isLoadingNotifPrefs && notifPrefs && (() => {
-                    const GROUPS: Array<{ label: string; types: Array<{ key: string; label: string }> }> = [
-                      { label: 'Social', types: [
-                        { key: 'like', label: 'Likes on your posts' },
-                        { key: 'comment', label: 'Comments on your posts' },
-                        { key: 'reply', label: 'Replies to your comments' },
-                        { key: 'comment_like', label: 'Likes on your comments' },
-                        { key: 'follow', label: 'New followers' },
-                        { key: 'mention', label: 'Mentions' },
-                        { key: 'appreciation', label: 'Appreciations' },
-                        { key: 'share', label: 'Shares of your posts' },
-                      ]},
-                      { label: 'Content & Discovery', types: [
-                        { key: 'highlight', label: 'Post highlighted' },
-                        { key: 'poll_vote', label: 'Poll votes' },
-                        { key: 'trending', label: 'Your post is trending' },
-                      ]},
-                      { label: 'Messages', types: [
-                        { key: 'message', label: 'Direct messages' },
-                      ]},
-                      { label: 'Community', types: [
-                        { key: 'group_invite', label: 'Group invitations' },
-                      ]},
-                      { label: 'Library', types: [
-                        { key: 'library_save', label: 'Someone saved your entry' },
-                        { key: 'library_feature', label: 'Entry featured by admin' },
-                        { key: 'library_entry', label: 'New library entries in your topics' },
-                      ]},
-                      { label: 'Opportunities', types: [
-                        ...(creatorIncomeEnabled ? [
-                          { key: 'commission_request', label: 'Commission requests' },
-                          { key: 'commission_response', label: 'Commission responses' },
-                        ] : []),
-                        { key: 'collaboration_accepted', label: 'Collaboration accepted' },
-                        { key: 'collaboration_declined', label: 'Collaboration declined' },
-                        ...(creatorIncomeEnabled ? [{ key: 'skill_endorsement', label: 'Skill endorsements' }] : []),
-                      ]},
-                      { label: 'Growth & Milestones', types: [
-                        { key: 'milestone', label: 'Milestone reached' },
-                        { key: 'achievement', label: 'Achievement unlocked' },
-                        { key: 'streak_milestone', label: 'Writing streak milestone' },
-                        { key: 'referral_reward', label: 'Referral rewards' },
-                        ...(creatorIncomeEnabled ? [{ key: 'opportunity_nudge', label: 'Opportunity nudges' }] : []),
-                      ]},
-                      { label: 'System', types: [
-                        { key: 'system', label: 'System notifications' },
-                        { key: 'admin_action', label: 'Admin actions on your account' },
-                        { key: 'post_approved', label: 'Post approved' },
-                        { key: 'post_rejected', label: 'Post rejected' },
-                      ]},
+                    const visibleRegistry = notifRegistry.filter((entry) => creatorIncomeEnabled || !entry.earningsOnly);
+                    const groupNames = Array.from(new Set(visibleRegistry.map((entry) => entry.group)));
+                    const channels: Array<{ key: NotifChannel; label: string }> = [
+                      { key: 'inApp', label: 'In-app' },
+                      { key: 'push', label: 'Push' },
+                      { key: 'email', label: 'Email' },
                     ];
                     return (
-                      <div className="space-y-6">
-                        {GROUPS.map(group => (
-                          <div key={group.label}>
-                            <div className="grid grid-cols-[minmax(0,1fr)_repeat(3,44px)] sm:grid-cols-[minmax(0,1fr)_repeat(3,68px)] gap-x-1 sm:gap-x-2 items-center px-1 mb-2">
-                              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{group.label}</h4>
-                              <span className="text-[10px] text-center leading-tight text-muted-foreground">In-app</span>
-                              <span className="text-[10px] text-center text-muted-foreground">Push</span>
-                              <span className="text-[10px] text-center text-muted-foreground">Email</span>
+                      <div className="space-y-4">
+                        <div className="grid gap-3 md:grid-cols-2">
+                          <div className="rounded-xl border border-border/60 bg-card p-4 space-y-3">
+                            <div className="flex items-start gap-3">
+                              <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+                              <div className="min-w-0">
+                                <h3 className="font-medium">Push on this device</h3>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                  {pushPermission === 'granted'
+                                    ? 'This browser has granted notification permission. Push choices below decide which events can use it.'
+                                    : pushPermission === 'denied'
+                                      ? 'Push is blocked for QuillHive in this browser. Allow notifications in your browser site settings, then come back.'
+                                      : pushPermission === 'unsupported'
+                                        ? 'This browser does not support web push notifications.'
+                                        : 'Push is not enabled on this device yet. Enabling it asks your browser for permission.'}
+                                </p>
+                              </div>
                             </div>
-                            <div className="rounded-xl border border-border/40 divide-y divide-border/40 overflow-hidden">
-                              {group.types.map(item => {
-                                const p = notifPrefs[item.key] ?? { inApp: true, push: false, email: false };
-                                return (
-                                  <div key={item.key} className="grid grid-cols-[minmax(0,1fr)_repeat(3,44px)] sm:grid-cols-[minmax(0,1fr)_repeat(3,68px)] gap-x-1 sm:gap-x-2 items-center px-2 sm:px-4 py-3 hover:bg-muted/30 transition-colors">
-                                    <span className="min-w-0 text-sm">{item.label}</span>
-                                    <div className="flex justify-center"><Switch aria-label={`${item.label}: in-app`} disabled={isSavingNotifPref} checked={p.inApp} onCheckedChange={v => patchNotifPref(item.key, 'inApp', v)} /></div>
-                                    <div className="flex justify-center"><Switch aria-label={`${item.label}: push`} disabled={isSavingNotifPref} checked={p.push} onCheckedChange={v => patchNotifPref(item.key, 'push', v)} /></div>
-                                    <div className="flex justify-center"><Switch aria-label={`${item.label}: email`} title={item.key === 'message' ? 'Direct messages do not send email' : undefined} disabled={isSavingNotifPref || item.key === 'message'} checked={item.key === 'message' ? false : p.email} onCheckedChange={v => patchNotifPref(item.key, 'email', v)} /></div>
-                                  </div>
-                                );
-                              })}
+                            {pushPermission !== 'granted' && pushPermission !== 'unsupported' && (
+                              <Button variant="outline" className="rounded-xl" disabled={isEnablingPush} onClick={() => void handleEnablePush()}>
+                                {isEnablingPush ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <BellRing className="w-4 h-4 me-2" />}
+                                Enable push on this device
+                              </Button>
+                            )}
+                          </div>
+                          <div className="rounded-xl border border-border/60 bg-card p-4 space-y-3">
+                            <div className="flex items-start justify-between gap-4">
+                              <div>
+                                <h3 className="font-medium">Quiet hours</h3>
+                                <p className="mt-1 text-sm text-muted-foreground">During quiet hours, push and email are held and are not resent later. In-app notifications still arrive, so nothing is lost from your inbox. Account-safety and official notices are exempt.</p>
+                              </div>
+                              <Switch aria-label="Enable quiet hours" checked={quietHours.enabled} onCheckedChange={(checked) => setQuietHours((q) => ({ ...q, enabled: checked, timezone: q.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || null }))} />
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                              <div><Label htmlFor="quiet-hours-start">Start</Label><Input id="quiet-hours-start" type="time" value={quietHours.start} onChange={(e) => setQuietHours((q) => ({ ...q, start: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
+                              <div><Label htmlFor="quiet-hours-end">End</Label><Input id="quiet-hours-end" type="time" value={quietHours.end} onChange={(e) => setQuietHours((q) => ({ ...q, end: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
+                            </div>
+                            <p className="text-xs text-muted-foreground">Timezone: {quietHours.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'}. Overnight windows such as 22:00–07:00 are supported.</p>
+                            <div className="flex flex-wrap items-center gap-3">
+                              <Button variant="outline" className="rounded-xl" disabled={isSavingQuietHours || !quietHoursDirty} onClick={() => void saveQuietHours()}>
+                                {isSavingQuietHours ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} Save quiet hours
+                              </Button>
+                              <DirtyBadge dirty={quietHoursDirty} />
                             </div>
                           </div>
-                        ))}
+                        </div>
+
+                        {visibleRegistry.length === 0 ? (
+                          <p role="alert" className="text-sm text-destructive">Notification choices are unavailable right now. Nothing has been changed.</p>
+                        ) : groupNames.map((groupName) => {
+                          const entries = visibleRegistry.filter((entry) => entry.group === groupName);
+                          return (
+                            <div key={groupName}>
+                              <div className="grid grid-cols-[minmax(0,1fr)_repeat(3,44px)] sm:grid-cols-[minmax(0,1fr)_repeat(3,68px)] gap-x-1 sm:gap-x-2 items-end px-1 mb-2">
+                                <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{groupName}</h4>
+                                {channels.map((channel) => {
+                                  const eligible = entries.filter((entry) => !entry.unavailableChannels?.includes(channel.key) && !entry.forcedChannels?.includes(channel.key));
+                                  const allOn = eligible.length > 0 && eligible.every((entry) => Boolean(notifPrefs[entry.key]?.[channel.key]));
+                                  return (
+                                    <div key={channel.key} className="flex flex-col items-center gap-1">
+                                      <span className="text-[10px] text-center leading-tight text-muted-foreground">{channel.label}</span>
+                                      <Switch
+                                        aria-label={`${groupName}: all ${channel.label.toLowerCase()} notifications`}
+                                        disabled={isSavingNotifPref || eligible.length === 0}
+                                        checked={allOn}
+                                        onCheckedChange={(value) => void patchNotifGroup(eligible.map((entry) => entry.key), channel.key, value)}
+                                      />
+                                      <span className="text-[10px] text-muted-foreground">All</span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              <div className="rounded-xl border border-border/40 divide-y divide-border/40 overflow-hidden">
+                                {entries.map((entry) => {
+                                  const pref = notifPrefs[entry.key] ?? { inApp: true, push: false, email: false };
+                                  return (
+                                    <div key={entry.key} className="grid grid-cols-[minmax(0,1fr)_repeat(3,44px)] sm:grid-cols-[minmax(0,1fr)_repeat(3,68px)] gap-x-1 sm:gap-x-2 items-center px-2 sm:px-4 py-3 hover:bg-muted/30 transition-colors">
+                                      <div className="min-w-0">
+                                        <span className="text-sm">{entry.label}</span>
+                                        {entry.description && <p className="mt-0.5 text-xs text-muted-foreground">{entry.description}</p>}
+                                      </div>
+                                      {channels.map((channel) => {
+                                        const unavailable = entry.unavailableChannels?.includes(channel.key);
+                                        const forced = entry.forcedChannels?.includes(channel.key);
+                                        return (
+                                          <div key={channel.key} className="flex justify-center">
+                                            <Switch
+                                              aria-label={`${entry.label}: ${channel.label.toLowerCase()}${unavailable ? ' (not available)' : forced ? ' (always on)' : ''}`}
+                                              title={unavailable ? `${channel.label} is not available for this notification` : forced ? `${channel.label} is always on for this notification` : undefined}
+                                              disabled={isSavingNotifPref || unavailable || forced}
+                                              checked={forced ? true : unavailable ? false : pref[channel.key]}
+                                              onCheckedChange={(value) => void patchNotifPref(entry.key, channel.key, value)}
+                                            />
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
+
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/20 p-4">
+                          <div>
+                            <h3 className="font-medium">Reset notification choices</h3>
+                            <p className="mt-1 text-sm text-muted-foreground">Restore every notification type above to its default. Quiet hours stay as they are.</p>
+                          </div>
+                          <Button variant="outline" className="rounded-xl" disabled={isSavingNotifPref} onClick={() => void resetNotifPrefs()}>
+                            <RotateCcw className="w-4 h-4 me-2" /> Reset to defaults
+                          </Button>
+                        </div>
                       </div>
                     );
                   })()}
@@ -1656,33 +2166,39 @@ export default function Settings() {
 
               {/* APPEARANCE SECTION */}
               {activeSection === 'appearance' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div>
                     <h2 className="text-xl font-semibold mb-1">{t('settings.appearanceSectionTitle')}</h2>
                     <p className="text-sm text-muted-foreground">{t('settings.appearanceSectionDesc')}</p>
                   </div>
                   <Separator />
                   <div>
-                    <h3 className="font-medium mb-4">{t('settings.themeSection')}</h3>
-                    <div className="grid grid-cols-2 gap-4 max-w-sm">
-                      <button
-                        onClick={() => theme === 'dark' && toggleTheme()}
-                        className={`rounded-2xl border-2 p-4 flex flex-col items-center gap-3 transition-all ${theme === 'light' ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'}`}
-                      >
-                        <div className="w-full h-16 bg-white rounded-xl border border-gray-200 flex items-center justify-center">
-                          <Sun className="w-6 h-6 text-amber-500" />
-                        </div>
-                        <span className="font-medium text-sm">{t('settings.light')}</span>
-                      </button>
-                      <button
-                        onClick={() => theme === 'light' && toggleTheme()}
-                        className={`rounded-2xl border-2 p-4 flex flex-col items-center gap-3 transition-all ${theme === 'dark' ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'}`}
-                      >
-                        <div className="w-full h-16 bg-gray-900 rounded-xl border border-gray-700 flex items-center justify-center">
-                          <Moon className="w-6 h-6 text-violet-400" />
-                        </div>
-                        <span className="font-medium text-sm">{t('settings.dark')}</span>
-                      </button>
+                    <h3 className="font-medium mb-2">{t('settings.themeSection')}</h3>
+                    <p className="mb-4 text-sm text-muted-foreground">System follows your device’s light or dark setting and updates if that changes.</p>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 max-w-xl" role="group" aria-label="Theme">
+                      {([
+                        { value: 'light' as const, label: t('settings.light'), icon: Sun, previewClass: 'bg-white border-gray-200', iconClass: 'text-amber-500' },
+                        { value: 'dark' as const, label: t('settings.dark'), icon: Moon, previewClass: 'bg-gray-900 border-gray-700', iconClass: 'text-violet-400' },
+                        { value: 'system' as const, label: 'System', icon: MonitorSmartphone, previewClass: 'bg-gradient-to-r from-white to-gray-900 border-border', iconClass: 'text-primary' },
+                      ]).map((option) => {
+                        const Icon = option.icon;
+                        const selected = themePreference === option.value;
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setTheme(option.value)}
+                            className={`rounded-xl border-2 p-4 flex flex-col items-center gap-3 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'}`}
+                          >
+                            <span className={`w-full h-16 rounded-xl border flex items-center justify-center ${option.previewClass}`}>
+                              <Icon className={`w-6 h-6 ${option.iconClass}`} aria-hidden />
+                            </span>
+                            <span className="font-medium text-sm">{option.label}</span>
+                            {option.value === 'system' && <span className="text-xs text-muted-foreground">Currently {theme}</span>}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -1690,30 +2206,81 @@ export default function Settings() {
 
               {/* CONNECTED APPS SECTION */}
               {activeSection === 'connectedApps' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div>
-                    <h2 className="text-xl font-semibold mb-1">{t('settings.connectedApps', 'Connected Apps')}</h2>
-                    <p className="text-sm text-muted-foreground">{t('settings.connectedAppsDesc', 'OAuth connections for signing in to QuillHive.')}</p>
+                    <h2 className="text-xl font-semibold mb-1">{t('settings.connectedApps', 'Connected Accounts')}</h2>
+                    <p className="text-sm text-muted-foreground">Link Google or GitHub so you can sign in with them. Linking and unlinking ask you to confirm it’s you first.</p>
                   </div>
                   <Separator />
-                  <div className="rounded-2xl border border-border/60 bg-card p-5">
-                    <div className="flex items-start gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-                        <Link2 className="w-5 h-5 text-primary" />
-                      </div>
-                      <div>
-                        <h3 className="font-medium">OAuth sign-in</h3>
-                        <p className="text-sm text-muted-foreground mt-1">
-                          Google and GitHub sign-in are available from the QuillHive login page.
-                        </p>
-                      </div>
+                  <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
+                    <div>
+                      <h3 className="font-medium">Confirm it’s you</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">Enter your current password, or an authenticator/recovery code if two-factor authentication is on. If your account has neither, your signed-in session is the only proof available.</p>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div><Label htmlFor="connected-reauth-password">Current password</Label><Input id="connected-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="connected-reauth-code">Authenticator or recovery code</Label><Input id="connected-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
                     </div>
                   </div>
+                  {connectedLoading && !connectedProviders ? (
+                    <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Loading connected accounts…</div>
+                  ) : connectedError ? (
+                    <div className="py-6">
+                      <p role="alert" className="text-sm text-destructive">{connectedError}</p>
+                      <Button variant="outline" className="mt-3 rounded-xl" onClick={() => void fetchConnectedAccounts()}>Try again</Button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {(connectedProviders ?? []).map((provider) => {
+                        const label = provider.provider === 'google' ? 'Google' : provider.provider === 'github' ? 'GitHub' : provider.provider;
+                        const isLastLoginMethod = provider.connected && (connectedMeta?.loginMethodCount ?? 0) <= 1;
+                        const unavailable = !provider.enabled || !provider.configured;
+                        return (
+                          <div key={provider.provider} className="flex flex-col gap-4 rounded-xl border border-border/60 bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex min-w-0 items-start gap-3">
+                              <div className="w-10 h-10 shrink-0 rounded-xl bg-primary/10 flex items-center justify-center">
+                                <Link2 className="w-5 h-5 text-primary" aria-hidden />
+                              </div>
+                              <div className="min-w-0">
+                                <h3 className="font-medium">{label}</h3>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                  {provider.connected
+                                    ? <>Connected{provider.email ? <> as <span className="break-all">{provider.email}</span></> : ''}{provider.connectedAt ? <> since {new Date(provider.connectedAt).toLocaleDateString()}</> : ''}.</>
+                                    : unavailable
+                                      ? `${label} sign-in is not available right now.`
+                                      : `Not connected. Link ${label} to sign in with it.`}
+                                </p>
+                                {isLastLoginMethod && (
+                                  <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">This is your only way to sign in, so it can’t be unlinked yet. Set a password in Security or add a passkey first.</p>
+                                )}
+                              </div>
+                            </div>
+                            {provider.connected ? (
+                              <Button variant="outline" className="rounded-xl" disabled={connectedBusy === provider.provider || isLastLoginMethod} onClick={() => void unlinkProvider(provider.provider)}>
+                                {connectedBusy === provider.provider ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : null}
+                                Unlink {label}
+                              </Button>
+                            ) : (
+                              <Button className="rounded-xl" disabled={connectedBusy === provider.provider || unavailable} onClick={() => void linkProvider(provider.provider)}>
+                                {connectedBusy === provider.provider ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Link2 className="w-4 h-4 me-2" />}
+                                Link {label}
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      })}
+                      {connectedMeta && (
+                        <p className="text-xs text-muted-foreground">
+                          Sign-in methods on this account: {connectedMeta.loginMethodCount} ({connectedMeta.hasPassword ? 'password' : 'no password'}, {connectedMeta.passkeyCount} passkey{connectedMeta.passkeyCount === 1 ? '' : 's'}, plus any connected accounts above).
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
               {activeSection === 'language' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div>
                     <h2 className="text-xl font-semibold mb-1">{t('settings.language')}</h2>
                     <p className="text-sm text-muted-foreground">{t('settings.languageDesc', 'Choose the language QuillHive uses for your account')}</p>
@@ -1733,7 +2300,8 @@ export default function Settings() {
                     </Select>
                     <p className="text-xs text-muted-foreground">{t('settings.languageHint', 'Arabic enables right-to-left layout support. Changes apply immediately after saving.')}</p>
                   </div>
-                  <Button className="rounded-xl" onClick={async () => {
+                  <div className="flex flex-wrap items-center gap-3">
+                  <Button className="rounded-xl" disabled={!languageDirty} onClick={async () => {
                     try {
                       // Applies immediately (re-renders keyed UI, sets
                       // dir/lang + localStorage) and PUTs to
@@ -1749,6 +2317,8 @@ export default function Settings() {
                   }}>
                     <Save className="w-4 h-4 me-2" /> {t('settings.saveLanguage', 'Save Language')}
                   </Button>
+                  <DirtyBadge dirty={languageDirty} />
+                  </div>
                 </div>
               )}
 
@@ -1761,6 +2331,8 @@ export default function Settings() {
               {/* BLOCKED USERS SECTION */}
               {activeSection === 'blocked' && <BlockedSection />}
 
+              {activeSection === 'muted' && <MutedSection />}
+
               {/* BILLING & BOOSTS */}
               {activeSection === 'billing' && <BillingSection />}
 
@@ -1769,21 +2341,21 @@ export default function Settings() {
 
               {/* DANGER ZONE */}
               {activeSection === 'danger' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div>
-                    <h2 className="text-xl font-semibold mb-1">{t('settings.yourDataTitle')}</h2>
-                    <p className="text-sm text-muted-foreground">{t('settings.deleteAccountDesc')}</p>
+                    <h2 className="text-xl font-semibold mb-1">Your data, deactivation and deletion</h2>
+                    <p className="text-sm text-muted-foreground">Download your data first if you want a copy. Deactivation is reversible; deletion is not once the grace period ends or you choose immediate deletion.</p>
                   </div>
                   <Separator />
 
-                  <div className="rounded-2xl border border-border/60 bg-card p-5">
+                  <div className="rounded-xl border border-border/60 bg-card p-4">
                     <div className="flex items-start gap-3 mb-4">
                       <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-                        <Download className="w-5 h-5 text-primary" />
+                        <Download className="w-5 h-5 text-primary" aria-hidden />
                       </div>
                       <div>
                         <h3 className="font-medium">{t('settings.downloadYourData')}</h3>
-                        <p className="text-sm text-muted-foreground">{t('settings.downloadQuillhiveData')}</p>
+                        <p className="text-sm text-muted-foreground">A JSON copy of your profile, content, follows, likes, saved posts, history, notifications, muted users, sessions, earnings, boosts, applications, listings, commissions, and messages you sent. Messages other people sent you are listed without their content. Very large sections are capped and the file names anything truncated.</p>
                       </div>
                     </div>
                     <Button onClick={handleExportData} disabled={isExporting} variant="outline" className="rounded-xl">
@@ -1792,24 +2364,65 @@ export default function Settings() {
                     </Button>
                   </div>
 
-                  <div className="bg-destructive/5 border border-destructive/20 rounded-2xl p-5 space-y-4">
+                  <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
+                    <div>
+                      <h3 className="font-medium">Confirm it’s you</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">Deactivation and deletion ask for proof again. Enter your current password, or an authenticator/recovery code if two-factor authentication is on. If your account has neither, your signed-in session is the only proof available.</p>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div><Label htmlFor="danger-reauth-password">Current password</Label><Input id="danger-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="danger-reauth-code">Authenticator or recovery code</Label><Input id="danger-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-border/60 bg-card p-4 space-y-4">
+                    <div>
+                      <h3 className="font-medium">Deactivate account</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">Your profile and posts are hidden and every session is signed out. Nothing is deleted. Signing back in reactivates your account.</p>
+                    </div>
+                    <Button variant="outline" className="rounded-xl" disabled={isDeactivating} onClick={() => void handleDeactivate()}>
+                      {isDeactivating ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Eye className="w-4 h-4 me-2" />}
+                      Deactivate my account
+                    </Button>
+                  </div>
+
+                  <div className="bg-destructive/5 border border-destructive/20 rounded-xl p-4 space-y-4">
                     <div className="flex items-start gap-3">
                       <div className="w-10 h-10 rounded-xl bg-destructive/10 flex items-center justify-center">
-                        <AlertTriangle className="w-5 h-5 text-destructive" />
+                        <AlertTriangle className="w-5 h-5 text-destructive" aria-hidden />
                       </div>
                       <div>
                         <h3 className="font-semibold text-destructive">{t('settings.deleteAccount')}</h3>
                         <p className="text-sm text-muted-foreground">
-                          {t('settings.deleteAccountWarning')}
+                          Deletion removes your content and scrubs your identity, credentials, connected accounts, passkeys, API keys, push subscriptions, follows, likes, saved posts, notifications, mutes, and profile history, and revokes every session. Payment, moderation, support, and message records that must be kept for accounting or safety may remain in anonymised form. Messages other people received cannot be erased from their accounts by deleting yours.
                         </p>
                       </div>
                     </div>
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-medium">Choose when deletion happens</legend>
+                      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border/60 bg-background p-3">
+                        <input type="radio" name="delete-mode" value="grace" checked={deleteMode === 'grace'} onChange={() => setDeleteMode('grace')} className="mt-1" />
+                        <span>
+                          <span className="block text-sm font-medium">Delete after 30 days (recommended)</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">Your account is hidden and signed out now. Signing in again before the 30 days end cancels deletion.</span>
+                        </span>
+                      </label>
+                      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-destructive/30 bg-background p-3">
+                        <input type="radio" name="delete-mode" value="immediate" checked={deleteMode === 'immediate'} onChange={() => setDeleteMode('immediate')} className="mt-1" />
+                        <span>
+                          <span className="block text-sm font-medium text-destructive">Delete immediately</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">Permanent deletion starts now and cannot be cancelled.</span>
+                        </span>
+                      </label>
+                    </fieldset>
                     <div>
-                      <Label className="text-xs">{t('settings.typeDeleteToConfirm')}</Label>
+                      <Label htmlFor="delete-confirm" className="text-xs">{t('settings.typeDeleteToConfirm')}</Label>
                       <Input
+                        id="delete-confirm"
+                        autoComplete="off"
                         value={deleteConfirmText}
                         onChange={e => setDeleteConfirmText(e.target.value)}
-                        className="mt-1.5 rounded-xl"
+                        className="mt-1.5 rounded-lg"
                         placeholder="DELETE"
                       />
                     </div>
@@ -1820,7 +2433,7 @@ export default function Settings() {
                       onClick={handleDeleteAccount}
                     >
                       {isDeletingAccount ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Trash2 className="w-4 h-4 me-2" />}
-                      {t('settings.permanentlyDeleteAccount')}
+                      {deleteMode === 'grace' ? 'Schedule deletion in 30 days' : t('settings.permanentlyDeleteAccount')}
                     </Button>
                   </div>
                 </div>
@@ -1832,16 +2445,16 @@ export default function Settings() {
       </div>
       {/* Work Experience Dialog */}
       <Dialog open={workDialog.open} onOpenChange={o => setWorkDialog(p => ({ ...p, open: o }))}>
-        <DialogContent className="sm:max-w-lg rounded-2xl">
-          <DialogHeader><DialogTitle className="font-serif text-xl flex items-center gap-2"><Briefcase className="w-5 h-5 text-primary" />{workDialog.editing ? t('settings.editWorkExperience') : t('settings.addWorkExperience')}</DialogTitle></DialogHeader>
+        <DialogContent className="sm:max-w-lg rounded-xl">
+          <DialogHeader><DialogTitle className="text-lg flex items-center gap-2"><Briefcase className="w-5 h-5 text-primary" />{workDialog.editing ? t('settings.editWorkExperience') : t('settings.addWorkExperience')}</DialogTitle></DialogHeader>
           <div className="py-2 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div><Label>{t('settings.jobTitle')} *</Label><Input value={workForm.title} onChange={e => setWorkForm(f => ({ ...f, title: e.target.value }))} className="mt-1.5 rounded-xl" placeholder={t('settings.seniorWriterPlaceholder')} /></div>
-              <div><Label>{t('settings.organizationLabel')} *</Label><Input value={workForm.organization} onChange={e => setWorkForm(f => ({ ...f, organization: e.target.value }))} className="mt-1.5 rounded-xl" placeholder={t('settings.newYorkerPlaceholder')} /></div>
-              <div><Label>{t('settings.startYear')} *</Label><Input type="number" value={workForm.startYear} onChange={e => setWorkForm(f => ({ ...f, startYear: Number(e.target.value) }))} className="mt-1.5 rounded-xl" min={1900} max={2100} /></div>
-              <div><Label>{t('settings.endYear')} <span className="text-muted-foreground text-xs">{t('settings.endYearHint')}</span></Label><Input type="number" value={workForm.endYear} onChange={e => setWorkForm(f => ({ ...f, endYear: e.target.value }))} className="mt-1.5 rounded-xl" min={1900} max={2100} placeholder={t('settings.endYearPlaceholder')} /></div>
+              <div><div className="flex items-center justify-between gap-2"><Label htmlFor="work-title">{t('settings.jobTitle')} *</Label><CharCounter value={workForm.title} max={200} /></div><Input id="work-title" maxLength={200} value={workForm.title} onChange={e => setWorkForm(f => ({ ...f, title: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.seniorWriterPlaceholder')} /></div>
+              <div><div className="flex items-center justify-between gap-2"><Label htmlFor="work-organization">{t('settings.organizationLabel')} *</Label><CharCounter value={workForm.organization} max={200} /></div><Input id="work-organization" maxLength={200} value={workForm.organization} onChange={e => setWorkForm(f => ({ ...f, organization: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.newYorkerPlaceholder')} /></div>
+              <div><Label htmlFor="work-start-year">{t('settings.startYear')} *</Label><Input id="work-start-year" type="number" inputMode="numeric" value={workForm.startYear} onChange={e => setWorkForm(f => ({ ...f, startYear: Number(e.target.value) }))} className="mt-1.5 rounded-lg" min={1900} max={new Date().getFullYear()} /></div>
+              <div><Label htmlFor="work-end-year">{t('settings.endYear')} <span className="text-muted-foreground text-xs">{t('settings.endYearHint')}</span></Label><Input id="work-end-year" type="number" inputMode="numeric" value={workForm.endYear} onChange={e => setWorkForm(f => ({ ...f, endYear: e.target.value }))} className="mt-1.5 rounded-lg" min={workForm.startYear || 1900} max={new Date().getFullYear()} placeholder={t('settings.endYearPlaceholder')} />{workForm.endYear && Number(workForm.endYear) < workForm.startYear && <p role="alert" className="mt-1 text-xs text-destructive">End year cannot be before start year.</p>}</div>
             </div>
-            <div><Label>{t('settings.descriptionLabel')} <span className="text-muted-foreground text-xs">{t('settings.optional')}</span></Label><Textarea value={workForm.description} onChange={e => setWorkForm(f => ({ ...f, description: e.target.value }))} className="mt-1.5 rounded-xl resize-none" rows={3} placeholder={t('settings.describeRolePlaceholder')} /></div>
+            <div><div className="flex items-center justify-between gap-2"><Label htmlFor="work-description">{t('settings.descriptionLabel')} <span className="text-muted-foreground text-xs">{t('settings.optional')}</span></Label><CharCounter value={workForm.description} max={1000} /></div><Textarea id="work-description" maxLength={1000} value={workForm.description} onChange={e => setWorkForm(f => ({ ...f, description: e.target.value }))} className="mt-1.5 rounded-lg resize-none" rows={3} placeholder={t('settings.describeRolePlaceholder')} /></div>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setWorkDialog(p => ({ ...p, open: false }))} className="rounded-xl">{t('settings.cancel')}</Button>
@@ -1854,19 +2467,19 @@ export default function Settings() {
 
       {/* Education Dialog */}
       <Dialog open={eduDialog.open} onOpenChange={o => setEduDialog(p => ({ ...p, open: o }))}>
-        <DialogContent className="sm:max-w-lg rounded-2xl">
-          <DialogHeader><DialogTitle className="font-serif text-xl flex items-center gap-2"><GraduationCap className="w-5 h-5 text-violet-600" />{eduDialog.editing ? t('settings.editEducation') : t('settings.addEducation')}</DialogTitle></DialogHeader>
+        <DialogContent className="sm:max-w-lg rounded-xl">
+          <DialogHeader><DialogTitle className="text-lg flex items-center gap-2"><GraduationCap className="w-5 h-5 text-violet-600" />{eduDialog.editing ? t('settings.editEducation') : t('settings.addEducation')}</DialogTitle></DialogHeader>
           <div className="py-2 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div><Label>{t('settings.schoolLabel')} *</Label><Input value={eduForm.school} onChange={e => setEduForm(f => ({ ...f, school: e.target.value }))} className="mt-1.5 rounded-xl" placeholder={t('settings.columbiaPlaceholder')} /></div>
-              <div><Label>{t('settings.degreeLabel')} *</Label><Input value={eduForm.degree} onChange={e => setEduForm(f => ({ ...f, degree: e.target.value }))} className="mt-1.5 rounded-xl" placeholder={t('settings.bachelorPlaceholder')} /></div>
-              <div><Label>{t('settings.fieldOfStudy')} <span className="text-muted-foreground text-xs">{t('settings.optional')}</span></Label><Input value={eduForm.field} onChange={e => setEduForm(f => ({ ...f, field: e.target.value }))} className="mt-1.5 rounded-xl" placeholder={t('settings.creativeWritingPlaceholder')} /></div>
+              <div><div className="flex items-center justify-between gap-2"><Label htmlFor="edu-school">{t('settings.schoolLabel')} *</Label><CharCounter value={eduForm.school} max={200} /></div><Input id="edu-school" maxLength={200} value={eduForm.school} onChange={e => setEduForm(f => ({ ...f, school: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.columbiaPlaceholder')} /></div>
+              <div><div className="flex items-center justify-between gap-2"><Label htmlFor="edu-degree">{t('settings.degreeLabel')} *</Label><CharCounter value={eduForm.degree} max={200} /></div><Input id="edu-degree" maxLength={200} value={eduForm.degree} onChange={e => setEduForm(f => ({ ...f, degree: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.bachelorPlaceholder')} /></div>
+              <div><div className="flex items-center justify-between gap-2"><Label htmlFor="edu-field">{t('settings.fieldOfStudy')} <span className="text-muted-foreground text-xs">{t('settings.optional')}</span></Label><CharCounter value={eduForm.field} max={200} /></div><Input id="edu-field" maxLength={200} value={eduForm.field} onChange={e => setEduForm(f => ({ ...f, field: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.creativeWritingPlaceholder')} /></div>
               <div className="grid grid-cols-2 gap-2">
-                <div><Label>{t('settings.startYear')} *</Label><Input type="number" value={eduForm.startYear} onChange={e => setEduForm(f => ({ ...f, startYear: Number(e.target.value) }))} className="mt-1.5 rounded-xl" min={1900} max={2100} /></div>
-                <div><Label>{t('settings.endYear')}</Label><Input type="number" value={eduForm.endYear} onChange={e => setEduForm(f => ({ ...f, endYear: e.target.value }))} className="mt-1.5 rounded-xl" min={1900} max={2100} placeholder={t('settings.endYearNowPlaceholder')} /></div>
+                <div><Label htmlFor="edu-start-year">{t('settings.startYear')} *</Label><Input id="edu-start-year" type="number" inputMode="numeric" value={eduForm.startYear} onChange={e => setEduForm(f => ({ ...f, startYear: Number(e.target.value) }))} className="mt-1.5 rounded-lg" min={1900} max={new Date().getFullYear()} /></div>
+                <div><Label htmlFor="edu-end-year">{t('settings.endYear')}</Label><Input id="edu-end-year" type="number" inputMode="numeric" value={eduForm.endYear} onChange={e => setEduForm(f => ({ ...f, endYear: e.target.value }))} className="mt-1.5 rounded-lg" min={eduForm.startYear || 1900} max={new Date().getFullYear() + 10} placeholder={t('settings.endYearNowPlaceholder')} />{eduForm.endYear && Number(eduForm.endYear) < eduForm.startYear && <p role="alert" className="mt-1 text-xs text-destructive">End year cannot be before start year.</p>}</div>
               </div>
             </div>
-            <div><Label>{t('settings.descriptionLabel')} <span className="text-muted-foreground text-xs">{t('settings.optional')}</span></Label><Textarea value={eduForm.description} onChange={e => setEduForm(f => ({ ...f, description: e.target.value }))} className="mt-1.5 rounded-xl resize-none" rows={3} placeholder={t('settings.honorsPlaceholder')} /></div>
+            <div><div className="flex items-center justify-between gap-2"><Label htmlFor="edu-description">{t('settings.descriptionLabel')} <span className="text-muted-foreground text-xs">{t('settings.optional')}</span></Label><CharCounter value={eduForm.description} max={1000} /></div><Textarea id="edu-description" maxLength={1000} value={eduForm.description} onChange={e => setEduForm(f => ({ ...f, description: e.target.value }))} className="mt-1.5 rounded-lg resize-none" rows={3} placeholder={t('settings.honorsPlaceholder')} /></div>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setEduDialog(p => ({ ...p, open: false }))} className="rounded-xl">{t('settings.cancel')}</Button>
@@ -1877,6 +2490,92 @@ export default function Settings() {
         </DialogContent>
       </Dialog>
     </AppLayout>
+  );
+}
+
+function MutedSection() {
+  const { toast } = useToast();
+  const [muted, setMuted] = useState<Array<{ id: number; username: string; displayName: string; avatarUrl: string | null }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [unmutingId, setUnmutingId] = useState<number | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+    (async () => {
+      try {
+        const res = await apiFetch('/api/blocks/muted');
+        if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not load muted users.'));
+        const data = await res.json();
+        const list = Array.isArray(data?.muted) ? data.muted : Array.isArray(data) ? data : [];
+        if (!cancelled) setMuted(list);
+      } catch (error) {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : 'Could not load muted users.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [retryCount]);
+
+  const unmute = async (id: number) => {
+    setUnmutingId(id);
+    try {
+      const res = await apiFetch(`/api/blocks/mute/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not unmute this user.'));
+      setMuted((prev) => prev.filter((u) => u.id !== id));
+      toast({ title: 'User unmuted' });
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : 'Could not unmute this user.', variant: 'destructive' });
+    } finally {
+      setUnmutingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-xl font-semibold mb-1">Muted users</h2>
+        <p className="text-sm text-muted-foreground">People you muted. Their posts are hidden from you, but they can still see and interact with yours. Unmute to see them again.</p>
+      </div>
+      <Separator />
+      {loading ? (
+        <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Loading muted users…</div>
+      ) : loadError ? (
+        <div className="py-6">
+          <p role="alert" className="text-sm text-destructive">{loadError}</p>
+          <Button variant="outline" className="mt-3 rounded-xl" onClick={() => setRetryCount((c) => c + 1)}>Try again</Button>
+        </div>
+      ) : muted.length === 0 ? (
+        <div className="py-12 text-center text-muted-foreground">
+          <VolumeX className="w-12 h-12 mx-auto mb-3 opacity-30" aria-hidden />
+          <p>You haven’t muted anyone.</p>
+        </div>
+      ) : (
+        <div className="divide-y divide-border/40 rounded-xl border border-border/50 px-4">
+          {muted.map((u) => (
+            <div key={u.id} className="flex min-h-16 items-center justify-between gap-4 py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar className="h-10 w-10">
+                  <AvatarImage src={mediaUrl(u.avatarUrl)} />
+                  <AvatarFallback>{(u.displayName || u.username || '?').substring(0, 2).toUpperCase()}</AvatarFallback>
+                </Avatar>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{u.displayName}</p>
+                  <p className="truncate text-xs text-muted-foreground">@{u.username}</p>
+                </div>
+              </div>
+              <Button variant="outline" size="sm" className="min-h-10 rounded-lg" disabled={unmutingId === u.id} onClick={() => void unmute(u.id)}>
+                {unmutingId === u.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Unmute'}
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1923,7 +2622,7 @@ function BlockedSection() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div>
         <h2 className="text-xl font-semibold mb-1">{t('settings.blockedUsers')}</h2>
         <p className="text-sm text-muted-foreground">{t('settings.blockedUsersDesc')}</p>
@@ -2018,7 +2717,7 @@ function WarningsSection() {
   };
 
   return (
-    <div className="space-y-6" data-testid="section-warnings">
+    <div className="space-y-4" data-testid="section-warnings">
       <div>
         <h2 className="text-xl font-semibold mb-1">{t('strikes.title')}</h2>
         <p className="text-sm text-muted-foreground">{t('strikes.issuedBy')}</p>
@@ -2045,7 +2744,7 @@ function WarningsSection() {
                 ? t('strikes.strike')
                 : t('strikes.warning');
             return (
-              <div key={s.id} className="border border-border rounded-2xl p-4 flex items-start gap-3" data-testid={`strike-row-${s.id}`}>
+              <div key={s.id} className="border border-border rounded-xl p-4 flex items-start gap-3" data-testid={`strike-row-${s.id}`}>
                 <AlertTriangle className={`w-5 h-5 shrink-0 mt-0.5 ${s.acknowledgedAt ? 'text-muted-foreground' : 'text-amber-500'}`} />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -2109,7 +2808,7 @@ function InvitesSection() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div>
         <h2 className="text-xl font-semibold mb-1">{t('settings.inviteFriends')}</h2>
         <p className="text-sm text-muted-foreground">{t('settings.inviteFriendsDesc')}</p>
@@ -2117,7 +2816,7 @@ function InvitesSection() {
       <Separator />
 
       {referralProgramEnabled && summary?.referral && (
-        <section className="rounded-xl border border-border/70 bg-background p-5">
+        <section className="rounded-xl border border-border/70 bg-background p-4">
           <h3 className="font-semibold">Your personal referral link</h3>
           <p className="mt-1 text-sm text-muted-foreground">You have one reusable referral code. Share your link to invite creators.</p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -2129,7 +2828,7 @@ function InvitesSection() {
       )}
       {!referralProgramEnabled && <p className="rounded-xl border border-muted p-4 text-sm text-muted-foreground">The referral program is currently unavailable.</p>}
       {coinsEnabled && !loading && summary && (
-        <section className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-5">
+        <section className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4">
           <div className="flex items-center gap-3"><Coins className="h-6 w-6 text-amber-500" /><div><p className="text-sm text-muted-foreground">Your QuillHive Coin balance</p><p className="text-2xl font-semibold tabular-nums">{summary?.totalCoins ?? 0} QHC</p></div></div>
           <p className="mt-2 text-xs text-muted-foreground">Calculated from trust score ({summary.trustCoins}), referrals ({summary.referralCoins}), and original posts/comments ({summary.activityCoins}). QuillHive Coins are platform points, not cash.</p>
         </section>
@@ -2137,7 +2836,7 @@ function InvitesSection() {
       {referralProgramEnabled && !loading && summary && (
         <section className="space-y-3">
           <div><h3 className="font-semibold">People you invited</h3><p className="text-sm text-muted-foreground">{summary?.referrals.length ?? 0} accounts joined using your referral code.</p></div>
-          {!summary?.referrals.length ? <p className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground">No referred accounts yet. Share your link to invite creators.</p> : (
+          {!summary?.referrals.length ? <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No referred accounts yet. Share your link to invite creators.</p> : (
             <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70">
               {summary.referrals.map(referral => <div key={referral.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0"><p className="font-medium">{referral.displayName || referral.username}</p><p className="text-xs text-muted-foreground">@{referral.username} · Joined <Timestamp value={referral.joinedAt} mode="date" /></p></div>
@@ -2176,13 +2875,38 @@ interface BoostHistoryRow {
   paidAmountCents: number | null;
   refundCreditCents: number | null;
   refundStatus: string | null;
+  currency?: string;
+  provider?: string | null;
+}
+
+interface CreatorBalanceRow {
+  currency: string;
+  pendingCents: number;
+  availableCents: number;
+  withdrawableCents: number;
+  reservedCents: number;
+}
+
+interface WithdrawRequestRow {
+  id: number;
+  amount: number;
+  currency: string;
+  method: string;
+  status: string;
+  adminNote?: string | null;
+  createdAt: string;
+  paidAt?: string | null;
 }
 
 const PLAN_LABELS: Record<string, { label: string; amount: string }> = {
-  starter:   { label: 'Starter Boost',  amount: '$5' },
-  growth:    { label: 'Growth Boost',   amount: '$15' },
-  spotlight: { label: 'Spotlight',      amount: '$30' },
+  starter:   { label: 'Starter Boost',  amount: 'US$5.00' },
+  growth:    { label: 'Growth Boost',   amount: 'US$15.00' },
+  spotlight: { label: 'Spotlight',      amount: 'US$30.00' },
 };
+
+function formatMoney(cents: number, currency: string) {
+  return `${currency} ${(cents / 100).toFixed(2)}`;
+}
 
 function BoostStatusBadge({ status }: { status: string }) {
   if (status === 'approved')
@@ -2197,11 +2921,67 @@ function BoostStatusBadge({ status }: { status: string }) {
 }
 
 function BillingSection() {
+  const { toast } = useToast();
   const token = getStoredToken();
   const [boosts, setBoosts] = useState<BoostHistoryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
+  const [balances, setBalances] = useState<CreatorBalanceRow[]>([]);
+  const [withdrawRequests, setWithdrawRequests] = useState<WithdrawRequestRow[]>([]);
+  const [earningsEnabled, setEarningsEnabled] = useState(false);
+  const [payoutLoading, setPayoutLoading] = useState(true);
+  const [payoutError, setPayoutError] = useState<string | null>(null);
+  const [withdrawForm, setWithdrawForm] = useState({ amount: '', currency: '', method: 'bank_transfer', payoutDetails: '' });
+  const [withdrawing, setWithdrawing] = useState(false);
+
+  const loadPayouts = async () => {
+    setPayoutLoading(true);
+    setPayoutError(null);
+    try {
+      const res = await apiFetch('/api/payments/earnings/balance', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not load your payout balance.'));
+      const data = await res.json();
+      const nextBalances: CreatorBalanceRow[] = Array.isArray(data.balances) ? data.balances : [];
+      setBalances(nextBalances);
+      setWithdrawRequests(Array.isArray(data.withdrawRequests) ? data.withdrawRequests : []);
+      setEarningsEnabled(Boolean(data.earningsEnabled));
+      setWithdrawForm((form) => ({
+        ...form,
+        currency: form.currency || nextBalances.find((b) => b.withdrawableCents > 0)?.currency || nextBalances[0]?.currency || '',
+      }));
+    } catch (error) {
+      setPayoutError(error instanceof Error ? error.message : 'Could not load your payout balance.');
+    } finally {
+      setPayoutLoading(false);
+    }
+  };
+
+  useEffect(() => { void loadPayouts(); /* eslint-disable-next-line */ }, [token, retryCount]);
+
+  const submitWithdrawal = async () => {
+    const amount = Number(withdrawForm.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast({ title: 'Enter an amount greater than zero.', variant: 'destructive' });
+      return;
+    }
+    setWithdrawing(true);
+    try {
+      const res = await apiFetch('/api/payments/earnings/withdraw', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ amount, currency: withdrawForm.currency, method: withdrawForm.method, payoutDetails: withdrawForm.payoutDetails.trim() }),
+      });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not request this withdrawal.'));
+      toast({ title: 'Withdrawal requested', description: 'The amount is reserved while an admin processes the payout manually.' });
+      setWithdrawForm((form) => ({ ...form, amount: '', payoutDetails: '' }));
+      await loadPayouts();
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : 'Could not request this withdrawal.', variant: 'destructive' });
+    } finally {
+      setWithdrawing(false);
+    }
+  };
 
   useEffect(() => {
     setLoading(true);
@@ -2226,33 +3006,130 @@ function BillingSection() {
   const totalSpent = totalSpentCents / 100;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div>
         <h2 className="text-xl font-semibold mb-1">Billing &amp; Boosts</h2>
-        <p className="text-sm text-muted-foreground">Your boost payment history. Payments are processed securely via Flutterwave or Stripe.</p>
+        <p className="text-sm text-muted-foreground">Your boost payment history in US dollars (USD). Each row names the provider recorded for that payment, where one is known.</p>
       </div>
       <Separator />
 
       {!loading && !loadError && <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <div className="rounded-2xl border border-border/60 bg-card p-4">
+        <div className="rounded-xl border border-border/60 bg-card p-4">
           <p className="text-xs text-muted-foreground mb-1">Total Boosts</p>
           <p className="text-2xl font-bold">{boosts.length}</p>
         </div>
-        <div className="rounded-2xl border border-border/60 bg-card p-4">
+        <div className="rounded-xl border border-border/60 bg-card p-4">
           <p className="text-xs text-muted-foreground mb-1">Active Now</p>
           <p className="text-2xl font-bold text-emerald-500">{activeCount}</p>
         </div>
-        <div className="rounded-2xl border border-border/60 bg-card p-4">
-          <p className="text-xs text-muted-foreground mb-1">Total Spent</p>
-          <p className="text-2xl font-bold">${totalSpent.toFixed(2)}</p>
+        <div className="rounded-xl border border-border/60 bg-card p-4">
+          <p className="text-xs text-muted-foreground mb-1">Total Spent (USD)</p>
+          <p className="text-2xl font-bold">US${totalSpent.toFixed(2)}</p>
         </div>
       </div>}
+
+      {payoutLoading ? (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Checking payout balance…</div>
+      ) : payoutError ? (
+        <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+          <p role="alert" className="text-sm text-destructive">{payoutError}</p>
+          <Button variant="outline" className="mt-3" onClick={() => void loadPayouts()}>Try again</Button>
+        </div>
+      ) : (balances.some((b) => b.pendingCents !== 0 || b.availableCents !== 0 || b.withdrawableCents !== 0 || b.reservedCents !== 0) || withdrawRequests.length > 0) && (
+        <section className="rounded-xl border border-border/60 bg-card p-4 space-y-4" aria-labelledby="payouts-heading">
+          <div>
+            <h3 id="payouts-heading" className="font-semibold">Creator payouts</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Released earnings sit in your QuillHive balance. There is no automated payout provider: a withdrawal request reserves the amount, an admin pays you out-of-band using the details you provide, then marks the request paid. Earnings are not paid until that final step.
+              {!earningsEnabled && ' Creator earnings are currently switched off, so new withdrawal requests are paused, but your existing balance and requests remain visible here.'}
+            </p>
+          </div>
+          {balances.length > 0 && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {balances.map((balance) => (
+                <div key={balance.currency} className="rounded-xl border border-border/50 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{balance.currency} balance</p>
+                  <dl className="mt-3 space-y-1.5 text-sm">
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Withdrawable</dt><dd className="font-semibold tabular-nums">{formatMoney(balance.withdrawableCents, balance.currency)}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Reserved in requests</dt><dd className="tabular-nums">{formatMoney(balance.reservedCents, balance.currency)}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Pending release</dt><dd className="tabular-nums">{formatMoney(balance.pendingCents, balance.currency)}</dd></div>
+                  </dl>
+                </div>
+              ))}
+            </div>
+          )}
+          {earningsEnabled && balances.some((b) => b.withdrawableCents > 0) && (
+            <div className="space-y-3 border-t border-border/40 pt-4">
+              <h4 className="font-medium">Request a withdrawal</h4>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <Label htmlFor="withdraw-amount">Amount</Label>
+                  <Input id="withdraw-amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={withdrawForm.amount} onChange={(e) => setWithdrawForm((f) => ({ ...f, amount: e.target.value }))} className="mt-1.5 rounded-lg" />
+                </div>
+                <div>
+                  <Label htmlFor="withdraw-currency">Currency</Label>
+                  <Select value={withdrawForm.currency} onValueChange={(value) => setWithdrawForm((f) => ({ ...f, currency: value }))}>
+                    <SelectTrigger id="withdraw-currency" className="mt-1.5 rounded-lg"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {balances.filter((b) => b.withdrawableCents > 0).map((b) => (
+                        <SelectItem key={b.currency} value={b.currency}>{b.currency} — {formatMoney(b.withdrawableCents, b.currency)} withdrawable</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="withdraw-method">Method</Label>
+                  <Select value={withdrawForm.method} onValueChange={(value) => setWithdrawForm((f) => ({ ...f, method: value }))}>
+                    <SelectTrigger id="withdraw-method" className="mt-1.5 rounded-lg"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="bank_transfer">Bank transfer</SelectItem>
+                      <SelectItem value="mobile_money">Mobile money</SelectItem>
+                      <SelectItem value="paypal">PayPal</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="withdraw-details">Payout details</Label>
+                  <CharCounter value={withdrawForm.payoutDetails} max={500} />
+                </div>
+                <Textarea id="withdraw-details" maxLength={500} value={withdrawForm.payoutDetails} onChange={(e) => setWithdrawForm((f) => ({ ...f, payoutDetails: e.target.value }))} className="mt-1.5 rounded-lg" rows={3} placeholder="Account name, bank and account number — or the mobile-money/PayPal details an admin should pay." />
+                <p className="mt-1 text-xs text-muted-foreground">Only used to process this payout manually. Double-check the details before submitting.</p>
+              </div>
+              <Button className="rounded-xl" disabled={withdrawing || !withdrawForm.amount || !withdrawForm.currency || withdrawForm.payoutDetails.trim().length < 3} onClick={() => void submitWithdrawal()}>
+                {withdrawing ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Coins className="w-4 h-4 me-2" />}
+                Request withdrawal
+              </Button>
+            </div>
+          )}
+          {withdrawRequests.length > 0 && (
+            <div className="space-y-2 border-t border-border/40 pt-4">
+              <h4 className="font-medium">Withdrawal requests</h4>
+              {withdrawRequests.map((request) => (
+                <div key={request.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/50 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium tabular-nums">{request.currency} {Number(request.amount).toFixed(2)} · <span className="capitalize">{request.method.split('_').join(' ')}</span></p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Requested <Timestamp value={request.createdAt} mode="date" />
+                      {request.paidAt && <> · paid <Timestamp value={request.paidAt} mode="date" /></>}
+                      {request.adminNote && <> · {request.adminNote}</>}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium capitalize">{request.status}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       <div>
         <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">Payment History</h3>
         {loading ? (
           <div className="space-y-2">
-            {[1, 2, 3].map(i => <div key={i} className="h-16 rounded-2xl bg-muted animate-pulse" />)}
+            {[1, 2, 3].map(i => <div key={i} className="h-16 rounded-xl bg-muted animate-pulse" />)}
           </div>
         ) : loadError ? (
           <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
@@ -2260,7 +3137,7 @@ function BillingSection() {
             <Button variant="outline" className="mt-3" onClick={() => setRetryCount(count => count + 1)}>Try again</Button>
           </div>
         ) : boosts.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border/60 py-12 text-center">
+          <div className="rounded-xl border border-dashed border-border/60 py-12 text-center">
             <Rocket className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" />
             <p className="text-sm text-muted-foreground">No boosts yet.</p>
             <p className="text-xs text-muted-foreground mt-1">Boost a post to amplify your reach.</p>
@@ -2270,13 +3147,14 @@ function BillingSection() {
             {boosts.map(b => {
               const planInfo = PLAN_LABELS[b.plan] ?? { label: b.plan, amount: '-' };
               return (
-                <div key={b.id} className="flex items-center justify-between gap-3 border border-border/60 rounded-2xl px-4 py-3 bg-card">
+                <div key={b.id} className="flex items-center justify-between gap-3 border border-border/60 rounded-xl px-4 py-3 bg-card">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-sm">{planInfo.label}</span>
-                      <span className="text-xs font-semibold text-primary">{b.paidAmountCents != null ? `$${(b.paidAmountCents / 100).toFixed(2)}` : planInfo.amount}</span>
+                      <span className="text-xs font-semibold text-primary">{b.paidAmountCents != null ? `US$${(b.paidAmountCents / 100).toFixed(2)}` : planInfo.amount}</span>
+                      {b.provider && <span className="text-xs text-muted-foreground">via {b.provider}</span>}
                       {b.refundStatus === 'credit_owed' && b.refundCreditCents ? (
-                        <span className="text-xs font-medium text-amber-600">Refund credit ${(b.refundCreditCents / 100).toFixed(2)} owed</span>
+                        <span className="text-xs font-medium text-amber-600">Refund credit US${(b.refundCreditCents / 100).toFixed(2)} owed</span>
                       ) : null}
                       <BoostStatusBadge status={b.status} />
                     </div>
@@ -2300,10 +3178,10 @@ function BillingSection() {
         )}
       </div>
 
-      <div className="rounded-2xl border border-border/60 bg-muted/30 p-4 text-xs text-muted-foreground space-y-1">
-        <p className="font-medium text-foreground text-sm">Payment provider</p>
-        <p>All payments are processed by <strong>Flutterwave</strong>. QuillHive does not store your card details.</p>
-        <p>For disputes or refunds, contact <a href="mailto:support@quillhive.app" className="underline hover:text-primary">support@quillhive.app</a>.</p>
+      <div className="rounded-xl border border-border/60 bg-muted/30 p-4 text-xs text-muted-foreground space-y-1">
+        <p className="font-medium text-foreground text-sm">Payments and support</p>
+        <p>Boost prices are in US dollars (USD). Card payments are handled by the provider named on each row above; QuillHive does not store your card details.</p>
+        <p>For disputes or refunds, use the in-app <a href="/support" className="underline hover:text-primary">Support</a> page so your account and payment history are attached to the request.</p>
       </div>
     </div>
   );
@@ -2406,7 +3284,7 @@ function ApiKeysSection() {
       <Separator />
 
       {revealedKey && (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4 space-y-3" data-testid="reveal-api-key">
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 space-y-3" data-testid="reveal-api-key">
           <p className="text-sm font-medium text-amber-700 dark:text-amber-300">
             {t('settings.copyThisKeyNow')}
           </p>
@@ -2418,7 +3296,7 @@ function ApiKeysSection() {
         </div>
       )}
 
-      <div className="rounded-2xl border border-border/60 bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border/60 bg-card p-4 space-y-3">
         <Label htmlFor="new-key-name">{t('settings.newKey')}</Label>
         <div className="flex gap-2">
           <Input

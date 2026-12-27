@@ -164,7 +164,8 @@ export const register = async (req: Request, res: Response) => {
   const existing = await db.select().from(usersTable).where(eq(usersTable.email, normalizedEmail));
   if (existing.length > 0) return res.status(400).json({ error: "Email already registered" });
 
-  const existingUsername = await (db as any).select().from(usersTable).where(eq(usersTable.username, username));
+  const existingUsername = await db.select({ id: usersTable.id }).from(usersTable)
+    .where(sql`lower(${usersTable.username}) = lower(${username})`);
   if (existingUsername.length > 0) return res.status(400).json({ error: "Username already taken" });
 
   const passwordHash = hashPassword(password);
@@ -1196,7 +1197,7 @@ export const updateMyProfile = async (req: Request, res: Response) => {
     const [existing] = await db
       .select({ id: usersTable.id })
       .from(usersTable)
-      .where(eq(usersTable.username, username));
+      .where(sql`lower(${usersTable.username}) = lower(${username})`);
     if (existing && existing.id !== viewerId) {
       return res.status(409).json({ error: "Username already taken" });
     }
@@ -1231,7 +1232,14 @@ export const updateMyProfile = async (req: Request, res: Response) => {
 
   await db.update(usersTable).set(updates).where(eq(usersTable.id, viewerId));
   await invalidateUserCache(viewerId);
-  if (updates.profileVisibility !== undefined) await deleteCachePattern("feed:*");
+  // Feed/trending payloads embed the author card (name, avatar, trust
+  // badge, visibility flags); refresh both cache backends when any of
+  // those inputs change, not only profileVisibility.
+  if (["profileVisibility", "showEmail", "showWebsite", "showLocation", "username", "displayName", "avatarUrl", "bio", "headline"]
+    .some((field) => updates[field] !== undefined)) {
+    await deleteCachePattern("feed:*");
+    await deleteCachePattern("trending:*");
+  }
   const reportedUsername = typeof req.body.username === "string" ? req.body.username.trim() : currentUser.username;
   emitEvent({
     type: "USER_EVENT",
@@ -1282,6 +1290,11 @@ export const updateWorkHistory = async (req: Request, res: Response) => {
   for (const field of ["title", "organization", "startYear", "endYear", "description"]) {
     if (req.body[field] !== undefined) updates[field] = req.body[field];
   }
+  const mergedStart = typeof updates.startYear === "number" ? updates.startYear : entry.startYear;
+  const mergedEnd = updates.endYear !== undefined ? updates.endYear as number | null : entry.endYear;
+  if (mergedEnd !== null && mergedEnd < mergedStart) {
+    return res.status(400).json({ error: "End year cannot be before start year" });
+  }
   const [updated] = await db.update(workHistoryTable).set(updates).where(eq(workHistoryTable.id, id)).returning();
   return res.json(updated);
 };
@@ -1329,6 +1342,11 @@ export const updateEducation = async (req: Request, res: Response) => {
   const updates: Record<string, unknown> = {};
   for (const field of ["school", "degree", "field", "startYear", "endYear", "description"]) {
     if (req.body[field] !== undefined) updates[field] = req.body[field];
+  }
+  const mergedStart = typeof updates.startYear === "number" ? updates.startYear : entry.startYear;
+  const mergedEnd = updates.endYear !== undefined ? updates.endYear as number | null : entry.endYear;
+  if (mergedEnd !== null && mergedEnd < mergedStart) {
+    return res.status(400).json({ error: "End year cannot be before start year" });
   }
   const [updated] = await db.update(educationHistoryTable).set(updates).where(eq(educationHistoryTable.id, id)).returning();
   return res.json(updated);
@@ -1380,7 +1398,7 @@ export const completeOnboarding = async (req: Request, res: Response) => {
     const [existing] = await db
       .select({ id: usersTable.id })
       .from(usersTable)
-      .where(eq(usersTable.username, username));
+      .where(sql`lower(${usersTable.username}) = lower(${username})`);
     if (existing && existing.id !== viewerId) {
       return res.status(409).json({ error: "Username already taken" });
     }

@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { randomBytes } from "crypto";
 import { z } from "zod";
 import { db } from "@workspace/db";
-import { passkeysTable, usersTable } from "@workspace/db/schema";
+import { oauthAccountsTable, passkeysTable, usersTable } from "@workspace/db/schema";
 import { eq, and, desc } from "drizzle-orm";
 import { getViewerId } from "../../lib/auth-types";
 import { getUserAccountBanStatus, temporaryRestrictionResponse } from "../../lib/accountRestriction";
@@ -16,6 +16,7 @@ import {
   WebAuthnError,
 } from "./webauthn";
 import { twoFactorChallengeBody, twoFactorRequired } from "../twofa/loginChallenge";
+import { verifyReauth } from "../profiles/reauth";
 
 // Passkey registration/authentication with real WebAuthn verification
 // (see ./webauthn.ts). The previous implementation issued full auth
@@ -303,6 +304,29 @@ passkeyRouter.delete("/:id", async (req, res: Response) => {
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
   const id = Number(req.params.id);
   if (!Number.isFinite(id)) return res.status(400).json({ error: "Invalid id" });
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+  if (!user) return res.status(404).json({ error: "User not found" });
+  const reauth = verifyReauth(user, req.body ?? {});
+  if (!reauth.ok) return res.status(403).json({ error: reauth.error, code: reauth.code });
+  const [passkey] = await db.select({ id: passkeysTable.id }).from(passkeysTable)
+    .where(and(eq(passkeysTable.id, id), eq(passkeysTable.userId, userId)));
+  if (!passkey) return res.status(404).json({ error: "Passkey not found" });
+  const [oauth, passkeys] = await Promise.all([
+    db.select({ id: oauthAccountsTable.id }).from(oauthAccountsTable).where(eq(oauthAccountsTable.userId, userId)),
+    db.select({ id: passkeysTable.id }).from(passkeysTable).where(eq(passkeysTable.userId, userId)),
+  ]);
+  const loginMethods = (user.hasPassword ? 1 : 0) + oauth.length + passkeys.length;
+  if (loginMethods <= 1) {
+    return res.status(409).json({
+      error: "last_login_method",
+      message: "This passkey is your only way to sign in. Set a password or connect another account before removing it.",
+    });
+  }
   await db.delete(passkeysTable).where(and(eq(passkeysTable.id, id), eq(passkeysTable.userId, userId)));
+  if (reauth.remainingRecoveryCodeHashes) {
+    await db.update(usersTable)
+      .set({ twoFactorRecoveryCodeHashes: reauth.remainingRecoveryCodeHashes })
+      .where(eq(usersTable.id, userId));
+  }
   return res.json({ ok: true });
 });

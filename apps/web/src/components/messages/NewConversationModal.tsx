@@ -111,7 +111,7 @@ export default function NewConversationModal({ open, onClose, onConversationStar
     <Dialog open={open} onOpenChange={v => { if (!v && !isStarting) onClose(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="font-serif text-lg">New Conversation</DialogTitle>
+          <DialogTitle className="text-lg">New Conversation</DialogTitle>
         </DialogHeader>
 
         <div className="relative mt-1">

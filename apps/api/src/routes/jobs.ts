@@ -472,7 +472,7 @@ router.delete("/:id", async (req, res) => {
   await Promise.all([...new Set(affected.map(a => a.applicantId))].map(applicantId => notify({
     userId: applicantId,
     actorId: viewerId,
-    type: "system",
+    type: "application_update",
     title: "Opportunity removed",
     message: `The opportunity "${job.title.slice(0, 100)}" you applied to was deleted by its poster.`,
     url: "/workspace?tab=applications",
@@ -599,13 +599,13 @@ router.post("/:id/apply", preventSpam("opportunity-apply", { max: 20, windowMs: 
       // (e.g. a request is already awaiting acceptance) instead of
       // pretending both succeeded.
       if (error?.message === "RequestPending" || error?.message === "Forbidden") {
-        await notify({ userId: job.authorId, actorId: viewerId, type: "system", title: "New opportunity application", message: `Someone applied to "${job.title.slice(0, 100)}".`, url: `/workspace?tab=applications&jobId=${id}` });
+        await notify({ userId: job.authorId, actorId: viewerId, type: "application_update", title: "New opportunity application", message: `Someone applied to "${job.title.slice(0, 100)}".`, url: `/workspace?tab=applications&jobId=${id}` });
         return res.status(201).json({ application: result, conversationId, messageSent: false, messageError: "Your application was sent, but the message is awaiting acceptance." });
       }
       throw error;
     }
   }
-  await notify({ userId: job.authorId, actorId: viewerId, type: "system", title: "New opportunity application", message: `Someone applied to "${job.title.slice(0, 100)}".`, url: `/workspace?tab=applications&jobId=${id}` });
+  await notify({ userId: job.authorId, actorId: viewerId, type: "application_update", title: "New opportunity application", message: `Someone applied to "${job.title.slice(0, 100)}".`, url: `/workspace?tab=applications&jobId=${id}` });
   return res.status(201).json({ application: result, conversationId });
 });
 
@@ -785,7 +785,7 @@ router.patch("/applications/:applicationId", async (req, res) => {
     await notify({
       userId: recipientId,
       actorId: viewerId,
-      type: "system",
+      type: "application_update",
       title: "Application update",
       message: `Your application was ${application.status}.`,
       url: "/workspace?tab=applications",
@@ -797,7 +797,7 @@ router.patch("/applications/:applicationId", async (req, res) => {
       await notify({
         userId: jobRow.authorId,
         actorId: viewerId,
-        type: "system",
+        type: "application_update",
         title: "Application withdrawn",
         message: `An applicant withdrew from "${jobRow.title.slice(0, 80)}".`,
         url: `/workspace?tab=applications&jobId=${application.jobId}`,
@@ -876,7 +876,7 @@ router.post("/applications/:applicationId/completion", async (req, res) => {
       await notify({
         userId: otherId,
         actorId: viewerId,
-        type: "system",
+        type: "workspace_update",
         title: result.kind === "completed" ? "Work completed" : "Completion requested",
         message: result.kind === "completed"
           ? "The opportunity work was marked complete."

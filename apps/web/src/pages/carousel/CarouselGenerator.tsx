@@ -132,10 +132,10 @@ export default function CarouselGenerator() {
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-6xl px-4 pt-5">
+      <div className="mx-auto max-w-6xl pt-5">
         <BackButton fallback="/admin" />
       </div>
-      <div className="max-w-6xl mx-auto px-4 py-6 space-y-8">
+      <div className="max-w-6xl mx-auto py-6 space-y-8">
         {/* Header */}
         <div className="flex items-start gap-4">
           <div className="p-3 rounded-2xl bg-gradient-to-br from-violet-500/20 to-fuchsia-500/20 border border-violet-500/30">

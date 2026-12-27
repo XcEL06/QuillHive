@@ -15,7 +15,7 @@ import { rssRouter } from "./features/distribution/rss.routes";
 import { activityPubRouter } from "./features/distribution/activitypub.routes";
 import { db } from "@workspace/db";
 import { postsTable, usersTable } from "@workspace/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 import { emitEvent, recordRequest } from "./lib/events";
 import { recordError, recordRequestForAnomaly } from "./lib/alertEngine";
 import { getApiErrorMessage } from "./lib/api-errors";
@@ -200,10 +200,12 @@ function injectOgMeta(html: string, meta: {
   description: string;
   image: string;
   url: string;
+  /** Owner opted out of search indexing (showInSearch=false). */
+  noindex?: boolean;
 }): string {
   const fallbackImage = `${getAppUrl()}/opengraph.jpg`;
   const img = safeHttpUrl(meta.image, fallbackImage);
-  const inject = `
+  const inject = `${meta.noindex ? '\n    <meta name="robots" content="noindex, nofollow" />' : ""}
     <meta property="og:title" content="${escapeHtmlAttr(meta.title)}" />
     <meta property="og:description" content="${escapeHtmlAttr(meta.description)}" />
     <meta property="og:image" content="${escapeHtmlAttr(img)}" />
@@ -259,6 +261,7 @@ app.get("/profile/:username", async (req, res, next) => {
         displayName: usersTable.displayName,
         bio: usersTable.bio,
         avatarUrl: usersTable.avatarUrl,
+        showInSearch: usersTable.showInSearch,
       })
       .from(usersTable)
       .where(and(
@@ -266,6 +269,7 @@ app.get("/profile/:username", async (req, res, next) => {
         eq(usersTable.profileVisibility, "public"),
         eq(usersTable.isBanned, false),
         eq(usersTable.isDeleted, false),
+        isNull(usersTable.deactivatedAt),
       ));
     if (!user) return next();
     const origin = getAppUrl();
@@ -275,6 +279,7 @@ app.get("/profile/:username", async (req, res, next) => {
       description: (user.bio || `Discover ${user.displayName || req.params.username}'s work on QuillHive - where everyone grows, gets discovered, and finds real opportunities.`).slice(0, 160),
       image: user.avatarUrl || "",
       url: `${origin}/profile/${encodeURIComponent(req.params.username)}`,
+      noindex: user.showInSearch === false,
     }));
   } catch {
     next();
@@ -303,6 +308,10 @@ app.get("/library/:slug", async (req, res, next) => {
         authorName: usersTable.displayName,
         authorUsername: usersTable.username,
         authorAvatarUrl: usersTable.avatarUrl,
+        authorProfileVisibility: usersTable.profileVisibility,
+        authorShowInSearch: usersTable.showInSearch,
+        authorIsDeleted: usersTable.isDeleted,
+        authorIsBanned: usersTable.isBanned,
       })
       .from(libTable)
       .innerJoin(usersTable, _eq(usersTable.id, libTable.authorId))
@@ -319,6 +328,8 @@ app.get("/library/:slug", async (req, res, next) => {
     const pageUrl = `${origin}/library/${encodeURIComponent(entry.slug)}`;
     const imageUrl = safeHttpUrl(entry.thumbnailUrl, `${origin}/opengraph.jpg`);
     const tags = Array.isArray(entry.tags) ? (entry.tags as string[]).join(", ") : "";
+    const authorIsPublic = entry.authorProfileVisibility === "public" && !entry.authorIsDeleted && !entry.authorIsBanned;
+    const authorName = authorIsPublic ? entry.authorName : "QuillHive member";
     const schemaOrg = jsonForScript({
       "@context": "https://schema.org",
       "@type": entry.schemaType ?? "Article",
@@ -331,9 +342,11 @@ app.get("/library/:slug", async (req, res, next) => {
       keywords: tags,
       author: {
         "@type": "Person",
-        name: entry.authorName,
-        url: `${origin}/u/${entry.authorUsername}`,
-        image: safeHttpUrl(entry.authorAvatarUrl) || undefined,
+        name: authorName,
+        ...(authorIsPublic ? {
+          url: `${origin}/u/${entry.authorUsername}`,
+          image: safeHttpUrl(entry.authorAvatarUrl) || undefined,
+        } : {}),
       },
       publisher: {
         "@type": "Organization",
@@ -346,8 +359,8 @@ app.get("/library/:slug", async (req, res, next) => {
     <title>${escapeHtmlText(entry.title)} - QuillHive Library</title>
     <meta name="description" content="${escapeHtmlAttr(entry.summary)}" />
     <meta name="keywords" content="${escapeHtmlAttr(tags)}" />
-    <meta name="author" content="${escapeHtmlAttr(entry.authorName ?? "")}" />
-    <meta name="robots" content="index, follow" />
+    <meta name="author" content="${escapeHtmlAttr(authorName ?? "")}" />
+    <meta name="robots" content="${authorIsPublic && entry.authorShowInSearch === false ? "noindex, nofollow" : "index, follow"}" />
     <link rel="canonical" href="${escapeHtmlAttr(pageUrl)}" />
     <meta property="og:title" content="${escapeHtmlAttr(entry.title)}" />
     <meta property="og:description" content="${escapeHtmlAttr(entry.summary)}" />
@@ -381,7 +394,11 @@ app.get("/u/:username", async (req, res, next) => {
         headline: usersTable.headline,
         avatarUrl: usersTable.avatarUrl,
         location: usersTable.location,
+        country: usersTable.country,
         website: usersTable.website,
+        showWebsite: usersTable.showWebsite,
+        showLocation: usersTable.showLocation,
+        showInSearch: usersTable.showInSearch,
       })
       .from(usersTable)
       .where(and(
@@ -389,6 +406,7 @@ app.get("/u/:username", async (req, res, next) => {
         eq(usersTable.profileVisibility, "public"),
         eq(usersTable.isBanned, false),
         eq(usersTable.isDeleted, false),
+        isNull(usersTable.deactivatedAt),
       ))
       .limit(1);
     if (!user) return next();
@@ -407,14 +425,16 @@ app.get("/u/:username", async (req, res, next) => {
       url: profileUrl,
       image,
       description,
-      ...(safeHttpUrl(user.website) ? { sameAs: [safeHttpUrl(user.website)] } : {}),
-      ...(user.location ? { homeLocation: { "@type": "Place", name: user.location } } : {}),
+      ...(user.showWebsite && safeHttpUrl(user.website) ? { sameAs: [safeHttpUrl(user.website)] } : {}),
+      ...(user.showLocation && (user.location || user.country)
+        ? { homeLocation: { "@type": "Place", name: [user.location, user.country].filter(Boolean).join(", ") } }
+        : {}),
       worksFor: { "@type": "Organization", name: "QuillHive", url: origin },
     });
     const inject = `
     <title>${escapeHtmlText(user.displayName ?? "")} (@${escapeHtmlText(user.username)}) - QuillHive</title>
     <meta name="description" content="${escapeHtmlAttr(description)}" />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="${user.showInSearch === false ? "noindex, nofollow" : "index, follow"}" />
     <link rel="canonical" href="${escapeHtmlAttr(profileUrl)}" />
     <meta property="og:title" content="${escapeHtmlAttr(`${user.displayName ?? ""} on QuillHive`)}" />
     <meta property="og:description" content="${escapeHtmlAttr(description)}" />

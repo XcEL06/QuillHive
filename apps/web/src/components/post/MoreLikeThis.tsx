@@ -34,7 +34,7 @@ export function MoreLikeThis({ postId }: { postId: number }) {
 
   return (
     <section className="my-12 border-t border-border pt-8">
-      <h3 className="flex items-center gap-2 font-serif text-lg font-semibold text-foreground mb-5">
+      <h3 className="flex items-center gap-2 text-lg font-semibold text-foreground mb-5">
         <Sparkles className="w-4 h-4 text-primary" /> More like this
       </h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -50,7 +50,7 @@ export function MoreLikeThis({ postId }: { postId: number }) {
                 <img src={post.imageUrl} alt={post.title || "Post image"} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
               </div>
             )}
-            <h4 className="font-serif font-medium text-foreground line-clamp-2 mb-1.5">
+            <h4 className="font-medium text-foreground line-clamp-2 mb-1.5">
               {post.title ?? 'Untitled'}
             </h4>
             {post.excerpt && (

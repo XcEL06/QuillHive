@@ -220,7 +220,7 @@ export default function ChainView() {
   if (isLoading) {
     return (
       <AppLayout>
-        <div className="max-w-2xl mx-auto px-4 py-6 space-y-4">
+        <div className="max-w-2xl mx-auto py-6 space-y-4">
           <Skeleton className="h-8 w-2/3" />
           <Skeleton className="h-5 w-1/2" />
           <Skeleton className="h-48 w-full rounded-2xl" />
@@ -233,7 +233,7 @@ export default function ChainView() {
   if (!chain) {
     return (
       <AppLayout>
-        <div className="max-w-2xl mx-auto px-4 py-16 text-center text-muted-foreground">
+        <div className="max-w-2xl mx-auto py-16 text-center text-muted-foreground">
           Chain not found.
         </div>
       </AppLayout>
@@ -247,7 +247,7 @@ export default function ChainView() {
 
   return (
     <AppLayout>
-      <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
+      <div className="max-w-2xl mx-auto py-6 space-y-6">
         {/* Back */}
         <Button asChild variant="ghost" size="sm" className="rounded-xl gap-1.5 -ms-2 text-xs"><Link href="/chains">
             <ArrowLeft className="w-3 h-3" /> All Chains
@@ -261,7 +261,7 @@ export default function ChainView() {
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl font-serif font-bold text-foreground">{chain.title}</h1>
+                <h1 className="text-xl font-bold text-foreground">{chain.title}</h1>
                 {chain.isComplete && (
                   <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border-0 text-xs gap-1">
                     <CheckCircle2 className="w-3 h-3" /> Complete

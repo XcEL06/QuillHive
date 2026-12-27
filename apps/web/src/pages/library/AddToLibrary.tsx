@@ -243,7 +243,7 @@ export default function AddToLibrary() {
 
   return (
     <AppLayout>
-      <div className="max-w-2xl mx-auto px-4 py-8">
+      <div className="max-w-2xl mx-auto py-8">
         <BackButton fallback="/library" />
         {sourceLoading && <p className="mb-4 text-sm text-muted-foreground">Loading your post…</p>}
         {sourceError && <p role="alert" className="mb-4 text-sm text-destructive">{sourceError}</p>}
@@ -255,7 +255,7 @@ export default function AddToLibrary() {
             <BookOpen className="w-5 h-5 text-primary" />
           </div>
           <div>
-            <h1 className="text-2xl font-serif font-bold">Add to Library</h1>
+            <h1 className="text-2xl font-bold">Add to Library</h1>
             <p className="text-muted-foreground text-sm">
               Your contribution will be publicly indexed and credited to you.
             </p>

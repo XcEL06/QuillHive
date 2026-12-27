@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { requireAdmin } from "../../middleware/admin";
+import { requirePermission, requireSuperAdmin } from "../../middleware/admin";
 import {
   getRecentEvents,
   getEventCounters,
@@ -22,7 +22,10 @@ async function audit(req: Request, action: string) {
 }
 
 export const monitoringRouter: IRouter = Router();
-monitoringRouter.use(requireAdmin);
+// Reads follow the permission matrix (view_security_alerts: admin and
+// super admin, never moderators). Actions that clear evidence or send
+// mail are super-admin only.
+monitoringRouter.use(requirePermission("view_security_alerts"));
 
 monitoringRouter.get("/events", (req: Request, res: Response) => {
   const limit = parseLimit(req.query["limit"], { defaultLimit: 100, maxLimit: 500 });
@@ -57,13 +60,13 @@ monitoringRouter.get("/health", (_req: Request, res: Response) => {
   });
 });
 
-monitoringRouter.post("/clear", async (req: Request, res: Response) => {
+monitoringRouter.post("/clear", requireSuperAdmin, async (req: Request, res: Response) => {
   clearEventBuffer();
   await audit(req, "monitoring_events_cleared");
   res.json({ ok: true });
 });
 
-monitoringRouter.post("/test-email", async (req: Request, res: Response) => {
+monitoringRouter.post("/test-email", requireSuperAdmin, async (req: Request, res: Response) => {
   if (!isEmailConfigured()) {
     res.status(400).json({ ok: false, error: "SMTP_HOST / SMTP_USER / SMTP_PASS not configured" });
     return;
@@ -77,7 +80,7 @@ monitoringRouter.post("/test-email", async (req: Request, res: Response) => {
   return res.json({ ok });
 });
 
-monitoringRouter.post("/digest/send", async (req: Request, res: Response) => {
+monitoringRouter.post("/digest/send", requireSuperAdmin, async (req: Request, res: Response) => {
   await sendDailyDigest();
   await audit(req, "monitoring_digest_sent");
   res.json({ ok: true });

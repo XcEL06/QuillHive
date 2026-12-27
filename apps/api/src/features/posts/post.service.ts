@@ -848,14 +848,15 @@ export async function toggleLike(postId: number, userId: number, requestedReacti
       const crossedThreshold = TRENDING_THRESHOLDS.find(t => recentCount === t);
 
       if (crossedThreshold) {
-        // Only fire once per threshold - check for existing trending_notif on this post in the last 24h
+        // Only fire once per threshold - check for an existing trending
+        // notification (incl. legacy "trending_notif" rows) in 24h
         const existingTrending = await db
           .select({ id: notificationsTable.id })
           .from(notificationsTable)
           .where(
             and(
               eq(notificationsTable.userId, post.authorId),
-              eq(notificationsTable.type, "trending_notif"),
+              sql`${notificationsTable.type} IN ('trending', 'trending_notif')`,
               eq(notificationsTable.postId, postId),
               gte(notificationsTable.createdAt, window24h),
               sql`${notificationsTable.message} like ${`%${crossedThreshold} likes%`}`
@@ -866,7 +867,7 @@ export async function toggleLike(postId: number, userId: number, requestedReacti
         if (existingTrending.length === 0) {
           await notify({
             userId: post.authorId,
-            type: "trending_notif",
+            type: "trending",
             postId,
             url: `/post/${postId}`,
             message: `🔥 Your post is trending - ${crossedThreshold} likes in the last 24 hours!`,

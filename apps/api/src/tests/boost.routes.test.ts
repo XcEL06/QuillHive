@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   flwVerify: null as unknown,
   stripeEvent: null as unknown,
   stripeSession: null as unknown,
+  boostEnabled: true,
 }));
 
 vi.mock("@workspace/db", () => {
@@ -72,6 +73,7 @@ vi.mock("@workspace/db/schema", () => {
       "isArchived", "distributionLimited", "moderationHiddenAt",
       "scheduledAt", "expiresAt", "groupId", "visibility",
     ]),
+    adminLogsTable: table(["id", "adminId", "action", "targetType", "targetId", "details"]),
     usersTable: table([
       "id", "email", "displayName", "username", "profileVisibility",
       "showPostsToEveryone", "isBanned", "isDeleted",
@@ -94,10 +96,22 @@ vi.mock("../middleware/admin", () => ({
     (req as express.Request & { currentUser: unknown }).currentUser = { id: 7, role: "user" };
     next();
   },
-  requireAdmin: (req: express.Request, _res: express.Response, next: express.NextFunction) => {
+  requirePermission: (_permission: string) => (req: express.Request, _res: express.Response, next: express.NextFunction) => {
     (req as express.Request & { currentUser: unknown }).currentUser = { id: 1, role: "super_admin" };
     next();
   },
+}));
+
+vi.mock("../middleware/featureFlag", () => ({
+  requireFeatureFlag: (key: string) => (_req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (key === "boost_enabled" && !state.boostEnabled) {
+      return res.status(403).json({ error: "feature_disabled", feature: key });
+    }
+    next();
+  },
+}));
+vi.mock("../lib/featureFlags", () => ({
+  isFeatureEnabled: async (key: string) => key !== "boost_enabled" || state.boostEnabled,
 }));
 
 vi.mock("../features/boost/flutterwave.service", () => ({
@@ -154,6 +168,7 @@ describe("boost payment chain (mocked gateways)", () => {
     state.selectQueue = [];
     state.updates = [];
     state.inserts = [];
+    state.boostEnabled = true;
     state.flwVerify = {
       status: "successful", amount: 5, currency: "USD",
       txRef: "qh-boost-test", transactionId: 123, flwRef: "FLW-REF-1", meta: {},
@@ -384,5 +399,49 @@ describe("boost payment chain (mocked gateways)", () => {
     const cancelled = await res.json() as { refundCreditCents: number };
     expect(cancelled.refundCreditCents).toBeGreaterThan(0);
     expect(cancelled.refundCreditCents).toBeLessThan(500);
+  });
+
+  it("boost_enabled OFF blocks new checkouts, ON lets them through", async () => {
+    state.boostEnabled = false;
+    for (const path of ["/api/boost/init-payment", "/api/boost/stripe/init-payment"]) {
+      const res = await fetch(`${origin}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ postId: 42, plan: "starter" }),
+      });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: "feature_disabled", feature: "boost_enabled" });
+    }
+    expect(state.inserts).toHaveLength(0);
+    const methods = await (await fetch(`${origin}/api/boost/payment-methods`)).json() as { boostEnabled: boolean };
+    expect(methods.boostEnabled).toBe(false);
+
+    state.boostEnabled = true;
+    state.selectQueue = [[{ ...eligiblePost, isPublished: false }]];
+    const res = await fetch(`${origin}/api/boost/init-payment`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ postId: 42, plan: "starter" }),
+    });
+    // Past the flag gate: fails on eligibility, not feature_disabled.
+    expect(res.status).toBe(409);
+  });
+
+  it("admin marks an owed boost refund paid, audited; settled credit is 409", async () => {
+    const owed = pendingBoost({ status: "rejected", paidAmountCents: 500, refundCreditCents: 320, refundStatus: "credit_owed" });
+    state.selectQueue = [[owed]];
+    let res = await fetch(`${origin}/api/boost/9/refund`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: "{}",
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, refundCreditCents: 320, refundStatus: "refunded" });
+    expect(state.updates[0]).toMatchObject({ refundStatus: "refunded" });
+    expect(state.inserts).toContainEqual(expect.objectContaining({ action: "boost_refund_paid", targetType: "boost_request", targetId: 9 }));
+
+    state.selectQueue = [[{ ...owed, refundStatus: "refunded" }]];
+    res = await fetch(`${origin}/api/boost/9/refund`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: "{}",
+    });
+    expect(res.status).toBe(409);
   });
 });

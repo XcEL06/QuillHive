@@ -9,7 +9,16 @@ export const usersTable = pgTable("users", {
   username: text("username").notNull().unique(),
   lastUsernameChangeAt: timestamp("last_username_change_at"),
   email: text("email").notNull().unique(),
+  // Pending email change: the new address only becomes `email` after the
+  // verification link sent to it is consumed (token stored hashed).
+  pendingEmail: text("pending_email"),
+  pendingEmailTokenHash: text("pending_email_token_hash"),
+  pendingEmailExpiresAt: timestamp("pending_email_expires_at"),
   passwordHash: text("password_hash").notNull(),
+  // False for OAuth-created accounts that never chose a password (their
+  // passwordHash is random filler). Gates set-password vs change-password
+  // and the last-login-method protection on unlinking OAuth/passkeys.
+  hasPassword: boolean("has_password").notNull().default(true),
   authVersion: integer("auth_version").notNull().default(0),
   displayName: text("display_name").notNull(),
   dateOfBirth: date("date_of_birth", { mode: "string" }),
@@ -73,6 +82,21 @@ export const usersTable = pgTable("users", {
   notificationPrefs: jsonb("notification_prefs").$type<Record<string, { inApp: boolean; push: boolean; email: boolean }>>(),
   twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
   twoFactorSecret: text("two_factor_secret"),
+  // SHA-256 hashes of single-use 2FA recovery codes; plaintext is shown
+  // once at generation and never stored.
+  twoFactorRecoveryCodeHashes: jsonb("two_factor_recovery_code_hashes").$type<string[]>(),
+  // Quiet hours: push/email delivery is held during this local window
+  // (in-app notifications still land). Times are "HH:MM" in the timezone.
+  quietHoursEnabled: boolean("quiet_hours_enabled").notNull().default(false),
+  quietHoursStart: text("quiet_hours_start").notNull().default("22:00"),
+  quietHoursEnd: text("quiet_hours_end").notNull().default("07:00"),
+  quietHoursTimezone: text("quiet_hours_timezone"),
+  // Deactivation hides the account until the owner signs back in;
+  // deletionScheduledAt is the end of the deletion grace period, after
+  // which the account data is permanently deleted. Signing in before
+  // then cancels both.
+  deactivatedAt: timestamp("deactivated_at"),
+  deletionScheduledAt: timestamp("deletion_scheduled_at"),
   passwordResetTokenHash: text("password_reset_token_hash"),
   passwordResetExpires: timestamp("password_reset_expires"),
   referralSource: text("referral_source"),

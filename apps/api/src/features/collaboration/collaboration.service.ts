@@ -253,7 +253,7 @@ export async function updateRoom(userId: number, roomId: number, input: { title?
     await notify({
       userId: otherUserId,
       actorId: userId,
-      type: "collaboration_accepted",
+      type: "workspace_update",
       title: "Workspace update",
       message: input.status === "completed"
         ? `marked the workspace "${room.title}" complete`

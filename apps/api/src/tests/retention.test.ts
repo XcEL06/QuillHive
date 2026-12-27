@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@workspace/db", () => ({ db: { execute: vi.fn() } }));
 vi.mock("../middleware/admin", () => ({
-  requireAdmin: (_req: unknown, _res: unknown, next: () => void) => next(),
+  requirePermission: (_permission: string) => (_req: unknown, _res: unknown, next: () => void) => next(),
 }));
 
 import { retentionBucket, shapeRetention } from "../features/admin/retention.routes";

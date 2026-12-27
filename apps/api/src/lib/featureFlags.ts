@@ -25,6 +25,7 @@ export const FEATURE_FLAG_KEYS = [
   "identity_verification_enabled",
   "phone_verification_enabled",
   "ads_enabled",
+  "boost_enabled",
   "profile_cv_enabled",
   "profile_cv_premium_only",
 ] as const;
@@ -68,6 +69,9 @@ export const DEFAULT_FEATURE_FLAGS: Record<FeatureFlagKey, boolean> = {
   identity_verification_enabled: false,
   phone_verification_enabled: false,
   ads_enabled: false,
+  // Boost is platform revenue and was live before this flag existed:
+  // default ON so adding the switch does not silently stop paid boosts.
+  boost_enabled: true,
   profile_cv_enabled: false,
   profile_cv_premium_only: false,
 };
@@ -182,6 +186,7 @@ export const SUPER_ADMIN_ONLY_FEATURE_FLAGS: ReadonlySet<string> = new Set([
   "identity_verification_enabled",
   "phone_verification_enabled",
   "ads_enabled",
+  "boost_enabled",
   "profile_cv_enabled",
   "profile_cv_premium_only",
 ]);

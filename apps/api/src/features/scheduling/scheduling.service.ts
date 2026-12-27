@@ -1220,6 +1220,10 @@ export function startScheduling(): void {
     void runIfDue("sendGroupDigests", 7 * DAY, sendGroupDigests);
     void runIfDue("runScheduledModerationRules", DAY, runScheduledModerationRules);
     void runIfDue("cleanupExpiredAuthArtifacts", DAY, () => cleanupExpiredAuthArtifacts());
+    void runIfDue("purgeDueAccountDeletions", HOUR, async () => {
+      const { purgeDueAccountDeletions } = await import("../profiles/accountDeletion.service");
+      await purgeDueAccountDeletions();
+    });
     void runIfDue("sendProfileViewNotifications", 7 * DAY, sendProfileViewNotifications);
     void runIfDue("sendBirthdayNotifications", HOUR, () => sendBirthdayNotifications());
   }, 60_000);

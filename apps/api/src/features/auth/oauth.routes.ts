@@ -2,13 +2,15 @@ import { Router, type Request, type Response } from "express";
 import { randomBytes, createHash, timingSafeEqual } from "crypto";
 import { z } from "zod";
 import { db } from "@workspace/db";
-import { oauthAccountsTable, usersTable } from "@workspace/db/schema";
+import { oauthAccountsTable, passkeysTable, usersTable } from "@workspace/db/schema";
 import { and, eq } from "drizzle-orm";
 import { createAuthTokens } from "../../lib/auth";
 import { logger } from "../../lib/logger";
 import { isFeatureEnabled } from "../../lib/featureFlags";
 import { getUserAccountBanStatus } from "../../lib/accountRestriction";
 import { rateLimit } from "../../middleware/rateLimit";
+import { requireAuth } from "../../middleware/admin";
+import { verifyReauth } from "../profiles/reauth";
 import { validateBody } from "../../middleware/validate";
 import { twoFactorChallengeBody, twoFactorRequired } from "../twofa/loginChallenge";
 
@@ -100,6 +102,139 @@ function cookieOptions() {
     path: "/api/auth/oauth",
   };
 }
+
+// ─── Connected accounts (Settings) ─────────────────────────────────────────
+// Link intents bind an OAuth round-trip to the signed-in account that
+// started it (keyed by the state hash, 10-minute expiry, single-use),
+// so a provider identity with a different email can be linked safely
+// and a forged callback cannot attach it to someone else.
+const linkIntents = new Map<string, { userId: number; provider: Provider; expiresAt: number }>();
+
+function providerAuthUrl(req: Request, provider: Provider, state: string, codeChallenge: string): string {
+  const cfg = configFor(provider);
+  const params = new URLSearchParams({
+    client_id: cfg.clientId!,
+    redirect_uri: callbackUrl(req, provider),
+    response_type: "code",
+    scope: cfg.scope,
+    state,
+    code_challenge: codeChallenge,
+    code_challenge_method: "S256",
+  });
+  if (provider === "github") params.set("allow_signup", "true");
+  return `${cfg.authUrl}?${params.toString()}`;
+}
+
+async function loginMethodCount(userId: number, hasPassword: boolean): Promise<number> {
+  const [oauth, passkeys] = await Promise.all([
+    db.select({ id: oauthAccountsTable.id }).from(oauthAccountsTable).where(eq(oauthAccountsTable.userId, userId)),
+    db.select({ id: passkeysTable.id }).from(passkeysTable).where(eq(passkeysTable.userId, userId)),
+  ]);
+  return (hasPassword ? 1 : 0) + oauth.length + passkeys.length;
+}
+
+oauthRouter.get("/accounts", requireAuth, async (req: any, res: Response) => {
+  const userId = req.currentUser.id as number;
+  const [user] = await db.select({
+    hasPassword: usersTable.hasPassword,
+    email: usersTable.email,
+    emailVerified: usersTable.emailVerified,
+  }).from(usersTable).where(eq(usersTable.id, userId));
+  const accounts = await db.select({
+    id: oauthAccountsTable.id,
+    provider: oauthAccountsTable.provider,
+    email: oauthAccountsTable.email,
+    createdAt: oauthAccountsTable.createdAt,
+  }).from(oauthAccountsTable).where(eq(oauthAccountsTable.userId, userId));
+  const passkeys = await db.select({ id: passkeysTable.id })
+    .from(passkeysTable).where(eq(passkeysTable.userId, userId));
+  const providers = await Promise.all(KNOWN_PROVIDERS.map(async (provider) => {
+    const cfg = configFor(provider);
+    const account = accounts.find((row) => row.provider === provider) ?? null;
+    return {
+      provider,
+      enabled: await isFeatureEnabled(providerFlag(provider)),
+      configured: Boolean(cfg.clientId && cfg.clientSecret),
+      connected: Boolean(account),
+      email: account?.email ?? null,
+      connectedAt: account?.createdAt ?? null,
+    };
+  }));
+  return res.json({
+    providers,
+    hasPassword: user?.hasPassword ?? true,
+    email: user?.email ?? null,
+    emailVerified: user?.emailVerified ?? false,
+    passkeyCount: passkeys.length,
+    loginMethodCount: await loginMethodCount(userId, user?.hasPassword ?? true),
+  });
+});
+
+// Start linking: returns the provider URL for the browser to navigate
+// to (the start itself is an authenticated fetch, so re-authentication
+// can be checked before the round-trip begins).
+oauthRouter.post("/:provider/link-start", oauthLimit, requireAuth, async (req: any, res: Response) => {
+  const provider = req.params.provider as Provider;
+  if (!KNOWN_PROVIDERS.includes(provider)) return res.status(404).json({ error: "Unknown provider" });
+  if (!(await isFeatureEnabled(providerFlag(provider)))) {
+    return res.status(403).json({ error: "provider_disabled", message: "This sign-in provider is currently disabled." });
+  }
+  const cfg = configFor(provider);
+  if (!cfg.clientId || !cfg.clientSecret) {
+    return res.status(503).json({ error: "provider_not_configured", message: "This sign-in provider is not configured." });
+  }
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.currentUser.id));
+  const reauth = verifyReauth(user, req.body ?? {});
+  if (!reauth.ok) return res.status(403).json({ error: reauth.error, code: reauth.code });
+  if (reauth.remainingRecoveryCodeHashes) {
+    await db.update(usersTable)
+      .set({ twoFactorRecoveryCodeHashes: reauth.remainingRecoveryCodeHashes })
+      .where(eq(usersTable.id, user.id));
+  }
+  const state = randomBytes(32).toString("base64url");
+  const codeVerifier = randomBytes(32).toString("base64url");
+  const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
+  const now = Date.now();
+  for (const [hash, intent] of linkIntents) {
+    if (intent.expiresAt <= now) linkIntents.delete(hash);
+  }
+  linkIntents.set(createHash("sha256").update(state).digest("hex"), {
+    userId: req.currentUser.id,
+    provider,
+    expiresAt: now + 10 * 60_000,
+  });
+  res.cookie(`oauth_state_${provider}`, state, cookieOptions());
+  res.cookie(`oauth_pkce_${provider}`, codeVerifier, cookieOptions());
+  return res.json({ url: providerAuthUrl(req, provider, state, codeChallenge) });
+});
+
+oauthRouter.delete("/:provider", oauthLimit, requireAuth, async (req: any, res: Response) => {
+  const provider = req.params.provider as Provider;
+  if (!KNOWN_PROVIDERS.includes(provider)) return res.status(404).json({ error: "Unknown provider" });
+  const userId = req.currentUser.id as number;
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+  const reauth = verifyReauth(user, req.body ?? {});
+  if (!reauth.ok) return res.status(403).json({ error: reauth.error, code: reauth.code });
+  const [account] = await db.select().from(oauthAccountsTable)
+    .where(and(eq(oauthAccountsTable.userId, userId), eq(oauthAccountsTable.provider, provider)));
+  if (!account) return res.status(404).json({ error: "not_connected", message: "That account is not connected." });
+  // Never strand the account: unlinking the last login method would
+  // lock the owner out (magic-link sign-in is flag-gated off by
+  // default, so it does not count as a fallback here).
+  if (await loginMethodCount(userId, user.hasPassword) <= 1) {
+    return res.status(409).json({
+      error: "last_login_method",
+      message: "This is your only way to sign in. Set a password or add a passkey before unlinking it.",
+    });
+  }
+  await db.delete(oauthAccountsTable).where(eq(oauthAccountsTable.id, account.id));
+  if (reauth.remainingRecoveryCodeHashes) {
+    await db.update(usersTable)
+      .set({ twoFactorRecoveryCodeHashes: reauth.remainingRecoveryCodeHashes })
+      .where(eq(usersTable.id, userId));
+  }
+  return res.json({ ok: true, provider, connected: false });
+});
 
 oauthRouter.get("/:provider/start", oauthLimit, async (req, res: Response) => {
   const provider = req.params.provider as Provider;
@@ -289,6 +424,7 @@ async function resolveOAuthUser(
       username,
       email: identity.email,
       passwordHash: createHash("sha256").update(randomBytes(32)).digest("hex"),
+      hasPassword: false,
       displayName: identity.displayName,
       avatarUrl: identity.avatarUrl,
       emailVerified: true,
@@ -367,6 +503,38 @@ async function handleCallback(req: Request, res: Response, provider: string) {
       ? await fetchGithubIdentity(tokenData.access_token)
       : await fetchGoogleIdentity(tokenData.access_token);
     if (!identity) return redirectLoginError(res, "oauth_failed", providerKey);
+
+    const intentHash = createHash("sha256").update(state).digest("hex");
+    const intent = linkIntents.get(intentHash);
+    if (intent) {
+      linkIntents.delete(intentHash);
+      const settingsUrl = new URL("/settings", frontendUrl());
+      settingsUrl.hash = "connectedApps";
+      if (intent.provider !== providerKey || intent.expiresAt <= Date.now()) {
+        settingsUrl.searchParams.set("connect_error", "expired");
+        return res.redirect(settingsUrl.toString());
+      }
+      const [existing] = await db.select().from(oauthAccountsTable)
+        .where(and(
+          eq(oauthAccountsTable.provider, providerKey),
+          eq(oauthAccountsTable.providerAccountId, identity.providerAccountId),
+        ));
+      if (existing && existing.userId !== intent.userId) {
+        settingsUrl.searchParams.set("connect_error", "already_linked");
+        return res.redirect(settingsUrl.toString());
+      }
+      if (!existing) {
+        await db.insert(oauthAccountsTable).values({
+          userId: intent.userId,
+          provider: providerKey,
+          providerAccountId: identity.providerAccountId,
+          email: identity.email,
+          isPrimary: false,
+        });
+      }
+      settingsUrl.searchParams.set("connected", providerKey);
+      return res.redirect(settingsUrl.toString());
+    }
 
     const userId = await resolveOAuthUser(providerKey, identity, res);
     if (userId === null) return; // resolveOAuthUser already redirected.

@@ -21,7 +21,16 @@ vi.mock("@workspace/db", () => ({
     update: dbMocks.update,
   },
 }));
-vi.mock("@workspace/db/schema", () => ({ usersTable: { id: "id", notificationPrefs: "notificationPrefs" } }));
+vi.mock("@workspace/db/schema", () => ({
+  usersTable: {
+    id: "id",
+    notificationPrefs: "notificationPrefs",
+    quietHoursEnabled: "quietHoursEnabled",
+    quietHoursStart: "quietHoursStart",
+    quietHoursEnd: "quietHoursEnd",
+    quietHoursTimezone: "quietHoursTimezone",
+  },
+}));
 vi.mock("drizzle-orm", () => ({ eq: vi.fn(() => "user-id-condition") }));
 vi.mock("../middleware/admin", () => ({
   requireAuth: (req: express.Request, _res: express.Response, next: express.NextFunction) => {
@@ -50,7 +59,13 @@ describe("notification preferences API", () => {
     dbMocks.where.mockReturnValue(selectBuilder);
     dbMocks.limit.mockImplementation(async () => {
       if (dbMocks.failWithMissingColumn) throw missingColumnError();
-      return [{ notificationPrefs: dbMocks.store.notificationPrefs }];
+      return [{
+        notificationPrefs: dbMocks.store.notificationPrefs,
+        quietHoursEnabled: false,
+        quietHoursStart: "22:00",
+        quietHoursEnd: "07:00",
+        quietHoursTimezone: null,
+      }];
     });
 
     let pendingSet: Record<string, unknown> = {};
@@ -63,7 +78,13 @@ describe("notification preferences API", () => {
     dbMocks.returning.mockImplementation(async () => {
       if (dbMocks.failWithMissingColumn) throw missingColumnError();
       dbMocks.store.notificationPrefs = pendingSet.notificationPrefs;
-      return [{ notificationPrefs: dbMocks.store.notificationPrefs }];
+      return [{
+        notificationPrefs: dbMocks.store.notificationPrefs,
+        quietHoursEnabled: false,
+        quietHoursStart: "22:00",
+        quietHoursEnd: "07:00",
+        quietHoursTimezone: null,
+      }];
     });
 
     const app = express();
@@ -98,9 +119,12 @@ describe("notification preferences API", () => {
     const response = await getPrefs();
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      preferences: { ...DEFAULT_PREFS, ...saved },
-    });
+    const body = await response.json() as any;
+    expect(body.preferences).toEqual({ ...DEFAULT_PREFS, ...saved });
+    expect(body.registry.map((entry: any) => entry.key)).toContain("withdrawal_update");
+    expect(body.registry.map((entry: any) => entry.key)).toContain("workspace_update");
+    expect(body.registry.map((entry: any) => entry.key)).toContain("application_update");
+    expect(body.quietHours).toEqual({ enabled: false, start: "22:00", end: "07:00", timezone: null });
   });
 
   it("persists false values across a save and reload (read-back)", async () => {
@@ -146,6 +170,53 @@ describe("notification preferences API", () => {
     const partial = resolveNotificationPrefs({ like: { push: false } }, "like");
     expect(partial.push).toBe(false);
     expect(partial.inApp).toBe(DEFAULT_PREFS.like.inApp);
+  });
+
+  it("canonicalizes the legacy trending alias and enforces honest channels", async () => {
+    dbMocks.store.notificationPrefs = {
+      trending_notif: { inApp: false, push: true, email: true },
+      message: { inApp: true, push: true, email: true },
+      official_notice: { inApp: false, push: false, email: false },
+      digest: { inApp: true, push: true, email: false },
+    };
+    const body = await (await getPrefs()).json() as any;
+    expect(body.preferences.trending).toEqual({ inApp: false, push: true, email: true });
+    expect(body.preferences).not.toHaveProperty("trending_notif");
+    expect(body.preferences.message.email).toBe(false);
+    expect(body.preferences.official_notice.inApp).toBe(true);
+    expect(body.preferences.digest).toEqual({ inApp: false, push: false, email: false });
+
+    const patch = await patchPrefs({ trending_notif: { push: false } });
+    expect(patch.status).toBe(200);
+    const patchBody = await patch.json() as any;
+    expect(patchBody.preferences.trending.push).toBe(false);
+    expect(dbMocks.store.notificationPrefs).not.toHaveProperty("trending_notif");
+  });
+
+  it("resets preferences and validates quiet hours", async () => {
+    await patchPrefs({ like: { inApp: false, push: false, email: false } });
+    const reset = await fetch(`${origin}/api/notifications/preferences/reset`, {
+      method: "POST",
+      headers: { Authorization: "Bearer test" },
+    });
+    expect(reset.status).toBe(200);
+    const resetBody = await reset.json() as any;
+    expect(resetBody.preferences).toEqual(DEFAULT_PREFS);
+    expect(resetBody.prefs).toEqual(DEFAULT_PREFS);
+
+    const invalid = await fetch(`${origin}/api/notifications/quiet-hours`, {
+      method: "PATCH",
+      headers: { Authorization: "Bearer test", "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: true, start: "25:00", end: "07:00", timezone: "Africa/Lagos" }),
+    });
+    expect(invalid.status).toBe(400);
+
+    const invalidZone = await fetch(`${origin}/api/notifications/quiet-hours`, {
+      method: "PATCH",
+      headers: { Authorization: "Bearer test", "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: true, start: "22:00", end: "07:00", timezone: "Not/AZone" }),
+    });
+    expect(invalidZone.status).toBe(400);
   });
 
   it("surfaces a missing preferences column instead of masking it with defaults", async () => {

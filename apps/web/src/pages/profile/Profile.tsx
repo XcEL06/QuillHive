@@ -441,9 +441,9 @@ export default function Profile() {
   if (isLoading) {
     return (
       <AppLayout>
-        <div className="w-full h-64 bg-muted animate-pulse rounded-b-3xl" />
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 relative -top-16">
-          <Skeleton className="w-32 h-32 rounded-full border-4 border-background" />
+        <div className="w-full h-32 md:h-48 bg-muted animate-pulse rounded-b-2xl" />
+        <div className="max-w-4xl mx-auto relative -top-12">
+          <Skeleton className="w-24 h-24 rounded-full border-4 border-background" />
           <div className="mt-4 space-y-3"><Skeleton className="h-8 w-48" /><Skeleton className="h-4 w-32" /></div>
         </div>
       </AppLayout>
@@ -453,7 +453,7 @@ export default function Profile() {
   if (isError && !data) {
     return (
       <AppLayout>
-        <div className="mx-auto max-w-xl px-4 py-20 text-center">
+        <div className="mx-auto max-w-xl py-16 text-center">
           <p className="font-medium text-foreground">{t('profile.unavailable', 'This profile is unavailable right now.')}</p>
           <p className="mt-2 text-sm text-muted-foreground">{t('profile.unavailableDesc', 'Your hive is still here. Try loading this profile again.')}</p>
           <Button onClick={() => void refetch()} variant="outline" size="sm" className="mt-5 rounded-lg">{t('common.tryAgain', 'Try again')}</Button>
@@ -472,11 +472,11 @@ export default function Profile() {
 
   return (
     <AppLayout>
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-4">
+      <div className="max-w-4xl mx-auto pt-3">
         <BackButton />
       </div>
       {/* Cover Photo */}
-      <div className="w-full h-48 md:h-72 bg-muted relative md:rounded-b-3xl overflow-hidden shadow-sm">
+      <div className="w-full h-32 md:h-48 bg-muted relative md:rounded-b-2xl overflow-hidden">
         {user.coverUrl && !coverImageError ? (
           <img
             src={mediaUrl(user.coverUrl)}
@@ -524,12 +524,12 @@ export default function Profile() {
         )}
       </div>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 relative -top-16 md:-top-20 pb-16 md:pb-0">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+      <div className="max-w-5xl mx-auto relative -top-12 md:-top-14 pb-10 md:pb-0">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-4">
           <div className="flex items-end gap-4">
-            <Avatar className="relative w-32 h-32 md:w-40 md:h-40 border-4 border-background shadow-xl">
+            <Avatar className="relative w-24 h-24 md:w-28 md:h-28 border-4 border-background">
               <AvatarImage src={mediaUrl(user.avatarUrl)} />
-              <AvatarFallback className="text-4xl bg-primary/10 text-primary font-serif">
+              <AvatarFallback className="text-3xl bg-primary/10 text-primary font-serif">
                 {user.displayName.substring(0, 2).toUpperCase()}
               </AvatarFallback>
               {isMe && (
@@ -570,9 +570,9 @@ export default function Profile() {
         </div>
 
         {/* User Info */}
-        <div className="mb-8">
+        <div className="mb-5">
           <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-3xl font-serif font-bold text-foreground">{user.displayName}</h1>
+            <h1 className="text-2xl font-serif font-bold text-foreground">{user.displayName}</h1>
             <TrustBadge badge={user.trustBadge} isAi={resolveIsAi(user)} size="md" showNewVoice />
             {creatorProfile.isAvailableForHire && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-xs font-semibold border border-amber-300 dark:border-amber-700">
@@ -595,7 +595,7 @@ export default function Profile() {
             <p className="text-base font-medium text-primary/90 mt-0.5 mb-1">{user.headline}</p>
           )}
           <div className="flex items-center gap-2 mb-3 flex-wrap">
-            <p className="text-lg text-muted-foreground">@{user.username}</p>
+            <p className="text-sm text-muted-foreground">@{user.username}</p>
             {user.identityType && (() => {
               const label = identityLabel(user.identityType, t);
               if (!label) return null;
@@ -610,7 +610,7 @@ export default function Profile() {
           {user.bio ? (
             <p className="text-foreground/90 max-w-2xl mb-4 leading-relaxed">{user.bio}</p>
           ) : isMe ? (
-            <div className="mb-4 flex max-w-2xl flex-col gap-3 rounded-2xl border border-dashed border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mb-4 flex max-w-2xl flex-col gap-3 rounded-xl border border-dashed border-primary/30 bg-primary/5 p-3.5 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-sm font-semibold text-foreground">{t('profile.tellAboutYourself', 'Tell people a little about yourself')}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{t('profile.bioDesc', 'A short bio helps your voice stand out in the hive.')}</p>
@@ -695,34 +695,34 @@ export default function Profile() {
           {/* Social Links */}
           {(user.facebook || user.linkedin || user.twitter || user.instagram) && (
             <div className="flex flex-wrap items-center gap-3 mb-4">
-              {user.facebook && <a href={user.facebook} target="_blank" rel="noreferrer" className="flex h-9 w-9 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground hover:text-primary" aria-label="Facebook"><Facebook className="w-4 h-4" /></a>}
-              {user.linkedin && <a href={user.linkedin} target="_blank" rel="noreferrer" className="flex h-9 w-9 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground hover:text-primary" aria-label="LinkedIn"><Linkedin className="w-4 h-4" /></a>}
-              {user.twitter && <a href={user.twitter} target="_blank" rel="noreferrer" className="flex h-9 w-9 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground hover:text-primary" aria-label="Twitter"><Twitter className="w-4 h-4" /></a>}
-              {user.instagram && <a href={user.instagram} target="_blank" rel="noreferrer" className="flex h-9 w-9 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground hover:text-primary" aria-label="Instagram"><Instagram className="w-4 h-4" /></a>}
+              {user.facebook && <a href={user.facebook} target="_blank" rel="noreferrer" className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground hover:text-primary" aria-label="Facebook"><Facebook className="w-4 h-4" /></a>}
+              {user.linkedin && <a href={user.linkedin} target="_blank" rel="noreferrer" className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground hover:text-primary" aria-label="LinkedIn"><Linkedin className="w-4 h-4" /></a>}
+              {user.twitter && <a href={user.twitter} target="_blank" rel="noreferrer" className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground hover:text-primary" aria-label="Twitter"><Twitter className="w-4 h-4" /></a>}
+              {user.instagram && <a href={user.instagram} target="_blank" rel="noreferrer" className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground hover:text-primary" aria-label="Instagram"><Instagram className="w-4 h-4" /></a>}
             </div>
           )}
 
           <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-            <div className="flex flex-col"><span className="text-xl font-bold text-foreground">{user.followersCount}</span><span className="text-sm text-muted-foreground">{t('profile.followers', 'Followers')}</span></div>
-            <div className="flex flex-col"><span className="text-xl font-bold text-foreground">{user.followingCount}</span><span className="text-sm text-muted-foreground">{t('profile.following', 'Following')}</span></div>
+            <div className="flex flex-col"><span className="text-lg font-bold text-foreground">{user.followersCount}</span><span className="text-sm text-muted-foreground">{t('profile.followers', 'Followers')}</span></div>
+            <div className="flex flex-col"><span className="text-lg font-bold text-foreground">{user.followingCount}</span><span className="text-sm text-muted-foreground">{t('profile.following', 'Following')}</span></div>
           </div>
         </div>
         <div className="mb-6 flex w-full max-w-md items-center gap-2">
           {isMe ? (
-            <Button asChild variant="outline" className="min-w-0 flex-1 h-9 w-full rounded-lg border-border/80 px-3 text-sm"><Link href="/settings"><Pencil className="h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Link></Button>
+            <Button asChild variant="outline" className="min-w-0 flex-1 min-h-10 w-full rounded-lg border-border/80 px-3 text-sm"><Link href="/settings"><Pencil className="h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Link></Button>
           ) : (
             <>
-              <Button onClick={() => toggleFollow({ username })} disabled={isFollowing} aria-label={user.isFollowing ? t('profile.following', 'Following') : t('profile.follow', 'Follow')} className={`h-9 min-w-0 flex-1 rounded-lg px-3 text-sm ${user.isFollowing ? 'bg-secondary text-secondary-foreground hover:bg-destructive hover:text-destructive-foreground' : 'bg-primary text-primary-foreground'}`}>
+              <Button onClick={() => toggleFollow({ username })} disabled={isFollowing} aria-label={user.isFollowing ? t('profile.following', 'Following') : t('profile.follow', 'Follow')} className={`min-h-10 min-w-0 flex-1 rounded-lg px-3 text-sm ${user.isFollowing ? 'bg-secondary text-secondary-foreground hover:bg-destructive hover:text-destructive-foreground' : 'bg-primary text-primary-foreground'}`}>
                 {user.isFollowing ? <><UserCheck className="me-2 h-4 w-4" />{t('profile.following', 'Following')}</> : <><UserPlus className="me-2 h-4 w-4" />{t('profile.follow', 'Follow')}</>}
               </Button>
-              {currentUser && <Button onClick={() => void openDirectMessage()} disabled={isOpeningMessage} variant="outline" className="h-9 min-w-0 flex-1 rounded-lg px-3 text-sm">
+              {currentUser && <Button onClick={() => void openDirectMessage()} disabled={isOpeningMessage} variant="outline" className="min-h-10 min-w-0 flex-1 rounded-lg px-3 text-sm">
                 <MessageCircle className="h-4 w-4 shrink-0" /><span className="truncate">{isOpeningMessage ? 'Opening…' : t('profile.message', 'Message')}</span>
               </Button>}
             </>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0 rounded-lg" aria-label={t('profile.moreActions', 'More profile actions')} title={t('profile.moreActions', 'More profile actions')}>
+              <Button type="button" variant="outline" size="icon" className="h-10 w-10 shrink-0 rounded-lg" aria-label={t('profile.moreActions', 'More profile actions')} title={t('profile.moreActions', 'More profile actions')}>
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -753,7 +753,7 @@ export default function Profile() {
           </div>
         )}
 
-        <div className="mb-6 grid gap-4 md:grid-cols-2">
+        <div className="mb-4 grid gap-3 md:grid-cols-2">
           <WritingStreakWidget username={user.username} />
           <ProfileAchievements username={user.username} />
         </div>
@@ -765,20 +765,20 @@ export default function Profile() {
           if (tab === 'posts') params.delete('tab'); else params.set('tab', tab);
           window.history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}`);
         }} className="w-full">
-          <TabsList className="sticky top-16 z-20 w-full justify-start border-b border-border rounded-none bg-background/95 p-0 mb-8 h-auto gap-8 overflow-x-auto hide-scrollbar backdrop-blur">
+          <TabsList className="sticky top-16 z-20 w-full justify-start border-b border-border rounded-none bg-background/95 p-0 mb-4 h-auto gap-6 overflow-x-auto hide-scrollbar backdrop-blur">
             {[
               { value: 'posts', label: t('profile.recentPosts', 'Recent Posts') },
               { value: 'sparks', label: 'Sparks' },
             ].map(tab => (
-              <TabsTrigger key={tab.value} value={tab.value} className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3 pt-2 text-base data-[state=active]:text-foreground text-muted-foreground font-medium whitespace-nowrap">
+              <TabsTrigger key={tab.value} value={tab.value} className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-2.5 pt-2 text-sm data-[state=active]:text-foreground text-muted-foreground font-medium whitespace-nowrap">
                 {tab.label}
               </TabsTrigger>
             ))}
           </TabsList>
 
-          <TabsContent value="posts" className="space-y-6 focus-visible:outline-none">
+          <TabsContent value="posts" className="space-y-3 focus-visible:outline-none">
             {profileContentError ? (
-              <div className="rounded-2xl border border-border/60 bg-card px-5 py-10 text-center">
+              <div className="rounded-xl border border-border/60 bg-card px-4 py-8 text-center">
                 <p className="text-sm text-muted-foreground">{t('profile.postsLoadFailed', 'Posts could not be loaded. Nothing has been changed.')}</p>
                 <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setProfileContentRetryCount(count => count + 1)}>{t('common.tryAgain', 'Try again')}</Button>
               </div>
@@ -802,7 +802,7 @@ export default function Profile() {
 
           <TabsContent value="sparks" className="space-y-6 focus-visible:outline-none">
             {profileContentError ? (
-              <div className="rounded-2xl border border-border/60 bg-card px-5 py-10 text-center">
+              <div className="rounded-xl border border-border/60 bg-card px-4 py-8 text-center">
                 <p className="text-sm text-muted-foreground">{t('profile.sparksLoadFailed', 'Sparks could not be loaded. Nothing has been changed.')}</p>
                 <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setProfileContentRetryCount(count => count + 1)}>{t('common.tryAgain', 'Try again')}</Button>
               </div>
@@ -851,7 +851,7 @@ export default function Profile() {
       <Dialog open={isCollaborateOpen} onOpenChange={setIsCollaborateOpen}>
         <DialogContent className="sm:max-w-md rounded-2xl">
           <DialogHeader>
-            <DialogTitle className="font-serif text-xl flex items-center gap-2">
+            <DialogTitle className="text-xl flex items-center gap-2">
               <Handshake className="w-5 h-5 text-primary" /> {t('profile.collaborateWith', 'Collaborate with')} {user?.displayName}
             </DialogTitle>
           </DialogHeader>
@@ -877,7 +877,7 @@ export default function Profile() {
       {<Dialog open={isEditCreatorOpen} onOpenChange={setIsEditCreatorOpen}>
         <DialogContent className="sm:max-w-lg rounded-2xl">
           <DialogHeader>
-            <DialogTitle className="font-serif text-xl flex items-center gap-2">
+            <DialogTitle className="text-xl flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-primary" /> {t('profile.profile', 'Profile')}
             </DialogTitle>
           </DialogHeader>

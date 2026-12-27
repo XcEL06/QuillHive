@@ -48,14 +48,14 @@ export default function ChainNew() {
 
   return (
     <AppLayout>
-      <div className="max-w-xl mx-auto px-4 py-6 space-y-6">
+      <div className="max-w-xl mx-auto py-6 space-y-6">
         {/* Header */}
         <div className="flex items-center gap-3">
           <Button asChild variant="ghost" size="icon" className="rounded-xl"><Link href="/chains">
               <ArrowLeft className="w-4 h-4" />
             </Link></Button>
           <div>
-            <h1 className="text-xl font-serif font-bold text-foreground flex items-center gap-2">
+            <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
               <Link2 className="w-5 h-5 text-primary" /> Start a Chain
             </h1>
             <p className="text-xs text-muted-foreground">

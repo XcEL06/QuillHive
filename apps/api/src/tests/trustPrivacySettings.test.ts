@@ -135,7 +135,8 @@ describe("trust visibility settings persistence", () => {
     expect(mocks.invalidateUserCache).toHaveBeenCalledWith(42);
     expect(mocks.deleteCachePattern).toHaveBeenCalledWith("feed:*");
     expect(mocks.deleteCachePattern).toHaveBeenCalledWith("trending:*");
-    expect(mocks.memDeletePattern).toHaveBeenCalledWith("trending:");
+    // deleteCachePattern now clears both Redis and the in-process
+    // memory cache, so callers no longer duplicate the memory delete.
   });
 
   it("rejects invalid trust values without writing", async () => {

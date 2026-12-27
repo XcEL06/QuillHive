@@ -369,7 +369,7 @@ export default function Onboarding() {
                 <Sparkles className="w-10 h-10 text-primary" />
               </div>
               <div>
-                <h1 className="text-4xl font-serif font-bold text-foreground mb-3">{t('onboarding.welcome', 'Welcome to QuillHive')}</h1>
+                <h1 className="text-4xl font-bold text-foreground mb-3">{t('onboarding.welcome', 'Welcome to QuillHive')}</h1>
                   <p className="text-foreground/80 text-lg font-medium leading-snug">
                   Welcome to QuillHive. Your Trust Score starts at zero — build it with real work, not followers.
                 </p>
@@ -399,7 +399,7 @@ export default function Onboarding() {
           {currentStepName === 'interests' && (
             <motion.div key="interests" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
-                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.pickInterests', 'Pick your interests')}</h2>
+                <h2 className="text-2xl font-bold text-foreground mb-1">{t('onboarding.pickInterests', 'Pick your interests')}</h2>
                 <p className="text-muted-foreground text-sm">Choose at least 3 topics to personalize your feed.</p>
               </div>
               <Input
@@ -443,7 +443,7 @@ export default function Onboarding() {
           {currentStepName === 'type' && (
             <motion.div key="type" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
-                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.whatBringsYou', 'What brings you to QuillHive?')}</h2>
+                <h2 className="text-2xl font-bold text-foreground mb-1">{t('onboarding.whatBringsYou', 'What brings you to QuillHive?')}</h2>
                 <p className="text-muted-foreground text-sm">Pick whatever fits best - you can change this later.</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -478,7 +478,7 @@ export default function Onboarding() {
           {currentStepName === 'goals' && (
             <motion.div key="goals" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
-                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.achieve', 'What are you here to achieve?')}</h2>
+                <h2 className="text-2xl font-bold text-foreground mb-1">{t('onboarding.achieve', 'What are you here to achieve?')}</h2>
                 <p className="text-muted-foreground text-sm">Pick up to 3 goals - we'll personalise your experience around them.</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -517,7 +517,7 @@ export default function Onboarding() {
           {currentStepName === 'skills' && (
             <motion.div key="skills" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-5">
               <div>
-                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.skills', 'What are your skills?')}</h2>
+                <h2 className="text-2xl font-bold text-foreground mb-1">{t('onboarding.skills', 'What are your skills?')}</h2>
                 <p className="text-muted-foreground text-sm">Tag your expertise so clients and collaborators can find the right proof of work. Pick up to 12.</p>
               </div>
               <div className="flex gap-2 overflow-x-auto pb-1">
@@ -581,7 +581,7 @@ export default function Onboarding() {
           {currentStepName === 'profile' && (
             <motion.div key="profile" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
-                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.tellStory', 'Tell your story')}</h2>
+                <h2 className="text-2xl font-bold text-foreground mb-1">{t('onboarding.tellStory', 'Tell your story')}</h2>
                 <p className="text-muted-foreground text-sm">This is the first line of the profile people will use to decide whether to reach out.</p>
               </div>
               <div className="space-y-4">
@@ -621,7 +621,7 @@ export default function Onboarding() {
           {currentStepName === 'follow' && (
             <motion.div key="follow" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
-                <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.buildNetwork', 'Build your opportunity network')}</h2>
+                <h2 className="text-2xl font-bold text-foreground mb-1">{t('onboarding.buildNetwork', 'Build your opportunity network')}</h2>
                 <p className="text-muted-foreground text-sm">Follow creators, clients, and collaborators whose work matches your direction. Your consistent work becomes your resume here.</p>
               </div>
               <div className="space-y-3">

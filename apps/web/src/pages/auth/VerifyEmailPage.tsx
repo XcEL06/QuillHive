@@ -80,7 +80,7 @@ export default function VerifyEmailPage() {
           {status === "loading" && <Loader2 className="w-12 h-12 mx-auto text-primary animate-spin" />}
           {status === "success" && <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-500" />}
           {status === "error" && <AlertCircle className="w-12 h-12 mx-auto text-destructive" />}
-          <h1 className="text-2xl font-serif font-bold flex items-center justify-center gap-2">
+          <h1 className="text-2xl font-bold flex items-center justify-center gap-2">
             <MailCheck className="w-5 h-5" /> {t("auth.emailVerification", "Email verification")}
           </h1>
           <p className="text-muted-foreground">{message}</p>

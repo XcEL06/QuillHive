@@ -176,7 +176,7 @@ export default function Portfolio() {
       <AppLayout>
         <div className="max-w-2xl mx-auto p-12 text-center">
           <Briefcase className="w-16 h-16 text-muted-foreground mx-auto mb-4 opacity-30" />
-          <h1 className="text-2xl font-serif font-semibold mb-2">Portfolio not found</h1>
+          <h1 className="text-2xl font-semibold mb-2">Portfolio not found</h1>
           <p className="text-muted-foreground mb-6">We couldn&apos;t find a portfolio for that username.</p>
           <Button asChild><Link href="/">Back to home</Link></Button>
         </div>
@@ -191,7 +191,7 @@ export default function Portfolio() {
   return (
     <AppLayout>
       <div className="bg-background" data-testid="portfolio-page">
-        <div className="max-w-5xl mx-auto px-6 pt-4">
+        <div className="max-w-5xl mx-auto pt-4">
           <BackButton />
         </div>
         {user.coverUrl && (
@@ -202,7 +202,7 @@ export default function Portfolio() {
           />
         )}
 
-        <div className="max-w-5xl mx-auto px-6">
+        <div className="max-w-5xl mx-auto">
           <div className={`flex flex-col md:flex-row md:items-end gap-6 ${user.coverUrl ? "-mt-12" : "pt-12"}`}>
             <Avatar className="w-24 h-24 border-4 border-background ring-2 ring-primary/10">
               <AvatarImage src={user.avatarUrl ?? undefined} alt={user.displayName} />
@@ -210,7 +210,7 @@ export default function Portfolio() {
             </Avatar>
             <div className="flex-1 min-w-0">
               <div className="flex items-center flex-wrap gap-2 mb-1">
-                <h1 className="text-3xl md:text-4xl font-serif font-bold" data-testid="portfolio-name">
+                <h1 className="text-3xl md:text-4xl font-bold" data-testid="portfolio-name">
                   {user.displayName}
                 </h1>
                 {user.isPremium && <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20">Premium</Badge>}
@@ -310,7 +310,7 @@ export default function Portfolio() {
           <section className="mt-10" aria-labelledby="portfolio-projects-heading">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
-                <h2 id="portfolio-projects-heading" className="text-2xl font-serif font-semibold">Projects</h2>
+                <h2 id="portfolio-projects-heading" className="text-2xl font-semibold">Projects</h2>
                 <p className="mt-1 text-xs text-muted-foreground">Creator-submitted items are self-reported unless explicitly marked as having evidence attached.</p>
               </div>
             </div>
@@ -354,12 +354,12 @@ export default function Portfolio() {
           {(verifiedOutcomes.length > 0 || achievements.length > 0) && (
             <section className="mt-10 grid gap-6 md:grid-cols-2">
               {verifiedOutcomes.length > 0 && <div>
-                <h2 className="mb-3 text-xl font-serif font-semibold">Verified project outcomes</h2>
+                <h2 className="mb-3 text-xl font-semibold">Verified project outcomes</h2>
                 <p className="mb-3 text-xs text-muted-foreground">Shown only after both opportunity participants confirm completion in QuillHive.</p>
                 <ul className="space-y-2">{verifiedOutcomes.map(outcome => <li key={outcome.id} className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3"><p className="font-medium">{outcome.title}</p><p className="text-xs text-muted-foreground">QuillHive-confirmed completion{outcome.completedAt ? ` · ${new Date(outcome.completedAt).toLocaleDateString()}` : ""}</p></li>)}</ul>
               </div>}
               {achievements.length > 0 && <div>
-                <h2 className="mb-3 text-xl font-serif font-semibold">Platform achievements</h2>
+                <h2 className="mb-3 text-xl font-semibold">Platform achievements</h2>
                 <div className="flex flex-wrap gap-2">{achievements.map(achievement => <Badge key={achievement.id} title={achievement.description} variant="outline">{achievement.name}</Badge>)}</div>
                 <p className="mt-2 text-xs text-muted-foreground">Achievements are based on QuillHive activity records.</p>
               </div>}
@@ -367,7 +367,7 @@ export default function Portfolio() {
           )}
 
           {(publishedSeries.length > 0 || publicChains.length > 0) && <section className="mt-10">
-            <h2 className="mb-3 text-xl font-serif font-semibold">Series and Chains</h2>
+            <h2 className="mb-3 text-xl font-semibold">Series and Chains</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               {publishedSeries.map(series => <article key={`series-${series.id}`} className="rounded-xl border border-border p-4"><Badge variant="outline">Public Series</Badge><h3 className="mt-2 font-semibold">{series.title}</h3>{series.description && <p className="mt-1 text-sm text-muted-foreground">{series.description}</p>}</article>)}
               {publicChains.map(chain => <article key={`chain-${chain.id}`} className="rounded-xl border border-border p-4"><Badge variant="outline">{chain.isComplete ? "Completed Chain" : "Public Chain"}</Badge><h3 className="mt-2 font-semibold">{chain.title}</h3>{chain.description && <p className="mt-1 text-sm text-muted-foreground">{chain.description}</p>}</article>)}
@@ -376,7 +376,7 @@ export default function Portfolio() {
 
           <section className="mt-12 mb-16">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-2xl font-serif font-semibold">Featured Works</h2>
+              <h2 className="text-2xl font-semibold">Featured Works</h2>
               <Button asChild variant="ghost" size="sm" className="gap-1"><Link href={`/profile/${user.username}`}>
                   See all <ArrowRight className="w-3 h-3" />
                 </Link></Button>
@@ -412,7 +412,7 @@ export default function Portfolio() {
                         <Badge variant="outline" className="text-[10px] mb-2 capitalize">
                           {p.type}
                         </Badge>
-                        <h3 className="font-serif font-semibold text-base mb-1 line-clamp-2 group-hover:text-primary transition-colors">
+                        <h3 className="font-semibold text-base mb-1 line-clamp-2 group-hover:text-primary transition-colors">
                           {p.title ?? "Untitled"}
                         </h3>
                         {p.excerpt && <p className="text-sm text-muted-foreground line-clamp-2">{p.excerpt}</p>}

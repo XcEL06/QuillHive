@@ -162,7 +162,7 @@ export default function LibraryEntry() {
   if (loading) {
     return (
       <AppLayout>
-        <div className="max-w-3xl mx-auto px-4 py-8 space-y-4">
+        <div className="max-w-3xl mx-auto py-8 space-y-4">
           <Skeleton className="h-6 w-48" />
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-64 w-full rounded-2xl" />
@@ -190,7 +190,7 @@ export default function LibraryEntry() {
 
   return (
     <AppLayout>
-      <div className="max-w-3xl mx-auto px-4 py-8">
+      <div className="max-w-3xl mx-auto py-8">
         <BackButton fallback="/library" />
         {/* Breadcrumb */}
         <nav className="flex items-center gap-1.5 text-sm text-muted-foreground mb-6">
@@ -206,7 +206,7 @@ export default function LibraryEntry() {
         </nav>
 
         {/* Title */}
-        <h1 className="text-3xl sm:text-4xl font-serif font-bold leading-tight mb-4">
+        <h1 className="text-3xl sm:text-4xl font-bold leading-tight mb-4">
           {entry.title}
         </h1>
 

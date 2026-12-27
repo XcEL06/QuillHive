@@ -23,7 +23,18 @@ blocksRouter.get("/", async (req, res) => {
 blocksRouter.get("/muted", async (req, res) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-  return res.json({ mutedUserIds: await getMutedByUser(viewerId) });
+  const ids = await getMutedByUser(viewerId);
+  // User objects (like the blocked list) so Settings can render who is
+  // muted with an Unmute button; ids kept for existing callers.
+  const muted = ids.length === 0 ? [] : await db
+    .select({ id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName, avatarUrl: usersTable.avatarUrl })
+    .from(usersTable)
+    .where(inArray(usersTable.id, ids));
+  const byId = new Map(muted.map((user) => [user.id, user]));
+  return res.json({
+    muted: ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])),
+    mutedUserIds: ids,
+  });
 });
 
 blocksRouter.post("/mute/:userId", async (req, res) => {

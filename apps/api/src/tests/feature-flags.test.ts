@@ -54,6 +54,7 @@ const EXPECTED_DEFAULTS: Record<string, boolean> = {
   identity_verification_enabled: false,
   phone_verification_enabled: false,
   ads_enabled: false,
+  boost_enabled: true,
   profile_cv_enabled: false,
   profile_cv_premium_only: false,
 };
@@ -158,10 +159,13 @@ describe("requireFeatureFlag both states for every flag", () => {
 describe("earnings gating wiring", () => {
   const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
-  it("blocks new earnings actions while off: checkout, balance, withdraw, income, services", () => {
+  it("blocks new earnings actions while off, but keeps own balance/requests readable", () => {
     const payments = read("src/features/payments/payment.routes.ts");
     expect(payments).toContain('paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled');
-    expect(payments).toContain('paymentRouter.get("/earnings/balance", requireCreatorIncomeEnabled');
+    // Reading an existing balance/requests is not a new earnings action:
+    // switching earnings off must not hide money already earned.
+    expect(payments).toContain('paymentRouter.get("/earnings/balance", requireAuth');
+    expect(payments).not.toContain('paymentRouter.get("/earnings/balance", requireCreatorIncomeEnabled');
     expect(payments).toContain('paymentRouter.post("/earnings/withdraw", requireCreatorIncomeEnabled');
     expect(read("src/features/income/income.routes.ts")).toContain("incomeRouter.use(requireCreatorIncomeEnabled)");
     const services = read("src/features/creator-economy/serviceListing.routes.ts");
@@ -174,7 +178,7 @@ describe("earnings gating wiring", () => {
 
   it("keeps existing data admin-readable/processable and already-paid fulfilment ungated", () => {
     const payments = read("src/features/payments/payment.routes.ts");
-    expect(payments).toContain('paymentRouter.get("/earnings/withdrawals/admin", requireAdmin');
+    expect(payments).toContain('paymentRouter.get("/earnings/withdrawals/admin", requirePermission("manage_payments")');
     expect(payments).not.toContain('"/earnings/withdrawals/:id",\n  requireCreatorIncomeEnabled');
     expect(payments).toContain('paymentRouter.get("/service/verify", requireAuth');
     expect(payments).toContain('paymentRouter.post("/webhook"');
@@ -197,5 +201,100 @@ describe("earnings gating wiring", () => {
     expect(sql).toContain("ON CONFLICT (key) DO UPDATE");
     expect(sql.toLowerCase()).not.toMatch(/delete|drop table|truncate/);
     expect(sql).not.toContain("creator_earnings SET");
+  });
+});
+
+describe("flag wiring: every flag is enforced on the server", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
+  // One server enforcement point per flag. If a flag is added without
+  // wiring, this map is missing a key and the completeness test fails.
+  const WIRING: Record<string, [string, string]> = {
+    registration_open: ["src/features/profiles/profile.controller.ts", 'isFeatureEnabled("registration_open")'],
+    maintenance_mode: ["src/app.ts", "app.use(maintenanceModeGate)"],
+    post_creation_enabled: ["src/features/posts/post.controller.ts", 'isFeatureEnabled("post_creation_enabled")'],
+    quick_posts_enabled: ["src/features/posts/post.controller.ts", 'isFeatureEnabled("quick_posts_enabled")'],
+    ai_tools_enabled: ["src/routes/ai.ts", 'isFeatureEnabled("ai_tools_enabled")'],
+    polls_enabled: ["src/routes/index.ts", 'requireFeatureFlag("polls_enabled")'],
+    motion_enabled: ["src/features/uploads/upload.routes.ts", 'isFeatureEnabled("motion_enabled")'],
+    chains_enabled: ["src/routes/index.ts", 'requireFeatureFlag("chains_enabled")'],
+    series_enabled: ["src/routes/index.ts", 'requireFeatureFlag("series_enabled")'],
+    highlights_enabled: ["src/routes/index.ts", 'requireFeatureFlag("highlights_enabled")'],
+    gallery_enabled: ["src/routes/index.ts", 'requireFeatureFlag("gallery_enabled")'],
+    embed_enabled: ["src/routes/index.ts", 'requireFeatureFlag("embed_enabled")'],
+    creator_income_enabled: ["src/middleware/creatorIncome.ts", 'isFeatureEnabled("creator_income_enabled")'],
+    magic_link_enabled: ["src/routes/index.ts", 'requireFeatureFlag("magic_link_enabled")'],
+    google_oauth_enabled: ["src/features/auth/oauth.routes.ts", "providerFlag"],
+    github_oauth_enabled: ["src/features/auth/oauth.routes.ts", "providerFlag"],
+    passkey_enabled: ["src/routes/index.ts", 'requireFeatureFlag("passkey_enabled")'],
+    referral_rewards_enabled: ["src/features/invites/invites.routes.ts", 'isFeatureEnabled("referral_rewards_enabled")'],
+    referral_program_enabled: ["src/features/invites/invites.routes.ts", 'isFeatureEnabled("referral_program_enabled")'],
+    quillhive_coins_enabled: ["src/features/rewards/rewards.routes.ts", 'isFeatureEnabled("quillhive_coins_enabled")'],
+    identity_verification_enabled: ["src/features/profiles/profile.controller.ts", '"identity_verification_enabled"'],
+    phone_verification_enabled: ["src/features/profiles/profile.controller.ts", '"phone_verification_enabled"'],
+    ads_enabled: ["src/features/ads/ad.routes.ts", 'requireFeatureFlag("ads_enabled")'],
+    boost_enabled: ["src/features/boost/boost.routes.ts", 'requireFeatureFlag("boost_enabled")'],
+    profile_cv_enabled: ["src/features/profiles/profile.controller.ts", 'isFeatureEnabled("profile_cv_enabled")'],
+    profile_cv_premium_only: ["src/features/profiles/profile.controller.ts", 'isFeatureEnabled("profile_cv_premium_only")'],
+  };
+
+  it("covers every flag key exactly", () => {
+    expect(Object.keys(WIRING).sort()).toEqual([...FEATURE_FLAG_KEYS].sort());
+  });
+
+  it.each(Object.entries(WIRING))("%s is checked server-side", (_key, [file, snippet]) => {
+    expect(read(file), file).toContain(snippet);
+  });
+
+  it("boost checkout and admin grant are gated; fulfilment is not", () => {
+    const boost = read("src/features/boost/boost.routes.ts");
+    expect(boost).toContain('boostRouter.post("/init-payment", requireBoostEnabled');
+    expect(boost).toContain('boostRouter.post("/stripe/init-payment", requireBoostEnabled');
+    expect(boost).not.toContain('boostRouter.post("/webhook", requireBoostEnabled');
+    expect(boost).not.toContain('boostRouter.get("/verify-payment", requireBoostEnabled');
+    expect(read("src/routes/admin.ts")).toContain('isFeatureEnabled("boost_enabled")');
+    expect(DEFAULT_FEATURE_FLAGS.boost_enabled).toBe(true);
+  });
+
+  it("ad admin route is registered once and refund mark-paid is audited", () => {
+    const ads = read("src/features/ads/ad.routes.ts");
+    expect(ads.match(/adsRouter\.get\("\/admin"/g)).toHaveLength(1);
+    expect(ads).toContain('action: "ad_refund_paid"');
+    expect(ads).toContain('requirePermission("manage_ads")');
+  });
+
+  it("money and monitoring routes use the permission matrix", () => {
+    expect(read("src/features/boost/boost.routes.ts")).toContain('requirePermission("manage_boosts")');
+    expect(read("src/features/payments/payment.routes.ts")).toContain('requirePermission("manage_payments")');
+    const monitoring = read("src/features/admin/monitoring.routes.ts");
+    expect(monitoring).toContain('requirePermission("view_security_alerts")');
+    expect(monitoring).toContain('monitoringRouter.post("/clear", requireSuperAdmin');
+    expect(read("src/features/admin/retention.routes.ts")).toContain('requirePermission("view_analytics")');
+  });
+
+  it("official-post mutations are super-admin only", () => {
+    const official = read("src/features/official/officialPosts.routes.ts");
+    for (const route of [
+      'officialPostsRouter.post("/official-posts", requireSuperAdmin',
+      'officialPostsRouter.patch("/official-posts/:id", requireSuperAdmin',
+      'officialPostsRouter.delete("/official-posts/:id", requireSuperAdmin',
+      'officialPostsRouter.post("/official-posts/:id/publish", requireSuperAdmin',
+    ]) {
+      expect(official).toContain(route);
+    }
+  });
+
+  it("master sensitive reads are audit-logged before disclosure", () => {
+    const master = read("src/features/admin/master.routes.ts");
+    expect(master).toContain('action: "master_sensitive_read"');
+    for (const surface of ["users_search", "user_detail", "group_detail", "conversations_list"]) {
+      expect(master).toContain(`"${surface}"`);
+    }
+  });
+
+  it("ban is explicit with a reason, never a toggle", () => {
+    const admin = read("src/routes/admin.ts");
+    expect(admin).toContain('action !== "ban" && action !== "unban"');
+    expect(admin).toContain("Provide a ban reason between 10 and 1000 characters");
+    expect(admin).not.toContain("const newBanned = !target.isBanned");
   });
 });

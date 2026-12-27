@@ -468,7 +468,7 @@ export default function PostDetail() {
   if (isLoadingPost) {
     return (
       <AppLayout>
-        <div className="max-w-3xl mx-auto px-4 py-8 space-y-6">
+        <div className="max-w-3xl mx-auto py-8 space-y-6">
           <Skeleton className="h-10 w-3/4" />
           <div className="flex gap-4"><Skeleton className="h-12 w-12 rounded-full" /><Skeleton className="h-12 w-48" /></div>
           <Skeleton className="h-64 w-full rounded-2xl" />

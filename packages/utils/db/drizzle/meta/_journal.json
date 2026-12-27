@@ -505,6 +505,20 @@
       "when": 1797690908015,
       "tag": "0071_workspace_list_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797690909015,
+      "tag": "0072_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797690910015,
+      "tag": "0073_admin_boost_flag_audit_indexes",
+      "breakpoints": true
     }
   ]
 }

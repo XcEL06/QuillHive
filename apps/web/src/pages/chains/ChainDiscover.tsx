@@ -40,11 +40,11 @@ export default function ChainDiscover() {
 
   return (
     <AppLayout>
-      <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
+      <div className="max-w-2xl mx-auto py-6 space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
               <Link2 className="w-6 h-6 text-primary" /> {t('chains.title', 'Chains')}
             </h1>
             <p className="text-sm text-muted-foreground mt-1">

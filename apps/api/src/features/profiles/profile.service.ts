@@ -34,6 +34,11 @@ export async function getUserWithCounts(userId: number, viewerId: number | null)
 }
 
 export async function invalidateUserCache(userId: number) {
+  // Both backends: without Redis the user payload lives in the
+  // in-process cache, and returning early left Settings saves (privacy,
+  // profile, toggles) showing pre-save values for up to the 60s TTL.
+  const { memDeletePattern } = await import("../../lib/memCache");
+  memDeletePattern(`user:${userId}:`);
   const redis = (await import("../../lib/redis")).getRedis();
   if (!redis) return;
   try {
@@ -81,8 +86,11 @@ export function sanitizeUserForViewer<T extends Record<string, unknown>>(
   for (const field of [
     "passwordHash",
     "twoFactorSecret",
+    "twoFactorRecoveryCodeHashes",
     "passwordResetTokenHash",
     "passwordResetExpires",
+    "pendingEmailTokenHash",
+    "pendingEmailExpiresAt",
     "signupIpHash",
     "signupUserAgent",
     "lastKnownIPHash",
@@ -118,6 +126,14 @@ export function sanitizeUserForViewer<T extends Record<string, unknown>>(
       "dateOfBirth",
       "trustScoreVisibility",
       "trustScoreDisplay",
+      "hasPassword",
+      "pendingEmail",
+      "quietHoursEnabled",
+      "quietHoursStart",
+      "quietHoursEnd",
+      "quietHoursTimezone",
+      "deactivatedAt",
+      "deletionScheduledAt",
     ]) {
       delete safe[field];
     }

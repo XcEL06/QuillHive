@@ -68,7 +68,7 @@ describe("PostCard redesigned layout", () => {
     for (const feedStyle of [true, false]) {
       const html = renderCard(makePost(), feedStyle);
       expect(html).toContain('data-variant="' + (feedStyle ? "feed" : "card") + '"');
-      expect(html).toContain("rounded-[1.25rem]");
+      expect(html).toContain("rounded-xl");
       expect(html).toContain("bg-card");
       expect(html).toContain("border-border/70");
     }

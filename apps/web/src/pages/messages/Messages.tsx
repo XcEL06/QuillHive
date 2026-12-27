@@ -644,7 +644,7 @@ export default function Messages() {
         <div className={`${activeConvId ? 'hidden md:flex' : 'flex'} min-h-0 w-full flex-col border-e border-border/50 bg-muted/10 md:w-80 md:shrink-0`}>
           <div className="p-4 border-b border-border/50">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold font-serif">{t('messages.title')}</h2>
+              <h2 className="text-xl font-bold">{t('messages.title')}</h2>
               <Button
                 size="sm"
                 variant="outline"
@@ -1091,7 +1091,7 @@ export default function Messages() {
               <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mb-4">
                 <MessageCircle className="w-10 h-10 text-muted-foreground/50" />
               </div>
-              <h3 className="text-xl font-serif font-medium text-foreground mb-2">{t('messages.yourMessages')}</h3>
+              <h3 className="text-xl font-medium text-foreground mb-2">{t('messages.yourMessages')}</h3>
               <p>{t('messages.selectConversation', 'Select a conversation or start a new one to connect with other creatives.')}</p>
             </div>
           )}

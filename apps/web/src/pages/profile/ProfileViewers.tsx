@@ -61,11 +61,11 @@ export default function ProfileViewers() {
 
   return (
     <AppLayout>
-      <main className="max-w-2xl mx-auto px-4 md:px-0 py-6">
+      <main className="max-w-2xl mx-auto py-6">
         <BackButton />
         <Card className="rounded-2xl border-border/60">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-xl font-serif">
+            <CardTitle className="flex items-center gap-2 text-xl">
               <Eye className="w-5 h-5 text-primary" />
               People who viewed your profile
             </CardTitle>

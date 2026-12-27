@@ -4,7 +4,6 @@ import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import { getViewerId } from "../../lib/auth-types";
 import { deleteCachePattern } from "../../lib/cache";
-import { memDeletePattern } from "../../lib/memCache";
 import { invalidateUserCache } from "./profile.service";
 import {
   isTrustDisplayMode,
@@ -71,17 +70,10 @@ privacyRouter.patch("/", async (req, res: Response) => {
   const [updated] = await db.update(usersTable).set(updates).where(eq(usersTable.id, userId)).returning(privacySelection);
   if (!updated) return res.status(404).json({ error: "User not found" });
   await invalidateUserCache(userId);
-  if (
-    updates.profileVisibility !== undefined ||
-    updates.showPostsToEveryone !== undefined ||
-    updates.trustScoreVisibility !== undefined ||
-    updates.trustScoreDisplay !== undefined
-  ) {
-    // Anonymous feed/trending payloads embed author trust badges; a
-    // visibility change must not keep serving the old disclosure.
-    await deleteCachePattern("feed:*");
-    await deleteCachePattern("trending:*");
-    memDeletePattern("trending:");
-  }
+  // Anonymous feed/trending payloads embed author identity, trust
+  // badges and profile-detail flags; any privacy change must not keep
+  // serving the old disclosure from either cache backend.
+  await deleteCachePattern("feed:*");
+  await deleteCachePattern("trending:*");
   return res.json(updated);
 });

@@ -132,9 +132,9 @@ export default function SupportHub() {
 
   return (
     <AppLayout>
-      <div className="max-w-5xl mx-auto px-4 md:px-0 space-y-6">
+      <div className="max-w-5xl mx-auto space-y-6">
         <div>
-          <h1 className="text-3xl font-serif font-bold">{t("support.title", "Support Hub")}</h1>
+          <h1 className="text-3xl font-bold">{t("support.title", "Support Hub")}</h1>
           <p className="text-muted-foreground">{t("support.subtitle", "Get help, report issues, and manage safety preferences.")}</p>
         </div>
         <div className="grid lg:grid-cols-2 gap-6">

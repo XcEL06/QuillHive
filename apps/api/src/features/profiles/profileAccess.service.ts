@@ -9,6 +9,7 @@ export { canViewProfileWithSignals } from "./profileAccessPolicy";
 export async function canViewProfile(profileUser: {
   id: number;
   profileVisibility: string;
+  deactivatedAt?: Date | string | null;
 }, viewerId: number | null): Promise<boolean> {
   const isSelf = viewerId === profileUser.id;
   const isBlocked = !isSelf && viewerId !== null
@@ -26,5 +27,6 @@ export async function canViewProfile(profileUser: {
     profileVisibility: profileUser.profileVisibility,
     isBlocked,
     isFollowing: Boolean(follow),
+    deactivatedAt: profileUser.deactivatedAt ?? null,
   });
 }

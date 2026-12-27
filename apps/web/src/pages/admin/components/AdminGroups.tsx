@@ -36,6 +36,10 @@ export default function AdminGroups({ token, toast }: AdminProps) {
   }, [fetchAdmin, toast]);
 
   const groupAction = async (group: GroupRow, action: "verify" | "promote" | "unpromote") => {
+    const consequence = action === "verify"
+      ? group.isVerified ? `Remove verification from ${group.name}? Its verified badge disappears immediately.` : `Verify ${group.name}? It gains a verified badge users can see.`
+      : action === "promote" ? `Promote ${group.name} for 30 days? It is surfaced ahead of unpromoted groups.` : `Remove promotion from ${group.name}? It returns to normal ranking immediately.`;
+    if (!window.confirm(consequence)) return;
     try {
       const body = action === "verify" ? { isVerified: !group.isVerified } : {};
       await fetchAdmin(`/api/admin/groups/${group.id}/${action}`, { method: "PATCH", body: JSON.stringify(body) });

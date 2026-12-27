@@ -10,6 +10,7 @@ import { useT, useI18n } from "@/lib/i18n";
 import NotFound from "@/pages/not-found";
 import Auth from "@/pages/auth/Auth";
 import VerifyEmailPage from "@/pages/auth/VerifyEmailPage";
+import ConfirmEmailChangePage from "@/pages/auth/ConfirmEmailChangePage";
 import ForgotPasswordPage from "@/pages/auth/ForgotPasswordPage";
 import ResetPasswordPage from "@/pages/auth/ResetPasswordPage";
 import { CookieConsent } from './components/CookieConsent';
@@ -91,6 +92,7 @@ const PUBLIC_ROUTES = [
   "/terms",
   "/safety",
   "/verify-email",
+  "/settings/confirm-email",
   "/auth/oauth-complete",
   "/explore",
   "/trending",
@@ -163,7 +165,7 @@ function AuthUnavailable() {
   return (
     <div className="min-h-[50vh] flex items-center justify-center px-6">
       <div className="max-w-md text-center space-y-3">
-        <h1 className="text-xl font-serif font-bold text-foreground">
+        <h1 className="text-xl font-bold text-foreground">
           {t("auth.sessionCheckUnavailableTitle", "We couldn't verify your session")}
         </h1>
         <p className="text-muted-foreground">
@@ -270,7 +272,7 @@ export function FeatureUnavailable({ title }: { title?: string }) {
   const t = useT();
   return (
     <div className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center px-6 text-center">
-      <h1 className="text-xl font-serif font-bold text-foreground">
+      <h1 className="text-xl font-bold text-foreground">
         {title ?? t("feature.unavailableTitle", "This feature is currently unavailable")}
       </h1>
       <p className="mt-2 text-muted-foreground">
@@ -316,7 +318,7 @@ function MaintenanceNotice() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background px-6">
       <div className="max-w-md text-center space-y-3">
-        <h1 className="text-2xl font-serif font-bold text-foreground">{t("maintenance.title", "QuillHive is temporarily unavailable")}</h1>
+        <h1 className="text-2xl font-bold text-foreground">{t("maintenance.title", "QuillHive is temporarily unavailable")}</h1>
         <p className="text-muted-foreground">
           {t("maintenance.body", "We’re making a few improvements. Please check back shortly.")}
         </p>
@@ -340,6 +342,7 @@ function Router() {
       <Route path="/auth/magic" component={Auth} />
       <Route path="/auth/oauth-complete" component={Auth} />
       <Route path="/verify-email" component={VerifyEmailPage} />
+      <Route path="/settings/confirm-email" component={ConfirmEmailChangePage} />
       <Route path="/forgot-password" component={ForgotPasswordPage} />
       <Route path="/reset-password" component={ResetPasswordPage} />
 

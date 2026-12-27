@@ -56,7 +56,7 @@ export default function ResetPasswordPage() {
       </div>
       <Card className="max-w-md w-full">
         <CardContent className="p-8">
-          <h1 className="text-2xl font-serif font-bold mb-2">{t("auth.resetTitle", "Reset your password")}</h1>
+          <h1 className="text-2xl font-bold mb-2">{t("auth.resetTitle", "Reset your password")}</h1>
           {done ? (
             <div className="text-center py-6 space-y-3">
               <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-500" />

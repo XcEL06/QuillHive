@@ -31,10 +31,10 @@ function OptionCard({ opt, onClose }: { opt: CreateOption; onClose: () => void }
       whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
       onClick={() => { onClose(); navigate(opt.href); }}
-      className={`w-full flex items-center gap-4 p-4 rounded-2xl border ${opt.border} ${opt.lightBg} hover:shadow-sm transition-all text-start`}
+      className={`w-full flex min-h-14 items-center gap-3 px-3.5 py-2.5 rounded-xl border ${opt.border} ${opt.lightBg} transition-colors text-start`}
     >
-      <div className={`w-11 h-11 rounded-xl ${opt.color} flex items-center justify-center shrink-0 shadow-sm`}>
-        <Icon className="w-5 h-5 text-white" />
+      <div className={`w-9 h-9 rounded-lg ${opt.color} flex items-center justify-center shrink-0`}>
+        <Icon className="w-[18px] h-[18px] text-white" />
       </div>
       <div className="min-w-0">
         <p className="font-semibold text-foreground text-sm">{opt.label}</p>
@@ -103,10 +103,10 @@ function SelectorContent({ onClose }: { onClose: () => void }) {
   ];
 
   return (
-    <div className="p-4 space-y-3">
-      <div className="flex items-center justify-between mb-5">
-        <h2 className="text-lg font-bold text-foreground">{t('create.whatTitle', 'What do you want to create?')}</h2>
-        <button onClick={onClose} aria-label={t('common.close', 'Close')} className="text-muted-foreground hover:text-foreground p-1 rounded-full hover:bg-muted transition-colors">
+    <div className="p-4 space-y-2">
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="text-base font-bold text-foreground">{t('create.whatTitle', 'What do you want to create?')}</h2>
+        <button onClick={onClose} aria-label={t('common.close', 'Close')} className="flex h-10 w-10 items-center justify-center text-muted-foreground hover:text-foreground rounded-full hover:bg-muted transition-colors">
           <X className="w-5 h-5" />
         </button>
       </div>
@@ -123,7 +123,7 @@ export function CreateTypeSelector({ open, onClose }: CreateTypeSelectorProps) {
   if (isMobile) {
     return (
       <Sheet open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-        <SheetContent side="bottom" className="rounded-t-3xl pb-8 px-0">
+        <SheetContent side="bottom" className="rounded-t-2xl pb-6 px-0">
           <SelectorContent onClose={onClose} />
         </SheetContent>
       </Sheet>
@@ -132,7 +132,7 @@ export function CreateTypeSelector({ open, onClose }: CreateTypeSelectorProps) {
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="rounded-3xl max-w-md p-0 overflow-hidden">
+      <DialogContent className="rounded-2xl max-w-md p-0 overflow-hidden">
         <SelectorContent onClose={onClose} />
       </DialogContent>
     </Dialog>

@@ -104,9 +104,9 @@ export default function Search() {
 
   return (
     <AppLayout>
-      <div className="max-w-3xl mx-auto px-4 md:px-0 py-4">
+      <div className="max-w-3xl mx-auto py-4">
         <BackButton />
-        <h1 className="text-3xl font-serif font-bold mb-6">{t('search.title')}</h1>
+        <h1 className="text-3xl font-bold mb-6">{t('search.title')}</h1>
 
         <div className="relative mb-4">
           <SearchIcon className="w-5 h-5 absolute start-4 top-1/2 -translate-y-1/2 text-muted-foreground" />

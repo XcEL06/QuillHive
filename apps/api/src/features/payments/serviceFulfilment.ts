@@ -183,7 +183,7 @@ export async function releaseEarningsForCommission(commissionRequestId: number):
   for (const row of released) {
     await notify({
       userId: row.creatorId,
-      type: "system",
+      type: "withdrawal_update",
       title: "Earnings released",
       message: `${row.currency} ${fromCents(toCents(row.netAmount)).toFixed(2)} was released to your QuillHive balance and can be withdrawn.`,
       url: "/workspace?tab=services",

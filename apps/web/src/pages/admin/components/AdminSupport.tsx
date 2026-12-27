@@ -39,6 +39,17 @@ type Ticket = {
 
 type TicketMessage = { id: number; userId: number; message: string; createdAt: string; senderLabel?: string; fileId?: number | null };
 
+// Mirrors the server transition map (support.logic): the select only
+// offers moves the API will accept, so staff never hit a surprise 409.
+const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+  open: ["open", "pending", "resolved", "closed"],
+  pending: ["pending", "open", "resolved", "closed"],
+  resolved: ["resolved", "open", "closed"],
+  closed: ["closed", "open"],
+};
+const STATUS_LABELS: Record<string, string> = { open: "Open", pending: "Pending", resolved: "Resolved", closed: "Closed" };
+const PAGE_SIZE = 50;
+
 export default function AdminSupport({ token, toast, currentUser }: AdminProps) {
   const fetchAdmin = useAdminFetch(token);
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -49,6 +60,9 @@ export default function AdminSupport({ token, toast, currentUser }: AdminProps) 
   const [sending, setSending] = useState(false);
   const [queueFilter, setQueueFilter] = useState<"all" | "dmca" | "appeal" | "open" | "unassigned" | "sla">("all");
   const [replyAttachment, setReplyAttachment] = useState<File | null>(null);
+  const [page, setPage] = useState(1);
+  const [totalTickets, setTotalTickets] = useState(0);
+  const [summary, setSummary] = useState<any>(null);
   const visibleTickets = tickets.filter((ticket) => {
     if (queueFilter === "dmca") return /^DMCA\b/i.test(ticket.subject);
     if (queueFilter === "appeal") return /^Appeal\b/i.test(ticket.subject);
@@ -60,11 +74,13 @@ export default function AdminSupport({ token, toast, currentUser }: AdminProps) 
   const openTickets = tickets.filter((ticket) => ticket.status === "open" || ticket.status === "pending").length;
   const urgentTickets = tickets.filter((ticket) => ticket.severity === "high" || ticket.severity === "urgent").length;
 
-  const loadTickets = async () => {
+  const loadTickets = async (targetPage = page) => {
     setLoading(true);
     try {
-      const data = await fetchAdmin("/api/support/admin/tickets");
+      const data = await fetchAdmin(`/api/support/admin/tickets?limit=${PAGE_SIZE}&offset=${(targetPage - 1) * PAGE_SIZE}`);
       setTickets(data.tickets ?? []);
+      setTotalTickets(Number(data.total ?? data.tickets?.length ?? 0));
+      setSummary(data.summary ?? null);
     } catch (error: any) {
       toast({ title: "Could not load support tickets", description: error.message, variant: "destructive" });
     } finally {
@@ -82,7 +98,7 @@ export default function AdminSupport({ token, toast, currentUser }: AdminProps) 
     }
   };
 
-  useEffect(() => { void loadTickets(); }, []);
+  useEffect(() => { void loadTickets(page); }, [page]);
 
   const sendReply = async () => {
     if (!selected || !reply.trim()) return;
@@ -106,7 +122,9 @@ export default function AdminSupport({ token, toast, currentUser }: AdminProps) 
   };
 
   const updateStatus = async (status: string) => {
-    if (!selected) return;
+    if (!selected || status === selected.status) return;
+    if (status === "closed" && !window.confirm(`Close ticket #${selected.id}? The customer cannot reply to a closed ticket; reopening is possible from here.`)) return;
+    if (status === "resolved" && !window.confirm(`Mark ticket #${selected.id} resolved? Replies are paused until it is reopened.`)) return;
     try {
       const updated = await fetchAdmin(`/api/support/admin/tickets/${selected.id}`, { method: "PATCH", body: JSON.stringify({ status }) });
       setSelected((current) => current ? { ...current, status: updated.status, updatedAt: updated.updatedAt } : updated);
@@ -129,12 +147,12 @@ export default function AdminSupport({ token, toast, currentUser }: AdminProps) 
 
   return <div className="space-y-5">
     <AdminOverviewStats items={[
-      { label: "Tickets loaded", value: tickets.length, detail: "Current support queue" },
-      { label: "Open / in progress", value: openTickets },
-      { label: "High priority", value: urgentTickets, detail: "High or urgent severity" },
-      { label: "Resolved", value: tickets.filter((ticket) => ticket.status === "resolved" || ticket.status === "closed").length },
-      { label: "SLA breached", value: tickets.filter((ticket) => ticket.slaBreached).length, detail: "Past severity target" },
-      { label: "Unassigned", value: tickets.filter((ticket) => !ticket.assignedTo && (ticket.status === "open" || ticket.status === "pending")).length },
+      { label: "Total tickets", value: summary?.total ?? totalTickets, detail: `Page ${page} · ${tickets.length} shown` },
+      { label: "Open / in progress", value: summary?.open ?? openTickets, detail: "All tickets, not just this page" },
+      { label: "High priority open", value: summary?.highPriority ?? urgentTickets, detail: "High or urgent severity, still open" },
+      { label: "Resolved / closed", value: summary?.resolved ?? tickets.filter((ticket) => ticket.status === "resolved" || ticket.status === "closed").length },
+      { label: "SLA breached on this page", value: tickets.filter((ticket) => ticket.slaBreached).length, detail: "Past severity target, this page only" },
+      { label: "Unassigned open", value: summary?.unassigned ?? tickets.filter((ticket) => !ticket.assignedTo && (ticket.status === "open" || ticket.status === "pending")).length },
     ]} />
     <div className="grid gap-5 lg:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.4fr)]">
     <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
@@ -142,12 +160,19 @@ export default function AdminSupport({ token, toast, currentUser }: AdminProps) 
         <div><h2 className="font-semibold">Support inbox</h2><p className="text-xs text-muted-foreground">Includes public contact, appeal, and DMCA tickets</p><div className="mt-2 flex flex-wrap gap-1">{([["all", "All"], ["open", "Open"], ["unassigned", "Unassigned"], ["sla", "SLA breached"], ["dmca", "DMCA"], ["appeal", "Appeals"]] as const).map(([key, label]) => <Button key={key} size="sm" variant={queueFilter === key ? "default" : "outline"} className="h-7" onClick={() => setQueueFilter(key)}>{label}</Button>)}</div></div>
         <Button variant="ghost" size="icon" onClick={() => void loadTickets()} aria-label="Refresh support tickets"><RefreshCw className="h-4 w-4" /></Button>
       </div>
-      {loading ? <div className="p-5 text-sm text-muted-foreground">Loading tickets...</div> : visibleTickets.length === 0 ? <div className="p-8 text-center text-sm text-muted-foreground">No support tickets in this queue.</div> : <div className="divide-y divide-border/60">{visibleTickets.map((ticket) => <button key={ticket.id} onClick={() => void loadThread(ticket)} className={`w-full px-4 py-3 text-start hover:bg-muted/50 ${selected?.id === ticket.id ? "bg-primary/5" : ""}`}><div className="flex items-start justify-between gap-3"><span className="truncate text-sm font-medium">{ticket.subject}</span><Badge variant={ticket.status === "closed" || ticket.status === "resolved" ? "secondary" : "default"} className="shrink-0 text-[10px]">{ticket.status}</Badge></div><p className="mt-1 truncate text-xs text-muted-foreground">{ticket.displayName || ticket.username || ticket.email || `User #${ticket.userId}`} · {ticket.category}</p><p className="mt-1 text-[10px] text-muted-foreground">Updated <Timestamp value={ticket.updatedAt} mode="datetime" />{typeof ticket.ageHours === "number" ? ` · ${ticket.ageHours}h old` : ""}{ticket.assignedTo ? ` · assigned #${ticket.assignedTo}` : " · unassigned"}</p>{ticket.slaBreached ? <Badge variant="destructive" className="mt-1 text-[10px]">SLA breached ({ticket.slaHours}h target)</Badge> : null}</button>)}</div>}
+      {loading ? <div className="p-5 text-sm text-muted-foreground">Loading tickets...</div> : visibleTickets.length === 0 ? <div className="p-8 text-center text-sm text-muted-foreground">No support tickets in this queue on this page.</div> : <div className="divide-y divide-border/60">{visibleTickets.map((ticket) => <button key={ticket.id} onClick={() => void loadThread(ticket)} className={`w-full px-4 py-3 text-start hover:bg-muted/50 ${selected?.id === ticket.id ? "bg-primary/5" : ""}`}><div className="flex items-start justify-between gap-3"><span className="truncate text-sm font-medium">{ticket.subject}</span><Badge variant={ticket.status === "closed" || ticket.status === "resolved" ? "secondary" : "default"} className="shrink-0 text-[10px]">{ticket.status}</Badge></div><p className="mt-1 truncate text-xs text-muted-foreground">{ticket.displayName || ticket.username || ticket.email || `User #${ticket.userId}`} · {ticket.category}</p><p className="mt-1 text-[10px] text-muted-foreground">Updated <Timestamp value={ticket.updatedAt} mode="datetime" />{typeof ticket.ageHours === "number" ? ` · ${ticket.ageHours}h old` : ""}{ticket.assignedTo ? ` · assigned #${ticket.assignedTo}` : " · unassigned"}</p>{ticket.slaBreached ? <Badge variant="destructive" className="mt-1 text-[10px]">SLA breached ({ticket.slaHours}h target)</Badge> : null}</button>)}</div>}
+      <div className="flex items-center justify-between gap-3 border-t border-border/60 px-4 py-3">
+        <p className="text-xs text-muted-foreground">Page {page} of {Math.max(1, Math.ceil(totalTickets / PAGE_SIZE))} · {totalTickets} tickets · queue filters apply to this page</p>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)}>Previous</Button>
+          <Button variant="outline" size="sm" disabled={page * PAGE_SIZE >= totalTickets || loading} onClick={() => setPage((current) => current + 1)}>Next</Button>
+        </div>
+      </div>
     </section>
     <section className="rounded-xl border border-border/70 bg-background shadow-sm">
       {!selected ? <div className="flex min-h-80 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageSquare className="mb-3 h-8 w-8" /><p className="text-sm">Select a ticket to read and reply.</p></div> : <><div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-4"><div><h2 className="font-semibold">{selected.subject}</h2><p className="text-xs text-muted-foreground">{selected.displayName || selected.username || selected.email || `User #${selected.userId}`} · {selected.severity}</p></div><div className="flex items-center gap-2">{selected.assignedTo === currentUser.id
                 ? <Button size="sm" variant="outline" onClick={() => void assignTicket(null)}>Unassign me</Button>
-                : <Button size="sm" variant="outline" onClick={() => void assignTicket(currentUser.id)}>{selected.assignedTo ? `Take over (#${selected.assignedTo})` : "Assign to me"}</Button>}<Select value={selected.status} onValueChange={(value) => void updateStatus(value)}><SelectTrigger className="w-32"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="open">Open</SelectItem><SelectItem value="pending">Pending</SelectItem><SelectItem value="resolved">Resolved</SelectItem><SelectItem value="closed">Closed</SelectItem></SelectContent></Select></div></div><div className="max-h-[28rem] space-y-3 overflow-y-auto p-5">{messages.map((item) => <div key={item.id} className={`rounded-lg border p-3 ${item.userId === selected.userId ? "bg-muted/40" : "border-primary/20 bg-primary/5"}`}><p className="whitespace-pre-wrap text-sm">{item.message}</p>{item.fileId ? <div><SupportAttachment fileId={item.fileId} /></div> : null}<p className="mt-2 text-[10px] text-muted-foreground">{item.senderLabel || (item.userId === selected.userId ? "Customer" : "QuillHive Support")} · <Timestamp value={item.createdAt} mode="datetime" /></p></div>)}</div><div className="border-t border-border/70 p-4"><div className="mb-3 flex flex-wrap gap-1">{CANNED_RESPONSES.map((canned) => <Button key={canned.label} size="sm" variant="outline" className="h-7" onClick={() => setReply(canned.text)}>{canned.label}</Button>)}</div><Textarea value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Reply to this ticket..." maxLength={5000} rows={4} /><div className="mt-3 flex items-center justify-between gap-3"><Input type="file" className="max-w-xs" onChange={(event) => setReplyAttachment(event.target.files?.[0] ?? null)} /><Button onClick={() => void sendReply()} disabled={sending || !reply.trim()}><Send className="me-2 h-4 w-4" />{sending ? "Sending..." : "Send reply"}</Button></div></div></>}
+                : <Button size="sm" variant="outline" onClick={() => void assignTicket(currentUser.id)}>{selected.assignedTo ? `Take over (#${selected.assignedTo})` : "Assign to me"}</Button>}<Select value={selected.status} onValueChange={(value) => void updateStatus(value)}><SelectTrigger className="w-32"><SelectValue /></SelectTrigger><SelectContent>{(ALLOWED_TRANSITIONS[selected.status] ?? [selected.status]).map((status) => <SelectItem key={status} value={status}>{STATUS_LABELS[status] ?? status}</SelectItem>)}</SelectContent></Select></div></div><div className="max-h-[28rem] space-y-3 overflow-y-auto p-5">{messages.map((item) => <div key={item.id} className={`rounded-lg border p-3 ${item.userId === selected.userId ? "bg-muted/40" : "border-primary/20 bg-primary/5"}`}><p className="whitespace-pre-wrap text-sm">{item.message}</p>{item.fileId ? <div><SupportAttachment fileId={item.fileId} /></div> : null}<p className="mt-2 text-[10px] text-muted-foreground">{item.senderLabel || (item.userId === selected.userId ? "Customer" : "QuillHive Support")} · <Timestamp value={item.createdAt} mode="datetime" /></p></div>)}</div><div className="border-t border-border/70 p-4">{selected.status === "closed" || selected.status === "resolved" ? <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-muted-foreground">This ticket is {selected.status}. Reopen it before replying — replies to {selected.status} tickets are rejected.</p><Button size="sm" variant="outline" onClick={() => void updateStatus("open")}>Reopen ticket</Button></div> : <><div className="mb-3 flex flex-wrap gap-1">{CANNED_RESPONSES.map((canned) => <Button key={canned.label} size="sm" variant="outline" className="h-7" onClick={() => setReply(canned.text)}>{canned.label}</Button>)}</div><Textarea value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Reply to this ticket..." maxLength={5000} rows={4} /><div className="mt-3 flex items-center justify-between gap-3"><Input type="file" className="max-w-xs" onChange={(event) => setReplyAttachment(event.target.files?.[0] ?? null)} /><Button onClick={() => void sendReply()} disabled={sending || !reply.trim()}><Send className="me-2 h-4 w-4" />{sending ? "Sending..." : "Send reply"}</Button></div></>}</div></>}
     </section>
     </div>
   </div>;

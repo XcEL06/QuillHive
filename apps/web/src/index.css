@@ -97,7 +97,7 @@ img, video {
   --input: 220 13% 91%;
   --ring: 263 70% 41%;
 
-  --radius: 0.75rem;
+  --radius: 0.5rem; /* controls 8px; xl cards 12px; 2xl sheets 16px */
 
   --elevate-1: rgba(0,0,0, .03);
   --elevate-2: rgba(0,0,0, .08);
@@ -161,7 +161,7 @@ img, video {
   }
 
   h1, h2, h3, h4, h5, h6 {
-    @apply font-serif tracking-tight;
+    @apply font-sans tracking-tight;
   }
 }
 
@@ -192,14 +192,7 @@ button:active, [role="button"]:active {
 }
 
 .card, [data-card] {
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .card:hover, [data-card]:hover {
-    box-shadow: 0 4px 6px -1px var(--elevate-2), 0 2px 4px -2px var(--elevate-2);
-    transform: translateY(-0.125rem);
-  }
+  transition: border-color 0.2s ease;
 }
 
 /* TipTap Editor Styles */

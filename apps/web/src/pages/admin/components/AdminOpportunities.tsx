@@ -45,6 +45,12 @@ export default function AdminOpportunities({ token, toast }: AdminProps) {
   useEffect(() => { void refresh(); }, [refresh]);
 
   const updateOpportunity = async (opportunity: Opportunity, action: "approve" | "reject" | "feature") => {
+    const consequence = action === "approve"
+      ? `Approve "${opportunity.title}"? It becomes publicly listed and open for applications.`
+      : action === "reject"
+        ? `Reject "${opportunity.title}"? It is removed from public listing and cannot receive applications.`
+        : `Feature "${opportunity.title}"? It is surfaced ahead of unfeatured opportunities.`;
+    if (!window.confirm(consequence)) return;
     setActingId(opportunity.id);
     try {
       const result = await fetchAdmin(`/api/admin/jobs/${opportunity.id}/${action}`, { method: "PATCH", body: JSON.stringify({}) });

@@ -123,7 +123,7 @@ export default function ChainAnalytics() {
   if (isLoading) {
     return (
       <AppLayout>
-        <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
+        <div className="max-w-3xl mx-auto py-6 space-y-4">
           <Skeleton className="h-8 w-1/2" />
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}
@@ -138,7 +138,7 @@ export default function ChainAnalytics() {
   if (isError || !data) {
     return (
       <AppLayout>
-        <div className="max-w-3xl mx-auto px-4 py-16 text-center">
+        <div className="max-w-3xl mx-auto py-16 text-center">
           <BarChart3 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
           <p className="text-muted-foreground">Analytics unavailable. Only the chain creator can view this.</p>
           <Button asChild variant="outline" className="mt-4 rounded-xl"><Link href={`/chains/${chainId}`}>Back to Chain</Link></Button>
@@ -152,7 +152,7 @@ export default function ChainAnalytics() {
 
   return (
     <AppLayout>
-      <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
+      <div className="max-w-3xl mx-auto py-6 space-y-6">
         {/* Header */}
         <div className="flex items-start gap-3">
           <Button asChild variant="ghost" size="sm" className="rounded-xl gap-1.5 text-xs -ms-2 mt-0.5"><Link href={`/chains/${chainId}`}>
@@ -160,7 +160,7 @@ export default function ChainAnalytics() {
             </Link></Button>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl font-serif font-bold text-foreground truncate">
+              <h1 className="text-xl font-bold text-foreground truncate">
                 {data.chainTitle}
               </h1>
               {data.isComplete && (

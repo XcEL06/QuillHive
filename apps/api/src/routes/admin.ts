@@ -75,34 +75,54 @@ async function getRewardActivityCounts(userIds: number[]): Promise<Map<number, n
 
 router.get("/stats", requirePermission("view_analytics"), async (req, res) => {
   const trustLevel = sql<string>`CASE WHEN ${usersTable.role} = 'super_admin' OR ${usersTable.isOfficialAccount} THEN 'luminary' ELSE COALESCE(${userTrustScoresTable.creatorLevel}, 'new_voice') END`;
-  const [userCount] = await db.select({ count: count() }).from(usersTable).where(eq(usersTable.isDeleted, false));
-  const [postCount] = await db.select({ count: count() }).from(postsTable).where(eq(postsTable.isDeleted, false));
-  const [reportCount] = await db.select({ count: count() }).from(reportsTable).where(eq(reportsTable.status, "pending"));
-  const [bannedCount] = await db.select({ count: count() }).from(usersTable).where(and(eq(usersTable.isBanned, true), eq(usersTable.isDeleted, false)));
-  const [pendingBoostCount] = await db.select({ count: count() }).from(boostRequestsTable).where(inArray(boostRequestsTable.status, ["pending", "pending_payment"]));
-  const [activeBoostCount] = await db.select({ count: count() }).from(boostRequestsTable).where(and(
-    eq(boostRequestsTable.status, "approved"),
-    gt(boostRequestsTable.boostEndsAt, new Date()),
-    sql`(${boostRequestsTable.boostStartsAt} IS NULL OR ${boostRequestsTable.boostStartsAt} <= now())`,
-  ));
-  const [officialAccountCount] = await db.select({ count: count() }).from(usersTable).where(eq(usersTable.isOfficialAccount, true));
-  // Revenue is every paid boost (active or expired), net of refund credits
-  // owed. Counting only currently-approved rows made revenue drop to zero
-  // as boosts expired.
-  const [boostRevenue] = await db.select({ total: sql<number>`COALESCE(SUM(paid_amount_cents - refund_credit_cents), 0)` })
-    .from(boostRequestsTable)
-    .where(sql`paid_amount_cents IS NOT NULL`);
-  const trustDistribution = await db.select({ level: trustLevel, count: count() })
-    .from(usersTable)
-    .leftJoin(userTrustScoresTable, eq(userTrustScoresTable.userId, usersTable.id))
-    .where(eq(usersTable.isDeleted, false))
-    .groupBy(trustLevel);
+  const now = new Date();
+  // Every count matches its dashboard label exactly: published posts
+  // only (not drafts/scheduled), bans still in force (not expired
+  // temporary restrictions), boost requests awaiting a decision
+  // (not unpaid checkouts), and AI/official accounts broken out of
+  // the user total instead of inflating "users".
+  const [
+    [userCount], [aiUserCount], [postCount], [reportCount], [bannedCount],
+    [pendingBoostCount], [pendingPaymentBoostCount], [activeBoostCount],
+    [officialAccountCount], [boostRevenue], trustDistribution,
+  ] = await Promise.all([
+    db.select({ count: count() }).from(usersTable).where(eq(usersTable.isDeleted, false)),
+    db.select({ count: count() }).from(usersTable).where(and(eq(usersTable.isDeleted, false), eq(usersTable.isAi, true))),
+    db.select({ count: count() }).from(postsTable).where(and(eq(postsTable.isDeleted, false), eq(postsTable.isPublished, true))),
+    db.select({ count: count() }).from(reportsTable).where(eq(reportsTable.status, "pending")),
+    db.select({ count: count() }).from(usersTable).where(and(
+      eq(usersTable.isBanned, true),
+      eq(usersTable.isDeleted, false),
+      sql`(${usersTable.bannedUntil} IS NULL OR ${usersTable.bannedUntil} > ${now})`,
+    )),
+    db.select({ count: count() }).from(boostRequestsTable).where(eq(boostRequestsTable.status, "pending")),
+    db.select({ count: count() }).from(boostRequestsTable).where(eq(boostRequestsTable.status, "pending_payment")),
+    db.select({ count: count() }).from(boostRequestsTable).where(and(
+      eq(boostRequestsTable.status, "approved"),
+      gt(boostRequestsTable.boostEndsAt, now),
+      sql`(${boostRequestsTable.boostStartsAt} IS NULL OR ${boostRequestsTable.boostStartsAt} <= now())`,
+    )),
+    db.select({ count: count() }).from(usersTable).where(eq(usersTable.isOfficialAccount, true)),
+    // Revenue is every paid boost (active or expired), net of refund
+    // credits. Counting only currently-approved rows made revenue
+    // drop to zero as boosts expired.
+    db.select({ total: sql<number>`COALESCE(SUM(paid_amount_cents - refund_credit_cents), 0)` })
+      .from(boostRequestsTable)
+      .where(sql`paid_amount_cents IS NOT NULL`),
+    db.select({ level: trustLevel, count: count() })
+      .from(usersTable)
+      .leftJoin(userTrustScoresTable, eq(userTrustScoresTable.userId, usersTable.id))
+      .where(eq(usersTable.isDeleted, false))
+      .groupBy(trustLevel),
+  ]);
   return res.json({
     totalUsers: userCount?.count ?? 0,
+    aiUsers: aiUserCount?.count ?? 0,
     totalPosts: postCount?.count ?? 0,
     pendingReports: reportCount?.count ?? 0,
     bannedUsers: bannedCount?.count ?? 0,
     pendingBoosts: pendingBoostCount?.count ?? 0,
+    pendingPaymentBoosts: pendingPaymentBoostCount?.count ?? 0,
     activeBoosts: activeBoostCount?.count ?? 0,
     officialAccounts: officialAccountCount?.count ?? 0,
     totalBoostRevenueCents: boostRevenue?.total ?? 0,
@@ -677,7 +697,19 @@ router.patch("/users/:id/role", requireSuperAdmin, async (req: any, res) => {
 });
 
 router.post("/users/:id/ban", requirePermission("ban_user"), async (req: any, res) => {
-  const id = parseInt(req.params.id);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid user id" });
+  // Explicit action, never a toggle: a stale UI must not unban someone
+  // the admin meant to ban (or the reverse). Banning requires a reason
+  // the user can be shown and the audit log can carry.
+  const action = req.body?.action;
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (action !== "ban" && action !== "unban") {
+    return res.status(400).json({ error: 'Provide action: "ban" or "unban"' });
+  }
+  if (action === "ban" && (reason.length < 10 || reason.length > 1000)) {
+    return res.status(400).json({ error: "Provide a ban reason between 10 and 1000 characters" });
+  }
   if (req.currentUser.id === id) return res.status(400).json({ error: "Cannot ban yourself" });
   if (!checkRateLimit(req.currentUser.id, "ban")) return res.status(429).json({ error: "Too many ban actions. Try again in a minute." });
 
@@ -686,18 +718,30 @@ router.post("/users/:id/ban", requirePermission("ban_user"), async (req: any, re
   if (!canModerateTarget(req.currentUser.role, target.role)) {
     return res.status(403).json({ error: "You cannot change this account's ban status" });
   }
+  const currentlyBanned = target.isBanned
+    && (!target.bannedUntil || target.bannedUntil > new Date());
+  if (action === "ban" && currentlyBanned && !target.bannedUntil) {
+    return res.status(409).json({ error: "Account is already banned indefinitely" });
+  }
+  if (action === "unban" && !currentlyBanned) {
+    return res.status(409).json({ error: "Account is not currently banned" });
+  }
 
-  const newBanned = !target.isBanned;
+  const newBanned = action === "ban";
   const now = new Date();
   const [updated] = await db.update(usersTable).set({
     isBanned: newBanned,
     bannedAt: newBanned ? now : null,
     bannedUntil: null,
-    banReason: null,
+    banReason: newBanned ? reason : null,
     ...(newBanned ? { authVersion: sql`${usersTable.authVersion} + 1` } : {}),
     updatedAt: now,
-  }).where(eq(usersTable.id, id)).returning({ id: usersTable.id, username: usersTable.username, isBanned: usersTable.isBanned });
-  await auditLog(req.currentUser.id, newBanned ? "user_banned" : "user_unbanned", "user", id);
+  }).where(eq(usersTable.id, id)).returning({
+    id: usersTable.id, username: usersTable.username,
+    isBanned: usersTable.isBanned, banReason: usersTable.banReason,
+  });
+  await auditLog(req.currentUser.id, newBanned ? "user_banned" : "user_unbanned", "user", id,
+    newBanned ? reason : undefined);
   return res.json({ ...updated, action: newBanned ? "banned" : "unbanned" });
 });
 
@@ -945,6 +989,9 @@ router.get("/posts/:id/engagement", requireSuperAdmin, async (req, res) => {
 });
 
 router.post("/posts/:id/grant-boost", requirePermission("manage_boosts"), async (req: any, res) => {
+  if (!(await isFeatureEnabled("boost_enabled"))) {
+    return res.status(403).json({ error: "feature_disabled", feature: "boost_enabled", message: "Boost is currently disabled." });
+  }
   const postId = parseInt(req.params.id, 10);
   const plan = req.body?.plan as PlanKey | undefined;
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
@@ -1265,6 +1312,16 @@ router.get("/reports", requirePermission("view_reports"), async (req, res) => {
     : [];
   const postMap = new Map(postPreviews.map((p) => [p.id, p]));
 
+  const commentIds = reports.filter((r) => r.targetType === "comment").map((r) => r.targetId);
+  const commentPreviews = commentIds.length
+    ? await db.select({
+        id: commentsTable.id, postId: commentsTable.postId,
+        authorId: commentsTable.authorId, content: commentsTable.content,
+        createdAt: commentsTable.createdAt,
+      }).from(commentsTable).where(inArray(commentsTable.id, commentIds))
+    : [];
+  const commentMap = new Map(commentPreviews.map((c) => [c.id, { ...c, content: c.content.slice(0, 500) }]));
+
   const userIds = reports.filter((r) => r.targetType === "user").map((r) => r.targetId);
   const userPreviews = userIds.length
     ? await db.select({ id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName, isBanned: usersTable.isBanned })
@@ -1308,6 +1365,7 @@ router.get("/reports", requirePermission("view_reports"), async (req, res) => {
     target: r.targetType === "post" ? postMap.get(r.targetId) ?? null
           : r.targetType === "user" ? userMap.get(r.targetId) ?? null
           : r.targetType === "message" ? messageMap.get(r.targetId) ?? null
+          : r.targetType === "comment" ? commentMap.get(r.targetId) ?? null
           : null,
   }));
 
@@ -1423,6 +1481,18 @@ router.get("/users/:id/strikes", requirePermission("view_users"), async (req, re
 
 router.get("/logs", requirePermission("view_logs"), async (req, res) => {
   const { page, limit, offset } = parsePageParams(req.query as Record<string, unknown>);
+  const action = typeof req.query.action === "string" ? req.query.action.trim().slice(0, 100) : "";
+  const targetType = typeof req.query.targetType === "string" ? req.query.targetType.trim().slice(0, 50) : "";
+  const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+  const conditions = [
+    ...(action ? [eq(adminLogsTable.action, action)] : []),
+    ...(targetType ? [eq(adminLogsTable.targetType, targetType)] : []),
+    ...(q ? [or(
+      ilike(adminLogsTable.action, `%${q.replace(/[\\%_]/g, "\\$&")}%`),
+      ilike(adminLogsTable.details, `%${q.replace(/[\\%_]/g, "\\$&")}%`),
+    )!] : []),
+  ];
+  const logFilter = conditions.length ? and(...conditions) : undefined;
   const logs = await db
     .select({
       id: adminLogsTable.id,
@@ -1436,9 +1506,10 @@ router.get("/logs", requirePermission("view_logs"), async (req, res) => {
     })
     .from(adminLogsTable)
     .leftJoin(usersTable, eq(adminLogsTable.adminId, usersTable.id))
+    .where(logFilter)
     .orderBy(desc(adminLogsTable.createdAt))
     .limit(limit).offset(offset);
-  const [total] = await db.select({ count: count() }).from(adminLogsTable);
+  const [total] = await db.select({ count: count() }).from(adminLogsTable).where(logFilter);
   return res.json({ logs, total: total?.count ?? 0, page, limit });
 });
 

@@ -56,9 +56,9 @@ export default function Workspace() {
 
   return (
     <AppLayout>
-      <div className="w-full max-w-4xl mx-auto overflow-hidden px-4 py-6">
+      <div className="w-full max-w-4xl mx-auto overflow-hidden py-4">
         <BackButton />
-        <div className="mb-6">
+        <div className="mb-4">
           <h1 className="text-2xl font-bold tracking-tight">{t("workspace.title", "Workspace")}</h1>
           <p className="text-sm text-muted-foreground mt-1">
             {t("workspace.subtitle", "Post when you need someone. Open to opportunities when you want to be found. Apply when you can help.")}
@@ -83,7 +83,7 @@ export default function Workspace() {
         )}
 
         <Tabs value={tab} onValueChange={handleTabChange}>
-          <TabsList className={`w-full grid ${creatorIncomeEnabled ? "grid-cols-5" : "grid-cols-4"} mb-6`}>
+          <TabsList className={`w-full grid ${creatorIncomeEnabled ? "grid-cols-5" : "grid-cols-4"} mb-4`}>
             <TabsTrigger value="work" className="gap-1.5">
               <Briefcase className="w-4 h-4" />
               <span className="hidden sm:inline">{t("workspace.tabOpportunities", "Opportunities")}</span>

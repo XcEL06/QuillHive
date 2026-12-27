@@ -3,6 +3,8 @@ import { db } from "@workspace/db";
 import {
   adminLogsTable,
   behaviorEventsTable,
+  commentsTable,
+  messagesTable,
   moderationStrikesTable,
   postsTable,
   reportsTable,
@@ -336,7 +338,7 @@ adminTrustRouter.get("/moderation", requirePermission("view_reports"), async (_r
       username: usersTable.username,
       displayName: usersTable.displayName,
       bannedAt: usersTable.bannedAt,
-    }).from(usersTable).where(and(eq(usersTable.isBanned, true), eq(usersTable.isDeleted, false)))
+    }).from(usersTable).where(and(eq(usersTable.isBanned, true), eq(usersTable.isDeleted, false), sql`(${usersTable.bannedUntil} IS NULL OR ${usersTable.bannedUntil} > now())`))
       .orderBy(desc(usersTable.bannedAt)).limit(50),
     db.select({
       id: spamReviewFlagsTable.id,
@@ -372,12 +374,28 @@ adminTrustRouter.get("/moderation", requirePermission("view_reports"), async (_r
     ...reputationSignals.map((row) => row.userId),
   ])];
   const postIds = [...new Set(reports.filter((row) => row.targetType === "post").map((row) => row.targetId))];
-  const [users, posts] = await Promise.all([
+  const commentIds = [...new Set(reports.filter((row) => row.targetType === "comment").map((row) => row.targetId))];
+  const messageIds = [...new Set(reports.filter((row) => row.targetType === "message").map((row) => row.targetId))];
+  const [users, posts, comments, messages] = await Promise.all([
     userIds.length ? db.select({ id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName }).from(usersTable).where(inArray(usersTable.id, userIds)) : [],
-    postIds.length ? db.select({ id: postsTable.id, title: postsTable.title }).from(postsTable).where(inArray(postsTable.id, postIds)) : [],
+    postIds.length ? db.select({ id: postsTable.id, title: postsTable.title, excerpt: postsTable.excerpt, authorId: postsTable.authorId, isPublished: postsTable.isPublished }).from(postsTable).where(inArray(postsTable.id, postIds)) : [],
+    commentIds.length ? db.select({ id: commentsTable.id, postId: commentsTable.postId, authorId: commentsTable.authorId, content: commentsTable.content }).from(commentsTable).where(inArray(commentsTable.id, commentIds)) : [],
+    // Message content itself is only served by the audit-logged
+    // /admin/reports preview; here moderators see who sent it.
+    messageIds.length ? db.select({ id: messagesTable.id, senderId: messagesTable.senderId, conversationId: messagesTable.conversationId }).from(messagesTable).where(inArray(messagesTable.id, messageIds)) : [],
   ]);
-  const userById = new Map(users.map((user) => [user.id, user] as const));
-  const postById = new Map(posts.map((post) => [post.id, post] as const));
+  const extraUserIds = [...new Set([
+    ...posts.map((post) => post.authorId),
+    ...comments.map((comment) => comment.authorId),
+    ...messages.map((message) => message.senderId),
+  ])].filter((id) => !(users as Array<{ id: number }>).some((user) => user.id === id));
+  const extraUsers = extraUserIds.length
+    ? await db.select({ id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName }).from(usersTable).where(inArray(usersTable.id, extraUserIds))
+    : [];
+  const userById = new Map([...users, ...extraUsers].map((user) => [user.id, user] as const));
+  const postById = new Map(posts.map((post) => [post.id, { ...post, author: userById.get(post.authorId) ?? null }] as const));
+  const commentById = new Map(comments.map((comment) => [comment.id, { ...comment, content: comment.content.slice(0, 500), author: userById.get(comment.authorId) ?? null }] as const));
+  const messageById = new Map(messages.map((message) => [message.id, { ...message, sender: userById.get(message.senderId) ?? null }] as const));
   return res.json({
     reports: reports.map((report) => ({
       ...report,
@@ -386,7 +404,11 @@ adminTrustRouter.get("/moderation", requirePermission("view_reports"), async (_r
         ? postById.get(report.targetId) ?? null
         : report.targetType === "user"
           ? userById.get(report.targetId) ?? null
-          : null,
+          : report.targetType === "comment"
+            ? commentById.get(report.targetId) ?? null
+            : report.targetType === "message"
+              ? messageById.get(report.targetId) ?? null
+              : null,
     })),
     strikes: strikes.map((strike) => ({ ...strike, user: userById.get(strike.userId) ?? null })),
     bannedUsers,

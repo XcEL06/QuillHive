@@ -83,7 +83,7 @@ export default function PollNew() {
 
   return (
     <AppLayout>
-      <div className="max-w-xl mx-auto px-4 py-6 space-y-6">
+      <div className="max-w-xl mx-auto py-6 space-y-6">
         <BackButton />
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-blue-500 flex items-center justify-center shrink-0">

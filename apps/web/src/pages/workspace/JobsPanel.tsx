@@ -97,7 +97,7 @@ function BestMatchesSection({ matchMap }: { matchMap: Map<number, { score: numbe
     <div className="mb-6">
       <Skeleton className="h-5 w-48 mb-3" />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {[0,1].map(i => <Skeleton key={i} className="h-28 rounded-2xl" />)}
+        {[0,1].map(i => <Skeleton key={i} className="h-24 rounded-xl" />)}
       </div>
     </div>
   );
@@ -119,7 +119,7 @@ function BestMatchesSection({ matchMap }: { matchMap: Map<number, { score: numbe
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {matches.map(job => {
           return (
-            <div key={job.id} data-card className="bg-card border border-primary/20 rounded-2xl p-4 md:p-5 hover:border-primary/50 transition-all shadow-sm group flex flex-col gap-3">
+            <div key={job.id} data-card className="bg-card border border-primary/20 rounded-xl p-3.5 sm:p-4 hover:border-primary/50 transition-all shadow-sm group flex flex-col gap-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -201,7 +201,7 @@ export function JobsPanel() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <Tabs value={typeFilter} onValueChange={v => { setTypeFilter(v as JobType); setPage(1); }} className="min-w-0">
           <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 text-xs sm:w-auto">
@@ -215,14 +215,14 @@ export function JobsPanel() {
         </Tabs>
         {user && (
           <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-            <Button type="button" aria-label="Post a need" title="Post a need" className="h-9 shrink-0 gap-1.5 px-3 text-sm" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
+            <Button type="button" aria-label="Post a need" title="Post a need" className="min-h-10 shrink-0 gap-1.5 px-3 text-sm" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
               <Plus className="w-4 h-4" />
               <span>Post a need</span>
             </Button>
             <Button
               type="button"
               variant={showMine ? 'default' : 'outline'}
-              className="h-9 shrink-0 text-sm"
+              className="min-h-10 shrink-0 text-sm"
               aria-pressed={showMine}
               onClick={() => { setShowMine(value => !value); setPage(1); }}
             >
@@ -256,7 +256,7 @@ export function JobsPanel() {
 
       <div className="space-y-3">
         {isLoading && Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="bg-card border border-border/50 rounded-2xl p-4 md:p-5 flex gap-3">
+            <div key={i} className="bg-card border border-border/50 rounded-xl p-3.5 sm:p-4 flex gap-3">
             <Skeleton className="w-10 h-10 rounded-xl shrink-0" />
             <div className="space-y-2 w-full">
               <Skeleton className="h-4 w-1/3" />
@@ -267,7 +267,7 @@ export function JobsPanel() {
         ))}
 
         {!isLoading && isError && (
-          <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-center" role="alert">
+          <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-center" role="alert">
             <p className="text-sm text-destructive">Could not load opportunities. Please try again.</p>
             <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => void refetch()}>
               Retry
@@ -327,7 +327,7 @@ export function JobsPanel() {
           return (
             <div
               key={job.id}
-              className={`bg-card border rounded-2xl p-4 md:p-5 shadow-sm hover:shadow-md transition-all group flex gap-4 ${
+              className={`bg-card border rounded-xl p-3.5 sm:p-4 transition-all group flex gap-4 ${
                 isFeatured
                   ? 'border-amber-500/40 ring-1 ring-amber-500/20'
                   : 'border-border/60 hover:border-primary/40'

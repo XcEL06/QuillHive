@@ -178,7 +178,27 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
       setPreviewLoading(false);
     }
   };
+  const moderateReportTarget = async (report: any, kind: "warn" | "strike") => {
+    const targetUserId = report.targetType === "user" ? report.targetId
+      : report.targetType === "message" ? report.target?.senderId
+      : report.target?.authorId;
+    if (!targetUserId) return;
+    const reason = window.prompt(`${kind === "warn" ? "Warn" : "Strike"} the author of this reported ${report.targetType}? ${kind === "warn" ? "They are notified and a severity 1 strike is recorded." : "A severity 3 strike is recorded and they can appeal."} Reason:`, report.reason || "");
+    if (!reason || reason.trim().length < 5) return;
+    try {
+      await fetchAdmin(kind === "warn" ? `/api/admin/users/${targetUserId}/warn` : `/api/admin/users/${targetUserId}/strikes`, {
+        method: "POST",
+        body: JSON.stringify(kind === "warn" ? { reason: reason.trim(), reportId: report.id } : { reason: reason.trim(), severity: 3 }),
+      });
+      toast({ title: kind === "warn" ? "Warning issued" : "Strike issued" });
+    } catch (err) {
+      toast({ title: `Could not issue ${kind}`, description: err instanceof Error ? err.message : "Request failed", variant: "destructive" });
+    }
+  };
   const reviewReport = async (report: any, action: "resolve" | "dismiss") => {
+    if (!window.confirm(action === "resolve"
+      ? `Resolve report #${report.id}? It leaves the pending queue as actioned. The reported content itself is not changed by resolving.`
+      : `Dismiss report #${report.id}? It leaves the pending queue with no action taken on the reported ${report.targetType}.`)) return;
     try {
       await fetchAdmin(`/api/admin/reports/${report.id}/${action}`, { method: "PATCH", body: JSON.stringify({}) });
       setReports((current) => current.map((item) => item.id === report.id
@@ -232,10 +252,15 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
                   {report.reporter ? ` · reported by @${report.reporter.username}` : ""}
                   {report.priority ? ` · ${report.priority} priority` : ""}
                 </p>
+                <ReportTargetPreview report={report} onPreviewPost={(postId) => void openPostPreview({ id: postId })} />
                 {report.status === "pending" && (
-                  <div className="mt-2 flex gap-2">
+                  <div className="mt-2 flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => void reviewReport(report, "resolve")}>Resolve</Button>
                     <Button size="sm" variant="ghost" onClick={() => void reviewReport(report, "dismiss")}>Dismiss</Button>
+                    {(report.targetType === "user" || report.target?.authorId || report.target?.senderId) && <>
+                      <Button size="sm" variant="outline" onClick={() => void moderateReportTarget(report, "warn")}>Warn author</Button>
+                      <Button size="sm" variant="outline" onClick={() => void moderateReportTarget(report, "strike")}>Strike author</Button>
+                    </>}
                   </div>
                 )}
               </div>
@@ -377,6 +402,38 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
       </DialogContent>
     </Dialog>
   </>;
+}
+function ReportTargetPreview({ report, onPreviewPost }: { report: any; onPreviewPost: (postId: number) => void }) {
+  const target = report.target;
+  if (!target) {
+    return <p className="mt-2 rounded-md bg-muted/30 p-3 text-xs text-muted-foreground">No preview available for this {report.targetType} (it may have been deleted).</p>;
+  }
+  if (report.targetType === "post") {
+    return <div className="mt-2 rounded-md bg-muted/30 p-3 text-xs">
+      <p className="font-medium">{target.title || `Post #${target.id}`}{target.isPublished === false ? " · unpublished" : ""}</p>
+      {target.excerpt && <p className="mt-1 line-clamp-3 text-muted-foreground">{target.excerpt}</p>}
+      <button type="button" className="mt-1 font-medium text-primary hover:underline" onClick={() => onPreviewPost(target.id)}>Preview full post</button>
+    </div>;
+  }
+  if (report.targetType === "comment") {
+    return <div className="mt-2 rounded-md bg-muted/30 p-3 text-xs">
+      <p className="whitespace-pre-wrap break-words">{target.content}</p>
+      <button type="button" className="mt-1 font-medium text-primary hover:underline" onClick={() => onPreviewPost(target.postId)}>Preview post with this comment</button>
+    </div>;
+  }
+  if (report.targetType === "message") {
+    return <div className="mt-2 rounded-md bg-muted/30 p-3 text-xs">
+      <p className="font-medium">Reported message{target.sender?.username ? ` from @${target.sender.username}` : ""}</p>
+      <p className="mt-1 whitespace-pre-wrap break-words text-muted-foreground">{target.content}</p>
+    </div>;
+  }
+  if (report.targetType === "user") {
+    return <div className="mt-2 rounded-md bg-muted/30 p-3 text-xs">
+      <p className="font-medium">{target.displayName || `@${target.username}`} <span className="font-normal text-muted-foreground">@{target.username}{target.isBanned ? " · currently banned" : ""}</span></p>
+      <Link href={`/profile/${encodeURIComponent(target.username)}`} target="_blank" rel="noreferrer" className="mt-1 inline-block font-medium text-primary hover:underline">Open profile</Link>
+    </div>;
+  }
+  return null;
 }
 function EngagementList({ title, rows, empty, render }: { title: string; rows: any[]; empty: string; render: (row: any) => React.ReactNode }) {
   return <section className="min-w-0 rounded-lg border border-border/70 p-3">

@@ -13,7 +13,10 @@ type Stats = {
   pendingReports?: number;
   bannedUsers?: number;
   pendingBoosts?: number;
+  pendingPaymentBoosts?: number;
   activeBoosts?: number;
+  aiUsers?: number;
+  officialAccounts?: number;
   trustDistribution?: Array<{ level: string; count: number }>;
 };
 
@@ -61,14 +64,16 @@ export default function AdminDashboard({ token, toast }: AdminProps) {
   ] as const;
   const trustCounts = new Map((stats?.trustDistribution ?? []).map((item) => [item.level, Number(item.count)]));
   const trustTotal = [...trustCounts.values()].reduce((total, value) => total + value, 0);
+  // Labels match the server counts exactly; a failed load shows
+  // "Unavailable", never a fake zero.
   const cards = [
-    ["Users", stats?.totalUsers, Users, "All accounts", "users"],
-    ["Posts", stats?.totalPosts, FileText, "Published content", "content"],
-    ["Reports", stats?.pendingReports, Flag, "Awaiting review", "trust"],
-    ["Bans", stats?.bannedUsers, ShieldCheck, "Currently suspended", "users"],
-    ["Active boosts", stats?.activeBoosts, Rocket, "Running now", "revenue"],
-    ["Boost requests", stats?.pendingBoosts, ArrowUpRight, "Pending decision", "revenue"],
-    ["Flags enabled", enabledFlags, Activity, `${Object.keys(features).length} available`, "features"],
+    ["Accounts", stats?.totalUsers, Users, stats ? `Non-deleted · incl. ${stats.aiUsers ?? 0} AI + ${stats.officialAccounts ?? 0} official` : "Unavailable", "users"],
+    ["Published posts", stats?.totalPosts, FileText, "Drafts and scheduled excluded", "content"],
+    ["Pending reports", stats?.pendingReports, Flag, "Awaiting review", "trust"],
+    ["Bans in force", stats?.bannedUsers, ShieldCheck, "Expired restrictions excluded", "users"],
+    ["Active boosts", stats?.activeBoosts, Rocket, "Inside their paid window now", "revenue"],
+    ["Boosts awaiting decision", stats?.pendingBoosts, ArrowUpRight, stats ? `${stats.pendingPaymentBoosts ?? 0} unpaid checkouts not counted` : "Unavailable", "revenue"],
+    ["Flags enabled", Object.keys(features).length ? enabledFlags : undefined, Activity, Object.keys(features).length ? `of ${Object.keys(features).length} switches` : "Unavailable", "features"],
   ] as const;
 
   return <div className="space-y-6">
@@ -80,7 +85,7 @@ export default function AdminDashboard({ token, toast }: AdminProps) {
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {cards.map(([label, value, Icon, hint, section]) => <Link key={label} href={`/admin?section=${section}`} className="group rounded-lg border border-border/70 bg-background p-4 transition-colors hover:border-primary/40 hover:bg-muted/20">
         <div className="flex items-center justify-between gap-3"><p className="text-xs font-medium text-muted-foreground">{label}</p><Icon className="h-4 w-4 text-primary" /></div>
-        <p className="mt-2 text-2xl font-semibold tabular-nums">{loading && value == null ? <span className="inline-block h-7 w-14 animate-pulse rounded bg-muted" /> : Number(value ?? 0).toLocaleString()}</p>
+        <p className="mt-2 text-2xl font-semibold tabular-nums">{loading && value == null ? <span className="inline-block h-7 w-14 animate-pulse rounded bg-muted" /> : value == null ? "—" : Number(value).toLocaleString()}</p>
         <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
       </Link>)}
     </div>

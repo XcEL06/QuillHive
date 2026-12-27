@@ -45,8 +45,9 @@ const profileSchema = z.object({
     const parsed = new Date(`${value}T00:00:00.000Z`);
     return Number.isFinite(parsed.getTime())
       && parsed.toISOString().slice(0, 10) === value
+      && value >= "1900-01-01"
       && parsed <= new Date(new Date().toISOString().slice(0, 10));
-  }, "Enter a valid date of birth that is not in the future").nullable().optional(),
+  }, "Enter a valid date of birth between 1900 and today").nullable().optional(),
   bio: z.string().max(1000).nullable().optional(),
   headline: z.string().max(200).nullable().optional(),
   avatarUrl: optionalMediaUrlSchema,
@@ -90,26 +91,66 @@ authRouter.post("/verify-email", validateBody(verifyEmailSchema), ProfileControl
 authRouter.post("/resend-verification", authStrictLimit, validateBody(z.object({ email: z.string().email().max(254) })), Recovery.resendVerification);
 authRouter.post("/forgot-password", authStrictLimit, validateBody(z.object({ email: z.string().email().max(254) })), Recovery.forgotPassword);
 authRouter.post("/reset-password", authStrictLimit, validateBody(z.object({ token: z.string().min(20), password: z.string().min(8).max(128) })), Recovery.resetPassword);
+const reauthFields = {
+  currentPassword: z.string().max(128).optional(),
+  totpCode: z.string().max(32).optional(),
+  recoveryCode: z.string().max(32).optional(),
+};
+authRouter.post("/set-password", requireAuth, authStrictLimit, validateBody(z.object({
+  newPassword: z.string().min(8).max(128),
+  ...reauthFields,
+})), Recovery.setPassword);
+authRouter.post("/change-email", requireAuth, authStrictLimit, validateBody(z.object({
+  newEmail: z.string().email().max(254),
+  ...reauthFields,
+})), Recovery.requestEmailChange);
+authRouter.post("/confirm-email-change", authStrictLimit, validateBody(z.object({
+  token: z.string().min(20).max(256),
+})), Recovery.confirmEmailChange);
+authRouter.post("/me/deactivate", requireAuth, authStrictLimit, validateBody(z.object({
+  ...reauthFields,
+})), Recovery.deactivateAccount);
 authRouter.get("/me/export", Recovery.exportMyData);
-authRouter.delete("/me", validateBody(z.object({ confirm: z.string() })), Recovery.deleteMyAccount);
+authRouter.delete("/me", validateBody(z.object({
+  confirm: z.string(),
+  mode: z.enum(["grace", "immediate"]).optional(),
+  ...reauthFields,
+})), Recovery.deleteMyAccount);
 authRouter.get("/me", ProfileController.me);
 
-const workHistorySchema = z.object({
-  title: z.string().min(1).max(200),
-  organization: z.string().min(1).max(200),
+const currentYear = () => new Date().getFullYear();
+const workHistoryBaseSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  organization: z.string().trim().min(1).max(200),
   startYear: z.number().int().min(1900).max(2100),
   endYear: z.number().int().min(1900).max(2100).nullable().optional(),
   description: z.string().max(1000).nullable().optional(),
 });
+const workHistorySchema = workHistoryBaseSchema
+  .refine((value) => value.startYear <= currentYear(), {
+    message: "Start year cannot be in the future",
+  }).refine((value) => value.endYear == null || value.endYear >= value.startYear, {
+    message: "End year cannot be before start year",
+  }).refine((value) => value.endYear == null || value.endYear <= currentYear(), {
+    message: "End year cannot be in the future — leave it blank if you still work here",
+  });
 
-const educationSchema = z.object({
-  school: z.string().min(1).max(200),
-  degree: z.string().min(1).max(200),
+const educationBaseSchema = z.object({
+  school: z.string().trim().min(1).max(200),
+  degree: z.string().trim().min(1).max(200),
   field: z.string().max(200).nullable().optional(),
   startYear: z.number().int().min(1900).max(2100),
   endYear: z.number().int().min(1900).max(2100).nullable().optional(),
   description: z.string().max(1000).nullable().optional(),
 });
+const educationSchema = educationBaseSchema
+  .refine((value) => value.startYear <= currentYear(), {
+    message: "Start year cannot be in the future",
+  }).refine((value) => value.endYear == null || value.endYear >= value.startYear, {
+    message: "End year cannot be before start year",
+  }).refine((value) => value.endYear == null || value.endYear <= currentYear() + 10, {
+    message: "End year is too far in the future",
+  });
 
 export const usersRouter = Router();
 usersRouter.get("/", ProfileController.listUsers);
@@ -147,12 +188,12 @@ usersRouter.put("/me/cv", requireAuth, rateLimit({ windowMs: 60_000, max: 30, pr
 usersRouter.get("/me/profile-viewers", requireAuth, ProfileController.getProfileViewers);
 usersRouter.get("/me/work-history", ProfileController.getMyWorkHistory);
 usersRouter.post("/me/work-history", validateBody(workHistorySchema), ProfileController.addWorkHistory);
-usersRouter.patch("/me/work-history/:id", validateBody(workHistorySchema.partial()), ProfileController.updateWorkHistory);
+usersRouter.patch("/me/work-history/:id", validateBody(workHistoryBaseSchema.partial()), ProfileController.updateWorkHistory);
 usersRouter.delete("/me/work-history/:id", ProfileController.deleteWorkHistory);
 
 usersRouter.get("/me/education", ProfileController.getMyEducation);
 usersRouter.post("/me/education", validateBody(educationSchema), ProfileController.addEducation);
-usersRouter.patch("/me/education/:id", validateBody(educationSchema.partial()), ProfileController.updateEducation);
+usersRouter.patch("/me/education/:id", validateBody(educationBaseSchema.partial()), ProfileController.updateEducation);
 usersRouter.delete("/me/education/:id", ProfileController.deleteEducation);
 
 usersRouter.get("/search", ProfileController.searchUsers);

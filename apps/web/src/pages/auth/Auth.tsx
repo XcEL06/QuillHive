@@ -511,7 +511,7 @@ export default function Auth() {
           {[...Array(20)].map((_, i) => (
             <div
               key={i}
-              className="absolute text-white/30 font-serif text-6xl select-none"
+              className="absolute text-white/30 text-6xl select-none"
               style={{
                 left: `${(i * 17) % 90}%`,
                 top: `${(i * 23) % 85}%`,
@@ -529,7 +529,7 @@ export default function Auth() {
             <div className="w-12 h-12 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center border border-white/20">
               <PenTool className="w-6 h-6 text-white" />
             </div>
-            <h1 className="text-4xl font-serif font-bold text-white tracking-tight">QuillHive</h1>
+            <h1 className="text-4xl font-bold text-white tracking-tight">QuillHive</h1>
           </div>
           <p className="text-sm text-muted-foreground text-center italic">
             "Your work is your proof. Your hive is where it gets discovered."
@@ -546,7 +546,7 @@ export default function Auth() {
           <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
             <PenTool className="w-4 h-4 text-white" />
           </div>
-          <span className="font-serif font-bold text-xl text-primary">QuillHive</span>
+          <span className="font-bold text-xl text-primary">QuillHive</span>
         </div>
 
         <div className="w-full max-w-md">
@@ -563,7 +563,7 @@ export default function Auth() {
                 </SelectContent>
               </Select>
             </div>
-            <h2 className="text-3xl font-serif font-bold text-foreground mb-2">
+            <h2 className="text-3xl font-bold text-foreground mb-2">
               {isLogin ? t("auth.welcomeBack", "Welcome back") : t("auth.createAccount", "Create your account")}
             </h2>
             <p className="text-muted-foreground mb-8">

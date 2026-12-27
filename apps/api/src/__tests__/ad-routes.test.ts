@@ -63,7 +63,7 @@ vi.mock("../middleware/admin", () => {
       setUser(req);
       next();
     },
-    requireAdmin: (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    requirePermission: (_permission: string) => (req: express.Request, res: express.Response, next: express.NextFunction) => {
       setUser(req);
       const role = String(req.headers["x-role"] ?? "user");
       if (role !== "admin" && role !== "super_admin") {
@@ -625,6 +625,31 @@ describe("admin reject + refund credit + stats", () => {
     });
     expect(res.status).toBe(200);
     expect(res.json.refundStatus).toBe("refunded");
+    // Mark-paid is audit-logged in the same transaction.
+    expect(state.insertPayloads).toContainEqual(expect.objectContaining({
+      action: "ad_refund_paid", targetType: "ad_campaign", targetId: 10,
+    }));
+  });
+
+  it("admin list honours limit/offset/status and returns totals (single handler)", async () => {
+    state.update.push([]); // completeExpired
+    state.select.push(
+      [{ campaign: campaign({ status: "active" }), advertiserUsername: "ada", advertiserDisplayName: "Ada" }],
+      [{ paidCents: 2500, refundOwedCents: 0, activeCount: 1, suspendedCount: 0 }],
+      [], // event stats
+    );
+    const res = await call("GET", "/admin?status=active&limit=5&offset=0", {
+      headers: { "x-user-id": "99", "x-role": "admin" },
+    });
+    expect(res.status).toBe(200);
+    expect(res.json.limit).toBe(5);
+    expect(res.json.totals.paidCents).toBe(2500);
+    expect(res.json.campaigns[0].advertiserUsername).toBe("ada");
+
+    const bad = await call("GET", "/admin?status=nope", {
+      headers: { "x-user-id": "99", "x-role": "admin" },
+    });
+    expect(bad.status).toBe(400);
   });
 
   it("advertiser stats come from counted events with CTR", async () => {

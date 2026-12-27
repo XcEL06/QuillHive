@@ -12,7 +12,7 @@ import { rateLimit } from "../../middleware/rateLimit";
 import { logger } from "../../lib/logger";
 import { getViewerId } from "../../lib/auth-types";
 import { eq, desc, and, inArray, sql, or } from "drizzle-orm";
-import { requireAuth, requireAdmin } from "../../middleware/admin";
+import { requireAuth, requireAdmin, requireSuperAdmin } from "../../middleware/admin";
 import { z } from "zod";
 import { assertOfficialSystemAccount, OFFICIAL_SYSTEM_ACCOUNT } from "../../lib/officialSystemAccount";
 import * as PostService from "../posts/post.service";
@@ -289,8 +289,9 @@ officialPostsRouter.get("/official-posts", requireAdmin, async (req: AuthedReq, 
   return res.json({ posts, total, limit, offset });
 });
 
-// POST /admin/official-posts - create an official post
-officialPostsRouter.post("/official-posts", requireAdmin, async (req: AuthedReq, res: Response) => {
+// POST /admin/official-posts - create an official post (super admin only:
+// the official voice speaks for the platform, like communications)
+officialPostsRouter.post("/official-posts", requireSuperAdmin, async (req: AuthedReq, res: Response) => {
   const parse = createOfficialPostSchema.safeParse(req.body);
   if (!parse.success) {
     return res.status(400).json({ error: "Validation failed", issues: parse.error.issues });
@@ -353,7 +354,7 @@ officialPostsRouter.post("/official-posts", requireAdmin, async (req: AuthedReq,
 });
 
 // PATCH /admin/official-posts/:id - update an official post
-officialPostsRouter.patch("/official-posts/:id", requireAdmin, async (req: AuthedReq, res: Response) => {
+officialPostsRouter.patch("/official-posts/:id", requireSuperAdmin, async (req: AuthedReq, res: Response) => {
   const id = Number(req.params["id"]);
   if (!id) return res.status(400).json({ error: "Invalid id" });
 
@@ -409,7 +410,7 @@ officialPostsRouter.patch("/official-posts/:id", requireAdmin, async (req: Authe
 });
 
 // DELETE /admin/official-posts/:id - soft-delete an official post
-officialPostsRouter.delete("/official-posts/:id", requireAdmin, async (req: AuthedReq, res: Response) => {
+officialPostsRouter.delete("/official-posts/:id", requireSuperAdmin, async (req: AuthedReq, res: Response) => {
   const id = Number(req.params["id"]);
   if (!id) return res.status(400).json({ error: "Invalid id" });
 
@@ -428,7 +429,7 @@ officialPostsRouter.delete("/official-posts/:id", requireAdmin, async (req: Auth
 });
 
 // POST /admin/official-posts/:id/publish - publish a draft/scheduled post now
-officialPostsRouter.post("/official-posts/:id/publish", requireAdmin, async (req: AuthedReq, res: Response) => {
+officialPostsRouter.post("/official-posts/:id/publish", requireSuperAdmin, async (req: AuthedReq, res: Response) => {
   const id = Number(req.params["id"]);
   if (!id) return res.status(400).json({ error: "Invalid id" });
 

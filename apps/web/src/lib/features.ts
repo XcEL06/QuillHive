@@ -33,6 +33,7 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
   identity_verification_enabled: false,
   phone_verification_enabled: false,
   ads_enabled: false,
+  boost_enabled: true,
   profile_cv_enabled: false,
   profile_cv_premium_only: false,
 };

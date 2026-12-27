@@ -76,10 +76,10 @@ export default function OpportunityDetail() {
 
   return (
     <AppLayout>
-      <div className="mx-auto w-full max-w-3xl px-4 py-6">
+      <div className="mx-auto w-full max-w-3xl py-6">
         <BackButton />
         {loading ? (
-          <div className="space-y-3"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-4 w-1/3" /><Skeleton className="h-48 rounded-2xl" /></div>
+          <div className="space-y-3"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-4 w-1/3" /><Skeleton className="h-40 rounded-xl" /></div>
         ) : error || !job ? (
           <Card className="p-10 text-center">
             <Briefcase className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
@@ -90,7 +90,7 @@ export default function OpportunityDetail() {
             </div>
           </Card>
         ) : (
-          <Card className="space-y-4 p-5 md:p-6">
+          <Card className="space-y-4 p-4">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge variant="outline" className="text-[10px]">{job.isActive ? "Active" : "Closed"}</Badge>
               <Badge variant="outline" className="text-[10px] capitalize">{job.type.replace(/_/g, " ")}</Badge>

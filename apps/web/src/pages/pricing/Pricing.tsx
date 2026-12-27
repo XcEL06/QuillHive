@@ -261,7 +261,7 @@ export default function Pricing() {
           <Badge className="mb-4 bg-primary/10 text-primary border-primary/20">
             Visibility Engine
           </Badge>
-          <h1 className="text-4xl font-serif font-bold mb-4">
+          <h1 className="text-4xl font-bold mb-4">
             {t('pricing.title', 'Grow faster on QuillHive')}
           </h1>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
@@ -272,7 +272,7 @@ export default function Pricing() {
 
         {/* Boost Tiers */}
         <section className="mb-16">
-          <h2 className="text-2xl font-serif font-bold mb-2">{t('pricing.boosts', 'Post Visibility Boosts')}</h2>
+          <h2 className="text-2xl font-bold mb-2">{t('pricing.boosts', 'Post Visibility Boosts')}</h2>
           <p className="text-muted-foreground mb-8">
             Choose a boost for your best work and watch it reach the right audience.
           </p>
@@ -329,7 +329,7 @@ export default function Pricing() {
 
         {/* How boosting works */}
         <section className="mb-16">
-          <h2 className="text-2xl font-serif font-bold mb-2">{t('pricing.howBoosting', 'How boosting works')}</h2>
+          <h2 className="text-2xl font-bold mb-2">{t('pricing.howBoosting', 'How boosting works')}</h2>
           <p className="text-muted-foreground mb-8">
             Boosting is straightforward: choose a plan, pay, and your campaign starts without a manual approval gate.
           </p>
@@ -366,7 +366,7 @@ export default function Pricing() {
 
         {/* Creator Spotlight */}
         <section className="mb-16">
-          <h2 className="text-2xl font-serif font-bold mb-2">{t('pricing.spotlight', 'Creator Spotlight')}</h2>
+          <h2 className="text-2xl font-bold mb-2">{t('pricing.spotlight', 'Creator Spotlight')}</h2>
           <p className="text-muted-foreground mb-8">
             Amplify your entire profile - great for creators launching a new project or growing their audience.
           </p>
@@ -412,7 +412,7 @@ export default function Pricing() {
 
         {/* Job Listings */}
         <section className="mb-16">
-          <h2 className="text-2xl font-serif font-bold mb-2">{t('pricing.workspaceListings', 'Workspace listings')}</h2>
+          <h2 className="text-2xl font-bold mb-2">{t('pricing.workspaceListings', 'Workspace listings')}</h2>
           <p className="text-muted-foreground mb-8">
             Reach skilled creators. Post an opportunity and connect with the right person.
           </p>
@@ -460,7 +460,7 @@ export default function Pricing() {
 
         {/* FAQ / Note */}
         <div className="rounded-2xl bg-primary/5 border border-primary/20 p-8 text-center mb-12">
-          <h3 className="text-xl font-serif font-bold mb-3">How does payment work?</h3>
+          <h3 className="text-xl font-bold mb-3">How does payment work?</h3>
           <p className="text-muted-foreground max-w-xl mx-auto mb-6">
             Choose a post and campaign, complete payment, and your boost activates as soon as verification succeeds.
           </p>
@@ -474,7 +474,7 @@ export default function Pricing() {
 
         {/* Contact / General Enquiry Form */}
         <section className="mb-8">
-          <h2 className="text-2xl font-serif font-bold mb-2">{t('pricing.getInTouch', 'Get in touch')}</h2>
+          <h2 className="text-2xl font-bold mb-2">{t('pricing.getInTouch', 'Get in touch')}</h2>
           <p className="text-muted-foreground mb-8">
             Have a custom requirement or want to learn more? Send us a message and we'll get back to you within one business day.
           </p>

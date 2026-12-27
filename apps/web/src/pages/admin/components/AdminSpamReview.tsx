@@ -51,7 +51,13 @@ export default function AdminSpamReview({ token, toast }: AdminProps) {
 
   const decide = async (flag: ReviewFlag, decision: typeof ACTIONS[number][0]) => {
     const reason = reasons[flag.id]?.trim() || flag.reason;
-    if (decision === "ban" && !window.confirm(`Ban @${flag.username}? This action will suspend the account.`)) return;
+    const consequences: Record<string, string> = {
+      dismiss: `Dismiss this flag for @${flag.username}? No action is taken and the flag leaves the queue.`,
+      warn: `Warn @${flag.username}? They are notified and a strike is recorded. Reason: ${reason}`,
+      strike: `Issue a strike to @${flag.username}? It is recorded on their moderation history and they can appeal. Reason: ${reason}`,
+      ban: `Ban @${flag.username} indefinitely? They are signed out immediately and shown this reason: ${reason}`,
+    };
+    if (!window.confirm(consequences[decision])) return;
     setBusyId(flag.id);
     try {
       await fetchAdmin(`/api/admin/spam-review/${flag.id}/decision`, {

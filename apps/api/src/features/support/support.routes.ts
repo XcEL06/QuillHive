@@ -3,7 +3,7 @@ import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { z } from "zod";
 import { db } from "@workspace/db";
 import { adminLogsTable, commentsTable, conversationParticipantsTable, jobsTable, messagesTable, postsTable, reportsTable, safetyPreferencesTable, supportMessagesTable, supportTicketsTable, uploadedFilesTable, usersTable } from "@workspace/db/schema";
-import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { requireAuth, requirePermission } from "../../middleware/admin";
 import { preventSpam } from "../../middleware/abuseProtection";
 import { validateBody, validateParams } from "../../middleware/validate";
@@ -130,7 +130,21 @@ supportRouter.get("/admin/tickets", requirePermission("manage_support"), async (
     )
     .limit(limit)
     .offset(offset);
-  return res.json({ tickets: tickets.map((t) => ({ ...t, ...ticketAging(t) })), limit, offset });
+  const [[totalRow], [summary]] = await Promise.all([
+    db.select({ total: count() }).from(supportTicketsTable)
+      .where(conditions.length ? and(...conditions) : undefined),
+    db.select({
+      total: count(),
+      open: sql<number>`count(*) filter (where ${supportTicketsTable.status} in ('open', 'pending'))::int`,
+      highPriority: sql<number>`count(*) filter (where ${supportTicketsTable.severity} in ('high', 'urgent') and ${supportTicketsTable.status} in ('open', 'pending'))::int`,
+      resolved: sql<number>`count(*) filter (where ${supportTicketsTable.status} in ('resolved', 'closed'))::int`,
+      unassigned: sql<number>`count(*) filter (where ${supportTicketsTable.assignedTo} is null and ${supportTicketsTable.status} in ('open', 'pending'))::int`,
+    }).from(supportTicketsTable),
+  ]);
+  return res.json({
+    tickets: tickets.map((t) => ({ ...t, ...ticketAging(t) })),
+    limit, offset, total: totalRow?.total ?? 0, summary,
+  });
 });
 
 supportRouter.get("/admin/tickets/:id/messages", requirePermission("manage_support"), validateParams(z.object({ id: z.coerce.number().int().positive() })), async (req: any, res) => {

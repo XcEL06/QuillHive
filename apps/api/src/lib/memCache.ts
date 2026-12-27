@@ -27,9 +27,17 @@ export function memSet<T>(key: string, value: T, ttlSeconds: number): void {
 }
 
 export function memDeletePattern(prefix: string): void {
+  // Accept Redis-style patterns ("feed:*") as well as bare prefixes
+  // ("feed:"): a literal "*" never appears in a key, so treating the
+  // pattern as a prefix silently deleted nothing.
+  const bare = prefix.replace(/\*+$/, "");
   for (const k of store.keys()) {
-    if (k.startsWith(prefix)) store.delete(k);
+    if (k.startsWith(bare)) store.delete(k);
   }
+}
+
+export function memDelete(key: string): void {
+  store.delete(key);
 }
 
 export function memSize(): number {

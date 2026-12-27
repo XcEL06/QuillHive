@@ -138,13 +138,13 @@ export default function Series() {
   if (seriesRoute) {
     return (
       <AppLayout>
-        <div className="max-w-3xl mx-auto px-4 md:px-0 pb-20 pt-4 space-y-6">
+        <div className="max-w-3xl mx-auto pb-20 pt-4 space-y-6">
           <BackButton />
           {loadError ? <p role="alert" className="text-destructive">{loadError}</p> : selectedSeries ? (
             <>
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h1 className="text-3xl font-serif font-bold">{selectedSeries.title}</h1>
+                  <h1 className="text-3xl font-bold">{selectedSeries.title}</h1>
                   {selectedSeries.description && <p className="text-muted-foreground mt-2">{selectedSeries.description}</p>}
                   <p className="mt-2 text-xs text-muted-foreground">{selectedSeries.followerCount ?? 0} followers · {selectedSeries.posts?.length ?? 0} visible parts</p>
                 </div>
@@ -181,11 +181,11 @@ export default function Series() {
 
   return (
     <AppLayout>
-      <div className="max-w-3xl mx-auto px-4 md:px-0 pb-20 space-y-6">
+      <div className="max-w-3xl mx-auto pb-20 space-y-6">
         <BackButton />
         <div className="pt-4 flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-serif font-bold flex items-center gap-2">
+            <h1 className="text-3xl font-bold flex items-center gap-2">
               <Library className="w-7 h-7 text-primary" />
               {t('series.title', 'Content Series')}
             </h1>
@@ -256,7 +256,7 @@ export default function Series() {
                   placeholder={t('series.titlePlaceholder', 'e.g. The Dragon Chronicles')}
                   value={title}
                   onChange={e => setTitle(e.target.value)}
-                  className="rounded-xl font-serif"
+                  className="rounded-xl"
                 />
               </div>
               <div className="space-y-1.5">

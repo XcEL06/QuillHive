@@ -70,7 +70,7 @@ export function StreakWidget() {
   return (
     <div className="rounded-2xl border border-border/60 bg-card p-5" data-testid="streak-widget">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="font-serif font-semibold text-foreground flex items-center gap-2">
+        <h3 className="font-semibold text-foreground flex items-center gap-2">
           <Calendar className="w-4 h-4 text-primary" /> Reading activity
         </h3>
         <div className="flex items-center gap-3 text-xs">

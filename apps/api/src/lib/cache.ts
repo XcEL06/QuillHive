@@ -1,5 +1,5 @@
 import { getRedis } from "./redis";
-import { memGet, memSet, memDeletePattern } from "./memCache";
+import { memGet, memSet, memDelete, memDeletePattern } from "./memCache";
 import { logger } from "./logger";
 
 const cacheMetrics = {
@@ -72,10 +72,14 @@ export async function setCache(key: string, value: unknown, ttlSeconds: number):
 }
 
 export async function deleteCache(key: string): Promise<void> {
+  // Both backends, always: trending/user payloads are also written to
+  // the in-process cache directly (memSet), so deleting only the
+  // configured backend left the other serving stale copies — e.g. a
+  // profile made private kept appearing in mem-cached trending.
+  memDelete(key);
   const client = getRedis();
   if (!client) {
     cacheMetrics.redisUnavailable++;
-    memDeletePattern(key);
     return;
   }
   try {
@@ -87,10 +91,10 @@ export async function deleteCache(key: string): Promise<void> {
 }
 
 export async function deleteCachePattern(pattern: string): Promise<void> {
+  memDeletePattern(pattern);
   const client = getRedis();
   if (!client) {
     cacheMetrics.redisUnavailable++;
-    memDeletePattern(pattern.replace(/\*$/, ""));
     return;
   }
   try {

@@ -2,9 +2,31 @@ import { useEffect, useState } from "react";
 import type { AdminProps } from "./types";
 import { useAdminFetch } from "../hooks/useAdminFetch";
 
+/**
+ * Read-only catalogue of the languages the API offers. There are no
+ * admin controls to add/remove languages — the list is defined in
+ * code — so this page says that instead of pretending to manage it.
+ */
 export default function AdminLanguages({ token, toast }: AdminProps) {
   const fetchAdmin = useAdminFetch(token);
   const [languages, setLanguages] = useState<any[]>([]);
-  useEffect(() => { void fetchAdmin("/api/languages").then((d) => setLanguages(d.languages ?? d)).catch((err) => toast({ title: "Could not load languages", description: err.message, variant: "destructive" })); }, [fetchAdmin, toast]);
-  return <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm"><h2 className="text-sm font-semibold">Languages</h2><div className="mt-4 grid gap-3 sm:grid-cols-2">{languages.map((language) => <div key={language.code ?? language.id} className="rounded-lg border border-border/60 bg-muted/20 p-3 text-sm">{language.name ?? language.code}</div>)}</div></section>;
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void fetchAdmin("/api/languages")
+      .then((d) => setLanguages(Array.isArray(d?.languages) ? d.languages : Array.isArray(d) ? d : []))
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "Request failed");
+        toast({ title: "Could not load languages", description: err.message, variant: "destructive" });
+      })
+      .finally(() => setLoading(false));
+  }, [fetchAdmin, toast]);
+  return <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">
+    <h2 className="text-sm font-semibold">Languages</h2>
+    <p className="mt-1 text-xs text-muted-foreground">Read-only: the {languages.length} languages below are defined in code and offered for profiles and translation. There is no admin switch to add or remove a language.</p>
+    {loading ? <p className="mt-4 text-sm text-muted-foreground">Loading languages...</p>
+      : error ? <p className="mt-4 text-sm text-destructive">Could not load languages: {error}</p>
+      : languages.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">The API returned no languages.</p>
+      : <div className="mt-4 grid gap-3 sm:grid-cols-2">{languages.map((language) => <div key={language.code ?? language.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 p-3 text-sm"><span>{language.name ?? language.code}</span>{language.code && <span className="font-mono text-xs text-muted-foreground">{language.code}</span>}</div>)}</div>}
+  </section>;
 }

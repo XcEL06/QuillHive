@@ -155,14 +155,14 @@ export default function Library() {
 
   return (
     <AppLayout>
-      <div className="max-w-6xl mx-auto px-4 py-8">
+      <div className="max-w-6xl mx-auto py-8">
         {/* Header */}
         <div className="text-center mb-10">
           <div className="inline-flex items-center gap-2 bg-primary/10 text-primary rounded-full px-4 py-1.5 text-sm font-medium mb-4">
             <BookOpen className="w-4 h-4" />
             QuillHive Library
           </div>
-          <h1 className="text-4xl font-serif font-bold mb-3">
+          <h1 className="text-4xl font-bold mb-3">
             Free knowledge, creator-attributed,<br className="hidden sm:block" /> open to the world.
           </h1>
           <p className="text-muted-foreground max-w-xl mx-auto">

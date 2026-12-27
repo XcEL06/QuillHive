@@ -2,6 +2,7 @@ import { Router } from "express";
 import { and, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import {
+  adminLogsTable,
   boostRequestsTable,
   commentsTable,
   conversationParticipantsTable,
@@ -27,6 +28,24 @@ import { getUserTrustScore } from "../trust/trust.service";
 export const masterAdminRouter = Router();
 masterAdminRouter.use(requireSuperAdmin);
 
+/**
+ * Sensitive-read audit: Master exposes raw emails, private-profile
+ * fields, group screening answers and conversation participants.
+ * Every such read is logged BEFORE the data is returned; if the log
+ * write fails the request fails instead of disclosing unaudited.
+ * Details never contain the sensitive values themselves (no emails,
+ * no search terms that could be an email) — only the surface and id.
+ */
+async function auditSensitiveRead(req: any, surface: string, targetType: string, targetId?: number) {
+  await db.insert(adminLogsTable).values({
+    adminId: req.currentUser.id,
+    action: "master_sensitive_read",
+    targetType,
+    targetId: targetId ?? null,
+    details: JSON.stringify({ surface }),
+  });
+}
+
 masterAdminRouter.get("/overview", async (_req, res) => {
   const [[userStats], [groupStats], [contentStats], [conversationStats]] = await Promise.all([
     db.select({ total: count(), banned: count(sql`CASE WHEN ${usersTable.isBanned} THEN 1 END`) }).from(usersTable).where(eq(usersTable.isDeleted, false)),
@@ -37,9 +56,10 @@ masterAdminRouter.get("/overview", async (_req, res) => {
   return res.json({ users: userStats, groups: groupStats, content: contentStats, conversations: conversationStats });
 });
 
-masterAdminRouter.get("/users", async (req, res) => {
+masterAdminRouter.get("/users", async (req: any, res) => {
   const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   if (query.length < 2) return res.json({ users: [] });
+  await auditSensitiveRead(req, "users_search", "user");
   const pattern = `%${query.replace(/[%_]/g, "\\$&")}%`;
   const users = await db.select({
     id: usersTable.id,
@@ -61,7 +81,7 @@ masterAdminRouter.get("/users", async (req, res) => {
   return res.json({ users });
 });
 
-masterAdminRouter.get("/users/:id", async (req, res) => {
+masterAdminRouter.get("/users/:id", async (req: any, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid user id" });
   const [user] = await db.select({
@@ -97,6 +117,7 @@ masterAdminRouter.get("/users/:id", async (req, res) => {
     updatedAt: usersTable.updatedAt,
   }).from(usersTable).where(eq(usersTable.id, id));
   if (!user) return res.status(404).json({ error: "User not found" });
+  await auditSensitiveRead(req, "user_detail", "user", id);
 
   const [posts, workHistory, education, creatorProfile, boosts, [followers], [following], [comments], trustScore] = await Promise.all([
     db.select({
@@ -156,11 +177,12 @@ masterAdminRouter.get("/groups", async (req, res) => {
   return res.json({ groups });
 });
 
-masterAdminRouter.get("/groups/:id", async (req, res) => {
+masterAdminRouter.get("/groups/:id", async (req: any, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid group id" });
   const [group] = await db.select().from(groupsTable).where(eq(groupsTable.id, id));
   if (!group) return res.status(404).json({ error: "Group not found" });
+  await auditSensitiveRead(req, "group_detail", "group", id);
   const [posts, members, [memberCount], postDetails, joinRequests, bans, invites, activity] = await Promise.all([
     db.select({
       id: postsTable.id,
@@ -213,7 +235,8 @@ masterAdminRouter.get("/groups/:id", async (req, res) => {
   return res.json({ group, posts, members, memberCount: memberCount.count, postDetails, joinRequests, bans, invites, activity });
 });
 
-masterAdminRouter.get("/conversations", async (_req, res) => {
+masterAdminRouter.get("/conversations", async (req: any, res) => {
+  await auditSensitiveRead(req, "conversations_list", "conversation");
   const conversations = await db.select({
     id: conversationsTable.id,
     isGroup: conversationsTable.isGroup,

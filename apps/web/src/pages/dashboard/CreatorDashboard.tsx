@@ -250,11 +250,11 @@ export default function CreatorDashboard() {
   return (
     <AppLayout>
       <ErrorBoundary>
-        <div className="max-w-5xl mx-auto px-4 md:px-0 space-y-6 pb-8">
+        <div className="max-w-5xl mx-auto space-y-6 pb-8">
         <div className="pt-4">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-serif font-bold text-foreground">{t("dashboard.title", "Your Dashboard")}</h1>
+              <h1 className="text-3xl font-bold text-foreground">{t("dashboard.title", "Your Dashboard")}</h1>
               <p className="text-muted-foreground text-sm mt-1">{t("home.tagline", "Build proof of work.")} {t("home.taglineHighlight", "Earn trust through consistency.")} {t("home.taglineEnd", "Get discovered for opportunities.")}</p>
             </div>
             <Badge variant="secondary" className="rounded-xl px-3 py-1.5 text-xs font-medium gap-1.5">

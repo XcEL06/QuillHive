@@ -3,7 +3,9 @@ import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { db } from "@workspace/db";
 import { adminLogsTable, boostRequestsTable, postsTable, usersTable } from "@workspace/db/schema";
 import { eq, and, desc, gt, inArray, ne, sql, max } from "drizzle-orm";
-import { requireAuth, requireAdmin } from "../../middleware/admin";
+import { requireAuth, requirePermission } from "../../middleware/admin";
+import { requireFeatureFlag } from "../../middleware/featureFlag";
+import { isFeatureEnabled } from "../../lib/featureFlags";
 import { verifyTransaction, verifyWebhookSignature, generateTxRef } from "./flutterwave.service";
 import {
   constructStripeEvent,
@@ -30,6 +32,17 @@ import {
 import { logger } from "../../lib/logger";
 
 export { BOOST_PLANS, type PlanKey };
+
+/**
+ * boost_enabled (default ON, super-admin only) gates NEW boost purchases
+ * and admin grants. Payment verification/webhooks, pause/resume/cancel
+ * and admin refund handling stay available while off so already-paid
+ * boosts fulfil and finish instead of being stranded; turning the flag
+ * off never burns or confiscates paid time. Boost is platform revenue:
+ * creator_income_enabled (earnings) has no effect here.
+ */
+const requireBoostEnabled = requireFeatureFlag("boost_enabled");
+const requireManageBoosts = requirePermission("manage_boosts");
 
 /** Boost targeting is not implemented in ranking; never sell it. */
 function hasUnsupportedTargeting(targeting: unknown): boolean {
@@ -269,8 +282,9 @@ async function activateBoost(
   return result;
 }
 
-boostRouter.get("/payment-methods", (_req: Request, res: Response) => {
+boostRouter.get("/payment-methods", async (_req: Request, res: Response) => {
   return res.json({
+    boostEnabled: await isFeatureEnabled("boost_enabled"),
     flutterwave: Boolean(process.env.FLW_PUBLIC_KEY ?? process.env.FLUTTERWAVE_PUBLIC_KEY),
     stripe: isStripeConfigured(),
     stripePublishableKey: getStripePublishableKey(),
@@ -278,7 +292,7 @@ boostRouter.get("/payment-methods", (_req: Request, res: Response) => {
 });
 
 // ── Initialize Stripe Checkout for a boost ───────────────────────────────────
-boostRouter.post("/stripe/init-payment", requireAuth, async (req: Request, res: Response) => {
+boostRouter.post("/stripe/init-payment", requireBoostEnabled, requireAuth, async (req: Request, res: Response) => {
   if (!isStripeConfigured()) return res.status(503).json({ error: "Stripe payment processing is not configured" });
 
   const userId = (req as AuthedReq).currentUser.id;
@@ -436,7 +450,7 @@ boostRouter.post("/stripe/webhook", async (req: Request, res: Response) => {
 });
 
 // ── Initialize Flutterwave payment ───────────────────────────────────────────
-boostRouter.post("/init-payment", requireAuth, async (req: Request, res: Response) => {
+boostRouter.post("/init-payment", requireBoostEnabled, requireAuth, async (req: Request, res: Response) => {
   const flwPublicKey = process.env.FLW_PUBLIC_KEY ?? process.env.FLUTTERWAVE_PUBLIC_KEY;
   if (!flwPublicKey) return res.status(503).json({ error: "Payment processing is not configured" });
 
@@ -653,13 +667,13 @@ boostRouter.post("/request", requireAuth, async (_req: Request, res: Response) =
 });
 
 // ── Admin: list all boost requests ───────────────────────────────────────
-boostRouter.get("/admin", requireAdmin, async (req: Request, res: Response) => {
+boostRouter.get("/admin", requireManageBoosts, async (req: Request, res: Response) => {
   const rawLimit = Number(req.query.limit);
   const rawOffset = Number(req.query.offset);
   const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(200, rawLimit) : 100;
   const offset = Number.isInteger(rawOffset) && rawOffset > 0 ? rawOffset : 0;
   const status = typeof req.query.status === "string" ? req.query.status : undefined;
-  if (status && !["pending", "pending_payment", "approved", "rejected", "expired"].includes(status)) {
+  if (status && !["pending", "pending_payment", "approved", "paused", "rejected", "expired"].includes(status)) {
     return res.status(400).json({ error: "Invalid status" });
   }
   const rows = await db
@@ -688,11 +702,24 @@ boostRouter.get("/admin", requireAdmin, async (req: Request, res: Response) => {
     .orderBy(desc(boostRequestsTable.createdAt))
     .limit(limit)
     .offset(offset);
-  return res.json({ requests: rows, limit, offset });
+  // Platform totals over ALL boost rows, not just this page, so the
+  // admin cards stay honest past the first 100 requests.
+  const [totals] = await db.select({
+    paidCents: sql<number>`coalesce(sum(${boostRequestsTable.paidAmountCents}), 0)::int`,
+    refundOwedCents: sql<number>`coalesce(sum(case when ${boostRequestsTable.refundStatus} = 'credit_owed' then ${boostRequestsTable.refundCreditCents} else 0 end), 0)::int`,
+    refundPaidCents: sql<number>`coalesce(sum(case when ${boostRequestsTable.refundStatus} = 'refunded' then ${boostRequestsTable.refundCreditCents} else 0 end), 0)::int`,
+    activeCount: sql<number>`count(*) filter (where ${boostRequestsTable.status} = 'approved' and ${boostRequestsTable.boostEndsAt} > now() and (${boostRequestsTable.boostStartsAt} is null or ${boostRequestsTable.boostStartsAt} <= now()))::int`,
+    pendingCount: sql<number>`count(*) filter (where ${boostRequestsTable.status} = 'pending')::int`,
+    totalCount: sql<number>`count(*)::int`,
+  }).from(boostRequestsTable);
+  return res.json({
+    requests: rows, limit, offset,
+    totals: totals ?? { paidCents: 0, refundOwedCents: 0, refundPaidCents: 0, activeCount: 0, pendingCount: 0, totalCount: 0 },
+  });
 });
 
 // ── Admin: approve ────────────────────────────────────────────────────────
-boostRouter.post("/:id/approve", requireAdmin, async (req: Request, res: Response) => {
+boostRouter.post("/:id/approve", requireManageBoosts, async (req: Request, res: Response) => {
   const adminId = (req as AuthedReq).currentUser.id;
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
@@ -763,6 +790,9 @@ boostRouter.get("/my", requireAuth, async (req: Request, res: Response) => {
       paidAmountCents: boostRequestsTable.paidAmountCents,
       refundCreditCents: boostRequestsTable.refundCreditCents,
       refundStatus: boostRequestsTable.refundStatus,
+      stripeSessionId: boostRequestsTable.stripeSessionId,
+      flwTxRef: boostRequestsTable.flwTxRef,
+      grantedByAdminId: boostRequestsTable.grantedByAdminId,
     })
     .from(boostRequestsTable)
     .leftJoin(postsTable, eq(boostRequestsTable.postId, postsTable.id))
@@ -770,7 +800,13 @@ boostRouter.get("/my", requireAuth, async (req: Request, res: Response) => {
     .orderBy(desc(boostRequestsTable.createdAt))
     .limit(50);
 
-  return res.json(boosts);
+  // Boost prices are USD-denominated; provider is derived from the
+  // gateway reference actually recorded, never assumed.
+  return res.json(boosts.map(({ stripeSessionId, flwTxRef, grantedByAdminId, ...boost }) => ({
+    ...boost,
+    currency: "USD",
+    provider: stripeSessionId ? "Stripe" : flwTxRef ? "Flutterwave" : grantedByAdminId ? "Granted by QuillHive" : null,
+  })));
 });
 
 // ── End a boost: admin revoke/reject, owner cancel ───────────────────────────
@@ -879,9 +915,51 @@ async function endBoost(
   return res.json({ ok: true, refundCreditCents: credit, refundStatus: credit > 0 ? "credit_owed" : null });
 }
 
-boostRouter.post("/:id/revoke", requireAdmin, (req, res) => endBoost(req, res, "revoke"));
-boostRouter.post("/:id/reject", requireAdmin, (req, res) => endBoost(req, res, "reject"));
+boostRouter.post("/:id/revoke", requireManageBoosts, (req, res) => endBoost(req, res, "revoke"));
+boostRouter.post("/:id/reject", requireManageBoosts, (req, res) => endBoost(req, res, "reject"));
 boostRouter.post("/:id/cancel", requireAuth, (req, res) => endBoost(req, res, "cancel"));
+
+// Admin marks an owed boost refund credit as paid out (manual payout),
+// closing the credit loop like Create Ad. Audited in the same
+// transaction; a second mark-paid is a 409, never a double payout record.
+boostRouter.patch("/:id/refund", requireManageBoosts, async (req: Request, res: Response) => {
+  const adminId = (req as AuthedReq).currentUser.id;
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const [request] = await db.select().from(boostRequestsTable).where(eq(boostRequestsTable.id, id));
+  if (!request) return res.status(404).json({ error: "Not found" });
+  if (request.refundStatus !== "credit_owed" || (request.refundCreditCents ?? 0) <= 0) {
+    return res.status(409).json({ error: "No refund credit is owed on this boost" });
+  }
+  const adminNote = typeof req.body?.adminNote === "string" ? req.body.adminNote.slice(0, 500) : null;
+  const updated = await db.transaction(async (tx: any) => {
+    const rows = await tx.update(boostRequestsTable).set({
+      refundStatus: "refunded",
+      reviewedBy: adminId,
+      reviewedAt: new Date(),
+      ...(adminNote ? { adminNote } : {}),
+    }).where(and(
+      eq(boostRequestsTable.id, id),
+      eq(boostRequestsTable.refundStatus, "credit_owed"),
+    )).returning({ id: boostRequestsTable.id });
+    if (rows.length === 0) return rows;
+    await tx.insert(adminLogsTable).values({
+      adminId, action: "boost_refund_paid", targetType: "boost_request", targetId: id,
+      details: JSON.stringify({ refundCreditCents: request.refundCreditCents, adminNote }),
+    });
+    return rows;
+  });
+  if (updated.length === 0) return res.status(409).json({ error: "Refund credit already settled" });
+  await notify({
+    userId: request.userId,
+    type: "system",
+    title: "Boost refund paid",
+    message: `Your refund credit of $${((request.refundCreditCents ?? 0) / 100).toFixed(2)} for your boost has been paid.`,
+    url: "/promotions",
+    postId: request.postId ?? undefined,
+  }).catch(() => {});
+  return res.json({ ok: true, refundCreditCents: request.refundCreditCents, refundStatus: "refunded" });
+});
 
 // ── Owner pause / resume ─────────────────────────────────────────────────────
 // Pausing stops the boost ranking immediately and freezes the paid clock;

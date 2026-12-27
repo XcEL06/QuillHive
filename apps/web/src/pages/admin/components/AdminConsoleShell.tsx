@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowUpRight, BookOpen, ChevronRight, LogOut, Menu, MonitorCog, Search, X } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -42,25 +41,25 @@ export default function AdminConsoleShell({ groups, activeTab, onSelectTab, curr
 
   const navigation = (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="border-b border-border/70 px-5 py-5">
+      <div className="border-b border-border/70 px-4 py-4">
         <button onClick={() => onSelectTab("dashboard")} className="flex items-center gap-3 text-start">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm"><BookOpen className="h-4 w-4" /></span>
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground"><BookOpen className="h-4 w-4" /></span>
           <span><span className="block text-sm font-semibold tracking-tight">QuillHive</span><span className="block text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground">Admin console</span></span>
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
         <div className="relative mb-4">
           <Search className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Jump to a section" className="h-9 border-border/70 bg-muted/40 ps-9 text-xs" />
+          <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Jump to a section" className="min-h-10 h-10 sm:h-10 border-border/70 bg-muted/40 ps-9 text-sm" />
           {search && <button onClick={() => setSearch("")} className="absolute end-2 top-2 text-muted-foreground" aria-label="Clear search"><X className="h-4 w-4" /></button>}
         </div>
-        <nav className="space-y-5">
+        <nav className="space-y-4">
           {filteredGroups.map((group) => (
             <div key={group.label}>
               <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{group.label}</p>
               <div className="space-y-0.5">
                 {group.items.map(([key, label, Icon]) => (
-                  <button key={key} onClick={() => selectTab(key)} className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm transition-colors ${activeTab === key ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"}`}>
+                  <button key={key} onClick={() => selectTab(key)} className={`group flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm transition-colors ${activeTab === key ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"}`}>
                     <Icon className="h-4 w-4 shrink-0" /><span className="flex-1 truncate">{label}</span><ChevronRight className={`h-3.5 w-3.5 transition-opacity ${activeTab === key ? "opacity-100" : "opacity-0 group-hover:opacity-50"}`} />
                   </button>
                 ))}
@@ -69,7 +68,7 @@ export default function AdminConsoleShell({ groups, activeTab, onSelectTab, curr
           ))}
         </nav>
       </div>
-      <div className="mt-auto border-t border-border/70 p-4">
+      <div className="mt-auto border-t border-border/70 p-3">
         <div className="mb-3 rounded-lg border border-border/70 bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">Operations workspace</div>
         <button onClick={onBackToApp} className="flex w-full items-center gap-2 px-2 text-sm text-muted-foreground transition-colors hover:text-foreground"><ArrowUpRight className="h-4 w-4" /> Back to app</button>
       </div>
@@ -78,15 +77,15 @@ export default function AdminConsoleShell({ groups, activeTab, onSelectTab, curr
 
   return (
     <div className="min-h-screen bg-muted/20 text-foreground">
-      <aside className="fixed inset-y-0 start-0 z-30 hidden w-72 border-e border-border/70 bg-background md:block">{navigation}</aside>
+      <aside className="fixed inset-y-0 start-0 z-30 hidden w-60 border-e border-border/70 bg-background md:block">{navigation}</aside>
       <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
-        <SheetContent side="left" className="w-72 p-0"><SheetHeader className="sr-only"><SheetTitle>Admin navigation</SheetTitle></SheetHeader>{navigation}</SheetContent>
+        <SheetContent side="left" className="w-60 p-0"><SheetHeader className="sr-only"><SheetTitle>Admin navigation</SheetTitle></SheetHeader>{navigation}</SheetContent>
       </Sheet>
-      <main className="md:ps-72">
+      <main className="md:ps-60">
         <header className="sticky top-0 z-20 border-b border-border/70 bg-background/85 backdrop-blur-xl">
-          <div className="flex min-h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex h-14 items-center justify-between gap-4 px-4 lg:px-6">
             <div className="flex min-w-0 items-center gap-3">
-              <button onClick={() => setSidebarOpen(true)} className="rounded-lg p-2 text-muted-foreground hover:bg-muted md:hidden" aria-label="Open admin navigation"><Menu className="h-5 w-5" /></button>
+              <button onClick={() => setSidebarOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted md:hidden" aria-label="Open admin navigation"><Menu className="h-5 w-5" /></button>
               <div className="min-w-0"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground"><span>Admin</span><ChevronRight className="h-3 w-3" /><span className="truncate text-foreground">{active[1]}</span></div><h1 className="truncate text-lg font-semibold tracking-tight sm:text-xl">{active[1]}</h1></div>
             </div>
             <div className="flex items-center gap-2 sm:gap-4">
@@ -99,8 +98,7 @@ export default function AdminConsoleShell({ groups, activeTab, onSelectTab, curr
             </div>
           </div>
         </header>
-        <div className="mx-auto max-w-[1680px] p-4 sm:p-6 lg:p-10">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-background px-4 py-3 shadow-sm"><div><p className="text-sm font-medium">Platform command center</p><p className="mt-0.5 text-xs text-muted-foreground">Operate QuillHive with a clear view of what needs attention.</p></div><Badge variant="outline" className="gap-1.5 font-normal"><MonitorCog className="h-3.5 w-3.5 text-primary" />Admin operations</Badge></div>
+        <div className="mx-auto max-w-[1680px] p-4 lg:p-6">
           {children}
         </div>
       </main>

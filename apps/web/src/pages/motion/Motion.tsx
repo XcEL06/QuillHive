@@ -202,13 +202,13 @@ function MotionShowcaseCard({
         <div>
           {post.title ? (
             <Link href={`/post/${post.id}`}>
-              <h3 className="font-serif text-lg font-bold leading-snug text-foreground transition-colors hover:text-primary">
+              <h3 className="text-lg font-bold leading-snug text-foreground transition-colors hover:text-primary">
                 {post.title}
               </h3>
             </Link>
           ) : (
             <Link href={`/post/${post.id}`}>
-              <h3 className="font-serif text-lg font-medium italic text-muted-foreground hover:text-primary">
+              <h3 className="text-lg font-medium italic text-muted-foreground hover:text-primary">
                 {t('motion.untitledMotion', 'Untitled motion')}
               </h3>
             </Link>
@@ -395,7 +395,7 @@ export default function Motion() {
 
   return (
     <AppLayout>
-      <div className="mx-auto w-full max-w-6xl px-4 py-8">
+      <div className="mx-auto w-full max-w-6xl py-8">
         {/* Header */}
         <header className="mb-8 rounded-3xl border border-border/60 bg-gradient-to-br from-primary/5 via-card to-accent/5 p-6 sm:p-8">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -404,7 +404,7 @@ export default function Motion() {
                 <Film className="h-3.5 w-3.5" />
                 {t('motion.title', 'Motion Studio')}
               </div>
-              <h1 className="font-serif text-3xl font-bold sm:text-4xl">
+              <h1 className="text-3xl font-bold sm:text-4xl">
                 {t('motion.subtitle', 'A creator-first motion showcase')}
               </h1>
               <p className="mt-2 max-w-xl text-sm text-muted-foreground sm:text-base">

@@ -43,11 +43,11 @@ export default function Archive() {
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-2xl space-y-5 px-4 py-5 md:px-0">
+      <div className="mx-auto max-w-2xl space-y-5 py-5">
         <header className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><ArchiveIcon className="h-5 w-5" /></div>
           <div>
-            <h1 className="text-2xl font-serif font-bold">Your archive</h1>
+            <h1 className="text-2xl font-bold">Your archive</h1>
             <p className="text-sm text-muted-foreground">Archived posts are only visible to you until you restore them.{total ? ` · ${total}` : ''}</p>
           </div>
         </header>

@@ -60,14 +60,14 @@ export function StoriesRow({
   const orderedGroups = sortSparkGroups(groups, watchedAuthorIds);
 
   return (
-    <div className="flex gap-3 overflow-x-auto px-1 pb-3 scrollbar-hide" aria-label="Stories">
+    <div className="flex gap-3 overflow-x-auto px-1 pb-2 scrollbar-hide" aria-label="Stories">
       <button
         type="button"
         onClick={() => navigate("/sparks/new")}
         className="flex shrink-0 flex-col items-center gap-1"
         aria-label="Add spark"
       >
-        <div className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground/40">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground/40">
           <Plus className="h-5 w-5 text-muted-foreground" />
         </div>
         <span className="text-[11px] text-muted-foreground">Add</span>
@@ -82,7 +82,7 @@ export function StoriesRow({
           aria-label={`View stories from ${group.authorDisplayName}`}
         >
           <div
-            className={`h-14 w-14 rounded-full p-[2px] ${
+            className={`h-12 w-12 rounded-full p-[2px] ${
               group.hasUnviewed && !watchedAuthorIds?.has(group.authorId)
                 ? "bg-gradient-to-tr from-violet-700 via-primary to-amber-400"
                 : "bg-muted"
@@ -98,7 +98,7 @@ export function StoriesRow({
               <AvatarFallback>{group.authorDisplayName.slice(0, 2).toUpperCase()}</AvatarFallback>
             </Avatar>
           </div>
-          <span className="flex max-w-[72px] items-center gap-1 text-[11px] text-foreground">
+          <span className="flex max-w-[64px] items-center gap-1 text-[11px] text-foreground">
             <span className="truncate">{group.authorDisplayName}</span>
             <AiBadge isAi={resolveIsAi(group)} />
           </span>

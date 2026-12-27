@@ -74,10 +74,10 @@ export default function Gallery() {
 
   return (
     <AppLayout>
-      <div className="max-w-6xl mx-auto px-4 md:px-0 py-4">
+      <div className="max-w-6xl mx-auto py-4">
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="text-3xl font-serif font-bold">Gallery</h1>
+            <h1 className="text-3xl font-bold">Gallery</h1>
             <p className="text-muted-foreground mt-1">Artwork, photos, and visual stories from the community</p>
           </div>
           <Button onClick={() => setUploadOpen(true)} className="rounded-xl bg-primary text-primary-foreground gap-2">
@@ -109,7 +109,7 @@ export default function Gallery() {
         ) : galleryPosts.length === 0 ? (
           <div className="text-center py-24 bg-muted/20 rounded-3xl border border-dashed border-border">
             <ImageOff className="w-16 h-16 mx-auto mb-4 text-muted-foreground/30" />
-            <h3 className="text-xl font-serif font-medium mb-2">Gallery is empty</h3>
+            <h3 className="text-xl font-medium mb-2">Gallery is empty</h3>
             <p className="text-muted-foreground mb-6">Be the first to upload artwork to the community gallery.</p>
             <Button onClick={() => setUploadOpen(true)} className="rounded-xl">
               <Upload className="w-4 h-4 me-2" /> Upload Artwork
@@ -155,7 +155,7 @@ export default function Gallery() {
       <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
         <DialogContent className="sm:max-w-lg rounded-3xl border-border/50">
           <DialogHeader>
-            <DialogTitle className="font-serif text-xl flex items-center gap-2">
+            <DialogTitle className="text-xl flex items-center gap-2">
               <Upload className="w-5 h-5 text-primary" /> Upload to Gallery
             </DialogTitle>
           </DialogHeader>
@@ -213,7 +213,7 @@ export default function Gallery() {
                   </button>
                 </div>
                 <div className="flex-1 overflow-y-auto p-5 space-y-4">
-                  {viewPost.title && <h2 className="text-xl font-serif font-bold">{viewPost.title}</h2>}
+                  {viewPost.title && <h2 className="text-xl font-bold">{viewPost.title}</h2>}
                   {viewPost.excerpt && <p className="text-muted-foreground text-sm">{viewPost.excerpt}</p>}
                   {viewPost.tags?.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">

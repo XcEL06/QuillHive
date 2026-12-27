@@ -17,7 +17,7 @@ export function Footer() {
         <div className="mb-8">
             <div className="flex items-center gap-2 mb-4">
               <QuillHiveLogo size={24} showWordmark={false} />
-              <span className="font-serif text-xl font-bold bg-gradient-to-r from-primary to-purple-600 bg-clip-text text-transparent">
+              <span className="text-xl font-bold bg-gradient-to-r from-primary to-purple-600 bg-clip-text text-transparent">
                 QuillHive
               </span>
             </div>

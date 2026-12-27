@@ -102,7 +102,7 @@ export default function InvitePage() {
     <AppLayout><div className="mx-auto max-w-2xl py-2">
       <div className="mb-8">
         <BackButton />
-        <h1 className="text-2xl font-serif font-bold text-foreground">Invite creators</h1>
+        <h1 className="text-2xl font-bold text-foreground">Invite creators</h1>
         <p className="text-muted-foreground text-sm mt-1">
           Invite creators to QuillHive. When they join, you both grow together.
         </p>

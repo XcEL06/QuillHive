@@ -122,8 +122,19 @@ export async function createAuthTokens(userId: number, meta?: { userAgent?: stri
     isBanned: usersTable.isBanned,
     bannedUntil: usersTable.bannedUntil,
     isDeleted: usersTable.isDeleted,
+    deactivatedAt: usersTable.deactivatedAt,
+    deletionScheduledAt: usersTable.deletionScheduledAt,
   }).from(usersTable).where(eq(usersTable.id, userId));
   if (!user || user.isDeleted) throw new Error("Cannot create auth tokens for a missing user");
+  // Signing in is the way back: it reactivates a deactivated account
+  // and cancels a pending grace-period deletion. (Deactivation and
+  // deletion-scheduling revoke sessions + bump authVersion, so only a
+  // fresh primary sign-in can reach this point.)
+  if (user.deactivatedAt || user.deletionScheduledAt) {
+    await db.update(usersTable)
+      .set({ deactivatedAt: null, deletionScheduledAt: null, updatedAt: new Date() })
+      .where(eq(usersTable.id, userId));
+  }
   if (user.isBanned && (!user.bannedUntil || user.bannedUntil.getTime() > Date.now())) {
     throw new Error("Cannot create auth tokens for a banned user");
   }

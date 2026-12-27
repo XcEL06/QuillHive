@@ -77,7 +77,7 @@ export default function TopicFeed() {
   if (loading) {
     return (
       <AppLayout>
-        <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
+        <div className="max-w-3xl mx-auto py-6 space-y-4">
           <Skeleton className="h-32 w-full rounded-2xl" />
           {[1,2,3].map(i => <Skeleton key={i} className="h-48 w-full rounded-2xl" />)}
         </div>
@@ -88,7 +88,7 @@ export default function TopicFeed() {
   if (!topic) {
     return (
       <AppLayout>
-        <div className="max-w-3xl mx-auto px-4 py-6 text-center text-muted-foreground">
+        <div className="max-w-3xl mx-auto py-6 text-center text-muted-foreground">
           <p>{t('topics.notFound')}</p>
           <Link href="/explore" className="text-primary text-sm hover:underline mt-2 block">{t('topics.backToExplore')}</Link>
         </div>
@@ -98,7 +98,7 @@ export default function TopicFeed() {
 
   return (
     <AppLayout>
-      <div className="max-w-3xl mx-auto px-4 md:px-0 py-6 space-y-6">
+      <div className="max-w-3xl mx-auto py-6 space-y-6">
         <Link href="/explore" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors">
           <ChevronLeft className="w-4 h-4" /> {t('topics.backToExplore')}
         </Link>
@@ -106,7 +106,7 @@ export default function TopicFeed() {
         <div className="bg-card border border-border/60 rounded-2xl p-6">
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1 min-w-0">
-              <h1 className="text-3xl font-serif font-bold text-foreground mb-1">{topic.name}</h1>
+              <h1 className="text-3xl font-bold text-foreground mb-1">{topic.name}</h1>
               {topic.description && (
                 <p className="text-muted-foreground text-sm mb-3">{topic.description}</p>
               )}

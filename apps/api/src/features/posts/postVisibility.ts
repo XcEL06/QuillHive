@@ -56,6 +56,7 @@ export function postVisibilityCondition(viewerId: number | null, isSuperAdmin = 
         SELECT 1 FROM users audience_author
         WHERE audience_author.id = ${postsTable.authorId}
           AND audience_author.profile_visibility = 'public'
+          AND audience_author.deactivated_at IS NULL
           AND audience_author.show_posts_to_everyone = true
       )`
     : sql`EXISTS (
@@ -65,10 +66,12 @@ export function postVisibilityCondition(viewerId: number | null, isSuperAdmin = 
             audience_author.id = ${viewerId}
             OR (
               audience_author.profile_visibility = 'public'
+              AND audience_author.deactivated_at IS NULL
               AND audience_author.show_posts_to_everyone = true
             )
             OR (
               audience_author.profile_visibility <> 'private'
+              AND audience_author.deactivated_at IS NULL
               AND EXISTS (
                 SELECT 1 FROM follows audience_follow
                 WHERE audience_follow.follower_id = ${viewerId}

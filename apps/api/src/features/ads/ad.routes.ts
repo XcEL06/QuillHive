@@ -12,7 +12,7 @@ import {
   type AdCampaign,
 } from "@workspace/db/schema";
 import { and, asc, count, desc, eq, gt, inArray, isNull, lt, lte, ne, notInArray, sql } from "drizzle-orm";
-import { requireAdmin, requireAuth } from "../../middleware/admin";
+import { requireAuth, requirePermission } from "../../middleware/admin";
 import { verifyTransaction, verifyWebhookSignature, generateTxRef } from "../boost/flutterwave.service";
 import {
   constructStripeEvent,
@@ -59,6 +59,7 @@ import { getMutualBlockSet, isBlockedBetween } from "../safety/blocks.service";
  * (the earnings toggle) deliberately has no effect on any route here.
  */
 const requireAdsEnabled = requireFeatureFlag("ads_enabled");
+const requireManageAds = requirePermission("manage_ads");
 
 /**
  * Paid "Create Ad": dedicated sponsored posts in other users' feeds.
@@ -326,8 +327,19 @@ adsRouter.get("/my", requireAuth, async (req: Request, res: Response) => {
   return res.json({ campaigns: await withEventStats(campaigns) });
 });
 
-// ── Admin: every campaign, platform totals, moderation queue ────────────────
-adsRouter.get("/admin", requireAdmin, async (_req: Request, res: Response) => {
+// ── Admin: campaigns (paginated, optional status filter), platform
+// totals, moderation queue. This is the ONLY GET /admin handler: a
+// second registration previously sat below /feed unreachable, so its
+// limit/offset/status parameters silently did nothing.
+adsRouter.get("/admin", requireManageAds, async (req: Request, res: Response) => {
+  const rawLimit = Number(req.query.limit);
+  const rawOffset = Number(req.query.offset);
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(200, rawLimit) : 100;
+  const offset = Number.isInteger(rawOffset) && rawOffset > 0 ? rawOffset : 0;
+  const status = typeof req.query.status === "string" ? req.query.status : undefined;
+  if (status && !["draft", "pending_payment", "active", "paused", "suspended", "completed", "rejected", "expired"].includes(status)) {
+    return res.status(400).json({ error: "Invalid status" });
+  }
   await completeExpiredAds();
   const [rows, totals] = await Promise.all([
     db.select({
@@ -336,8 +348,10 @@ adsRouter.get("/admin", requireAdmin, async (_req: Request, res: Response) => {
       advertiserDisplayName: usersTable.displayName,
     }).from(adCampaignsTable)
       .innerJoin(usersTable, eq(usersTable.id, adCampaignsTable.advertiserId))
+      .where(status ? eq(adCampaignsTable.status, status) : undefined)
       .orderBy(desc(adCampaignsTable.createdAt))
-      .limit(100),
+      .limit(limit)
+      .offset(offset),
     db.select({
       paidCents: sql<number>`coalesce(sum(${adCampaignsTable.paidAmountCents}), 0)::int`,
       refundOwedCents: sql<number>`coalesce(sum(case when ${adCampaignsTable.refundStatus} = 'credit_owed' then ${adCampaignsTable.refundCreditCents} else 0 end), 0)::int`,
@@ -353,6 +367,8 @@ adsRouter.get("/admin", requireAdmin, async (_req: Request, res: Response) => {
       advertiserDisplayName: rows[index].advertiserDisplayName,
     })),
     totals: totals[0] ?? { paidCents: 0, refundOwedCents: 0, activeCount: 0, suspendedCount: 0 },
+    limit,
+    offset,
   });
 });
 
@@ -468,42 +484,6 @@ adsRouter.get("/feed", requireAdsEnabled, requireAuth, async (req: Request, res:
       sponsored: true as const,
     }));
   return res.json({ ads: eligible });
-});
-
-// ── Admin: list campaigns (registered before /:id so "admin" is not an id) ──
-adsRouter.get("/admin", requireAdmin, async (req: Request, res: Response) => {
-  const rawLimit = Number(req.query.limit);
-  const rawOffset = Number(req.query.offset);
-  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(200, rawLimit) : 100;
-  const offset = Number.isInteger(rawOffset) && rawOffset > 0 ? rawOffset : 0;
-  const status = typeof req.query.status === "string" ? req.query.status : undefined;
-  if (status && !["draft", "pending_payment", "active", "paused", "completed", "rejected"].includes(status)) {
-    return res.status(400).json({ error: "Invalid status" });
-  }
-  const campaigns = await db.select({
-    id: adCampaignsTable.id,
-    headline: adCampaignsTable.headline,
-    destinationUrl: adCampaignsTable.destinationUrl,
-    status: adCampaignsTable.status,
-    budgetCents: adCampaignsTable.budgetCents,
-    paidAmountCents: adCampaignsTable.paidAmountCents,
-    refundCreditCents: adCampaignsTable.refundCreditCents,
-    refundStatus: adCampaignsTable.refundStatus,
-    impressions: adCampaignsTable.impressions,
-    clicks: adCampaignsTable.clicks,
-    startsAt: adCampaignsTable.startsAt,
-    endsAt: adCampaignsTable.endsAt,
-    createdAt: adCampaignsTable.createdAt,
-    advertiserId: adCampaignsTable.advertiserId,
-    advertiserUsername: usersTable.username,
-    advertiserDisplayName: usersTable.displayName,
-  }).from(adCampaignsTable)
-    .leftJoin(usersTable, eq(usersTable.id, adCampaignsTable.advertiserId))
-    .where(status ? eq(adCampaignsTable.status, status) : undefined)
-    .orderBy(desc(adCampaignsTable.createdAt))
-    .limit(limit)
-    .offset(offset);
-  return res.json({ campaigns, limit, offset });
 });
 
 adsRouter.get("/:id", requireAuth, async (req: Request, res: Response) => {
@@ -934,7 +914,7 @@ adsRouter.post("/:id/click", requireAdsEnabled, requireAuth, (req, res) => recor
 // time/impressions; paused/suspended time does not burn) and notifies the
 // advertiser; it never silently keeps the money. Existing credits (e.g.
 // overpayment excess) are preserved and added to, not overwritten.
-adsRouter.post("/:id/reject", requireAdmin, async (req: Request, res: Response) => {
+adsRouter.post("/:id/reject", requireManageAds, async (req: Request, res: Response) => {
   const id = campaignId(req);
   if (!id) return res.status(400).json({ error: "Invalid ad id" });
   const adminId = (req as AuthedReq).currentUser.id;
@@ -999,7 +979,7 @@ adsRouter.post("/:id/reject", requireAdmin, async (req: Request, res: Response) 
 
 // Admin marks an owed refund credit as paid out (manual payout; there is
 // no automated payout provider yet), closing the credit loop.
-adsRouter.patch("/:id/refund", requireAdmin, async (req: Request, res: Response) => {
+adsRouter.patch("/:id/refund", requireManageAds, async (req: Request, res: Response) => {
   const id = campaignId(req);
   if (!id) return res.status(400).json({ error: "Invalid ad id" });
   const adminId = (req as AuthedReq).currentUser.id;
@@ -1009,16 +989,27 @@ adsRouter.patch("/:id/refund", requireAdmin, async (req: Request, res: Response)
     return res.status(409).json({ error: "No refund credit is owed on this campaign" });
   }
   const now = new Date();
-  const updated = await db.update(adCampaignsTable).set({
-    refundStatus: "refunded",
-    reviewedBy: adminId,
-    reviewedAt: now,
-    adminNote: (req.body as { adminNote?: string })?.adminNote ?? campaign.adminNote,
-    updatedAt: now,
-  }).where(and(
-    eq(adCampaignsTable.id, id),
-    eq(adCampaignsTable.refundStatus, "credit_owed"),
-  )).returning({ id: adCampaignsTable.id });
+  const adminNote = (req.body as { adminNote?: string })?.adminNote;
+  const updated = await db.transaction(async (tx) => {
+    const rows = await tx.update(adCampaignsTable).set({
+      refundStatus: "refunded",
+      reviewedBy: adminId,
+      reviewedAt: now,
+      adminNote: adminNote ?? campaign.adminNote,
+      updatedAt: now,
+    }).where(and(
+      eq(adCampaignsTable.id, id),
+      eq(adCampaignsTable.refundStatus, "credit_owed"),
+    )).returning({ id: adCampaignsTable.id });
+    if (rows.length === 0) return rows;
+    // Money leaving the platform is always audited, atomically with
+    // the state change (previously this mark-paid left no log entry).
+    await tx.insert(adminLogsTable).values({
+      adminId, action: "ad_refund_paid", targetType: "ad_campaign", targetId: id,
+      details: JSON.stringify({ refundCreditCents: campaign.refundCreditCents, adminNote: adminNote ?? null }),
+    });
+    return rows;
+  });
   if (updated.length === 0) return res.status(409).json({ error: "Refund credit already settled" });
   void notify({
     userId: campaign.advertiserId,

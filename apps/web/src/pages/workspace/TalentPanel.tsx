@@ -42,7 +42,7 @@ function CreatorCard({ creator, onMessage, messaging, showRate }: { creator: Cre
   const topSkills = skills.slice(0, 3);
 
   return (
-    <div data-card className="group rounded-2xl border border-border bg-card hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 flex flex-col overflow-hidden">
+    <div data-card className="group rounded-xl border border-border bg-card transition-colors flex flex-col overflow-hidden">
       <div className="p-4 md:p-5 flex items-start gap-3">
         <Link href={`/profile/${user.username}`}>
           <Avatar className="h-12 w-12 shrink-0 ring-2 ring-transparent group-hover:ring-primary/30 transition-all">
@@ -127,7 +127,7 @@ function CreatorCard({ creator, onMessage, messaging, showRate }: { creator: Cre
 
 function CreatorCardSkeleton() {
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 flex flex-col gap-3">
+    <div className="rounded-xl border border-border bg-card p-4 flex flex-col gap-3">
       <div className="flex items-start gap-3">
         <Skeleton className="h-12 w-12 rounded-full shrink-0" />
         <div className="flex-1">
@@ -323,7 +323,7 @@ export function TalentPanel() {
       </div>
 
       {user && (
-        <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
+        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
           <h3 className="text-sm font-semibold">Your availability</h3>
           <p className="text-xs text-muted-foreground">
             Let people find you for opportunities. {creatorIncomeEnabled ? '' : 'Rates and paid services stay off until creator earnings are enabled — your status, hours and skills still show.'}

@@ -4,6 +4,7 @@ import {
   TWO_FACTOR_CHALLENGE_TTL_SECONDS,
 } from "../../lib/auth";
 import { verifyTotp } from "./totp";
+import { consumeRecoveryCode } from "./recoveryCodes";
 
 // Second-factor gate for every primary login path (password, email-code,
 // magic link, OAuth exchange, passkey). When the account has TOTP 2FA
@@ -39,6 +40,7 @@ export interface TwoFactorUser {
   authVersion: number;
   twoFactorEnabled: boolean;
   twoFactorSecret: string | null;
+  twoFactorRecoveryCodeHashes?: string[] | null;
 }
 
 export function twoFactorRequired(user: Pick<TwoFactorUser, "twoFactorEnabled" | "twoFactorSecret">): boolean {
@@ -64,14 +66,14 @@ export function twoFactorChallengeBody(user: Pick<TwoFactorUser, "id" | "authVer
     twoFactor: {
       challengeToken,
       expiresIn: TWO_FACTOR_CHALLENGE_TTL_SECONDS,
-      methods: ["totp"] as const,
+      methods: ["totp", "recovery_code"] as const,
     },
-    message: "Enter the 6-digit code from your authenticator app to finish signing in.",
+    message: "Enter the 6-digit code from your authenticator app (or a recovery code) to finish signing in.",
   };
 }
 
 export type TwoFactorVerifyResult =
-  | { ok: true; userId: number; authVersion: number }
+  | { ok: true; userId: number; authVersion: number; remainingRecoveryCodeHashes?: string[] }
   | { ok: false; error: "invalid_challenge" | "invalid_code" | "too_many_attempts"; attemptsRemaining?: number };
 
 /**
@@ -111,7 +113,8 @@ export async function verifyTwoFactorLoginChallenge(
     return { ok: false, error: "invalid_challenge" };
   }
 
-  if (!verifyTotp(user.twoFactorSecret!, code, nowMs)) {
+  const remainingRecoveryCodeHashes = consumeRecoveryCode(user.twoFactorRecoveryCodeHashes, code);
+  if (!verifyTotp(user.twoFactorSecret!, code, nowMs) && !remainingRecoveryCodeHashes) {
     state.attempts += 1;
     const attemptsRemaining = Math.max(0, TWO_FACTOR_MAX_ATTEMPTS - state.attempts);
     return {
@@ -122,7 +125,13 @@ export async function verifyTwoFactorLoginChallenge(
   }
 
   state.consumed = true;
-  return { ok: true, userId: user.id, authVersion: user.authVersion };
+  return {
+    ok: true,
+    userId: user.id,
+    authVersion: user.authVersion,
+    // Caller persists this to consume the recovery code exactly once.
+    ...(remainingRecoveryCodeHashes ? { remainingRecoveryCodeHashes } : {}),
+  };
 }
 
 /** Test hook: clear the in-memory challenge registry. */

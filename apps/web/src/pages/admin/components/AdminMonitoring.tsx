@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Timestamp } from '@/lib/postTimestamp';
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { AdminProps } from "./types";
 import { useAdminFetch } from "../hooks/useAdminFetch";
 import AdminRetention from "./AdminRetention";
@@ -59,19 +61,35 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
   const [events, setEvents] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
   const [logsTotal, setLogsTotal] = useState(0);
+  const [logQuery, setLogQuery] = useState("");
+  const [logAction, setLogAction] = useState("");
+  const [logPage, setLogPage] = useState(1);
+  const [logsLoading, setLogsLoading] = useState(false);
   const [blocked, setBlocked] = useState<any[]>([]);
   const [blockedTotal, setBlockedTotal] = useState(0);
   useEffect(() => {
     void Promise.all([fetchAdmin("/api/admin/monitoring/health"), fetchAdmin("/api/admin/monitoring/events")])
       .then(([h, e]) => { setHealth(h); setEvents(Array.isArray(e?.events) ? e.events : Array.isArray(e) ? e : []); })
       .catch((err) => toast({ title: "Could not load monitoring", description: err.message, variant: "destructive" }));
-    void fetchAdmin("/api/admin/logs?limit=50")
-      .then((data) => { setLogs(Array.isArray(data?.logs) ? data.logs : []); setLogsTotal(Number(data?.total) || 0); })
-      .catch((err) => toast({ title: "Could not load admin logs", description: err.message, variant: "destructive" }));
+    // logs load in the effect below (filter + pagination)
     void fetchAdmin("/api/admin/blocked-emails?limit=50")
       .then((data) => { setBlocked(Array.isArray(data?.rows) ? data.rows : []); setBlockedTotal(Number(data?.total) || 0); })
       .catch((err) => toast({ title: "Could not load blocked emails", description: err.message, variant: "destructive" }));
   }, [fetchAdmin, toast]);
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setLogsLoading(true);
+      const params = new URLSearchParams({ page: String(logPage), limit: "50" });
+      if (logQuery.trim()) params.set("q", logQuery.trim());
+      if (logAction.trim()) params.set("action", logAction.trim());
+      void fetchAdmin(`/api/admin/logs?${params}`)
+        .then((data) => { if (active) { setLogs(Array.isArray(data?.logs) ? data.logs : []); setLogsTotal(Number(data?.total) || 0); } })
+        .catch((err) => { if (active) toast({ title: "Could not load admin logs", description: err.message, variant: "destructive" }); })
+        .finally(() => { if (active) setLogsLoading(false); });
+    }, 250);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [fetchAdmin, toast, logPage, logQuery, logAction]);
   const metrics = health?.metrics ?? {};
   const totals = health?.totals ?? {};
   const statusLabel = health?.status === "healthy" ? "Healthy" : health?.status === "degraded" ? "Needs attention" : health?.status === "warning" ? "Warning" : "Loading";
@@ -150,7 +168,12 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
           </div>
           <Badge variant="outline">{logsTotal.toLocaleString()} entries</Badge>
         </div>
-        {logs.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No admin actions recorded yet.</p> : (
+        <div className="flex flex-wrap gap-2 pb-4">
+          <Input value={logQuery} onChange={(event) => { setLogQuery(event.target.value); setLogPage(1); }} placeholder="Search action or details…" className="max-w-xs" aria-label="Search admin log" />
+          <Input value={logAction} onChange={(event) => { setLogAction(event.target.value); setLogPage(1); }} placeholder="Exact action, e.g. user_banned" className="max-w-xs" aria-label="Filter by exact action" />
+          {(logQuery || logAction) && <Button variant="outline" size="sm" onClick={() => { setLogQuery(""); setLogAction(""); setLogPage(1); }}>Clear filters</Button>}
+        </div>
+        {logsLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Loading admin actions…</p> : logs.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{logQuery || logAction ? "No admin actions match these filters." : "No admin actions recorded yet."}</p> : (
           <div className="divide-y divide-border/60">
             {logs.map((log) => (
               <article key={log.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3 text-sm">
@@ -165,6 +188,13 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
             ))}
           </div>
         )}
+        <div className="flex items-center justify-between gap-3 pt-4">
+          <p className="text-xs text-muted-foreground">Page {logPage} of {Math.max(1, Math.ceil(logsTotal / 50))} · {logsTotal.toLocaleString()} matching entries</p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={logPage <= 1 || logsLoading} onClick={() => setLogPage((page) => page - 1)}>Previous</Button>
+            <Button variant="outline" size="sm" disabled={logPage * 50 >= logsTotal || logsLoading} onClick={() => setLogPage((page) => page + 1)}>Next</Button>
+          </div>
+        </div>
       </section>
 
       <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">

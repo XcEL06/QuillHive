@@ -20,7 +20,7 @@ export function About() {
               <QuillHiveLogo size={40} showWordmark={false} />
             </div>
             <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-primary">About QuillHive</p>
-            <h1 className="text-4xl font-serif font-bold tracking-tight text-foreground sm:text-5xl">
+            <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
               Your quill is your voice. Your hive is where it grows.
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-muted-foreground">
@@ -30,7 +30,7 @@ export function About() {
         </section>
 
         <section className="mx-auto mt-16 max-w-3xl">
-          <h2 className="text-2xl font-serif font-bold text-foreground">A place for what you have to say</h2>
+          <h2 className="text-2xl font-bold text-foreground">A place for what you have to say</h2>
           <p className="mt-4 leading-relaxed text-muted-foreground">
             QuillHive is a community for sharing ideas, stories, questions, projects, and perspectives.
             Whether you are here to be seen, find your people, learn something new, or simply enjoy a
@@ -69,7 +69,7 @@ export function About() {
         </section>
 
         <section className="mt-16 rounded-2xl border border-border/60 bg-card p-8 text-center sm:p-10">
-          <h2 className="text-2xl font-serif font-bold text-foreground">Ready to find your place?</h2>
+          <h2 className="text-2xl font-bold text-foreground">Ready to find your place?</h2>
           <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
             Start with a thought, follow a few voices, and let your hive grow from there.
           </p>
