@@ -24,6 +24,7 @@ interface TrustBadgeRow {
   trustScoreDisplay: string;
   role: string;
   isOfficialAccount: boolean;
+  isAi: boolean;
   viewerRole: string | null;
   viewerFollowsTarget: boolean;
   targetFollowsViewer: boolean;
@@ -59,6 +60,7 @@ export async function resolveTrustBadges(
         u.trust_score_display AS "trustScoreDisplay",
         u.role AS "role",
         u.is_official_account AS "isOfficialAccount",
+        u.is_ai AS "isAi",
         (SELECT v.role FROM users v WHERE v.id = ${viewerId}) AS "viewerRole",
         EXISTS (
           SELECT 1 FROM follows f
@@ -105,7 +107,7 @@ export async function resolveTrustBadges(
       row.id,
       shapeTrustBadge(
         disclosure,
-        { uti: row.uti, creatorLevel: row.creatorLevel, tier: row.tier },
+        { uti: row.uti, creatorLevel: row.creatorLevel, tier: row.tier, isAi: row.isAi === true },
         row.role === "super_admin" || row.isOfficialAccount === true,
       ),
     );

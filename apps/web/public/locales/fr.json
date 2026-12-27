@@ -916,7 +916,12 @@
     "visibilityNoteFollowers": "Les personnes qui vous suivent peuvent voir votre score de confiance.",
     "visibilityNoteMutuals": "Les personnes avec qui vous vous suivez mutuellement peuvent voir votre score de confiance.",
     "visibilityNotePublic": "Tout le monde peut voir votre score de confiance.",
-    "changeVisibility": "Changer qui peut le voir"
+    "changeVisibility": "Changer qui peut le voir",
+    "componentOutcomes": "Verified outcomes",
+    "componentContentQuality": "Content quality",
+    "componentIdentity": "Identity",
+    "nextActionsTitle": "What to do next",
+    "pointsOf": "{{points}} of {{max}} points"
   },
   "profile": {
     "availableForCommissions": "⚡ Disponible pour commandes",

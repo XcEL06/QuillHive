@@ -916,7 +916,12 @@
     "visibilityNoteFollowers": "Menschen, die dir folgen, können deine Vertrauenspunktzahl sehen.",
     "visibilityNoteMutuals": "Menschen, mit denen du dich gegenseitig folgst, können deine Vertrauenspunktzahl sehen.",
     "visibilityNotePublic": "Alle können deine Vertrauenspunktzahl sehen.",
-    "changeVisibility": "Ändern, wer sie sehen kann"
+    "changeVisibility": "Ändern, wer sie sehen kann",
+    "componentOutcomes": "Verified outcomes",
+    "componentContentQuality": "Content quality",
+    "componentIdentity": "Identity",
+    "nextActionsTitle": "What to do next",
+    "pointsOf": "{{points}} of {{max}} points"
   },
   "profile": {
     "availableForCommissions": "⚡ Verfügbar für Aufträge",

@@ -13,6 +13,8 @@ export interface TrustBadgeData {
   uti: number | null;
   creatorLevel: string;
   tier: string | null;
+  /** AI accounts are a separate, clearly-labelled track. */
+  isAi?: boolean;
 }
 
 export const TRUST_LEVELS = ['new_voice', 'rising', 'established', 'featured', 'luminary'] as const;
@@ -55,12 +57,13 @@ interface TrustBadgeProps {
   /** Convenience alternative to `badge` for post payloads. */
   level?: string | null;
   score?: number | null;
+  isAi?: boolean;
   size?: 'xs' | 'sm' | 'md';
   /** Profile headers show New Voice too; compact surfaces hide it. */
   showNewVoice?: boolean;
 }
 
-export function TrustBadge({ badge, level, score, size = 'xs', showNewVoice = false }: TrustBadgeProps) {
+export function TrustBadge({ badge, level, score, isAi = false, size = 'xs', showNewVoice = false }: TrustBadgeProps) {
   const t = useT();
   const creatorLevel = badge?.creatorLevel ?? level ?? null;
   const uti = badge ? badge.uti : score ?? null;
@@ -82,6 +85,11 @@ export function TrustBadge({ badge, level, score, size = 'xs', showNewVoice = fa
     >
       <ShieldCheck className={size === 'md' ? 'h-3.5 w-3.5' : 'h-3 w-3'} aria-hidden="true" />
       <span>{label}</span>
+      {(badge?.isAi ?? isAi) && (
+        <span className="rounded-sm bg-current/10 px-1 font-bold" data-testid="trust-badge-ai">
+          AI
+        </span>
+      )}
       {uti != null && (
         <span className="tabular-nums font-bold" data-testid="trust-badge-score">
           {Math.round(uti)}

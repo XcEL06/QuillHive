@@ -12,6 +12,15 @@ interface OwnTrust {
   bcs: number;
   cts: number;
   avgCis: number;
+  isAi?: boolean;
+  components?: {
+    verifiedOutcomes: number;
+    consistency: number;
+    contentQuality: number;
+    communityTrust: number;
+    identity: number;
+  } | null;
+  nextActions?: string[];
   creatorLevel: string;
   trustScoreVisibility?: string;
   trustScoreDisplay?: string;
@@ -59,12 +68,16 @@ export function TrustProfilePanel() {
         ? t('trust.visibilityNoteMutuals', 'People you follow each other with can see your Trust Score.')
         : t('trust.visibilityNotePublic', 'Everyone can see your Trust Score.');
 
-  const components = [
-    { key: 'cvs', label: t('trust.componentContentValue', 'Content value'), value: trust.cvs, weight: '35%' },
-    { key: 'bcs', label: t('trust.componentConsistency', 'Consistency'), value: trust.bcs, weight: '25%' },
-    { key: 'cts', label: t('trust.componentCommunity', 'Community trust'), value: trust.cts, weight: '20%' },
-    { key: 'avgCis', label: t('trust.componentImpact', 'Content impact'), value: trust.avgCis, weight: '20%' },
-  ];
+  const c = trust.components;
+  const components = c
+    ? [
+        { key: 'verifiedOutcomes', label: t('trust.componentOutcomes', 'Verified outcomes'), value: c.verifiedOutcomes, max: 35 },
+        { key: 'consistency', label: t('trust.componentConsistency', 'Consistency'), value: c.consistency, max: 20 },
+        { key: 'contentQuality', label: t('trust.componentContentQuality', 'Content quality'), value: c.contentQuality, max: 20 },
+        { key: 'communityTrust', label: t('trust.componentCommunity', 'Community trust'), value: c.communityTrust, max: 15 },
+        { key: 'identity', label: t('trust.componentIdentity', 'Identity'), value: c.identity, max: 10 },
+      ]
+    : [];
 
   return (
     <section
@@ -79,19 +92,29 @@ export function TrustProfilePanel() {
             <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
             {t('trust.yourTrustScore', 'Your Trust Score')}
           </h2>
-          <TrustBadge level={trust.creatorLevel} score={trust.uti} size="sm" showNewVoice />
+          <TrustBadge level={trust.creatorLevel} score={trust.uti} isAi={trust.isAi} size="sm" showNewVoice />
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {components.map((c) => (
             <div key={c.key} className="rounded-xl bg-muted/30 p-3">
               <p className="text-xs font-medium text-foreground">{c.label}</p>
               <p className="text-lg font-bold tabular-nums">{Math.round(c.value)}</p>
               <p className="text-[11px] text-muted-foreground">
-                {t('trust.componentWeight', '{{weight}} of score', { weight: c.weight })}
+                {t('trust.pointsOf', '{{points}} of {{max}} points', { points: Math.round(c.value), max: c.max })}
               </p>
             </div>
           ))}
         </div>
+        {trust.nextActions && trust.nextActions.length > 0 && (
+          <div className="rounded-xl bg-muted/30 p-3">
+            <p className="text-xs font-semibold">{t('trust.nextActionsTitle', 'What to do next')}</p>
+            <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+              {trust.nextActions.map((action) => (
+                <li key={action}>{action}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           {hiddenFromOthers ? (
             <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />

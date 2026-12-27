@@ -121,6 +121,11 @@ spamReviewRouter.post("/:id/decision", requirePermission("manage_moderation"), a
     return { reviewed, strikeId };
   });
   if (!outcome) return res.status(409).json({ error: "This flag has already been reviewed" });
+  if (outcome.strikeId !== null) {
+    // Strikes drop Trust Score immediately (uncapped drop).
+    const { updateUserTrustScoreSafe } = await import("../trust/trust.service");
+    void updateUserTrustScoreSafe(flag.userId);
+  }
   if (decision === "warn" && outcome.strikeId !== null) {
     try {
       await notify({

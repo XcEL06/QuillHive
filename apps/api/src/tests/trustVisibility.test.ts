@@ -119,11 +119,11 @@ describe("shapeTrustBadge", () => {
   const score = { uti: 62.4, creatorLevel: "established", tier: "normal" };
 
   it("full disclosure rounds the score and keeps level and tier", () => {
-    expect(shapeTrustBadge("full", score)).toEqual({ uti: 62, creatorLevel: "established", tier: "normal" });
+    expect(shapeTrustBadge("full", score)).toEqual({ uti: 62, creatorLevel: "established", tier: "normal", isAi: false });
   });
 
   it("level disclosure nulls score and tier (tier would leak a score band)", () => {
-    expect(shapeTrustBadge("level", score)).toEqual({ uti: null, creatorLevel: "established", tier: null });
+    expect(shapeTrustBadge("level", score)).toEqual({ uti: null, creatorLevel: "established", tier: null, isAi: false });
   });
 
   it("none disclosure is null, not a zeroed badge", () => {
@@ -131,8 +131,8 @@ describe("shapeTrustBadge", () => {
   });
 
   it("missing score row defaults to New Voice 0; platform-trusted stays 100 Luminary when disclosed", () => {
-    expect(shapeTrustBadge("full", null)).toEqual({ uti: 0, creatorLevel: "new_voice", tier: "restricted" });
-    expect(shapeTrustBadge("full", score, true)).toEqual({ uti: 100, creatorLevel: "luminary", tier: "trusted" });
+    expect(shapeTrustBadge("full", null)).toEqual({ uti: 0, creatorLevel: "new_voice", tier: "restricted", isAi: false });
+    expect(shapeTrustBadge("full", score, true)).toEqual({ uti: 100, creatorLevel: "luminary", tier: "trusted", isAi: false });
     expect(shapeTrustBadge("none", score, true)).toBeNull();
   });
 });
@@ -167,7 +167,7 @@ describe("resolveTrustBadges", () => {
   it("returns the badge for a public score to an anonymous viewer, with no block lookup", async () => {
     mocks.rows = [row({ viewerRole: null })];
     const badges = await resolveTrustBadges(null, [OWNER]);
-    expect(badges.get(OWNER)).toEqual({ uti: 62, creatorLevel: "established", tier: "normal" });
+    expect(badges.get(OWNER)).toEqual({ uti: 62, creatorLevel: "established", tier: "normal", isAi: false });
     expect(mocks.getBlockedByUser).not.toHaveBeenCalled();
     expect(mocks.getMutualBlockSet).not.toHaveBeenCalled();
   });
@@ -201,7 +201,7 @@ describe("resolveTrustBadges", () => {
     ];
     const badges = await resolveTrustBadges(FOLLOWER, [OWNER, other]);
     expect(badges.get(OWNER)?.uti).toBe(62);
-    expect(badges.get(other)).toEqual({ uti: null, creatorLevel: "luminary", tier: null });
+    expect(badges.get(other)).toEqual({ uti: null, creatorLevel: "luminary", tier: null, isAi: false });
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(mocks.getMutualBlockSet).toHaveBeenCalledTimes(1);
   });

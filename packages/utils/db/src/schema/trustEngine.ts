@@ -9,6 +9,17 @@ export const userTrustScoresTable = pgTable("user_trust_scores", {
   bcs: real("bcs").notNull().default(0),
   cts: real("cts").notNull().default(0),
   avgCis: real("avg_cis").notNull().default(0),
+  // Full redesign components (points of 100, migration 0065). Legacy
+  // cvs/bcs/cts/avg_cis above are kept updated for older clients.
+  verifiedOutcomes: real("verified_outcomes").notNull().default(0),
+  consistency: real("consistency").notNull().default(0),
+  contentQuality: real("content_quality").notNull().default(0),
+  communityTrust: real("community_trust").notNull().default(0),
+  identityScore: real("identity_score").notNull().default(0),
+  activeWeeks: integer("active_weeks").notNull().default(0),
+  qualityInteractions: integer("quality_interactions").notNull().default(0),
+  verifiedOutcomeCount: integer("verified_outcome_count").notNull().default(0),
+  formulaVersion: integer("formula_version").notNull().default(1),
   uti: real("uti").notNull().default(0),
   isDisputed: boolean("is_disputed").notNull().default(false),
   disputeReason: text("dispute_reason"),

@@ -17,6 +17,12 @@ import {
   computeUTI,
   type EngagementCounts,
 } from "./trustAntiFarm";
+import {
+  computeTrust,
+  gatedLevel,
+  type TrustInputs,
+  type TrustResult,
+} from "./trustRedesign";
 import { logger } from "../../lib/logger";
 
 /**
@@ -29,6 +35,15 @@ const DEFAULT_SCORES = {
   bcs: 0,
   cts: 0,
   avgCis: 0,
+  verifiedOutcomes: 0,
+  consistency: 0,
+  contentQuality: 0,
+  communityTrust: 0,
+  identityScore: 0,
+  activeWeeks: 0,
+  qualityInteractions: 0,
+  verifiedOutcomeCount: 0,
+  formulaVersion: 2,
   uti: 0,
   tier: "restricted",
   creatorLevel: "new_voice",
@@ -145,7 +160,8 @@ export async function calculateCVS(userId: number): Promise<number> {
   }
 }
 
-export async function calculateBCS(userId: number): Promise<number> {
+/** Spam/duplicate penalty points (0-100 scale) feeding Consistency. */
+export async function behaviorPenalty(userId: number): Promise<number> {
   try {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -163,15 +179,7 @@ export async function calculateBCS(userId: number): Promise<number> {
       .from(postsTable)
       .where(and(eq(postsTable.authorId, userId), gte(postsTable.createdAt, oneDayAgo)));
 
-    const [allPosts] = await db.select({ c: count() }).from(postsTable).where(eq(postsTable.authorId, userId));
-    const totalPosts = safeCount(allPosts?.c);
-    if (totalPosts === 0) return 0;
-
-    const activeDaysResult: any = await db.execute(sql`
-      SELECT COUNT(DISTINCT DATE_TRUNC('day', created_at)) AS days
-      FROM posts WHERE author_id = ${userId} AND created_at >= ${ninetyDaysAgo}
-    `);
-    const activeDays = safeCount(((activeDaysResult?.rows ?? activeDaysResult)?.[0] ?? {}).days);
+    void ninetyDaysAgo;
 
     const texts = dayPosts.map(p => (p.title || p.content || "").toLowerCase().replace(/\s+/g, " ").trim()).filter(Boolean);
     let duplicateCount = 0;
@@ -186,8 +194,24 @@ export async function calculateBCS(userId: number): Promise<number> {
     }
     const repeatPenalty = safeRatio(duplicateCount, Math.max(1, texts.length)) * 100;
 
-    // Evidence-scaled: no free 100 for a single post (anti-farm patch).
-    return computeBCS({ posts: totalPosts, activeDays, frequencyPenalty, repeatPenalty });
+    return Math.min(100, frequencyPenalty + repeatPenalty);
+  } catch {
+    return 0;
+  }
+}
+
+export async function calculateBCS(userId: number): Promise<number> {
+  try {
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const [allPosts] = await db.select({ c: count() }).from(postsTable).where(eq(postsTable.authorId, userId));
+    const totalPosts = safeCount(allPosts?.c);
+    if (totalPosts === 0) return 0;
+    const activeDaysResult: any = await db.execute(sql`
+      SELECT COUNT(DISTINCT DATE_TRUNC('day', created_at)) AS days
+      FROM posts WHERE author_id = ${userId} AND created_at >= ${ninetyDaysAgo}
+    `);
+    const activeDays = safeCount(((activeDaysResult?.rows ?? activeDaysResult)?.[0] ?? {}).days);
+    return computeBCS({ posts: totalPosts, activeDays, frequencyPenalty: await behaviorPenalty(userId) });
   } catch {
     return 0;
   }
@@ -236,17 +260,174 @@ export async function calculateCIS(postId: number): Promise<number> {
   }
 }
 
-export async function calculateUTI(userId: number): Promise<{ uti: number; cvs: number; bcs: number; cts: number; avgCis: number; tier: string; creatorLevel: string; visibilityMultiplier: number }> {
+
+/**
+ * Redesign inputs in one aggregate query (no N+1, no polling).
+ * Verified outcomes = completed commissions + completed Workspace
+ * applications with real (non-AI, non-self) counterparties, capped at
+ * 3 counted outcomes per counterparty. Earnings toggle state is
+ * irrelevant: completed work counts whether or not money features are
+ * on. There is no ratings/challenge table in the schema, so none is
+ * invented here.
+ */
+async function trustInputs(
+  userId: number,
+  engagement: EngagementCounts & { uniqueTypes: number },
+  cvs: number,
+  avgCis: number,
+): Promise<{ inputs: TrustInputs; isAi: boolean; isPlatformTrusted: boolean }> {
+  const [account] = await db
+    .select({
+      role: usersTable.role,
+      isOfficialAccount: usersTable.isOfficialAccount,
+      isAi: usersTable.isAi,
+      emailVerified: usersTable.emailVerified,
+      avatarUrl: usersTable.avatarUrl,
+      bio: usersTable.bio,
+      headline: usersTable.headline,
+      location: usersTable.location,
+      website: usersTable.website,
+      twoFactorEnabled: usersTable.twoFactorEnabled,
+      onboardingComplete: usersTable.onboardingComplete,
+      createdAt: usersTable.createdAt,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.id, userId))
+    .limit(1);
+
+  const result: any = await db.execute(sql`
+    WITH activity AS (
+      SELECT created_at FROM posts WHERE author_id = ${userId}
+      UNION ALL
+      SELECT created_at FROM comments WHERE author_id = ${userId}
+    ),
+    commission_outcomes AS (
+      SELECT cr.from_user_id AS cp, COUNT(*) AS c
+      FROM commission_requests cr
+      JOIN users u ON u.id = cr.from_user_id
+      WHERE cr.to_creator_id = ${userId} AND cr.status = 'completed'
+        AND cr.from_user_id <> ${userId} AND u.is_ai = false
+      GROUP BY cr.from_user_id
+    ),
+    job_outcomes AS (
+      SELECT j.author_id AS cp, COUNT(*) AS c
+      FROM opportunity_applications oa
+      JOIN jobs j ON j.id = oa.job_id
+      JOIN users u ON u.id = j.author_id
+      WHERE oa.applicant_id = ${userId} AND oa.status = 'completed'
+        AND j.author_id <> ${userId} AND u.is_ai = false
+      GROUP BY j.author_id
+    )
+    SELECT
+      (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM commission_outcomes)
+        + (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM job_outcomes) AS verified_outcomes,
+      (SELECT COUNT(DISTINCT DATE_TRUNC('week', created_at)) FROM activity) AS active_weeks,
+      (SELECT COUNT(DISTINCT DATE_TRUNC('week', created_at)) FROM activity
+        WHERE created_at >= now() - interval '90 days') AS active_weeks_90,
+      (SELECT COUNT(DISTINCT DATE_TRUNC('day', created_at)) FROM activity
+        WHERE created_at >= now() - interval '90 days') AS active_days_90,
+      (SELECT MAX(created_at) FROM activity) AS last_active_at,
+      (SELECT COALESCE(string_agg(DISTINCT to_char(DATE_TRUNC('week', created_at), 'YYYY-MM-DD'), ','), '')
+        FROM activity WHERE created_at >= now() - interval '26 weeks') AS week_starts,
+      (SELECT COUNT(DISTINCT se.from_user_id) FROM skill_endorsements se
+        JOIN users u ON u.id = se.from_user_id
+        WHERE se.to_user_id = ${userId} AND se.from_user_id <> ${userId} AND u.is_ai = false) AS endorsers,
+      (SELECT COUNT(DISTINCT se.from_user_id) FROM skill_endorsements se
+        JOIN users u ON u.id = se.from_user_id
+        JOIN user_trust_scores t ON t.user_id = se.from_user_id
+        WHERE se.to_user_id = ${userId} AND se.from_user_id <> ${userId} AND u.is_ai = false
+          AND t.creator_level IN ('established', 'featured', 'luminary')) AS established_endorsers,
+      (SELECT COUNT(*) FROM group_members
+        WHERE user_id = ${userId} AND status = 'active'
+          AND role IN ('owner', 'admin', 'moderator')) AS group_roles,
+      (SELECT COALESCE(SUM(severity), 0) FROM moderation_strikes
+        WHERE user_id = ${userId}
+          AND (expires_at IS NULL OR expires_at > now())
+          AND appeal_status <> 'overturned') AS strike_severity
+  `);
+  const row = ((result?.rows ?? result)?.[0] ?? {}) as Record<string, unknown>;
+
+  // Week streak: consecutive active weeks ending this or last week.
+  const weekStarts = new Set(
+    String(row.week_starts ?? "").split(",").filter(Boolean),
+  );
+  const mondayOf = (d: Date) => {
+    const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const dow = (x.getUTCDay() + 6) % 7;
+    x.setUTCDate(x.getUTCDate() - dow);
+    return x;
+  };
+  let cursor = mondayOf(new Date());
+  const key = (d: Date) => d.toISOString().slice(0, 10);
+  if (!weekStarts.has(key(cursor))) cursor.setUTCDate(cursor.getUTCDate() - 7);
+  let weekStreak = 0;
+  while (weekStarts.has(key(cursor))) {
+    weekStreak++;
+    cursor.setUTCDate(cursor.getUTCDate() - 7);
+  }
+
+  const lastActive = row.last_active_at ? new Date(row.last_active_at as string) : null;
+  const idleDays = lastActive
+    ? Math.max(0, Math.floor((Date.now() - lastActive.getTime()) / 86400000))
+    : null;
+  const profileFields = [
+    account?.avatarUrl, account?.bio, account?.headline,
+    account?.location || account?.website,
+  ].filter((v) => typeof v === "string" && v.trim().length > 0).length;
+
+  return {
+    isAi: account?.isAi === true,
+    isPlatformTrusted:
+      account?.role === "super_admin" || account?.isOfficialAccount === true,
+    inputs: {
+      verifiedOutcomes: safeCount(row.verified_outcomes),
+      qualityInteractions:
+        safeCount(engagement.deepComments) + safeCount(engagement.saves) +
+        safeCount(engagement.appreciations),
+      activeWeeks: safeCount(row.active_weeks),
+      activeWeeks90: safeCount(row.active_weeks_90),
+      weekStreak,
+      activeDays90: safeCount(row.active_days_90),
+      behaviorPenalty: await behaviorPenalty(userId),
+      cvs,
+      avgCis,
+      appreciations: safeCount(engagement.appreciations),
+      likes: safeCount(engagement.likes),
+      distinctPeers: safeCount(engagement.distinctPeers),
+      endorsers: safeCount(row.endorsers),
+      establishedEndorsers: safeCount(row.established_endorsers),
+      groupRoles: safeCount(row.group_roles),
+      strikeSeverity: safeCount(row.strike_severity),
+      emailVerified: account?.emailVerified === true,
+      profileCompleteness: profileFields / 4,
+      accountAgeDays: account?.createdAt
+        ? Math.max(0, Math.floor((Date.now() - new Date(account.createdAt).getTime()) / 86400000))
+        : 0,
+      twoFactorEnabled: account?.twoFactorEnabled === true,
+      onboardingComplete: account?.onboardingComplete === true,
+      idleDays,
+    },
+  };
+}
+
+export interface CalculatedTrust {
+  uti: number; cvs: number; bcs: number; cts: number; avgCis: number;
+  verifiedOutcomes: number; consistency: number; contentQuality: number;
+  communityTrust: number; identityScore: number;
+  activeWeeks: number; qualityInteractions: number; verifiedOutcomeCount: number;
+  formulaVersion: number;
+  tier: string; creatorLevel: string; visibilityMultiplier: number;
+  isAi: boolean;
+  result: TrustResult | null;
+  inputs: TrustInputs | null;
+}
+
+export async function calculateUTI(userId: number): Promise<CalculatedTrust> {
   try {
-    const [engagement, bcs, accountRows] = await Promise.all([
+    const [engagement, bcs] = await Promise.all([
       eligibleEngagement(userId),
       calculateBCS(userId),
-      db.select({ role: usersTable.role, isOfficialAccount: usersTable.isOfficialAccount })
-        .from(usersTable)
-        .where(eq(usersTable.id, userId))
-        .limit(1),
     ]);
-    const account = accountRows[0];
     const cvs = computeCVS(engagement);
     const cts = computeCTS(engagement);
 
@@ -259,15 +440,30 @@ export async function calculateUTI(userId: number): Promise<{ uti: number; cvs: 
       ? computeAvgCIS(await Promise.all(userPosts.map(p => calculateCIS(p.id))))
       : 0;
 
-    const isPlatformTrusted = account?.role === "super_admin" || account?.isOfficialAccount === true;
-    const uti = isPlatformTrusted ? 100 : computeUTI({ cvs, bcs, cts, avgCis });
-    const creatorLevel = getCreatorLevel(uti);
+    const { inputs, isAi, isPlatformTrusted } = await trustInputs(userId, engagement, cvs, avgCis);
+    const result = computeTrust(inputs);
+    const uti = isPlatformTrusted ? 100 : result.score;
+    const creatorLevel = isPlatformTrusted ? "luminary" : result.level;
     const tier = legacyTierFromLevel(creatorLevel);
     const visibilityMultiplier = visibilityForTier(uti, tier);
 
-    return { uti, cvs: clamp(cvs), bcs: clamp(bcs), cts: clamp(cts), avgCis, tier, creatorLevel, visibilityMultiplier };
-  } catch {
-    return { ...DEFAULT_SCORES };
+    return {
+      uti, cvs: clamp(cvs), bcs: clamp(bcs), cts: clamp(cts), avgCis,
+      verifiedOutcomes: result.components.verifiedOutcomes,
+      consistency: result.components.consistency,
+      contentQuality: result.components.contentQuality,
+      communityTrust: result.components.communityTrust,
+      identityScore: result.components.identity,
+      activeWeeks: inputs.activeWeeks,
+      qualityInteractions: inputs.qualityInteractions,
+      verifiedOutcomeCount: inputs.verifiedOutcomes,
+      formulaVersion: 2,
+      tier, creatorLevel, visibilityMultiplier,
+      isAi, result, inputs,
+    };
+  } catch (err) {
+    logger.warn({ err, userId }, "trust_calculate_failed");
+    return { ...DEFAULT_SCORES, isAi: false, result: null, inputs: null };
   }
 }
 
@@ -304,12 +500,22 @@ export async function updateUserTrustScore(userId: number) {
       baseline7d: existing.length > 0 ? await baselineAt(7 * 24 * 60 * 60 * 1000) : null,
     });
   }
+  // Stored level respects gates at the capped score, not score alone.
+  // Transition: pre-launch (AI users only) so no grace period is kept;
+  // gain caps already stop the formula switch minting status, and
+  // drops from the new formula are uncapped by design.
+  const { result: _result, inputs: _inputs, isAi: _isAi, ...storable } = rawScores;
+  const cappedLevel = isPlatformTrusted
+    ? "luminary"
+    : rawScores.inputs
+      ? gatedLevel(cappedUti, rawScores.inputs, rawScores.identityScore)
+      : getCreatorLevel(cappedUti);
   const scores = {
-    ...rawScores,
+    ...storable,
     uti: cappedUti,
-    creatorLevel: getCreatorLevel(cappedUti),
-    tier: legacyTierFromLevel(getCreatorLevel(cappedUti)),
-    visibilityMultiplier: visibilityForTier(cappedUti, legacyTierFromLevel(getCreatorLevel(cappedUti))),
+    creatorLevel: cappedLevel,
+    tier: legacyTierFromLevel(cappedLevel),
+    visibilityMultiplier: visibilityForTier(cappedUti, legacyTierFromLevel(cappedLevel)),
   };
   const newLevel = scores.creatorLevel;
 
@@ -467,9 +673,11 @@ export interface LevelProgress {
 }
 
 /** Owner-facing progress toward the next Creator Level. Display only. */
-export function getLevelProgress(uti: number): LevelProgress {
+export function getLevelProgress(uti: number, gatedLevelOverride?: string | null): LevelProgress {
   const score = clamp(uti);
-  const level = getCreatorLevel(score);
+  const level = gatedLevelOverride && LEVEL_NAMES[gatedLevelOverride]
+    ? gatedLevelOverride
+    : getCreatorLevel(score);
   const levelMin = LEVEL_THRESHOLDS.find((t) => t.level === level)?.min ?? 0;
   const next = getNextLevelEntry(level);
   if (!next) {

@@ -63,6 +63,8 @@ export interface TrustBadge {
   creatorLevel: string;
   /** Legacy tier; null when level-only (tier would leak a score band). */
   tier: string | null;
+  /** AI accounts are a separate, clearly-labelled track. */
+  isAi?: boolean;
 }
 
 export interface TrustVisibilitySignals {
@@ -126,13 +128,14 @@ export function trustDisclosure(signals: TrustVisibilitySignals): TrustDisclosur
  */
 export function shapeTrustBadge(
   disclosure: TrustDisclosure,
-  score: { uti?: number | null; creatorLevel?: string | null; tier?: string | null } | null | undefined,
+  score: { uti?: number | null; creatorLevel?: string | null; tier?: string | null; isAi?: boolean } | null | undefined,
   platformTrusted = false,
 ): TrustBadge | null {
   if (disclosure === "none") return null;
   const uti = platformTrusted ? 100 : Math.round(Number(score?.uti ?? 0));
   const creatorLevel = platformTrusted ? "luminary" : score?.creatorLevel ?? "new_voice";
   const tier = platformTrusted ? "trusted" : score?.tier ?? "restricted";
-  if (disclosure === "level") return { uti: null, creatorLevel, tier: null };
-  return { uti, creatorLevel, tier };
+  const isAi = score?.isAi === true;
+  if (disclosure === "level") return { uti: null, creatorLevel, tier: null, isAi };
+  return { uti, creatorLevel, tier, isAi };
 }

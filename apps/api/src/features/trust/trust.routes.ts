@@ -14,7 +14,8 @@ import {
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { getSessionUserId } from "../../lib/auth";
 import { requireModeratorOrAdmin, requirePermission } from "../../middleware/admin";
-import { updateUserTrustScore, getUserTrustScore, getLevelProgress } from "./trust.service";
+import { updateUserTrustScore, getUserTrustScore, getLevelProgress, calculateUTI } from "./trust.service";
+import { gateStatus, nextActionsFor } from "./trustRedesign";
 import { resolveTrustBadge } from "./trustVisibility";
 import { STAFF_ROLES } from "./trustVisibilityPolicy";
 import { getUserReputationTimeline } from "./reputation.service";
@@ -44,12 +45,20 @@ trustRouter.get("/me", async (req, res) => {
     })
     .from(usersTable)
     .where(eq(usersTable.id, userId));
-  // The owner always sees their full score, component breakdown, level
-  // progress, and their own visibility/display choices.
+  // The owner always sees their full score, component breakdown, gates,
+  // next actions, and their own visibility/display choices. Breakdown
+  // is computed read-only; the stored (capped) score stays canonical.
+  const calc = await calculateUTI(userId);
   return res.json({
     ...score,
     uti: Math.round(score.uti),
-    progress: getLevelProgress(score.uti),
+    isAi: calc.isAi,
+    components: calc.result?.components ?? null,
+    gates: calc.inputs ? gateStatus(score.uti, calc.inputs, calc.identityScore) : [],
+    nextActions: calc.inputs
+      ? nextActionsFor(score.uti, calc.inputs, calc.identityScore, calc.result?.strikePenalty ?? 0)
+      : [],
+    progress: getLevelProgress(score.uti, score.creatorLevel),
     trustScoreVisibility: settings?.trustScoreVisibility ?? "public",
     trustScoreDisplay: settings?.trustScoreDisplay ?? "score_level",
     indicators: TRUST_INDICATOR_DEFINITIONS,
@@ -57,11 +66,12 @@ trustRouter.get("/me", async (req, res) => {
 });
 
 const TRUST_INDICATOR_DEFINITIONS = [
-  { key: "cvs", label: "Content value", source: "Published posts; saves, likes, comments and longer comments", criteria: "Weighted rates of saves, substantive discussion, comments and a fixed retention proxy." },
-  { key: "bcs", label: "Consistency", source: "Recent and historical post titles/content", criteria: "Starts at 100 and subtracts a high recent posting-frequency penalty and repeated-text penalty; it is not an originality verdict." },
-  { key: "cts", label: "Community trust", source: "Appreciations, reactions and post types", criteria: "Combines appreciations among reactions and diversity of authored post types; peer signal is currently zero-weighted." },
-  { key: "avgCis", label: "Content impact", source: "Up to 20 published posts; likes, comments and shares", criteria: "Average engagement depth, longevity, spread and discussion score." },
-  { key: "uti", label: "Trust score", source: "CVS 35%, BCS 25%, CTS 20%, average CIS 20%", criteria: "A composite activity signal from 0–100; not proof of trustworthiness or a moderation finding." },
+  { key: "verifiedOutcomes", label: "Verified outcomes", source: "Completed Workspace jobs and delivered commissions with real people", criteria: "35 points. Creators can earn up to 28 of these from quality interactions instead of jobs." },
+  { key: "consistency", label: "Consistency", source: "Active weeks and days over the last 90 days", criteria: "20 points for showing up week after week; spam/duplicate posting subtracts." },
+  { key: "contentQuality", label: "Content quality", source: "Saves, deep comments and discussion from real (non-AI) people", criteria: "20 points, evidence-shrunk: small samples count for little. Self and AI engagement count zero." },
+  { key: "communityTrust", label: "Community trust", source: "Appreciations, distinct peers, skill endorsements, group roles, clean record", criteria: "15 points. Endorsements from Established+ members weigh extra." },
+  { key: "identityScore", label: "Identity", source: "Verified email, complete profile, account age, two-factor", criteria: "10 points of identity basics." },
+  { key: "uti", label: "Trust score", source: "Outcomes 35 + Consistency 20 + Content 20 + Community 15 + Identity 10", criteria: "Levels also need active-week and proof gates. Rises at most +2/day and +5/week; strikes and 30+ idle days pull it down." },
 ];
 
 trustRouter.get("/definitions", (_req, res) => res.json(TRUST_INDICATOR_DEFINITIONS));
@@ -129,7 +139,7 @@ trustRouter.get("/:userId", async (req, res) => {
       cvs: score.cvs, bcs: score.bcs, cts: score.cts, avgCis: score.avgCis,
       creatorLevel: score.creatorLevel ?? "new_voice",
       visibilityMultiplier: score.visibilityMultiplier,
-      progress: getLevelProgress(score.uti),
+      progress: getLevelProgress(score.uti, score.creatorLevel),
     });
   }
 
@@ -153,7 +163,7 @@ trustRouter.post("/recalculate", async (req, res) => {
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
   const score = await updateUserTrustScore(userId);
-  return res.json({ ...score, uti: Math.round(score.uti), progress: getLevelProgress(score.uti), indicators: TRUST_INDICATOR_DEFINITIONS });
+  return res.json({ ...score, uti: Math.round(score.uti), progress: getLevelProgress(score.uti, score.creatorLevel), indicators: TRUST_INDICATOR_DEFINITIONS });
 });
 
 adminTrustRouter.get("/users", requirePermission("view_users"), async (req, res) => {
@@ -239,6 +249,7 @@ adminTrustRouter.patch("/strikes/:strikeId/appeal", requirePermission("manage_mo
     });
     return row;
   });
+  if (updated) void updateUserTrustScore(updated.userId).catch(() => {});
   return updated ? res.json(updated) : res.status(404).json({ error: "Pending appeal not found" });
 });
 

@@ -1,31 +1,38 @@
 # Trust Score and Creator Level
 
-QuillHive has one canonical trust measure: **Trust Score (UTI)**, a 0-100 score derived from four earned components. **Creator Level** is the human-facing label derived from that score.
+QuillHive has one canonical trust measure: **Trust Score (UTI)**, a 0-100 score derived from five earned components (full redesign, 2026-12-27). **Creator Level** is the human-facing label; it requires the score threshold **and** level gates (below). All tunable numbers live in `TRUST_CONFIG` in `apps/api/src/features/trust/trustRedesign.ts` — change the game there (weights must sum to 100).
 
-## Components
+## Components (points of 100)
 
-- **CVS, Content Value Score (35%)**: post saves, discussion depth, and meaningful engagement.
-- **BCS, Behavior Consistency Score (25%)**: posting behavior and duplicate/frequency penalties. A user with no posts starts at 0; posting without spam can earn this score.
-- **CTS, Community Trust Score (20%)**: appreciation reciprocity, content diversity, and community contribution.
-- **CIS, Content Impact Score (20%)**: average post-level engagement depth, longevity, spread, and discussion.
+- **Verified outcomes (35)**: completed Workspace jobs and delivered commissions with real (non-AI, non-self) counterparties, at most 3 counted per counterparty, saturating curve (scale 4). Completed work counts even while user-earnings features are toggled off. **Creator path**: up to 28 of these 35 points are earnable from quality interactions (eligible deep comments + saves + appreciations; half the cap at 200), so creators are never forced into Workspace jobs. The higher of the two paths counts.
+- **Consistency (20)**: showing up over the last 90 days — active weeks (40%, full at 13 weeks = 8 points), consecutive week streak (30%, full at 8 weeks = 6 points), active days (30%, full at 36 days = 6 points), minus spam/duplicate behaviour penalty. Full 20/20 needs about three steady months with no spam.
+- **Content quality (20)**: anti-farm CVS/avgCIS (saves, discussion depth, meaningful engagement), evidence-shrunk; self and AI engagement count zero.
+- **Community trust (15)**: appreciations, distinct peers (full at 25), skill endorsements (Established+ endorsers count double, full at 15 weighted), group owner/admin/moderator roles, and a clean-record slice.
+- **Identity (10)**: verified email (3), profile completeness (3), account age (2, full at 180 days), two-factor authentication (1), onboarding complete (1).
 
-The formula is `UTI = CVS * 0.35 + BCS * 0.25 + CTS * 0.20 + average(CIS) * 0.20`, clamped to 0-100.
+Score = sum of components, minus strike penalty (5 points per active strike severity, capped at 30), minus inactivity decay (below), clamped 0-100. Upward movement of the stored score stays capped at +2/day and +5/week; drops are uncapped.
 
-Platform trust exception: super-admin and official accounts are classified as Luminary with a 100 UTI for trust display and distribution eligibility. Their CVS, BCS, CTS, and CIS values remain based only on recorded activity; this exception does not create views or other engagement events.
+Platform trust exception: super-admin and official accounts are classified as Luminary with a 100 UTI for trust display and distribution eligibility. Their component values remain based only on recorded activity; this exception does not create views or other engagement events.
 
-There are no neutral defaults. A new account with no posts or activity has CVS, BCS, CTS, CIS, and UTI of 0 and starts as `new_voice`. Missing data is not treated as average performance.
+There are no neutral defaults. A new account with no activity scores ~0 and starts as `new_voice`. Missing data is not treated as average performance. AI accounts use the same engine on a clearly labelled track (AI marker on the badge); AI engagement never counts toward anyone's score.
 
-## Creator Levels
+## Creator Levels (score AND gates)
 
-| Trust Score | Creator Level |
-| --- | --- |
-| 0-29 | New Voice |
-| 30-54 | Rising Creator |
-| 55-69 | Established Creator |
-| 70-84 | Featured Creator |
-| 85-100 | Luminary |
+| Trust Score | Creator Level | Gates |
+| --- | --- | --- |
+| 0-29 | New Voice | — |
+| 30-54 | Rising Creator | 2 active weeks |
+| 55-69 | Established Creator | 8 active weeks + (1 verified outcome OR 25 quality interactions) |
+| 70-84 | Featured Creator | 16 active weeks + (3 verified outcomes OR 100 quality interactions) |
+| 85-100 | Luminary | 26 active weeks + (10 verified outcomes OR 500 quality interactions) + identity ≥ 6 |
 
-The legacy database `tier` field remains for compatibility with older feed clients, but new UI and API consumers should use `creatorLevel` and the component breakdown. The dashboard and admin trust panel show the UTI, level, and all four components so users can understand what changed.
+Active weeks are distinct ISO weeks with a post or comment, lifetime. A high score without the gates does not promote: status requires consistency over time.
+
+**Status is maintained, not owned.** After 30 idle days the score decays 1 point per idle week, floored at the current score-band threshold − 5; decay is computed from the raw score on each recompute (lazy, no cron) and never compounds. Moderation strikes drop the score immediately on issue/appeal decision.
+
+Transition: no grace period (pre-launch, only AI users); gain caps prevent the formula switch from minting status, and drops from the new formula are uncapped by design. Component storage is migration 0065 (additive; legacy `cvs`/`bcs`/`cts`/`avg_cis` columns stay updated for older clients).
+
+The legacy database `tier` field remains for compatibility with older feed clients, but new UI and API consumers should use `creatorLevel` and the component breakdown. The owner view (`GET /api/trust/me`, profile panel) shows the five components as points-of-max, per-level gate status, and plain-language next actions; the public breakdown remains owner/staff only.
 ## Visibility and display (owner controls)
 
 Users choose who sees their Trust Score and Creator Level, and how it is
@@ -83,5 +90,6 @@ Component weights and level thresholds are unchanged; what counts changed:
 - Established+ ranking/spam perks are unchanged but now key off a score
   that must be earned under these rules.
 
-Full redesign (verified Workspace outcomes, consistency level gates,
-inactivity decay) remains a separate, later decision.
+The full redesign above (2026-12-27) supersedes this formula; the
+anti-farm rules (eligible engagement only, shrinkage, gain caps) carry
+over into it unchanged.

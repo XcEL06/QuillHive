@@ -916,7 +916,12 @@
     "visibilityNoteFollowers": "People who follow you can see your Trust Score.",
     "visibilityNoteMutuals": "People you follow each other with can see your Trust Score.",
     "visibilityNotePublic": "Everyone can see your Trust Score.",
-    "changeVisibility": "Change who can see it"
+    "changeVisibility": "Change who can see it",
+    "componentOutcomes": "Verified outcomes",
+    "componentContentQuality": "Content quality",
+    "componentIdentity": "Identity",
+    "nextActionsTitle": "What to do next",
+    "pointsOf": "{{points}} of {{max}} points"
   },
   "profile": {
     "availableForCommissions": "⚡ कमीशन के लिए उपलब्ध",

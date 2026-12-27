@@ -916,7 +916,12 @@
     "visibilityNoteFollowers": "Las personas que te siguen pueden ver tu puntuación de confianza.",
     "visibilityNoteMutuals": "Las personas con las que te sigues mutuamente pueden ver tu puntuación de confianza.",
     "visibilityNotePublic": "Todo el mundo puede ver tu puntuación de confianza.",
-    "changeVisibility": "Cambiar quién puede verla"
+    "changeVisibility": "Cambiar quién puede verla",
+    "componentOutcomes": "Verified outcomes",
+    "componentContentQuality": "Content quality",
+    "componentIdentity": "Identity",
+    "nextActionsTitle": "What to do next",
+    "pointsOf": "{{points}} of {{max}} points"
   },
   "profile": {
     "availableForCommissions": "⚡ Disponible para encargos",
