@@ -16,6 +16,7 @@ import {
 import { attachTrustBadges } from "../trust/trustVisibility";
 import {
   getUserWithCounts,
+  getUsersWithCounts,
   invalidateUserCache,
   enrichPosts,
   getCreatorProfile,
@@ -49,6 +50,9 @@ import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { twoFactorChallengeBody, twoFactorRequired } from "../twofa/loginChallenge";
 import { getClientIp } from "../../lib/clientIp";
 import { assembleCv } from "./cv.logic";
+import { peopleDiscoveryCondition, severFollowsBetween, shapeDiscoveredPerson } from "./peopleDiscovery";
+import { getMutualBlockSet, isBlockedBetween } from "../safety/blocks.service";
+import { listSavedPosts } from "../posts/savedPosts";
 
 function getViewerId(req: Request): number | null {
   const auth = req.headers.authorization;
@@ -453,16 +457,23 @@ export const me = async (req: Request, res: Response) => {
 
 export const listUsers = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
-  const search = req.query.search as string | undefined;
+  const search = (req.query.search as string | undefined)?.trim();
   const page = Math.min(10_000, Math.max(1, parseInt(req.query.page as string) || 1));
   const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 30, 1), 100);
-
-  let query = db.select().from(usersTable).$dynamic();
-  if (search) query = query.where(ilike(usersTable.displayName, `%${search}%`));
-
-  const users = await query.limit(limit).offset((page - 1) * limit);
-  const result = await Promise.all(users.map(u => getUserWithCounts(u.id, viewerId)));
-  return res.json({ users: await attachTrustBadges(result.filter(Boolean) as any[], viewerId), total: result.length, page, limit });
+  const blocked = viewerId !== null ? await getMutualBlockSet(viewerId) : new Set<number>();
+  const conditions = [
+    peopleDiscoveryCondition(viewerId, blocked),
+    ...(search ? [or(ilike(usersTable.displayName, `%${search}%`), ilike(usersTable.username, `%${search}%`))!] : []),
+  ];
+  const [totalRow] = await db.select({ total: sql<number>`count(*)::int` })
+    .from(usersTable).where(and(...conditions));
+  const rows = await db.select({ id: usersTable.id }).from(usersTable)
+    .where(and(...conditions))
+    .orderBy(desc(usersTable.createdAt))
+    .limit(limit).offset((page - 1) * limit);
+  const result = await getUsersWithCounts(rows.map(row => row.id), viewerId);
+  const total = Number(totalRow?.total ?? 0);
+  return res.json({ users: await attachTrustBadges(result as any[], viewerId), total, page, limit, hasMore: page * limit < total });
 };
 
 export const searchUsers = async (req: Request, res: Response) => {
@@ -474,22 +485,29 @@ export const searchUsers = async (req: Request, res: Response) => {
 
   if (!q && !country && !skillsParam && !category) return res.json([]);
 
-  let query = db.select().from(usersTable).$dynamic();
-  const conditions = [eq(usersTable.isDeleted, false)];
+  const blocked = viewerId !== null ? await getMutualBlockSet(viewerId) : new Set<number>();
+  const conditions = [peopleDiscoveryCondition(viewerId, blocked)];
   if (q) conditions.push(or(ilike(usersTable.username, `%${q}%`), ilike(usersTable.displayName, `%${q}%`))!);
-  if (country) conditions.push(ilike(usersTable.country, `%${country}%`));
+  // Location search only matches people who chose to show location;
+  // email is never a search key.
+  if (country) conditions.push(and(eq(usersTable.showLocation, true), ilike(usersTable.country, `%${country}%`))!);
 
-  query = query.where(and(...conditions));
-  const users = await query.limit(50);
+  const users = await db.select({ id: usersTable.id }).from(usersTable)
+    .where(and(...conditions))
+    .orderBy(desc(usersTable.createdAt))
+    .limit(200);
 
-  let filtered = users.filter(u => u.id !== viewerId);
+  let filtered = users;
 
   if (skillsParam || category) {
     const skillsList = skillsParam ? skillsParam.split(",").map(s => s.trim().toLowerCase()).filter(Boolean) : [];
     const catLower = category.toLowerCase();
 
     const { creatorProfilesTable } = await import("@workspace/db/schema");
-    const profiles = await db.select().from(creatorProfilesTable);
+    const profiles = filtered.length > 0
+      ? await db.select().from(creatorProfilesTable)
+          .where(inArray(creatorProfilesTable.userId, filtered.map(u => u.id)))
+      : [];
     const profileMap = new Map(profiles.map(p => [p.userId, p]));
 
     filtered = filtered.filter(u => {
@@ -503,18 +521,20 @@ export const searchUsers = async (req: Request, res: Response) => {
     });
   }
 
-  const result = await Promise.all(filtered.slice(0, 20).map(u => getUserWithCounts(u.id, viewerId)));
-  return res.json(await attachTrustBadges(result.filter(Boolean) as any[], viewerId));
+  const result = await getUsersWithCounts(filtered.slice(0, 20).map(u => u.id), viewerId);
+  return res.json(await attachTrustBadges(result as any[], viewerId));
 };
 
 export const getRecommendedUsers = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   const limit = Math.min(parseInt(req.query.limit as string) || 8, 20);
 
+  const blocked = viewerId !== null ? await getMutualBlockSet(viewerId) : new Set<number>();
   const allUsers = await db
     .select({ id: usersTable.id })
     .from(usersTable)
-    .where(and(eq(usersTable.isDeleted, false), eq(usersTable.isBanned, false), eq(usersTable.showInSearch, true)))
+    .where(peopleDiscoveryCondition(viewerId, blocked))
+    .orderBy(sql`RANDOM()`)
     .limit(100);
 
   let candidates = allUsers.map(u => u.id).filter(id => id !== viewerId);
@@ -528,29 +548,19 @@ export const getRecommendedUsers = async (req: Request, res: Response) => {
     candidates = candidates.filter(id => !followingIds.has(id));
   }
 
-  const shuffled = candidates.sort(() => Math.random() - 0.5).slice(0, limit);
-  const result = await Promise.all(shuffled.map(id => getUserWithCounts(id, viewerId)));
-  return res.json(await attachTrustBadges(result.filter(Boolean) as any[], viewerId));
+  const result = await getUsersWithCounts(candidates.slice(0, limit), viewerId);
+  return res.json(await attachTrustBadges(result as any[], viewerId));
 };
 
 export const getSuggestedUsers = async (req: Request, res: Response) => {
   const viewerId = (req as any).currentUser.id as number;
 
-  const [followingRows, trustRows] = await Promise.all([
+  const [followingRows, blocked] = await Promise.all([
     db
       .select({ followingId: followsTable.followingId })
       .from(followsTable)
       .where(eq(followsTable.followerId, viewerId)),
-    db
-      .select({
-        userId: userTrustScoresTable.userId,
-        cvs: userTrustScoresTable.cvs,
-        bcs: userTrustScoresTable.bcs,
-        cts: userTrustScoresTable.cts,
-        avgCis: userTrustScoresTable.avgCis,
-        uti: userTrustScoresTable.uti,
-      })
-      .from(userTrustScoresTable),
+    getMutualBlockSet(viewerId),
   ]);
 
   const followingIds = followingRows.map(row => row.followingId);
@@ -560,12 +570,23 @@ export const getSuggestedUsers = async (req: Request, res: Response) => {
     .select({ id: usersTable.id })
     .from(usersTable)
     .where(and(
-      eq(usersTable.isDeleted, false),
-      eq(usersTable.isBanned, false),
-      eq(usersTable.showInSearch, true),
+      peopleDiscoveryCondition(viewerId, blocked),
       notInArray(usersTable.id, excludedIds),
     ))
     .limit(500);
+  const trustRows = candidates.length > 0
+    ? await db
+        .select({
+          userId: userTrustScoresTable.userId,
+          cvs: userTrustScoresTable.cvs,
+          bcs: userTrustScoresTable.bcs,
+          cts: userTrustScoresTable.cts,
+          avgCis: userTrustScoresTable.avgCis,
+          uti: userTrustScoresTable.uti,
+        })
+        .from(userTrustScoresTable)
+        .where(inArray(userTrustScoresTable.userId, candidates.map(c => c.id)))
+    : [];
 
   if (candidates.length === 0) return res.json([]);
 
@@ -668,34 +689,37 @@ export const getSuggestedUsers = async (req: Request, res: Response) => {
     .sort((a, b) => b.score - a.score)
     .slice(0, 10);
 
-  const result = await Promise.all(ranked.map(async candidate => {
-    const user = await getUserWithCounts(candidate.id, viewerId);
-    return user
-      ? { ...user, score: candidate.score, mutualConnection: candidate.mutualConnection, sharesTopic: candidate.sharesTopic }
-      : null;
-  }));
+  const rankedUsers = await getUsersWithCounts(ranked.map(c => c.id), viewerId);
+  const rankedById = new Map(ranked.map(c => [c.id, c]));
+  const result = rankedUsers.map(user => {
+    const candidate = rankedById.get((user as any).id)!;
+    return { ...user, score: candidate.score, mutualConnection: candidate.mutualConnection, sharesTopic: candidate.sharesTopic };
+  });
 
-  return res.json(await attachTrustBadges(result.filter(Boolean) as any[], viewerId));
+  return res.json(await attachTrustBadges(result as any[], viewerId));
 };
 
 export const getFeaturedUsers = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   const now = new Date();
 
+  const blocked = viewerId !== null ? await getMutualBlockSet(viewerId) : new Set<number>();
   const featured = await db
-    .select()
+    .select({ id: usersTable.id, featuredUntil: usersTable.featuredUntil })
     .from(usersTable)
-    .where(and(eq(usersTable.isFeatured, true), eq(usersTable.isDeleted, false)))
+    .where(and(eq(usersTable.isFeatured, true), peopleDiscoveryCondition(viewerId, blocked)))
     .limit(12);
 
   const valid = featured.filter(u => !u.featuredUntil || u.featuredUntil > now);
-  const result = await Promise.all(valid.map(u => getUserWithCounts(u.id, viewerId)));
-  return res.json(await attachTrustBadges(result.filter(Boolean) as any[], viewerId));
+  const result = await getUsersWithCounts(valid.map(u => u.id), viewerId);
+  return res.json(await attachTrustBadges(result as any[], viewerId));
 };
 
 export const getHireableCreators = async (req: Request, res: Response) => {
   const limit = Math.min(parseInt(req.query.limit as string) || 6, 20);
+  const viewerId = getViewerId(req);
   try {
+    const blocked = viewerId !== null ? await getMutualBlockSet(viewerId) : new Set<number>();
     const rows = await db
       .select({
         id: usersTable.id,
@@ -703,13 +727,20 @@ export const getHireableCreators = async (req: Request, res: Response) => {
         displayName: usersTable.displayName,
         avatarUrl: usersTable.avatarUrl,
         bio: usersTable.bio,
+        headline: usersTable.headline,
+        isAi: usersTable.isAi,
+        email: usersTable.email,
+        showEmail: usersTable.showEmail,
+        location: usersTable.location,
+        country: usersTable.country,
+        showLocation: usersTable.showLocation,
       })
       .from(creatorAvailabilityTable)
-      .innerJoin(usersTable, and(eq(usersTable.id, creatorAvailabilityTable.userId), eq(usersTable.isDeleted, false), eq(usersTable.isBanned, false), eq(usersTable.showInSearch, true)))
-      .where(or(eq(creatorAvailabilityTable.status, "available"), eq(creatorAvailabilityTable.status, "open_to_opportunities")))
+      .innerJoin(usersTable, and(eq(usersTable.id, creatorAvailabilityTable.userId), eq(usersTable.isDeleted, false), eq(usersTable.isBanned, false), eq(usersTable.showInSearch, true), eq(usersTable.profileVisibility, "public"), ...(blocked.size > 0 ? [notInArray(usersTable.id, [...blocked])] : [])))
+      .where(and(eq(creatorAvailabilityTable.isPublic, true), or(eq(creatorAvailabilityTable.status, "available"), eq(creatorAvailabilityTable.status, "open_to_opportunities"))))
       .orderBy(sql`RANDOM()`)
       .limit(limit);
-    return res.json(await attachTrustBadges(rows, getViewerId(req)));
+    return res.json(await attachTrustBadges(rows.map(row => shapeDiscoveredPerson(row, viewerId)), viewerId));
   } catch {
     return res.json([]);
   }
@@ -911,6 +942,7 @@ export const getUserPosts = async (req: Request, res: Response) => {
     eq(postsTable.authorId, user.id),
     eq(postsTable.isPublished, true),
     eq(postsTable.isDeleted, false),
+    eq(postsTable.isArchived, false),
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
   );
@@ -935,22 +967,65 @@ export const followUser = async (req: Request, res: Response) => {
   const { username } = req.params;
   const [target] = await (db as any).select().from(usersTable)
     .where(and(eq(usersTable.username, username as string), eq(usersTable.isDeleted, false)));
-  if (!target) return res.status(404).json({ error: "User not found" });
+  if (!target || target.isBanned) return res.status(404).json({ error: "User not found" });
+  if (target.id === viewerId) {
+    return res.status(400).json({ error: "You cannot follow yourself", following: false });
+  }
+  // Explicit action makes follow/unfollow idempotent for clients that
+  // send it; without it the historical toggle behaviour is kept.
+  const action = req.body?.action === "follow" || req.body?.action === "unfollow"
+    ? req.body.action as "follow" | "unfollow"
+    : null;
+  if (await isBlockedBetween(viewerId, target.id)) {
+    // A block severs follows in both directions (follow side).
+    await severFollowsBetween(viewerId, target.id);
+    await Promise.all([invalidateUserCache(viewerId), invalidateUserCache(target.id)]);
+    return res.status(403).json({ error: "You cannot follow this account", following: false });
+  }
 
   const existing = await db
     .select()
     .from(followsTable)
     .where(and(eq(followsTable.followerId, viewerId), eq(followsTable.followingId, target.id)));
+  const alreadyFollowing = existing.length > 0;
+
+  // Honest interim for private profiles: there is no follow-request
+  // flow yet, and a follow row would grant no access to a private
+  // profile while inflating its follower count. Refuse new follows
+  // plainly instead of pretending; unfollowing always works.
+  const wantsFollow = action === "follow" || (action === null && !alreadyFollowing);
+  if (wantsFollow && !alreadyFollowing && target.profileVisibility === "private") {
+    return res.status(403).json({
+      error: "This profile is private. Follow requests are not available yet.",
+      code: "private_profile_follow_unavailable",
+      following: false,
+    });
+  }
 
   let following: boolean;
-  if (existing.length > 0) {
+  if (alreadyFollowing && action !== "follow") {
     await db
       .delete(followsTable)
       .where(and(eq(followsTable.followerId, viewerId), eq(followsTable.followingId, target.id)));
     following = false;
+  } else if (alreadyFollowing || action === "unfollow") {
+    following = alreadyFollowing;
   } else {
-    await db.insert(followsTable).values({ followerId: viewerId, followingId: target.id });
+    const [inserted] = await db.insert(followsTable)
+      .values({ followerId: viewerId, followingId: target.id })
+      .onConflictDoNothing({ target: [followsTable.followerId, followsTable.followingId] })
+      .returning({ id: followsTable.id });
     following = true;
+    if (!inserted) {
+      // Lost a concurrent double-tap race: state is already correct,
+      // and the winner already notified.
+      const [raceCount] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(followsTable)
+        .innerJoin(usersTable, and(eq(usersTable.id, followsTable.followerId), eq(usersTable.isDeleted, false), eq(usersTable.isBanned, false)))
+        .where(eq(followsTable.followingId, target.id));
+      return res.json({ following, followersCount: raceCount?.count ?? 0 });
+    }
     const [follower] = await db.select({ username: usersTable.username, displayName: usersTable.displayName }).from(usersTable).where(eq(usersTable.id, viewerId));
     const followerUsername = follower?.username ?? "Someone";
     const referer = (req.headers.referer || req.headers.referrer || "") as string;
@@ -1025,42 +1100,74 @@ export const followUser = async (req: Request, res: Response) => {
   const [followersResult] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(followsTable)
+    .innerJoin(usersTable, and(eq(usersTable.id, followsTable.followerId), eq(usersTable.isDeleted, false), eq(usersTable.isBanned, false)))
     .where(eq(followsTable.followingId, target.id));
 
   return res.json({ following, followersCount: followersResult?.count ?? 0 });
 };
 
-export const getFollowers = async (req: Request, res: Response) => {
+async function listFollowEdges(
+  req: Request,
+  res: Response,
+  direction: "followers" | "following",
+) {
   const viewerId = getViewerId(req);
   const { username } = req.params;
+  const page = Math.min(10_000, Math.max(1, parseInt(req.query.page as string) || 1));
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 100));
   const [user] = await (db as any).select().from(usersTable)
     .where(and(eq(usersTable.username, username as string), eq(usersTable.isDeleted, false)));
-  if (!user) return res.status(404).json({ error: "User not found" });
-
-  const followers = await db
-    .select({ userId: followsTable.followerId })
+  if (!user || user.isBanned) return res.status(404).json({ error: "User not found" });
+  // Privacy: the edge list follows profile visibility (private and
+  // followers-only profiles do not expose it to non-followers), and a
+  // blocked viewer sees nothing — with any stale follows severed.
+  if (viewerId !== null && viewerId !== user.id && await isBlockedBetween(viewerId, user.id)) {
+    await severFollowsBetween(viewerId, user.id);
+    return res.status(404).json({ error: "User not found" });
+  }
+  if (!(await canViewProfile(user, viewerId))) {
+    return res.status(404).json({ error: "User not found" });
+  }
+  const blocked = viewerId !== null ? await getMutualBlockSet(viewerId) : new Set<number>();
+  const edgeUserId = direction === "followers" ? followsTable.followerId : followsTable.followingId;
+  const anchor = direction === "followers"
+    ? eq(followsTable.followingId, user.id)
+    : eq(followsTable.followerId, user.id);
+  const conditions = [
+    anchor,
+    eq(usersTable.isDeleted, false),
+    eq(usersTable.isBanned, false),
+    ...(blocked.size > 0 ? [notInArray(edgeUserId, [...blocked])] : []),
+  ];
+  const [totalRow] = await db
+    .select({ total: sql<number>`count(*)::int` })
     .from(followsTable)
-    .where(eq(followsTable.followingId, user.id));
-
-  const result = await Promise.all(followers.map(f => getUserWithCounts(f.userId, viewerId)));
-  return res.json(await attachTrustBadges(result.filter(Boolean) as any[], viewerId));
-};
-
-export const getFollowing = async (req: Request, res: Response) => {
-  const viewerId = getViewerId(req);
-  const { username } = req.params;
-  const [user] = await (db as any).select().from(usersTable)
-    .where(and(eq(usersTable.username, username as string), eq(usersTable.isDeleted, false)));
-  if (!user) return res.status(404).json({ error: "User not found" });
-
-  const following = await db
-    .select({ userId: followsTable.followingId })
+    .innerJoin(usersTable, eq(usersTable.id, edgeUserId))
+    .where(and(...conditions));
+  const edges = await db
+    .select({ userId: edgeUserId })
     .from(followsTable)
-    .where(eq(followsTable.followerId, user.id));
+    .innerJoin(usersTable, eq(usersTable.id, edgeUserId))
+    .where(and(...conditions))
+    .orderBy(desc(followsTable.createdAt))
+    .limit(limit)
+    .offset((page - 1) * limit);
+  const result = await getUsersWithCounts(edges.map(edge => edge.userId), viewerId);
+  const total = Number(totalRow?.total ?? 0);
+  // Array contract kept for existing clients; pagination via
+  // page/limit query params, totals in headers.
+  res.setHeader("X-Total-Count", String(total));
+  res.setHeader("X-Page", String(page));
+  res.setHeader("X-Limit", String(limit));
+  res.setHeader("X-Has-More", String(page * limit < total));
+  return res.json(await attachTrustBadges(result as any[], viewerId));
+}
 
-  const result = await Promise.all(following.map(f => getUserWithCounts(f.userId, viewerId)));
-  return res.json(await attachTrustBadges(result.filter(Boolean) as any[], viewerId));
-};
+export const getFollowers = async (req: Request, res: Response) =>
+  listFollowEdges(req, res, "followers");
+
+export const getFollowing = async (req: Request, res: Response) =>
+  listFollowEdges(req, res, "following");
 
 export const updateMyProfile = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
@@ -1368,40 +1475,13 @@ export const requestVerification = async (req: Request, res: Response) => {
 export const getMySavedPosts = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-  const page = Math.min(10_000, Math.max(1, parseInt(req.query.page as string) || 1));
-  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
-
-  const savedRows = await db
-    .select({ postId: savedPostsTable.postId })
-    .from(savedPostsTable)
-    .innerJoin(postsTable, eq(savedPostsTable.postId, postsTable.id))
-    .where(and(eq(savedPostsTable.userId, viewerId), eq(postsTable.isDeleted, false), visiblePostExpiryCondition(), postVisibilityCondition(viewerId)))
-    .orderBy(desc(savedPostsTable.createdAt))
-    .limit(limit)
-    .offset((page - 1) * limit);
-
-  const [totalRow] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(savedPostsTable)
-    .innerJoin(postsTable, eq(savedPostsTable.postId, postsTable.id))
-    .where(and(eq(savedPostsTable.userId, viewerId), eq(postsTable.isDeleted, false), visiblePostExpiryCondition(), postVisibilityCondition(viewerId)));
-
-  const postIds = savedRows.map(r => r.postId);
-  const total = Number(totalRow?.count ?? 0);
-  if (postIds.length === 0) return res.json({ posts: [], total, page, limit, hasMore: false });
-
-  const posts = await db
-    .select()
-    .from(postsTable)
-    .where(and(inArray(postsTable.id, postIds), eq(postsTable.isDeleted, false)));
-
-  const enrichedPosts = await enrichPosts(posts, viewerId);
-  const enrichedById = new Map(enrichedPosts.map(post => [post.id, post]));
-  const orderedPosts = postIds.flatMap(postId => {
-    const post = enrichedById.get(postId);
-    return post ? [post] : [];
-  });
-  return res.json({ posts: orderedPosts, total, page, limit, hasMore: page * limit < total });
+  return res.json(await listSavedPosts(viewerId, {
+    page: parseInt(req.query.page as string) || 1,
+    limit: parseInt(req.query.limit as string) || 20,
+    q: typeof req.query.q === "string" ? req.query.q : undefined,
+    type: typeof req.query.type === "string" ? req.query.type : undefined,
+    sort: typeof req.query.sort === "string" ? req.query.sort : undefined,
+  }));
 };
 
 export const getUserPortfolio = async (req: Request, res: Response) => {
@@ -1536,15 +1616,13 @@ export const getProfileStrength = async (req: Request, res: Response) => {
   const { count: drizzleCount } = await import("drizzle-orm");
   const creatorIncomeEnabled = await isFeatureEnabled("creator_income_enabled");
 
+  // Skills/endorsements/links/availability are not earnings and always
+  // count; only the paid service-listing item follows the earnings flag.
   const [portfolioRow, endorsementRow, creatorRow, servicesRow] = await Promise.all([
     db.select({ count: drizzleCount() }).from(portfolioItemsTable).where(eq(portfolioItemsTable.userId, userId)),
-    creatorIncomeEnabled
-      ? db.select({ count: drizzleCount() }).from(skillEndorsementsTable).where(eq(skillEndorsementsTable.toUserId, userId))
-      : Promise.resolve([]),
-    creatorIncomeEnabled
-      ? db.select({ skills: creatorProfilesTable.skills, links: creatorProfilesTable.links, isAvailableForHire: creatorProfilesTable.isAvailableForHire })
-        .from(creatorProfilesTable).where(eq(creatorProfilesTable.userId, userId)).limit(1)
-      : Promise.resolve([]),
+    db.select({ count: drizzleCount() }).from(skillEndorsementsTable).where(eq(skillEndorsementsTable.toUserId, userId)),
+    db.select({ skills: creatorProfilesTable.skills, links: creatorProfilesTable.links, isAvailableForHire: creatorProfilesTable.isAvailableForHire })
+      .from(creatorProfilesTable).where(eq(creatorProfilesTable.userId, userId)).limit(1),
     creatorIncomeEnabled
       ? db.select({ count: drizzleCount() }).from(serviceListingsTable)
         .where(and(eq(serviceListingsTable.creatorId, userId), eq(serviceListingsTable.isActive, true)))
@@ -1571,13 +1649,13 @@ export const getProfileStrength = async (req: Request, res: Response) => {
     { label: "Location", key: "location", done: !!(user.location), points: 5, category: "basics", tip: "Add your city or country to attract local opportunities.", actionUrl: "/settings" },
     { label: "Social links", key: "social", done: hasSocial, points: 10, category: "social", tip: "Connect at least one social account (Twitter, LinkedIn, Instagram, Facebook).", actionUrl: "/settings" },
     { label: "Portfolio item", key: "portfolio", done: portfolioCount >= 1, points: 10, category: "work", tip: "Add at least one portfolio piece to showcase your best work.", actionUrl: "/portfolio/" + encodeURIComponent(user.username.toLowerCase()) },
+    { label: "Open to opportunities", key: "hire", done: !!(user.hireMeEnabled), points: 3, category: "opportunities", tip: "Toggle 'Open to opportunities' so people know you're available.", actionUrl: "/settings" },
+    { label: "Creator skills", key: "skills", done: skills.length >= 2, points: 5, category: "work", tip: "List your skills so collaborators can find you.", actionUrl: "/profile/" + user.username },
+    { label: "Skill endorsement", key: "endorsed", done: endorsementCount >= 1, points: 5, category: "social", tip: "Get endorsed by a peer - collaborate and ask for endorsements.", actionUrl: "/profile/" + user.username },
     ...(creatorIncomeEnabled ? [
-      { label: "Open for hire", key: "hire", done: !!(user.hireMeEnabled), points: 3, category: "opportunities", tip: "Toggle 'Open for Hire' so clients know you're available.", actionUrl: "/settings" },
-      { label: "Creator skills", key: "skills", done: skills.length >= 2, points: 5, category: "work", tip: "List your skills so collaborators can find you.", actionUrl: "/profile/" + user.username },
-      { label: "Skill endorsement", key: "endorsed", done: endorsementCount >= 1, points: 5, category: "social", tip: "Get endorsed by a peer - collaborate and ask for endorsements.", actionUrl: "/profile/" + user.username },
       { label: "Service listing", key: "service", done: servicesCount >= 1, points: 5, category: "opportunities", tip: "Add a service to unlock income and booking opportunities.", actionUrl: "/profile/" + user.username },
-      { label: "Creator links", key: "links", done: creatorLinks.length >= 1, points: 2, category: "branding", tip: "Add links to your external work, Gumroad, Patreon, or newsletter.", actionUrl: "/profile/" + user.username },
     ] : []),
+    { label: "Creator links", key: "links", done: creatorLinks.length >= 1, points: 2, category: "branding", tip: "Add links to your external work, Gumroad, Patreon, or newsletter.", actionUrl: "/profile/" + user.username },
   ] as const;
 
   const totalPoints = items.reduce((s, i) => s + i.points, 0);

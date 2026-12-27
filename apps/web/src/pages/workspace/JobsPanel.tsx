@@ -19,6 +19,7 @@ import { useAuthStore } from '@/store/auth';
 import { ReportDialog } from '@/components/report/ReportDialog';
 import { ApplyOpportunityActions } from '@/components/opportunities/ApplyOpportunityActions';
 import { OpportunityShareDialog } from '@/components/opportunities/OpportunityShareDialog';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 
 type JobType = 'all' | 'freelance' | 'micro_contract' | 'full_time' | 'collaboration' | 'syndicate_funding';
 
@@ -48,7 +49,7 @@ interface MatchedJob {
   featuredUntil?: string;
   viewCount?: number;
   createdAt: string;
-  author: { id: number; username: string; displayName: string; avatarUrl?: string };
+  author: { id: number; username: string; displayName: string; avatarUrl?: string; isAi?: boolean; trustBadge?: { isAi?: boolean } | null };
   matchScore: number;
   matchReasons: string[];
 }
@@ -143,7 +144,7 @@ function BestMatchesSection({ matchMap }: { matchMap: Map<number, { score: numbe
                   <span className="flex items-center gap-0.5"><MapPin className="w-3 h-3" />{job.remote ? 'Remote' : job.location || 'Onsite'}</span>
                 </div>
                 <OpportunityShareDialog opportunityId={job.id} title={job.title} />
-                <ApplyOpportunityActions jobId={job.id} title={job.title} compact externalHref={job.applyUrl || (job.applyEmail ? `mailto:${job.applyEmail}` : undefined)} />
+                <ApplyOpportunityActions jobId={job.id} title={job.title} compact externalHref={job.applyUrl || undefined} />
               </div>
             </div>
           );
@@ -159,10 +160,15 @@ export function JobsPanel() {
   const token = getStoredToken();
   const [typeFilter, setTypeFilter] = useState<JobType>('all');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [budgetMax, setBudgetMax] = useState('');
   const [page, setPage] = useState(1);
-  const [showClosed, setShowClosed] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  const [showMine, setShowMine] = useState(false);
   const [shareJobId, setShareJobId] = useState<number | null>(null);
   const [postJobOpen, setPostJobOpen] = useState(false);
   const [editJob, setEditJob] = useState<EditableJob | null>(null);
@@ -172,7 +178,8 @@ export function JobsPanel() {
   const { data, isLoading, isError, refetch } = useGetJobs(
     {
       type: typeFilter === 'all' ? undefined : typeFilter as any,
-      q: search.trim() || undefined,
+      q: debouncedSearch || undefined,
+      scope: showMine ? 'mine' : undefined,
       remote: remoteOnly ? 'true' : undefined,
       budgetMax: budgetMax ? Number(budgetMax) : undefined,
       budgetCurrency: 'USD',
@@ -183,19 +190,20 @@ export function JobsPanel() {
   );
   const totalJobs = Number((data as any)?.total ?? 0);
   const jobs = Array.isArray(data?.jobs) ? data.jobs : [];
-  const closedOwnedJobsCount = jobs.filter(job =>
-    !(job as any).isActive && Number(job.author?.id ?? (job as any).authorId) === Number(user?.id),
-  ).length;
-  const visibleJobs = jobs.filter(job =>
-    (job as any).isActive
-    || Number(job.author?.id ?? (job as any).authorId) !== Number(user?.id)
-    || showClosed,
-  );
+  // The API list is public-only by default (scope=mine for the owner's
+  // management view), so counts/pages already match what is rendered —
+  // no client-side hiding of closed rows.
+  const visibleJobs = jobs;
+  const hasFilters = typeFilter !== 'all' || debouncedSearch !== '' || remoteOnly || budgetMax !== '';
+  const clearFilters = () => {
+    setTypeFilter('all'); setSearch(''); setDebouncedSearch('');
+    setRemoteOnly(false); setBudgetMax(''); setPage(1);
+  };
 
   return (
     <div className="space-y-5">
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <Tabs value={typeFilter} onValueChange={v => setTypeFilter(v as JobType)} className="min-w-0">
+        <Tabs value={typeFilter} onValueChange={v => { setTypeFilter(v as JobType); setPage(1); }} className="min-w-0">
           <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 text-xs sm:w-auto">
             <TabsTrigger value="all" className="text-xs px-2">All</TabsTrigger>
             <TabsTrigger value="freelance" className="text-xs px-2">Freelance</TabsTrigger>
@@ -211,17 +219,15 @@ export function JobsPanel() {
               <Plus className="w-4 h-4" />
               <span>Post a need</span>
             </Button>
-            {closedOwnedJobsCount > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 shrink-0 text-sm"
-                aria-pressed={showClosed}
-                onClick={() => setShowClosed(value => !value)}
-              >
-                {showClosed ? 'Hide closed' : 'Show closed'} ({closedOwnedJobsCount})
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant={showMine ? 'default' : 'outline'}
+              className="h-9 shrink-0 text-sm"
+              aria-pressed={showMine}
+              onClick={() => { setShowMine(value => !value); setPage(1); }}
+            >
+              My opportunities
+            </Button>
           </div>
         )}
       </div>
@@ -229,7 +235,7 @@ export function JobsPanel() {
       <div className="flex flex-wrap items-center gap-2">
         <Input
           value={search}
-          onChange={e => { setSearch(e.target.value); setPage(1); }}
+          onChange={e => setSearch(e.target.value)}
           placeholder="Search opportunities…"
           className="h-9 min-w-48 flex-1 text-sm"
         />
@@ -339,6 +345,9 @@ export function JobsPanel() {
                   <Badge variant="outline" className={`text-[10px] ${j.isActive ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300' : 'border-muted-foreground/30 text-muted-foreground'}`}>
                     {j.isActive ? 'Active' : 'Closed'}
                   </Badge>
+                  {j.moderationStatus === 'under_review' && (
+                    <Badge className="border border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300">Under review</Badge>
+                  )}
                   {isFeatured && (
                     <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px] gap-0.5">
                       <Star className="w-2.5 h-2.5 fill-current" /> Featured
@@ -356,7 +365,7 @@ export function JobsPanel() {
                 {j.companyName && <p className="text-xs text-muted-foreground">at {j.companyName}</p>}
 
                 <p className="text-xs text-muted-foreground mt-1">
-                  Posted by {job.author.displayName}
+                  Posted by {job.author.displayName} <AiBadge isAi={resolveIsAi(job.author)} />
                   {j.author.trustTier && <> · Trust: {j.author.trustTier}</>}
                   {j.author.trustTier === 'new' && (
                     <span className="ml-2 font-medium text-amber-500">· New trust profile — verify before paying anything</span>
@@ -378,9 +387,14 @@ export function JobsPanel() {
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
                   {isOwner ? (
-                    <span className="text-xs font-medium text-muted-foreground">Your opportunity</span>
+                    <span className="flex items-center gap-2">
+                      <span className="text-xs font-medium text-muted-foreground">Your opportunity</span>
+                      <Button asChild size="sm" variant="outline" className="h-8">
+                        <Link href={`/workspace?tab=applications&jobId=${job.id}`}>Applications</Link>
+                      </Button>
+                    </span>
                   ) : (
-                    <ApplyOpportunityActions jobId={job.id} title={job.title} compact externalHref={j.applyUrl || (j.applyEmail ? `mailto:${j.applyEmail}` : undefined)} />
+                    <ApplyOpportunityActions jobId={job.id} title={job.title} compact externalHref={j.applyUrl || undefined} />
                   )}
                   <div className="flex items-center gap-2">
                     {!isOwner && <Button type="button" size="sm" variant="ghost" className="h-8 gap-1.5 text-muted-foreground" onClick={() => setReportJobId(job.id)}>
@@ -446,10 +460,24 @@ export function JobsPanel() {
         {!isLoading && !isError && visibleJobs.length === 0 && (
           <div className="text-center py-12">
             <Briefcase className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
-            <p className="text-sm text-muted-foreground">No jobs found in this category.</p>
-            <Button type="button" variant="outline" size="sm" className="mt-3 gap-1.5" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
-              <Plus className="w-3.5 h-3.5" /> Post the first one
-            </Button>
+            <p className="text-sm text-muted-foreground">
+              {hasFilters
+                ? 'No opportunities match your filters.'
+                : showMine
+                  ? 'You have not posted any opportunities yet.'
+                  : 'No opportunities posted yet.'}
+            </p>
+            {hasFilters ? (
+              <Button type="button" variant="outline" size="sm" className="mt-3" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ) : user ? (
+              <Button type="button" variant="outline" size="sm" className="mt-3 gap-1.5" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
+                <Plus className="w-3.5 h-3.5" /> Post a need
+              </Button>
+            ) : (
+              <p className="mt-3 text-xs text-muted-foreground">Sign in to post a need or apply.</p>
+            )}
           </div>
         )}
       </div>

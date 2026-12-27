@@ -139,8 +139,8 @@ postsRouter.post("/:id/share", validateParams(idParamsSchema), PostController.sh
 postsRouter.post("/:id/track-share", rateLimit({ windowMs: 60_000, max: 30, prefix: "track-share" }), validateParams(idParamsSchema), PostController.trackShareClick);
 postsRouter.post("/:id/repost", validateParams(idParamsSchema), PostController.repostPost);
 postsRouter.get("/:id/reposts", validateParams(idParamsSchema), PostController.getReposts);
-postsRouter.post("/:id/save", validateParams(idParamsSchema), PostController.savePost);
-postsRouter.delete("/:id/save", validateParams(idParamsSchema), PostController.unsavePost);
+postsRouter.post("/:id/save", rateLimit({ windowMs: 60_000, max: 60, prefix: "save-post" }), validateParams(idParamsSchema), PostController.savePost);
+postsRouter.delete("/:id/save", rateLimit({ windowMs: 60_000, max: 60, prefix: "unsave-post" }), validateParams(idParamsSchema), PostController.unsavePost);
 
 export const sparksRouter = Router();
 sparksRouter.param("id", resolvePostPublicId);

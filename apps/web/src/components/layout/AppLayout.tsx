@@ -7,7 +7,7 @@ import {
   Bell, Moon, Sun, LogOut, Briefcase, Film, Settings, ShieldCheck,
   BarChart3, BookOpen, Users, Handshake, Home, TrendingUp, Images,
   Bookmark, FileText, Sparkles, Megaphone, Link2, LifeBuoy, Archive,
-  Network as NetworkIcon, Layers, LayoutTemplate,
+  Network as NetworkIcon, Layers, LayoutTemplate, Pencil, Wallet,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
 import { useTheme } from "@/hooks/use-theme";
@@ -31,6 +31,8 @@ import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { RouteProgress } from "./RouteProgress";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { apiFetch, mediaUrl } from "@/lib/api";
+import { trustLevelLabel } from "@/components/trust/TrustBadge";
+import { AiBadge } from "@/components/trust/AiBadge";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -53,6 +55,9 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
   const adsEnabled = useFeature("ads_enabled");
   const seriesEnabled = useFeature("series_enabled");
   const referralProgramEnabled = useFeature("referral_program_enabled");
+  const profileCvEnabled = useFeature("profile_cv_enabled");
+  const profileCvPremiumOnly = useFeature("profile_cv_premium_only");
+  const creatorIncomeEnabled = useFeature("creator_income_enabled");
   const search = useSearch();
   const [location, navigate] = useLocation();
   const { user, logout } = useAuthStore();
@@ -62,7 +67,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
   const [liveMessageCount, setLiveMessageCount] = useState(0);
   const [baseMessageCount, setBaseMessageCount] = useState(0);
   const wasInMessagesRef = useRef(location.startsWith("/messages"));
-  const [trustTier, setTrustTier] = useState<string | null>(null);
+  const [trustInfo, setTrustInfo] = useState<{ tier?: string | null; creatorLevel?: string | null; uti?: number | null; isAi?: boolean } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const t = useT();
 
@@ -79,7 +84,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
     if (!user) return;
     apiFetch("/api/trust/me")
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.tier) setTrustTier(d.tier); })
+      .then(d => { if (d) setTrustInfo(d); })
       .catch(() => {});
   }, [user?.id]);
 
@@ -287,14 +292,20 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                   <div className="px-3 py-3">
                     <p className="font-semibold truncate text-sm">{user.displayName || user.username}</p>
                     <p className="text-xs text-muted-foreground">@{user.username}</p>
-                    {trustTier && (
-                      <span className={`mt-1 inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                        trustTier === "trusted" ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                          : trustTier === "restricted" ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                          : "bg-primary/10 text-primary"
-                      }`}>
-                        <ShieldCheck className="w-2.5 h-2.5" />
-                        {trustTier === "trusted" ? t("nav.trustedCreator", "Trusted Creator") : trustTier === "restricted" ? t("nav.restricted", "Restricted") : t("nav.creatorMember", "Creator Member")}
+                    {trustInfo && (
+                      <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                          ["established", "featured", "luminary"].includes(trustInfo.creatorLevel ?? "")
+                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                            : "bg-primary/10 text-primary"
+                        }`}>
+                          <ShieldCheck className="w-2.5 h-2.5" />
+                          {/* Creator level, never the internal tier: a brand-new
+                              account reads "New Voice", not "Restricted". */}
+                          {trustLevelLabel(t, trustInfo.creatorLevel) || t("nav.creatorMember", "Creator Member")}
+                          {typeof trustInfo.uti === "number" && <span className="tabular-nums">{Math.round(trustInfo.uti)}</span>}
+                        </span>
+                        <AiBadge isAi={trustInfo.isAi} />
                       </span>
                     )}
                   </div>
@@ -303,6 +314,55 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                   <DropdownMenuItem asChild>
                     <Link href={`/profile/${user.username}`} className="cursor-pointer w-full flex items-center gap-2">
                       <UserIcon className="w-4 h-4" /> {t("nav.myProfile", "My Profile")}
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/settings#profile" className="cursor-pointer w-full flex items-center gap-2">
+                      <Pencil className="w-4 h-4" /> {t("nav.editProfile", "Edit Profile")}
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href={`/profile/${user.username}#trust`} className="cursor-pointer w-full flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4" /> {t("nav.trustScore", "Trust Score")}
+                    </Link>
+                  </DropdownMenuItem>
+                  {profileCvEnabled && (
+                    profileCvPremiumOnly && !(user as any)?.isPremium ? (
+                      <DropdownMenuItem asChild>
+                        <Link href="/pricing" className="cursor-pointer w-full flex items-center gap-2">
+                          <FileText className="w-4 h-4 shrink-0" />
+                          <span className="min-w-0">
+                            <span className="block">{t("nav.cvBuilder", "CV Builder")}</span>
+                            <span className="block text-[11px] text-muted-foreground">{t("nav.cvPremiumOnly", "Premium members only — see plans")}</span>
+                          </span>
+                        </Link>
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuItem asChild>
+                        <Link href="/cv" className="cursor-pointer w-full flex items-center gap-2">
+                          <FileText className="w-4 h-4" /> {t("nav.cvBuilder", "CV Builder")}
+                          {profileCvPremiumOnly && <span className="ms-auto text-[10px] font-semibold text-amber-600 dark:text-amber-400">{t("nav.premium", "Premium")}</span>}
+                        </Link>
+                      </DropdownMenuItem>
+                    )
+                  )}
+                  {creatorIncomeEnabled && (
+                    <DropdownMenuItem asChild>
+                      <Link href="/income" className="cursor-pointer w-full flex items-center gap-2">
+                        <Wallet className="w-4 h-4" /> {t("nav.income", "Income")}
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
+                  {/* Trending/Groups have no mobile bottom-nav slot; the
+                      account menu keeps them reachable on phones. */}
+                  <DropdownMenuItem asChild>
+                    <Link href="/trending" className="cursor-pointer w-full flex items-center gap-2">
+                      <TrendingUp className="w-4 h-4" /> {t("nav.trending", "Trending")}
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/groups" className="cursor-pointer w-full flex items-center gap-2">
+                      <Users className="w-4 h-4" /> {t("nav.groups", "Groups")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
@@ -380,6 +440,10 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                       </Link>
                     </DropdownMenuItem>
                   )}
+                  <DropdownMenuItem onClick={toggleTheme} className="cursor-pointer flex items-center gap-2">
+                    {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                    {theme === "dark" ? t("nav.lightMode", "Light mode") : t("nav.darkMode", "Dark mode")}
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={logout} className="text-destructive focus:bg-destructive/10 cursor-pointer flex items-center gap-2">
                     <LogOut className="w-4 h-4" /> {t("nav.signOut", "Sign Out")}

@@ -9,6 +9,9 @@ import { similarPosts, recommendedAuthors } from "./recommendations.service";
 import { recordRead, getStreak, getRecentActivity } from "./streaks.service";
 import { enrichPosts } from "../profiles/profile.service";
 import { accessiblePostCondition, publicPostCondition } from "../posts/postVisibility";
+import { peopleDiscoveryCondition } from "../profiles/peopleDiscovery";
+import { getMutualBlockSet, getMutedByUser } from "../safety/blocks.service";
+import { notInArray } from "drizzle-orm";
 
 export const discoveryRouter: Router = Router();
 
@@ -49,11 +52,15 @@ discoveryRouter.get("/new-voices", async (req, res) => {
   const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 8));
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
-  // Find users who joined < 30 days ago and are not banned
+  const [blocked, muted] = viewerId !== null
+    ? await Promise.all([getMutualBlockSet(viewerId), getMutedByUser(viewerId)])
+    : [new Set<number>(), [] as number[]];
+  const hiddenAuthorIds = [...new Set([...blocked, ...muted])];
+  // Find discoverable users who joined < 30 days ago
   const newUsers = await db
     .select({ id: usersTable.id })
     .from(usersTable)
-    .where(and(gte(usersTable.createdAt, thirtyDaysAgo), eq(usersTable.isBanned, false)))
+    .where(and(gte(usersTable.createdAt, thirtyDaysAgo), peopleDiscoveryCondition(viewerId, blocked)))
     .limit(200);
 
   if (newUsers.length === 0) return res.json([]);
@@ -91,7 +98,13 @@ discoveryRouter.get("/new-voices", async (req, res) => {
   const posts = await db
     .select()
     .from(postsTable)
-    .where(and(inArray(postsTable.authorId, eligibleIds), accessiblePostCondition(viewerId), eq(postsTable.isPublished, true), eq(postsTable.distributionLimited, false)))
+    .where(and(
+      inArray(postsTable.authorId, eligibleIds),
+      accessiblePostCondition(viewerId),
+      eq(postsTable.isPublished, true),
+      eq(postsTable.distributionLimited, false),
+      ...(hiddenAuthorIds.length > 0 ? [notInArray(postsTable.authorId, hiddenAuthorIds)] : []),
+    ))
     .orderBy(desc(postsTable.createdAt))
     .limit(limit * 4);
 
@@ -178,6 +191,8 @@ discoveryRouter.get("/featured-posts", async (req, res) => {
         authorName: usersTable.displayName,
         authorUsername: usersTable.username,
         authorAvatar: usersTable.avatarUrl,
+        authorIsAi: usersTable.isAi,
+        isAi: usersTable.isAi,
         createdAt: postsTable.createdAt,
       })
       .from(postsTable)

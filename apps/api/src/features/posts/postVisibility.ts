@@ -86,6 +86,22 @@ export function postVisibilityCondition(viewerId: number | null, isSuperAdmin = 
  * Quote rendering and any surface embedding another post must use this
  * so non-visible content never leaks through a visible wrapper post.
  */
+/**
+ * The post's author is a live account (not banned, not deleted). The
+ * author themselves is exempt so account-standing enforcement stays
+ * with the write-path restriction middleware, not read gates.
+ */
+export function authorStandingCondition(viewerId: number | null) {
+  return sql`EXISTS (
+    SELECT 1 FROM users standing_author
+    WHERE standing_author.id = ${postsTable.authorId}
+      AND (
+        (standing_author.is_banned = false AND standing_author.is_deleted = false)
+        ${viewerId != null ? sql`OR standing_author.id = ${viewerId}` : sql``}
+      )
+  )`;
+}
+
 export function accessiblePostCondition(viewerId: number | null) {
   return and(
     eq(postsTable.isDeleted, false),
@@ -96,6 +112,35 @@ export function accessiblePostCondition(viewerId: number | null) {
     ),
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
+    authorStandingCondition(viewerId),
+  )!;
+}
+
+/**
+ * Gate for acting on a post (like, comment, save, poll vote): the post
+ * must be accessible to the viewer AND actually published (an own draft
+ * is readable but not interactable) and not moderation-hidden.
+ * Distribution-limited posts stay interactable via direct access; only
+ * distribution surfaces exclude them.
+ */
+export function interactablePostCondition(viewerId: number | null) {
+  return and(
+    accessiblePostCondition(viewerId),
+    eq(postsTable.isPublished, true),
+    isNull(postsTable.moderationHiddenAt),
+  )!;
+}
+
+/**
+ * Canonical saved-posts condition, shared by every saved surface so
+ * counts and rows can never disagree: accessible to the viewer and
+ * published (a post unpublished/archived/expired/made private after
+ * saving drops out of the list and its total together).
+ */
+export function savedPostCondition(viewerId: number) {
+  return and(
+    accessiblePostCondition(viewerId),
+    eq(postsTable.isPublished, true),
   )!;
 }
 

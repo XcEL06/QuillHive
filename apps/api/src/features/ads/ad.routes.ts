@@ -11,7 +11,7 @@ import {
   usersTable,
   type AdCampaign,
 } from "@workspace/db/schema";
-import { and, asc, count, desc, eq, gt, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, lt, lte, ne, notInArray, sql } from "drizzle-orm";
 import { requireAdmin, requireAuth } from "../../middleware/admin";
 import { verifyTransaction, verifyWebhookSignature, generateTxRef } from "../boost/flutterwave.service";
 import {
@@ -47,6 +47,7 @@ import {
 import { orderAdsForDelivery, resumedAdEndsAt } from "../payments/money.logic";
 import { requireFeatureFlag } from "../../middleware/featureFlag";
 import { isFeatureEnabled } from "../../lib/featureFlags";
+import { getMutualBlockSet, isBlockedBetween } from "../safety/blocks.service";
 
 /**
  * ads_enabled is enforced server-side for creating/paying/delivering ads.
@@ -363,6 +364,7 @@ adsRouter.get("/feed", requireAdsEnabled, requireAuth, async (req: Request, res:
   if ((req as AuthedReq).currentUser.isAi) return res.json({ ads: [] });
   const now = new Date();
   await completeExpiredAds(now);
+  const blockedAdvertiserIds = [...await getMutualBlockSet(viewerId)];
   const [viewer] = await db.select({
     country: usersTable.country,
     lastKnownCountry: usersTable.lastKnownCountry,
@@ -422,6 +424,11 @@ adsRouter.get("/feed", requireAdsEnabled, requireAuth, async (req: Request, res:
         eq(usersTable.isBanned, false),
         eq(usersTable.isDeleted, false),
         eq(usersTable.isAi, false),
+        // A blocked advertiser (either direction) never reaches this
+        // viewer, and their budget never burns on them.
+        ...(blockedAdvertiserIds.length > 0
+          ? [notInArray(adCampaignsTable.advertiserId, blockedAdvertiserIds)]
+          : []),
       ))
       // Least-delivered first so older campaigns are not starved by a
       // newest-first window; final ordering is by cap share used.
@@ -429,6 +436,7 @@ adsRouter.get("/feed", requireAdsEnabled, requireAuth, async (req: Request, res:
       .limit(batchSize)
       .offset(offset);
     for (const row of candidates) {
+      if (blockedAdvertiserIds.includes(row.campaign.advertiserId)) continue;
       if (seenCampaignIds.has(row.campaign.id) || impressedIds.has(row.campaign.id)) continue;
       seenCampaignIds.add(row.campaign.id);
       if (isAdEligibleForViewer(row.campaign, context, now)) eligibleRows.push(row);
@@ -453,6 +461,9 @@ adsRouter.get("/feed", requireAdsEnabled, requireAuth, async (req: Request, res:
         username: row.advertiserUsername,
         displayName: row.advertiserDisplayName,
         avatarUrl: row.advertiserAvatarUrl,
+        // AI advertisers are excluded above; stated explicitly so the
+        // client disclosure logic never has to guess.
+        isAi: false,
       },
       sponsored: true as const,
     }));
@@ -823,6 +834,9 @@ async function recordAdEvent(req: Request, res: Response, type: "impression" | "
   if ((req as AuthedReq).currentUser.isAi) return res.json({ ok: true, counted: false });
   const [campaign] = await db.select().from(adCampaignsTable).where(eq(adCampaignsTable.id, id));
   if (!campaign) return res.json({ ok: true, counted: false });
+  if (await isBlockedBetween(viewerId, campaign.advertiserId)) {
+    return res.json({ ok: true, counted: false });
+  }
   const now = new Date();
   const dedupeKey = adEventDedupeKey(type, now);
 

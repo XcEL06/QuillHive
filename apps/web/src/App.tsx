@@ -27,6 +27,7 @@ const PostDetail = lazy(() => import("@/pages/post/PostDetail"));
 const Messages = lazy(() => import("@/pages/messages/Messages"));
 const Groups = lazy(() => import("@/pages/groups/Groups"));
 const Workspace = lazy(() => import("@/pages/workspace/Workspace"));
+const OpportunityDetail = lazy(() => import("@/pages/workspace/OpportunityDetail"));
 const Notifications = lazy(() => import("@/pages/notifications/Notifications"));
 const Settings = lazy(() => import("@/pages/settings/Settings"));
 const Gallery = lazy(() => import("@/pages/gallery/Gallery"));
@@ -405,16 +406,20 @@ function Router() {
       </Route>
       {/* Jobs/Opportunities/Talent standalone surfaces removed: Workspace only */}
       <Route path="/jobs/post"><Redirect to="/workspace?tab=work" /></Route>
-      <Route path="/jobs/:id"><Redirect to="/workspace?tab=work" /></Route>
+      <Route path="/jobs/:id"><AuthGuard><OpportunityDetail /></AuthGuard></Route>
       <Route path="/jobs"><Redirect to="/workspace?tab=work" /></Route>
       <Route path="/talent-scout"><Redirect to="/workspace?tab=talent" /></Route>
       <Route path="/talent/:id"><Redirect to="/workspace?tab=talent" /></Route>
       <Route path="/talent"><Redirect to="/workspace?tab=talent" /></Route>
+      {/* Studio is admin-only while motion is in testing: StudioRoute
+          requires motion_enabled AND an admin/super_admin role, matching
+          the nav entry. A plain FeatureRoute let any signed-in user in
+          by direct URL once the flag flipped on. */}
       <Route path="/motion/upload">
-        <AuthGuard><FeatureRoute flag="post_creation_enabled"><FeatureRoute flag="motion_enabled"><MotionUpload /></FeatureRoute></FeatureRoute></AuthGuard>
+        <AuthGuard><FeatureRoute flag="post_creation_enabled"><StudioRoute><MotionUpload /></StudioRoute></FeatureRoute></AuthGuard>
       </Route>
       <Route path="/motion">
-        <AuthGuard><FeatureRoute flag="motion_enabled"><Motion /></FeatureRoute></AuthGuard>
+        <AuthGuard><StudioRoute><Motion /></StudioRoute></AuthGuard>
       </Route>
       <Route path="/notifications">
         <AuthGuard><Notifications /></AuthGuard>
@@ -484,6 +489,16 @@ function Router() {
       <Route path="/analytics">
         <Redirect to="/promotions" />
       </Route>
+      {/* No promotions/boost feature flag exists yet (checked API
+          DEFAULT_FEATURE_FLAGS + admin flags page), so this route and
+          the Boost entry points stay ungated rather than inventing a
+          client-only flag that would drift from the server. Proposal
+          for Part A: add `boost_enabled` (default true — Boost is
+          platform revenue, separate from creator earnings which stay
+          OFF) across API defaults, admin flags UI and web defaults,
+          then gate this route, the dropdown entry and BoostModal
+          entry points on it in both states. The income section inside
+          PromotionsPage already follows creator_income_enabled. */}
       <Route path="/promotions">
         <AuthGuard><PromotionsPage /></AuthGuard>
       </Route>
@@ -508,7 +523,7 @@ function Router() {
       </Route>
 
       <Route path="/opportunities/search"><Redirect to="/workspace?tab=talent" /></Route>
-      <Route path="/opportunities/:id"><Redirect to="/workspace?tab=work" /></Route>
+      <Route path="/opportunities/:id"><AuthGuard><OpportunityDetail /></AuthGuard></Route>
       <Route path="/opportunities"><Redirect to="/workspace?tab=work" /></Route>
 
       <Route path="/portfolio/:username"><Portfolio /></Route>

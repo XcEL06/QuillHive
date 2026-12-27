@@ -2,6 +2,7 @@ import { ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useT, type TranslateFn } from '@/lib/i18n';
+import { AiBadge } from './AiBadge';
 
 /**
  * Trust badge payload as resolved server-side from the owner's
@@ -67,8 +68,12 @@ export function TrustBadge({ badge, level, score, isAi = false, size = 'xs', sho
   const t = useT();
   const creatorLevel = badge?.creatorLevel ?? level ?? null;
   const uti = badge ? badge.uti : score ?? null;
-  if (!creatorLevel || !(creatorLevel in LEVEL_STYLES)) return null;
-  if (creatorLevel === 'new_voice' && !showNewVoice) return null;
+  // AI disclosure is not part of the score/level visibility choice: it
+  // shows even when the badge was withheld or the level is New Voice
+  // (hidden on compact surfaces).
+  const ai = Boolean(badge?.isAi || isAi);
+  if (!creatorLevel || !(creatorLevel in LEVEL_STYLES)) return <AiBadge isAi={ai} />;
+  if (creatorLevel === 'new_voice' && !showNewVoice) return <AiBadge isAi={ai} />;
 
   const label = trustLevelLabel(t, creatorLevel);
   const sizeClass =
@@ -85,7 +90,7 @@ export function TrustBadge({ badge, level, score, isAi = false, size = 'xs', sho
     >
       <ShieldCheck className={size === 'md' ? 'h-3.5 w-3.5' : 'h-3 w-3'} aria-hidden="true" />
       <span>{label}</span>
-      {(badge?.isAi ?? isAi) && (
+      {ai && (
         <span className="rounded-sm bg-current/10 px-1 font-bold" data-testid="trust-badge-ai">
           AI
         </span>

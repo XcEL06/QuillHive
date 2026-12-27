@@ -33,6 +33,9 @@ import { ReportDialog } from '@/components/report/ReportDialog';
 import { TrustBadge, type TrustBadgeData } from '@/components/trust/TrustBadge';
 import { TrustProfilePanel } from '@/components/trust/TrustProfilePanel';
 import { useFeature } from '@/lib/features';
+import { resolveIsAi } from '@/components/trust/AiBadge';
+import { ProfileAchievements } from '@/components/profile/ProfileAchievements';
+import WritingStreakWidget from '@/components/profile/WritingStreakWidget';
 
 interface CreatorProfile {
   skills: string[]; links: { label: string; url: string }[];
@@ -79,6 +82,7 @@ interface ExtendedProfileData {
     isFollowing: boolean;
     createdAt: string;
     isPremium?: boolean;
+    isAi?: boolean;
     isOfficialAccount?: boolean;
     trustBadge?: TrustBadgeData | null;
   };
@@ -120,7 +124,6 @@ export default function Profile() {
   const username = profileParams?.username || publicParams?.username || currentUser?.username || '';
   const { toast } = useToast();
   const t = useT();
-  const creatorIncomeEnabled = useFeature('creator_income_enabled');
   const profileCvEnabled = useFeature('profile_cv_enabled');
   const profileCvPremiumOnly = useFeature('profile_cv_premium_only');
   const isMe = currentUser?.username === username;
@@ -233,19 +236,27 @@ export default function Profile() {
   const [isOpeningMessage, setIsOpeningMessage] = useState(false);
 
   useEffect(() => {
+    if (data?.user && window.location.hash === '#trust') {
+      document.getElementById('trust')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [data?.user?.id]);
+
+  useEffect(() => {
     const action = new URLSearchParams(search).get("action");
     if (action === "collaborate" && !isMe && data?.user?.id) setIsCollaborateOpen(true);
   }, [search, isMe, data?.user?.id]);
 
   useEffect(() => {
     let creatorProfileRequestCancelled = false;
-    if (creatorIncomeEnabled && data?.user?.username) {
-      apiFetch(`/api/users/${data.user.username}/endorsements`)
+    if (data?.user?.username) {
+      apiFetch(`/api/users/${encodeURIComponent(data.user.username)}/endorsements`)
         .then(r => r.ok ? r.json() : { endorsements: [] })
-        .then((d: { endorsements: Array<{ skill: string; count: number }> }) => {
+        .then((d: { endorsements?: Array<{ skill: string; count: number }> } | Array<{ skill: string; count: number }>) => {
           const map: Record<string, number> = {};
-          const endorsements = Array.isArray(d?.endorsements) ? d.endorsements : [];
-          endorsements.forEach((e) => { map[e.skill] = e.count; });
+          const endorsements = Array.isArray(d) ? d : Array.isArray(d?.endorsements) ? d.endorsements : [];
+          // Endorsement skills are stored lowercase; key the map the same
+          // way so "Writing" matches its "writing" endorsements.
+          endorsements.forEach((e) => { map[e.skill.toLowerCase()] = e.count; });
           setEndorsements(map);
         })
         .catch(() => {});
@@ -294,13 +305,11 @@ export default function Profile() {
           }
         });
     }
-    if (!creatorIncomeEnabled) {
-      setEndorsements({});
-      setIsEditCreatorOpen(false);
-    }
+    // Skills/endorsements/availability are not earnings: they stay
+    // visible and editable while creator income is off.
 
     return () => { creatorProfileRequestCancelled = true; };
-  }, [creatorIncomeEnabled, data?.user?.id, data?.user?.username, token, toast, profileContentRetryCount]);
+  }, [data?.user?.id, data?.user?.username, token, toast, profileContentRetryCount]);
 
   const loadMoreProfilePosts = async () => {
     if (!data?.user?.username || profileContentLoadingMore || !profileContentHasMore) return;
@@ -551,7 +560,7 @@ export default function Profile() {
                 </>
               )}
             </Avatar>
-            {creatorIncomeEnabled && creatorProfile.verified && (
+            {creatorProfile.verified && (
               <Badge className="mb-2 bg-primary/10 text-primary border-primary/30 gap-1.5">
                 <Sparkles className="w-3 h-3" /> {t('profile.verifiedCreator', 'Verified Creator')}
               </Badge>
@@ -564,14 +573,14 @@ export default function Profile() {
         <div className="mb-8">
           <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-3xl font-serif font-bold text-foreground">{user.displayName}</h1>
-            <TrustBadge badge={user.trustBadge} size="md" showNewVoice />
+            <TrustBadge badge={user.trustBadge} isAi={resolveIsAi(user)} size="md" showNewVoice />
             {creatorProfile.isAvailableForHire && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-xs font-semibold border border-amber-300 dark:border-amber-700">
                 <Zap className="w-3.5 h-3.5" />
                 {t('profile.openToOpportunities', '⚡ Available for others to find')}
               </span>
             )}
-            {creatorIncomeEnabled && (creatorProfile.availableFor || []).map(af => {
+            {(creatorProfile.availableFor || []).map(af => {
               const opt = AVAILABLE_FOR_OPTIONS.find(o => o.id === af);
               if (!opt) return null;
               return (
@@ -611,27 +620,38 @@ export default function Profile() {
           ) : null}
 
           {/* Skills */}
-          {creatorIncomeEnabled && creatorProfile.skills.length > 0 && (
+          {creatorProfile.skills.length > 0 && (
             <div className="flex flex-wrap gap-2 mb-4">
               {creatorProfile.skills.map(skill => (
                 <div key={skill} className="flex items-center gap-1">
                   <Badge variant="secondary" className="rounded-full px-3 py-1 text-sm font-medium bg-primary/8 text-primary border-primary/20">
                     {skill}
-                    {(endorsements[skill] ?? 0) > 0 && (
-                      <span className="ms-1.5 text-xs font-bold text-primary/60">{endorsements[skill]}</span>
+                    {(endorsements[skill.toLowerCase()] ?? 0) > 0 && (
+                      <span className="ms-1.5 text-xs font-bold text-primary/60">{endorsements[skill.toLowerCase()]}</span>
                     )}
                   </Badge>
                   {!isMe && token && (
                     <button
                       onClick={async () => {
                         if (!token) return;
-                        await apiFetch(`/api/users/${username}/endorse`, {
-                          method: 'POST',
-                          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ skill }),
-                        });
-                        setEndorsements(prev => ({ ...prev, [skill]: (prev[skill] ?? 0) + 1 }));
-                        toast({ title: `${t('profile.endorseSkill', 'Endorsed')} ${skill} ✓` });
+                        try {
+                          const res = await apiFetch(`/api/users/${encodeURIComponent(username)}/endorse`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ skill }),
+                          });
+                          const data = await res.json().catch(() => null);
+                          if (!res.ok) throw new Error(data?.error || 'Could not endorse this skill.');
+                          if (data?.alreadyEndorsed) {
+                            toast({ title: `You already endorsed ${skill}` });
+                            return;
+                          }
+                          const key = skill.toLowerCase();
+                          setEndorsements(prev => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
+                          toast({ title: `${t('profile.endorseSkill', 'Endorsed')} ${skill} ✓` });
+                        } catch (error) {
+                          toast({ title: error instanceof Error ? error.message : 'Could not endorse this skill.', variant: 'destructive' });
+                        }
                       }}
                       className="text-[10px] text-muted-foreground hover:text-primary transition-colors border border-border hover:border-primary/40 rounded-full px-2 py-0.5"
                       title={`${t('profile.endorseSkill', 'Endorse')} ${skill}`}
@@ -645,7 +665,7 @@ export default function Profile() {
           )}
 
           {/* Links */}
-          {creatorIncomeEnabled && creatorProfile.links.length > 0 && (
+          {creatorProfile.links.length > 0 && (
             <div className="flex flex-wrap gap-3 mb-4">
               {creatorProfile.links.map((link, i) => (
                 <a key={i} href={link.url} target="_blank" rel="noreferrer"
@@ -656,7 +676,7 @@ export default function Profile() {
             </div>
           )}
 
-          {creatorIncomeEnabled && isMe && creatorProfile.skills.length === 0 && creatorProfile.links.length === 0 && (
+          {isMe && creatorProfile.skills.length === 0 && creatorProfile.links.length === 0 && (
             <button onClick={openEditCreator} className="text-sm text-muted-foreground hover:text-primary flex items-center gap-1.5 mb-4 transition-colors">
               <Plus className="w-3.5 h-3.5" /> {t('profile.addSkillsLinks', 'Add skills and links to your profile')}
             </button>
@@ -707,9 +727,9 @@ export default function Profile() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {!isMe && creatorIncomeEnabled && creatorProfile.isAvailableForHire && <DropdownMenuItem onSelect={handleHireMe}><Zap className="me-2 h-4 w-4" />{t('profile.inviteToCollaborate', 'Message about a project')}</DropdownMenuItem>}
+              {!isMe && creatorProfile.isAvailableForHire && <DropdownMenuItem onSelect={handleHireMe}><Zap className="me-2 h-4 w-4" />{t('profile.inviteToCollaborate', 'Message about a project')}</DropdownMenuItem>}
               {!isMe && <DropdownMenuItem onSelect={() => setIsCollaborateOpen(true)}><Handshake className="me-2 h-4 w-4" />{t('profile.collaborate', 'Request collaboration')}</DropdownMenuItem>}
-              {isMe && creatorIncomeEnabled && <DropdownMenuItem onSelect={openEditCreator}><Sparkles className="me-2 h-4 w-4" />{t('profile.creatorProfile', 'Creator Profile')}</DropdownMenuItem>}
+              {isMe && <DropdownMenuItem onSelect={openEditCreator}><Sparkles className="me-2 h-4 w-4" />{t('profile.creatorProfile', 'Creator Profile')}</DropdownMenuItem>}
               {isMe && <DropdownMenuItem asChild><Link href="/inbox"><Handshake className="me-2 h-4 w-4" />{t('profile.collabInbox', 'Collab Inbox')}</Link></DropdownMenuItem>}
               {isMe && profileCvEnabled && (
                 <DropdownMenuItem
@@ -727,7 +747,16 @@ export default function Profile() {
           {!isMe && <ReportDialog targetType="user" targetId={user.id} hideTrigger open={isReportOpen} onOpenChange={setIsReportOpen} />}
         </div>
 
-        {isMe && <TrustProfilePanel />}
+        {isMe && (
+          <div id="trust" className="scroll-mt-24">
+            <TrustProfilePanel />
+          </div>
+        )}
+
+        <div className="mb-6 grid gap-4 md:grid-cols-2">
+          <WritingStreakWidget username={user.username} />
+          <ProfileAchievements username={user.username} />
+        </div>
 
         {/* Profile Tabs */}
         <Tabs value={profileTab} onValueChange={(tab) => {
@@ -845,7 +874,7 @@ export default function Profile() {
       </Dialog>
 
       {/* Edit Creator Profile Modal */}
-      {creatorIncomeEnabled && <Dialog open={isEditCreatorOpen} onOpenChange={setIsEditCreatorOpen}>
+      {<Dialog open={isEditCreatorOpen} onOpenChange={setIsEditCreatorOpen}>
         <DialogContent className="sm:max-w-lg rounded-2xl">
           <DialogHeader>
             <DialogTitle className="font-serif text-xl flex items-center gap-2">

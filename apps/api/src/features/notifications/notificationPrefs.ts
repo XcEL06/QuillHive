@@ -63,6 +63,12 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefsMap = {
   post_rejected: { inApp: true, push: true, email: true },
   draft_reminder: { inApp: true, push: false, email: false },
   digest: { inApp: false, push: false, email: true },
+  // Retention nudges: in-app only by default (email/push for a nudge is
+  // how users learn to ignore or disable everything).
+  dormant_nudge: { inApp: true, push: false, email: false },
+  opportunity_insight: { inApp: true, push: false, email: false },
+  daily_prompt: { inApp: true, push: false, email: false },
+  group_digest: { inApp: true, push: false, email: false },
 };
 
 const FALLBACK_PREFS: NotificationChannelPrefs = { inApp: true, push: false, email: false };
@@ -77,7 +83,10 @@ function overlayChannelPrefs(
   defaults: NotificationChannelPrefs,
   value: unknown,
 ): NotificationChannelPrefs {
-  if (!value || typeof value !== "object") return defaults;
+  // Copy: callers may adjust channels (e.g. official-notice email
+  // override); returning the shared default object would mutate the
+  // product defaults for every later recipient.
+  if (!value || typeof value !== "object") return { ...defaults };
   const prefs = value as Record<string, unknown>;
   return {
     inApp: typeof prefs.inApp === "boolean" ? prefs.inApp : defaults.inApp,
@@ -99,6 +108,24 @@ export function resolveNotificationPrefs(
     ? (saved as Record<string, unknown>)[type]
     : undefined;
   return overlayChannelPrefs(DEFAULT_NOTIFICATION_PREFS[type] ?? FALLBACK_PREFS, savedForType);
+}
+
+/**
+ * True only when the user explicitly saved a value for this channel.
+ * Official-notice email needs this distinction: the product default is
+ * email-off (so broadcasts never mass-email), but a one-to-one staff
+ * notice should still email a user who never touched the toggle, while
+ * honouring an explicit saved `false`.
+ */
+export function hasExplicitChannelPref(
+  saved: unknown,
+  type: string,
+  channel: keyof NotificationChannelPrefs,
+): boolean {
+  if (!saved || typeof saved !== "object") return false;
+  const forType = (saved as Record<string, unknown>)[type];
+  if (!forType || typeof forType !== "object") return false;
+  return typeof (forType as Record<string, unknown>)[channel] === "boolean";
 }
 
 /** Defaults overlaid with the user's saved choices, for the Settings UI. */

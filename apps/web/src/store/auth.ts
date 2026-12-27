@@ -108,7 +108,12 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
     logout: () => {
       authGeneration += 1;
-      applyUnauthenticated();
+      // Unsubscribe push while the session token is still valid so the
+      // server-side delete is authenticated; local unsubscribe always runs.
+      void import("@/hooks/usePushNotifications")
+        .then((m) => m.unsubscribePushNotifications())
+        .catch(() => undefined)
+        .finally(() => applyUnauthenticated());
     },
 
     refreshUser: () => {

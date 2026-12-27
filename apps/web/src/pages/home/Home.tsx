@@ -1,5 +1,4 @@
-import { Fragment, useState, useEffect } from 'react';
-import { getGetPostsQueryKey, useGetPosts } from '@workspace/api-client-react';
+import { Fragment, useState, useEffect, useRef, useCallback } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { PostCard } from '@/components/post/PostCard';
@@ -24,6 +23,9 @@ import { AdSlot, isAdSenseConfigured } from '@/components/ads/AdSlot';
 import { SponsoredAdCard, type SponsoredAd } from '@/components/ads/SponsoredAdCard';
 import { getFeedAdPlacementPostIds, getSponsoredAdPlacements } from '@/components/ads/feedAdPlacements';
 import { useFeature } from '@/lib/features';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
+import { mergeUniquePosts, feedHasMore } from '@/lib/feedPagination';
+import { filterSuggestedCreators } from '@/lib/suggestedCreators';
 
 interface ChecklistItem {
   id: string;
@@ -33,7 +35,6 @@ interface ChecklistItem {
 }
 
 type FeedSource = 'explore' | 'following';
-type FeedAlgorithm = 'algorithmic' | 'chronological';
 type FeedPost = import('@workspace/api-client-react').Post;
 
 function normalizePostsResponse(value: unknown): FeedPost[] | null {
@@ -52,6 +53,9 @@ interface SuggestedCreator {
   avatarUrl?: string;
   bio?: string;
   headline?: string | null;
+  isAi?: boolean;
+  isFollowing?: boolean;
+  trustBadge?: { isAi?: boolean } | null;
 }
 
 interface NewVoicePost {
@@ -63,7 +67,9 @@ interface NewVoicePost {
     username?: string;
     displayName?: string;
     avatarUrl?: string | null;
+    isAi?: boolean;
   };
+  authorIsAi?: boolean;
 }
 
 interface TopicItem {
@@ -123,33 +129,56 @@ function GettingStartedChecklist() {
 function SuggestedCreators() {
   const [creators, setCreators] = useState<SuggestedCreator[]>([]);
   const [loading, setLoading] = useState(true);
-  const [, setLocation] = useLocation();
+  const [loadError, setLoadError] = useState(false);
+  const { user } = useAuthStore();
   const { toast } = useToast();
-  const token = getStoredToken();
   const t = useT();
 
-  useEffect(() => {
-    apiFetch('/api/users/recommended?limit=5', {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
-      .then(r => r.json())
-      .then(data => setCreators(Array.isArray(data) ? data : []))
-      .catch(() => setCreators([]))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const handleFollow = async (username: string, idx: number) => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
     try {
-      await apiFetch(`/api/users/${username}/follow`, {
+      const token = getStoredToken();
+      const res = await apiFetch('/api/users/recommended?limit=5', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setCreators(filterSuggestedCreators(Array.isArray(data) ? data : [], user));
+    } catch {
+      setCreators([]);
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id, user?.username]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const handleFollow = async (username: string) => {
+    try {
+      const token = getStoredToken();
+      const res = await apiFetch(`/api/users/${encodeURIComponent(username)}/follow`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      setCreators(c => c.filter((_, i) => i !== idx));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setCreators(c => c.filter(creator => creator.username !== username));
       toast({ title: t('home.followingUser', 'Following user!') });
     } catch {
       toast({ title: t('home.followFailed', 'Failed to follow'), variant: 'destructive' });
     }
   };
+
+  if (!loading && loadError) {
+    return (
+      <div className="flex flex-col items-center text-center py-10 px-4 mb-6 rounded-2xl border border-dashed border-border bg-card" role="alert">
+        <p className="text-sm font-medium">{t('home.suggestedLoadError', "Couldn't load suggestions")}</p>
+        <p className="text-xs text-muted-foreground mt-1">{t('home.suggestedLoadErrorDesc', 'Check your connection and try again.')}</p>
+        <Button size="sm" variant="outline" className="mt-4 rounded-xl" onClick={() => void load()}>{t('common.retry', 'Retry')}</Button>
+      </div>
+    );
+  }
 
   if (!loading && creators.length === 0) {
     return (
@@ -181,8 +210,8 @@ function SuggestedCreators() {
             </div>
           </div>
         ))}
-        {creators.map((creator, idx) => (
-          <div key={creator.id} className="flex items-center gap-3">
+        {creators.map((creator) => (
+          <div key={creator.id ?? creator.username} className="flex items-center gap-3">
             <Link href={`/profile/${creator.username}`}>
               <Avatar className="h-9 w-9 border border-border">
                 <AvatarImage src={creator.avatarUrl || ''} />
@@ -192,9 +221,12 @@ function SuggestedCreators() {
               </Avatar>
             </Link>
             <div className="flex-1 min-w-0">
-              <Link href={`/profile/${creator.username}`}>
-                <p className="font-medium text-xs text-foreground hover:text-primary truncate">{creator.displayName}</p>
-              </Link>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Link href={`/profile/${creator.username}`} className="min-w-0">
+                  <p className="font-medium text-xs text-foreground hover:text-primary truncate">{creator.displayName}</p>
+                </Link>
+                <AiBadge isAi={resolveIsAi(creator)} />
+              </div>
               <p className="text-xs text-muted-foreground truncate">
                 {creator.headline || `@${creator.username}`}
               </p>
@@ -203,7 +235,7 @@ function SuggestedCreators() {
               size="sm"
               variant="outline"
               className="h-7 px-3 text-xs rounded-lg flex-shrink-0"
-              onClick={() => handleFollow(creator.username, idx)}
+              onClick={() => void handleFollow(creator.username)}
             >
               {t('home.follow')}
             </Button>
@@ -283,8 +315,9 @@ function NewVoicesSection() {
                     <AvatarFallback className="bg-violet-500/10 text-violet-600 text-xs font-semibold">{initials}</AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-foreground group-hover:text-violet-600 transition-colors truncate">
-                      {author.displayName || author.username}
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground group-hover:text-violet-600 transition-colors">
+                      <span className="truncate">{author.displayName || author.username}</span>
+                      <AiBadge isAi={resolveIsAi(post, author)} />
                     </p>
                     <p className="text-[10px] text-muted-foreground truncate">@{author.username}</p>
                   </div>
@@ -317,7 +350,7 @@ function TopicsPanel() {
 
   useEffect(() => {
     apiFetch('/api/topics', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-      .then(r => r.json())
+      .then(r => (r.ok ? r.json() : []))
       .then(data => setTopics(Array.isArray(data) ? data : []))
       .catch(() => setTopics([]))
       .finally(() => setLoading(false));
@@ -492,6 +525,8 @@ export default function Home() {
   return <AuthenticatedHome />;
 }
 
+const FEED_PAGE_LIMIT = 20;
+
 function AuthenticatedHome() {
   const t = useT();
   const { token, user } = useAuthStore();
@@ -506,61 +541,98 @@ function AuthenticatedHome() {
   const [feedSource, setFeedSource] = useState<FeedSource>(initialSource);
   const adsFeatureEnabled = useFeature('ads_enabled');
   const showFeedAds = feedSource === 'explore' && adsFeatureEnabled && isAdSenseConfigured;
-  const feedAlgorithm: FeedAlgorithm = 'algorithmic';
-  const [feedPosts, setFeedPosts] = useState<import('@workspace/api-client-react').Post[] | null>(null);
+  const [feedPosts, setFeedPosts] = useState<FeedPost[] | null>(null);
+  const [feedPage, setFeedPage] = useState(1);
+  const [feedHasMorePages, setFeedHasMorePages] = useState(false);
   const [feedLoading, setFeedLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [blockedAuthorIds, setBlockedAuthorIds] = useState<ReadonlySet<number>>(new Set());
   const [storyViewer, setStoryViewer] = useState<{ groups: any[]; startIndex: number } | null>(null);
   const [watchedSparkAuthorIds, setWatchedSparkAuthorIds] = useState<ReadonlySet<number>>(new Set());
   const [sponsoredAds, setSponsoredAds] = useState<SponsoredAd[]>([]);
   const [latestSeenTimestamp, setLatestSeenTimestamp] = useState<string | null>(null);
   const [newPostsAvailable, setNewPostsAvailable] = useState(0);
+  const feedRequestRef = useRef(0);
+  const feedPostsRef = useRef<FeedPost[]>([]);
 
   useSocketConnection();
 
-  const { data, isLoading, isError: error, refetch } = useGetPosts({
-    feed: feedSource === 'following' ? 'following' : undefined,
-    limit: 20,
-  }, {
-    query: {
-      enabled: feedSource === 'following',
-      queryKey: getGetPostsQueryKey({
-        feed: feedSource === 'following' ? 'following' : undefined,
-        limit: 20,
-      }),
-    },
-  });
-
-  const fetchAlgorithmicFeed = async (algo: FeedAlgorithm) => {
-    setFeedLoading(true);
-    setFeedError(null);
+  /**
+   * One paged fetch for both tabs. The API paginates by page/limit
+   * offset with no cursor/hasMore on /api/feed (contract note for
+   * Part A), and ranked pages can overlap, so appends dedupe by id and
+   * stop on a short or all-duplicate page (see lib/feedPagination).
+   */
+  const fetchFeedPage = useCallback(async (source: FeedSource, page: number, append: boolean) => {
+    const requestId = ++feedRequestRef.current;
+    if (append) { setLoadingMore(true); setLoadMoreError(null); }
+    else { setFeedLoading(true); setFeedError(null); }
+    const applyPage = (posts: FeedPost[], hasMoreFlag: boolean | undefined) => {
+      if (requestId !== feedRequestRef.current) return;
+      const merged = mergeUniquePosts(append ? feedPostsRef.current : [], posts);
+      feedPostsRef.current = merged.posts;
+      setFeedPosts(merged.posts);
+      setFeedHasMorePages(
+        typeof hasMoreFlag === 'boolean' ? hasMoreFlag && merged.added > 0 : feedHasMore(posts.length, merged.added, FEED_PAGE_LIMIT),
+      );
+      setFeedPage(page);
+      if (!append) {
+        // New-posts pill baseline: newest post on the fresh first page.
+        // Load-more pages are older and must not move this baseline.
+        const newest = posts.reduce<string | null>(
+          (max, post) => (!max || new Date(post.createdAt).getTime() > new Date(max).getTime() ? post.createdAt : max),
+          null,
+        );
+        setLatestSeenTimestamp(newest ?? new Date().toISOString());
+        setNewPostsAvailable(0);
+      }
+    };
     try {
-      const res = await apiFetch(`/api/feed?type=${algo}&limit=20`);
+      const url = source === 'following'
+        ? `/api/posts?feed=following&limit=${FEED_PAGE_LIMIT}&page=${page}`
+        : `/api/feed?type=algorithmic&limit=${FEED_PAGE_LIMIT}&page=${page}`;
+      const res = await apiFetch(url);
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not load the feed.'));
-      const posts = normalizePostsResponse(await res.json());
+      const payload = await res.json() as { hasMore?: unknown };
+      const posts = normalizePostsResponse(payload);
       if (!posts) throw new Error('The feed returned an invalid response.');
-      setFeedPosts(posts);
+      applyPage(posts, typeof payload?.hasMore === 'boolean' ? payload.hasMore : undefined);
     } catch (error) {
+      if (source !== 'explore') {
+        if (requestId !== feedRequestRef.current) return;
+        const message = error instanceof Error ? error.message : 'Could not load posts.';
+        if (append) setLoadMoreError(message);
+        else { setFeedPosts([]); setFeedError(message); }
+        return;
+      }
+      // Explore fallback: plain post list, same page so Load More keeps working.
       try {
-        const res = await apiFetch('/api/posts?limit=20');
+        const res = await apiFetch(`/api/posts?limit=${FEED_PAGE_LIMIT}&page=${page}`);
         if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not load posts.'));
-        const posts = normalizePostsResponse(await res.json());
+        const payload = await res.json() as { hasMore?: unknown };
+        const posts = normalizePostsResponse(payload);
         if (!posts) throw new Error('Posts returned an invalid response.');
-        setFeedPosts(posts);
+        applyPage(posts, typeof payload?.hasMore === 'boolean' ? payload.hasMore : undefined);
       } catch (fallbackError) {
-        setFeedPosts([]);
+        if (requestId !== feedRequestRef.current) return;
         const primaryMessage = error instanceof Error ? error.message : 'Could not load the feed.';
         const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : 'Could not load posts.';
-        setFeedError(`${primaryMessage} ${fallbackMessage}`);
+        if (append) setLoadMoreError(`${primaryMessage} ${fallbackMessage}`);
+        else { setFeedPosts([]); setFeedError(`${primaryMessage} ${fallbackMessage}`); }
       }
     } finally {
-      setFeedLoading(false);
+      if (requestId === feedRequestRef.current) {
+        setFeedLoading(false);
+        setLoadingMore(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (feedSource === 'explore') fetchAlgorithmicFeed('algorithmic');
-  }, [feedSource, token]);
+    void fetchFeedPage(feedSource, 1, false);
+  }, [feedSource, token, fetchFeedPage]);
 
   useEffect(() => {
     // Paid Sponsored ads are independent of AdSense configuration; only
@@ -572,81 +644,96 @@ function AuthenticatedHome() {
       .then((data) => { if (active) setSponsoredAds(data.ads ?? []); })
       .catch(() => { if (active) setSponsoredAds([]); });
     return () => { active = false; };
-  }, [user, feedSource, adsFeatureEnabled]);
+  }, [user, adsFeatureEnabled]);
 
   useEffect(() => {
     const removeDeletedPost = (event: Event) => {
       const { postId } = (event as CustomEvent<{ postId: number }>).detail;
-      setFeedPosts(current => current?.filter(post => post.id !== postId) ?? current);
+      feedPostsRef.current = feedPostsRef.current.filter(post => post.id !== postId);
+      setFeedPosts(feedPostsRef.current);
+    };
+    const hideBlockedAuthor = (event: Event) => {
+      const { authorId } = (event as CustomEvent<{ authorId: number }>).detail ?? {};
+      if (authorId == null) return;
+      setBlockedAuthorIds(current => new Set(current).add(authorId));
     };
     window.addEventListener('quillhive:post-deleted', removeDeletedPost);
-    return () => window.removeEventListener('quillhive:post-deleted', removeDeletedPost);
+    window.addEventListener('quillhive:author-blocked', hideBlockedAuthor);
+    return () => {
+      window.removeEventListener('quillhive:post-deleted', removeDeletedPost);
+      window.removeEventListener('quillhive:author-blocked', hideBlockedAuthor);
+    };
   }, []);
 
-  const apiPosts = normalizePostsResponse(data) ?? [];
-  const displayPosts =
-    (feedSource === 'explore' ? (feedPosts ?? apiPosts) : apiPosts)
-      .filter(post => post.type !== 'spark');
+  const displayPosts = (feedPosts ?? []).filter(
+    post => post.type !== 'spark' && !blockedAuthorIds.has(post.authorId ?? post.author?.id),
+  );
   const adPlacementPostIds = showFeedAds
     ? getFeedAdPlacementPostIds(displayPosts)
     : new Set<number>();
-  const sponsoredPlacements = getSponsoredAdPlacements(displayPosts.length, sponsoredAds.length);
+  // Sponsored cards only ever sit between/after real posts — never above
+  // an empty Following (or empty Explore) state.
+  const sponsoredPlacements = displayPosts.length > 0
+    ? getSponsoredAdPlacements(displayPosts.length, sponsoredAds.length)
+    : { afterPostIndex: new Map<number, number>(), trailingAdIndexes: [] as number[] };
   const trailingSponsoredAds = sponsoredPlacements.trailingAdIndexes.map((adIndex) => (
     <SponsoredAdCard key={`sponsored-trailing-${sponsoredAds[adIndex].id}`} ad={sponsoredAds[adIndex]} />
   ));
-  const isDisplayLoading =
-    feedSource === 'explore' ? (feedLoading || (feedPosts === null && isLoading)) : isLoading;
-  const feedLoadFailed = feedSource === 'explore' ? Boolean(feedError) : error;
+  const isDisplayLoading = feedLoading || feedPosts === null;
+  const feedLoadFailed = Boolean(feedError);
 
   useEffect(() => {
-    if (isDisplayLoading || latestSeenTimestamp) return;
-    const newestPost = displayPosts.reduce<import('@workspace/api-client-react').Post | null>(
-      (newest, post) => !newest || new Date(post.createdAt).getTime() > new Date(newest.createdAt).getTime() ? post : newest,
-      null,
-    );
-    setLatestSeenTimestamp(newestPost?.createdAt ?? new Date().toISOString());
-  }, [displayPosts, isDisplayLoading, latestSeenTimestamp]);
-
-  useEffect(() => {
-    if (!latestSeenTimestamp) return;
+    // The count endpoint counts the whole Explore feed; it has no
+    // following-only mode yet (contract note for Part A), so the pill
+    // would lie on the Following tab. Only poll/show it on Explore.
+    if (!latestSeenTimestamp || feedSource !== 'explore') return;
     const pollForNewPosts = async () => {
       // Background tabs do not need a live badge; polling them burned
       // bandwidth forever. The count refreshes on return to the tab.
       if (document.visibilityState !== "visible") return;
       try {
-        // Count-only: previously this downloaded up to 100 full post
-        // payloads every 30s and used only the array length.
         const res = await apiFetch(`/api/feed?since=${encodeURIComponent(latestSeenTimestamp)}&count=1`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!res.ok) return;
         const data = await res.json() as { count?: unknown };
-        setNewPostsAvailable(typeof data.count === "number" ? data.count : 0);
+        setNewPostsAvailable(typeof data.count === "number" ? Math.max(0, data.count) : 0);
       } catch (error) {
         console.error('[home] new-post polling failed', error);
         reportCaughtError(error, { action: 'poll_new_posts' });
       }
     };
     const interval = window.setInterval(() => void pollForNewPosts(), 60_000);
-    return () => window.clearInterval(interval);
-  }, [latestSeenTimestamp, token]);
+    const onVisible = () => { if (document.visibilityState === 'visible') void pollForNewPosts(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [latestSeenTimestamp, token, feedSource]);
 
   const handleSourceChange = (val: FeedSource) => {
+    feedRequestRef.current += 1;
     setFeedSource(val);
+    feedPostsRef.current = [];
     setFeedPosts(null);
+    setFeedPage(1);
+    setFeedHasMorePages(false);
     setFeedError(null);
+    setLoadMoreError(null);
     setLatestSeenTimestamp(null);
     setNewPostsAvailable(0);
   };
 
   const handleRefreshFeed = async () => {
     setNewPostsAvailable(0);
-    if (feedSource === 'explore') {
-      await fetchAlgorithmicFeed(feedAlgorithm);
-    } else {
-      await refetch();
-    }
-    setLatestSeenTimestamp(null);
+    await fetchFeedPage(feedSource, 1, false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLoadMore = () => {
+    if (loadingMore || feedLoading || !feedHasMorePages) return;
+    void fetchFeedPage(feedSource, feedPage + 1, true);
   };
 
   return (
@@ -683,13 +770,15 @@ function AuthenticatedHome() {
         )}
 
         <div className="space-y-4">
-          {newPostsAvailable > 0 && (
+          {feedSource === 'explore' && newPostsAvailable > 0 && !isDisplayLoading && (
             <button
               type="button"
               onClick={() => void handleRefreshFeed()}
               className="sticky top-16 z-10 mx-auto block rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-lg"
             >
-              {newPostsAvailable} new post{newPostsAvailable > 1 ? 's' : ''} — tap to view
+              {newPostsAvailable === 1
+                ? t('home.newPostPillOne', '1 new post — tap to view')
+                : t('home.newPostPillMany', '{{count}} new posts — tap to view', { count: newPostsAvailable })}
             </button>
           )}
 
@@ -718,7 +807,6 @@ function AuthenticatedHome() {
             </div>
           )}
 
-          {displayPosts.length === 0 && trailingSponsoredAds}
           {displayPosts.length === 0 && !isDisplayLoading && !feedLoadFailed && (
             <div className="text-center py-16 bg-muted/20 rounded-3xl border border-dashed border-border">
               <div className="bg-gradient-to-br from-primary/10 to-violet-500/10 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -752,6 +840,25 @@ function AuthenticatedHome() {
             );
           })}
           {displayPosts.length > 0 && trailingSponsoredAds}
+
+          {displayPosts.length > 0 && !isDisplayLoading && (
+            <div className="flex flex-col items-center gap-2 pb-4 pt-2">
+              {loadMoreError ? (
+                <>
+                  <p className="text-sm text-destructive" role="alert">{t('home.loadMoreFailed', "Couldn't load more posts.")}</p>
+                  <Button type="button" variant="outline" className="rounded-xl" onClick={handleLoadMore} disabled={loadingMore}>
+                    {t('common.retry', 'Retry')}
+                  </Button>
+                </>
+              ) : feedHasMorePages ? (
+                <Button type="button" variant="outline" className="rounded-xl" onClick={handleLoadMore} disabled={loadingMore} aria-busy={loadingMore}>
+                  {loadingMore ? t('home.loadingMore', 'Loading more…') : t('home.loadMore', 'Load more')}
+                </Button>
+              ) : feedPage > 1 ? (
+                <p className="text-xs text-muted-foreground">{t('home.endOfFeed', "You're all caught up.")}</p>
+              ) : null}
+            </div>
+          )}
         </div>
         </div>
 

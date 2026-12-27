@@ -166,7 +166,10 @@ describe("earnings gating wiring", () => {
     expect(read("src/features/income/income.routes.ts")).toContain("incomeRouter.use(requireCreatorIncomeEnabled)");
     const services = read("src/features/creator-economy/serviceListing.routes.ts");
     expect(services).toContain("serviceListingsRouter.use(requireCreatorIncomeEnabled)");
-    expect(services).toContain("endorsementsRouter.use(requireCreatorIncomeEnabled)");
+    // Skills/endorsements/availability are not earnings: not gated.
+    // Only the hourly rate is withheld while earnings are off.
+    expect(services).not.toContain("endorsementsRouter.use(requireCreatorIncomeEnabled)");
+    expect(services).toContain("ratePerHour: null");
   });
 
   it("keeps existing data admin-readable/processable and already-paid fulfilment ungated", () => {

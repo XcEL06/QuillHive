@@ -862,6 +862,7 @@
     "somethingWrong": "Etwas ist schiefgelaufen"
   },
   "trust": {
+    "aiAccount": "KI-Konto",
     "trusted": "Vertrauenswürdig",
     "normal": "Normal",
     "limited": "Begrenzt",

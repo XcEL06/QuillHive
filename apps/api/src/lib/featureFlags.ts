@@ -36,7 +36,9 @@ export type FeatureFlagKey = (typeof FEATURE_FLAG_KEYS)[number];
  * (fresh database, seed, public /api/features fallback). Core creation and
  * registration default on; everything opt-in defaults off. In particular
  * creator_income_enabled (ALL user earnings: income, paid services and
- * commissions, balances, withdrawals) is OFF until an admin enables it.
+ * commissions, balances, withdrawals, hourly rates) is OFF until an admin
+ * enables it. Skills, availability status/hours and skill endorsements
+ * are not earnings and are NOT controlled by this flag.
  * Platform revenue (Boost, Create Ad) is not user earnings and is not
  * controlled by creator_income_enabled.
  */

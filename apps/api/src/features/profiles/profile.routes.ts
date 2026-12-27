@@ -7,7 +7,6 @@ import { preventSpam } from "../../middleware/abuseProtection";
 import { validateBody } from "../../middleware/validate";
 import { rateLimit } from "../../middleware/rateLimit";
 import { requireAuth } from "../../middleware/admin";
-import { requireCreatorIncomeEnabled } from "../../middleware/creatorIncome";
 import { optionalMediaUrlSchema } from "../uploads/upload.logic";
 
 // Production: 60 login requests / 15 min, 30 registrations / hr.
@@ -159,9 +158,10 @@ usersRouter.delete("/me/education/:id", ProfileController.deleteEducation);
 usersRouter.get("/search", ProfileController.searchUsers);
 usersRouter.get("/suggested", requireAuth, ProfileController.getSuggestedUsers);
 usersRouter.get("/recommended", ProfileController.getRecommendedUsers);
-usersRouter.get("/hireable", requireCreatorIncomeEnabled, ProfileController.getHireableCreators);
+// Availability discovery is not earnings: not gated by creator_income_enabled.
+usersRouter.get("/hireable", ProfileController.getHireableCreators);
 usersRouter.get("/featured", ProfileController.getFeaturedUsers);
-usersRouter.get("/me/saved", ProfileController.getMySavedPosts);
+usersRouter.get("/me/saved", rateLimit({ windowMs: 60_000, max: 60, prefix: "saved-list" }), ProfileController.getMySavedPosts);
 usersRouter.get("/:username/portfolio", ProfileController.getUserPortfolio);
 usersRouter.get("/:username", ProfileController.getUserByUsername);
 usersRouter.get("/:username/creator", ProfileController.getCreatorProfileByUsername);

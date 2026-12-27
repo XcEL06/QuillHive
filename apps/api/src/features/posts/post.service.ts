@@ -16,7 +16,6 @@ import {
   creatorTipsTable,
   paidPostAccessTable,
   writingActivityTable,
-  safetyPreferencesTable,
   mutedUsersTable,
   usersTable,
   userTrustScoresTable,
@@ -24,7 +23,7 @@ import {
   topicFollowsTable,
 } from "@workspace/db/schema";
 import { eq, and, desc, inArray, sql, notInArray, gt, gte, lte, isNull, or, ne } from "drizzle-orm";
-import { getUserWithCounts, enrichPost, enrichPosts } from "../profiles/profile.service";
+import { getUserWithCounts, getUsersWithCounts, enrichPost, enrichPosts } from "../profiles/profile.service";
 import { resolveTrustBadges } from "../trust/trustVisibility";
 import { sanitizeRichText, sanitizePlain } from "../../lib/sanitize";
 import { notify } from "../notifications/notification.service";
@@ -33,7 +32,8 @@ import { fetchActiveBoostMap, fetchBoostedPostIds } from "../boost/activeBoosts"
 import { mergeBoostedCandidates } from "../boost/boost.logic";
 import { logger } from "../../lib/logger";
 import { SPARK_LIFETIME_MS, visiblePostExpiryCondition } from "./postExpiry";
-import { accessiblePostCondition, postVisibilityCondition, type SparkVisibility } from "./postVisibility";
+import { accessiblePostCondition, authorStandingCondition, postVisibilityCondition, type SparkVisibility } from "./postVisibility";
+import { applyFeedDiversity } from "./feedDiversity";
 import {
   isReactionType,
   nextReactionAction,
@@ -43,12 +43,10 @@ import {
 
 async function getBlockedUserIds(viewerId: number | null): Promise<number[]> {
   if (!viewerId) return [];
-  const [pref] = await db.select().from(safetyPreferencesTable).where(eq(safetyPreferencesTable.userId, viewerId));
-  if (!pref?.blockedUserIds) return [];
-  try {
-    const ids = JSON.parse(pref.blockedUserIds);
-    return Array.isArray(ids) ? ids.filter((n: any) => Number.isInteger(n)) : [];
-  } catch { return []; }
+  // Both directions: an author who blocked the viewer is as hidden as
+  // one the viewer blocked.
+  const { getMutualBlockSet } = await import("../safety/blocks.service");
+  return [...await getMutualBlockSet(viewerId)];
 }
 
 export async function getMutedUserIds(viewerId: number | null): Promise<number[]> {
@@ -83,6 +81,14 @@ export const stablePostSelection = {
   attachments: postsTable.attachments,
   tags: postsTable.tags,
   isPublished: postsTable.isPublished,
+  commentsEnabled: postsTable.commentsEnabled,
+  likesEnabled: postsTable.likesEnabled,
+  repostsEnabled: postsTable.repostsEnabled,
+  sharingEnabled: postsTable.sharingEnabled,
+  isSponsored: postsTable.isSponsored,
+  sponsorName: postsTable.sponsorName,
+  sponsorLogoUrl: postsTable.sponsorLogoUrl,
+  sponsorUrl: postsTable.sponsorUrl,
   isOfficialPost: postsTable.isOfficialPost,
   scheduledAt: postsTable.scheduledAt,
   expiresAt: postsTable.expiresAt,
@@ -225,6 +231,7 @@ export async function listPosts(
     eq(postsTable.isArchived, false),
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
+    authorStandingCondition(viewerId),
     eq(postsTable.distributionLimited, false),
   ];
   if (feed === "following" && viewerId) {
@@ -408,50 +415,15 @@ export async function listPosts(
     const scored = candidates.map((p) => ({ p, s: score(p as typeof postsTable.$inferSelect) }));
     scored.sort((a, b) => b.s - a.s);
 
-    // Diversity pass:
-    //   - Same-author: max 2 posts in the main slice
-    //   - Official posts: max 1 per 15 items (no spam)
-    //   - Boosted posts: hard cap at 15% of the requested feed limit
-    const BOOST_CAP = Math.max(1, Math.floor(limit * 0.15));
-    const authorCountInSlice = new Map<number, number>();
-    const diversified: typeof candidates = [];
-    const overflow: typeof candidates = [];
-    let officialCountInSlice = 0;
-    let boostedCountInSlice = 0;
-    let totalInSlice = 0;
-    for (const { p } of scored) {
-      const isOfficial = !!(p as { isOfficialPost?: boolean | null }).isOfficialPost;
-      const isBoosted = boostByPost.has(p.id);
-      const n = authorCountInSlice.get(p.authorId) ?? 0;
-      // Boosted posts: max 15% of feed
-      if (isBoosted && boostedCountInSlice >= BOOST_CAP) {
-        overflow.push(p);
-        continue;
-      }
-      // Official posts: max 1 per 15 items in the main slice
-      if (isOfficial) {
-        const allowedOfficialSlots = Math.floor((totalInSlice + 1) / 15);
-        if (officialCountInSlice >= allowedOfficialSlots + 1) {
-          overflow.push(p);
-          continue;
-        }
-        diversified.push(p);
-        officialCountInSlice++;
-        if (isBoosted) boostedCountInSlice++;
-        totalInSlice++;
-        authorCountInSlice.set(p.authorId, n + 1);
-      } else if (n < 2) {
-        diversified.push(p);
-        if (isBoosted) boostedCountInSlice++;
-        authorCountInSlice.set(p.authorId, n + 1);
-        totalInSlice++;
-      } else {
-        overflow.push(p);
-      }
-    }
-    ranked = [...diversified, ...overflow];
+    // Diversity with a HARD boost cap (see feedDiversity): boosted
+    // overflow is dropped, never refilled into the page.
+    ranked = applyFeedDiversity(
+      scored.map(({ p }) => p),
+      limit,
+      new Set(candidateIds.filter((id) => boostByPost.has(id))),
+    );
   }
-  const sliced = ranked.slice(0, limit);
+  const sliced = ranked;
 
   const enrichedPosts = await enrichPosts(sliced, viewerId);
   const enriched = sliced.map((p, i) => {
@@ -471,6 +443,7 @@ export async function listPosts(
       username: usersTable.username,
       displayName: usersTable.displayName,
       avatarUrl: usersTable.avatarUrl,
+      isAi: usersTable.isAi,
       userId: usersTable.id,
     }).from(repostsTable)
       .innerJoin(usersTable, eq(usersTable.id, repostsTable.userId))
@@ -492,6 +465,7 @@ export async function listPosts(
             username: reposter.username,
             displayName: reposter.displayName,
             avatarUrl: reposter.avatarUrl,
+            isAi: reposter.isAi === true,
           },
         });
       }
@@ -682,6 +656,7 @@ export async function getPostById(id: number, viewerId: number | null) {
     ),
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
+    authorStandingCondition(viewerId),
   ));
   if (!post) return null;
   return enrichPost(post as typeof postsTable.$inferSelect, viewerId);
@@ -930,22 +905,21 @@ export async function getComments(postId: number, viewerId: number | null) {
       ))).map(row => row.commentId))
     : new Set<number>();
 
-  const authorCache = new Map<number, ReturnType<typeof getUserWithCounts>>();
-  const authorBadges = await resolveTrustBadges(viewerId, comments.map(c => c.authorId))
-    .catch(() => new Map());
-  const enriched = await Promise.all(
-    comments.map(async c => {
-      if (!authorCache.has(c.authorId)) authorCache.set(c.authorId, getUserWithCounts(c.authorId, viewerId));
-      const author = await authorCache.get(c.authorId);
-      const trustBadge = authorBadges.get(c.authorId) ?? null;
-      return {
-        ...c,
-        author: author ? { ...author, trustBadge, trustTier: trustBadge?.tier ?? null } : author,
-        trustTier: trustBadge?.tier ?? null,
-        isLiked: likedCommentIds.has(c.id),
-      };
-    })
-  );
+  const [commentAuthors, authorBadges] = await Promise.all([
+    getUsersWithCounts(comments.map(c => c.authorId), viewerId),
+    resolveTrustBadges(viewerId, comments.map(c => c.authorId)).catch(() => new Map()),
+  ]);
+  const authorById = new Map(commentAuthors.map((author: any) => [author.id, author]));
+  const enriched = comments.map(c => {
+    const author = authorById.get(c.authorId) ?? null;
+    const trustBadge = authorBadges.get(c.authorId) ?? null;
+    return {
+      ...c,
+      author: author ? { ...author, trustBadge, trustTier: trustBadge?.tier ?? null } : author,
+      trustTier: trustBadge?.tier ?? null,
+      isLiked: likedCommentIds.has(c.id),
+    };
+  });
 
   // Sort by author trust score (trusted contributors first), then chronological
   return enriched.sort((a, b) => {

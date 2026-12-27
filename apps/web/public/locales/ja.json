@@ -862,6 +862,7 @@
     "somethingWrong": "エラーが発生しました"
   },
   "trust": {
+    "aiAccount": "AIアカウント",
     "trusted": "信頼済み",
     "normal": "通常",
     "limited": "制限付き",

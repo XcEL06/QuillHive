@@ -21,7 +21,7 @@ const FLAG_METADATA: Record<string, { label: string; description: string; catego
   embed_enabled: { label: "Post Embeds & Link Previews", description: "Allow embed codes for posts and link previews in the editor. Off by default.", category: "Future" },
   creator_income_enabled: {
     label: "Creator Earnings (Income & Monetization)",
-    description: "Master switch for ALL user earnings: income tracking, paid service listings and commissions, service checkout, earnings balances and withdrawal requests. Off by default — users cannot earn while off. Boost and Create Ad payments are platform revenue and keep working either way. Existing earnings data is preserved and stays admin-readable while off.",
+    description: "Master switch for ALL user earnings: income tracking, paid service listings and commissions, service checkout, hourly rates, earnings balances and withdrawal requests. Off by default — users cannot earn while off. Skills, availability and endorsements are not earnings and keep working either way. Boost and Create Ad payments are platform revenue and keep working either way. Existing earnings data is preserved and stays admin-readable while off.",
     category: "Core",
   },
   magic_link_enabled: { label: "Magic Link Sign-In", description: "Allow passwordless email sign-in links. Off by default.", category: "Core" },

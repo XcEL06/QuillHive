@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { useLocation } from 'wouter';
 import { useAuthStore } from '@/store/auth';
@@ -12,6 +12,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Check, ChevronRight, Feather, Sparkles, BookOpen, Palette, Briefcase, UserPlus, Users, GraduationCap, Code, Heart, Globe, TrendingUp, Eye, Trophy, Zap, Target, Star, Layers, DollarSign, Compass, PenTool, Camera, Mic, Video, BarChart2, Building2 } from 'lucide-react';
 import { getStoredToken, apiFetch } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
+import { filterSuggestedCreators } from '@/lib/suggestedCreators';
 
 const INTERESTS = [
   'Writing', 'Poetry', 'Fiction', 'Non-Fiction', 'Art', 'Photography', 'Music', 'Film', 'Design',
@@ -85,6 +87,16 @@ const GOAL_COLORS: Record<string, string> = {
   orange: 'border-orange-500 bg-orange-500/10 text-orange-500',
 };
 
+interface OnboardingTopic {
+  id?: number;
+  name: string;
+  slug: string;
+  emoji?: string | null;
+  postCount?: number;
+}
+
+const slugifyInterest = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 export default function Onboarding() {
   const t = useT();
   const [, setLocation] = useLocation();
@@ -100,6 +112,9 @@ export default function Onboarding() {
   const [bio, setBio] = useState('');
   const [headline, setHeadline] = useState('');
   const [suggestedCreators, setSuggestedCreators] = useState<Record<string, unknown>[]>([]);
+  const [suggestedError, setSuggestedError] = useState(false);
+  const [topics, setTopics] = useState<OnboardingTopic[]>([]);
+  const [topicQuery, setTopicQuery] = useState('');
   const [followedIds, setFollowedIds] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(false);
   const [activeSkillCategory, setActiveSkillCategory] = useState(0);
@@ -124,15 +139,54 @@ export default function Onboarding() {
     );
   };
 
+  useEffect(() => {
+    let active = true;
+    apiFetch('/api/topics', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then(async (res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (!active) return;
+        const rows = Array.isArray(data)
+          ? data.filter((topic: any) => topic?.name && topic?.slug)
+          : [];
+        setTopics(rows.length > 0
+          ? rows
+          : INTERESTS.map((name) => ({ name, slug: slugifyInterest(name) })));
+      })
+      .catch(() => {
+        if (active) setTopics(INTERESTS.map((name) => ({ name, slug: slugifyInterest(name) })));
+      });
+    return () => { active = false; };
+  }, [token]);
+
+  const visibleTopics = useMemo(() => {
+    const query = topicQuery.trim().toLowerCase();
+    const pool: OnboardingTopic[] = topics.length > 0 ? topics : INTERESTS.map((name) => ({ name, slug: slugifyInterest(name) }));
+    return query ? pool.filter((topic) => topic.name.toLowerCase().includes(query)) : pool;
+  }, [topics, topicQuery]);
+
   const loadSuggestedCreators = async () => {
     try {
-      const res = await apiFetch('/api/users/recommended?limit=5', {
+      const res = await apiFetch('/api/users/recommended?limit=12', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      setSuggestedCreators(Array.isArray(data) ? data : []);
+      const filtered = filterSuggestedCreators(Array.isArray(data) ? data : [], user);
+      // Surface people whose headline/bio mentions a picked topic first;
+      // everyone else stays, in server order, after them.
+      const interests = selectedInterests.map((interest) => interest.toLowerCase());
+      const matchesInterest = (creator: Record<string, unknown>) => {
+        const haystack = `${creator.headline ?? ''} ${creator.bio ?? ''}`.toLowerCase();
+        return interests.some((interest) => haystack.includes(interest));
+      };
+      const ranked = [...filtered].sort(
+        (a, b) => Number(matchesInterest(b as Record<string, unknown>)) - Number(matchesInterest(a as Record<string, unknown>)),
+      );
+      setSuggestedCreators(ranked.slice(0, 5) as Record<string, unknown>[]);
+      setSuggestedError(false);
     } catch {
       setSuggestedCreators([]);
+      setSuggestedError(true);
     }
   };
 
@@ -167,16 +221,22 @@ export default function Onboarding() {
         });
         if (!profileRes.ok) throw new Error('Could not save your profile.');
 
-        for (const slug of selectedInterests.map(i => i.toLowerCase().replace(/\s+/g, '-'))) {
-          const topicRes = await apiFetch(`/api/topics/${slug}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-          if (topicRes.ok) {
-            const topicData = await topicRes.json();
-            if (topicData?.id) {
-              await apiFetch(`/api/topics/${topicData.id}/follow`, {
-                method: 'POST',
-                headers: token ? { Authorization: `Bearer ${token}` } : {},
-              });
+        for (const interest of selectedInterests) {
+          const known = topics.find((topic) => topic.name === interest);
+          let topicId = known?.id;
+          if (!topicId) {
+            const slug = known?.slug ?? slugifyInterest(interest);
+            const topicRes = await apiFetch(`/api/topics/${encodeURIComponent(slug)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+            if (topicRes.ok) {
+              const topicData = await topicRes.json();
+              topicId = topicData?.id;
             }
+          }
+          if (topicId) {
+            await apiFetch(`/api/topics/${topicId}/follow`, {
+              method: 'POST',
+              headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
           }
         }
 
@@ -214,12 +274,14 @@ export default function Onboarding() {
 
   const handleFollow = async (creator: Record<string, unknown>) => {
     try {
-      await apiFetch(`/api/users/${creator.username}/follow`, {
+      const res = await apiFetch(`/api/users/${encodeURIComponent(String(creator.username))}/follow`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setFollowedIds(s => new Set([...s, creator.id as number]));
     } catch {
+      toast({ title: t('onboarding.followFailed', 'Could not follow that creator'), variant: 'destructive' });
     }
   };
 
@@ -340,21 +402,33 @@ export default function Onboarding() {
                 <h2 className="text-2xl font-serif font-bold text-foreground mb-1">{t('onboarding.pickInterests', 'Pick your interests')}</h2>
                 <p className="text-muted-foreground text-sm">Choose at least 3 topics to personalize your feed.</p>
               </div>
+              <Input
+                value={topicQuery}
+                onChange={(event) => setTopicQuery(event.target.value)}
+                placeholder={t('onboarding.searchTopics', 'Search topics…')}
+                aria-label={t('onboarding.searchTopics', 'Search topics…')}
+                className="rounded-xl"
+              />
               <div className="flex flex-wrap gap-2">
-                {INTERESTS.map(interest => (
+                {visibleTopics.map(topic => (
                   <button
-                    key={interest}
-                    onClick={() => toggleInterest(interest)}
+                    key={topic.id ?? topic.slug}
+                    type="button"
+                    aria-pressed={selectedInterests.includes(topic.name)}
+                    onClick={() => toggleInterest(topic.name)}
                     className={`px-4 py-2 rounded-xl text-sm font-medium border transition-all ${
-                      selectedInterests.includes(interest)
+                      selectedInterests.includes(topic.name)
                         ? 'bg-primary text-primary-foreground border-primary'
                         : 'bg-card border-border text-foreground hover:border-primary hover:bg-primary/5'
                     }`}
                   >
-                    {selectedInterests.includes(interest) && <Check className="w-3 h-3 inline me-1" />}
-                    {interest}
+                    {selectedInterests.includes(topic.name) && <Check className="w-3 h-3 inline me-1" />}
+                    {topic.emoji ? `${topic.emoji} ` : ''}{topic.name}
                   </button>
                 ))}
+                {visibleTopics.length === 0 && (
+                  <p className="text-sm text-muted-foreground">{t('onboarding.noTopicsMatch', 'No topics match that search.')}</p>
+                )}
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-xs text-muted-foreground">{selectedInterests.length} selected</span>
@@ -551,7 +625,15 @@ export default function Onboarding() {
                 <p className="text-muted-foreground text-sm">Follow creators, clients, and collaborators whose work matches your direction. Your consistent work becomes your resume here.</p>
               </div>
               <div className="space-y-3">
-                {suggestedCreators.length === 0 && (
+                {suggestedCreators.length === 0 && suggestedError && (
+                  <div className="text-center py-6" role="alert">
+                    <p className="text-sm text-muted-foreground">{t('onboarding.suggestedLoadError', "Couldn't load suggestions right now.")}</p>
+                    <Button type="button" size="sm" variant="outline" className="mt-3 rounded-xl" onClick={() => void loadSuggestedCreators()}>
+                      {t('common.retry', 'Retry')}
+                    </Button>
+                  </div>
+                )}
+                {suggestedCreators.length === 0 && !suggestedError && (
                   <p className="text-sm text-muted-foreground text-center py-6">No suggestions yet - you'll discover great people in your feed.</p>
                 )}
                 {suggestedCreators.map((creator) => (
@@ -561,7 +643,10 @@ export default function Onboarding() {
                       <AvatarFallback>{(creator.displayName as string)?.substring(0, 2)}</AvatarFallback>
                     </Avatar>
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm truncate">{creator.displayName as string}</p>
+                      <p className="flex items-center gap-1.5 font-semibold text-sm">
+                        <span className="truncate">{creator.displayName as string}</span>
+                        <AiBadge isAi={resolveIsAi(creator)} />
+                      </p>
                       <p className="text-xs text-muted-foreground truncate">{(creator.headline as string) || `@${creator.username as string}`}</p>
                     </div>
                     <Button

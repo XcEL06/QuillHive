@@ -1,7 +1,9 @@
 import { db } from "@workspace/db";
 import { postsTable, postFingerprintsTable, followsTable, usersTable, postTopicsTable, userTopicAffinityTable, userTrustScoresTable } from "@workspace/db/schema";
 import { and, desc, eq, gt, inArray, isNull, lte, ne, sql, notInArray, or } from "drizzle-orm";
-import { getMutualBlockSet } from "../safety/blocks.service";
+import { getMutualBlockSet, getMutedByUser } from "../safety/blocks.service";
+import { accessiblePostCondition } from "../posts/postVisibility";
+import { peopleDiscoveryCondition, shapeDiscoveredPerson } from "../profiles/peopleDiscovery";
 import { calculateRankingScore } from "../posts/ranking.service";
 import { fetchActiveBoostMap } from "../boost/activeBoosts";
 import { attachTrustBadges } from "../trust/trustVisibility";
@@ -13,10 +15,17 @@ import { attachTrustBadges } from "../trust/trustVisibility";
  * Excludes the source post and any blocked authors.
  */
 export async function similarPosts(postId: number, viewerId: number | null, limit = 6) {
-  const [source] = await db.select().from(postsTable).where(eq(postsTable.id, postId));
+  const [source] = await db.select().from(postsTable).where(and(
+    eq(postsTable.id, postId),
+    accessiblePostCondition(viewerId),
+    eq(postsTable.isPublished, true),
+  ));
   if (!source) return [];
 
-  const blocked = viewerId ? await getMutualBlockSet(viewerId) : new Set<number>();
+  const [blocked, muted] = viewerId
+    ? await Promise.all([getMutualBlockSet(viewerId), getMutedByUser(viewerId)])
+    : [new Set<number>(), [] as number[]];
+  const hiddenAuthorIds = [...new Set([...blocked, ...muted])];
 
   const sourceShingles = await db
     .select({ shingle: postFingerprintsTable.shingle })
@@ -69,14 +78,15 @@ export async function similarPosts(postId: number, viewerId: number | null, limi
     .from(postsTable)
     .where(and(
       inArray(postsTable.id, ids),
+      accessiblePostCondition(viewerId),
       eq(postsTable.isPublished, true),
-      eq(postsTable.isDeleted, false),
       eq(postsTable.distributionLimited, false),
+      ...(hiddenAuthorIds.length > 0 ? [notInArray(postsTable.authorId, hiddenAuthorIds)] : []),
     ));
 
   const authorIds = [...new Set(rows.map((p) => p.authorId))];
   const [authors, trustScores] = await Promise.all([
-    db.select({ id: usersTable.id, isOfficialAccount: usersTable.isOfficialAccount, role: usersTable.role })
+    db.select({ id: usersTable.id, isOfficialAccount: usersTable.isOfficialAccount, isAi: usersTable.isAi, role: usersTable.role })
       .from(usersTable).where(inArray(usersTable.id, authorIds)),
     db.select({ userId: userTrustScoresTable.userId, tier: userTrustScoresTable.tier, creatorLevel: userTrustScoresTable.creatorLevel })
       .from(userTrustScoresTable).where(inArray(userTrustScoresTable.userId, authorIds)),
@@ -86,9 +96,8 @@ export async function similarPosts(postId: number, viewerId: number | null, limi
   const boostMap = await fetchActiveBoostMap(ids);
 
   return rows
-    .filter((p) => !blocked.has(p.authorId))
     .map((p) => ({
-      post: p,
+      post: { ...p, isAi: authorMap.get(p.authorId)?.isAi === true, authorIsAi: authorMap.get(p.authorId)?.isAi === true },
       score: calculateRankingScore({
         relevanceScore: scoreById.get(p.id),
         ageHours: (Date.now() - new Date(p.createdAt).getTime()) / 3_600_000,
@@ -113,7 +122,10 @@ export async function similarPosts(postId: number, viewerId: number | null, limi
  * 2. Affinity topic boost: creators who post in topics the viewer reads most
  * Final list sorts affinity-matched creators first, then by mutual connections.
  */
-export async function recommendedAuthors(viewerId: number, limit = 8) {
+export async function recommendedAuthors(rawViewerId: number, limit = 8) {
+  const viewerId = rawViewerId > 0 ? rawViewerId : -1;
+  const discoveryViewerId = viewerId > 0 ? viewerId : null;
+  const blockedSet = viewerId > 0 ? await getMutualBlockSet(viewerId) : new Set<number>();
   // 1. Who does the viewer follow?
   const myFollows = await db
     .select({ id: followsTable.followingId })
@@ -125,16 +137,24 @@ export async function recommendedAuthors(viewerId: number, limit = 8) {
     // Cold start: top-followed creators outside viewer's network
     const followerCountSql = sql<number>`(SELECT COUNT(*)::int FROM ${followsTable} WHERE ${followsTable.followingId} = ${usersTable.id})`.as("follower_count");
     const rows = await db
-      .select({ id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName, avatarUrl: usersTable.avatarUrl, bio: usersTable.bio, followers: followerCountSql })
+      .select({
+        id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName,
+        avatarUrl: usersTable.avatarUrl, bio: usersTable.bio, headline: usersTable.headline,
+        isAi: usersTable.isAi, followers: followerCountSql,
+        email: usersTable.email, showEmail: usersTable.showEmail,
+        location: usersTable.location, country: usersTable.country, showLocation: usersTable.showLocation,
+      })
       .from(usersTable)
-      .where(and(eq(usersTable.isBanned, false), ne(usersTable.id, viewerId), eq(usersTable.showInSearch, true)))
+      .where(peopleDiscoveryCondition(discoveryViewerId, blockedSet))
       .orderBy(desc(followerCountSql))
       .limit(limit);
-    return attachTrustBadges(rows.map((r) => ({ ...r, mutualConnections: 0, affinityMatch: false })), viewerId);
+    return attachTrustBadges(
+      rows.map((r) => ({ ...shapeDiscoveredPerson(r, discoveryViewerId), mutualConnections: 0, affinityMatch: false })),
+      discoveryViewerId,
+    );
   }
 
-  const blocked = await getMutualBlockSet(viewerId);
-  const exclude = [viewerId, ...myFollowIds, ...blocked];
+  const exclude = [viewerId, ...myFollowIds, ...blockedSet];
 
   // 2. Friends-of-friends
   const fof = await db
@@ -151,10 +171,17 @@ export async function recommendedAuthors(viewerId: number, limit = 8) {
   if (fof.length === 0) return [];
 
   const candidateIds = fof.map((f) => f.candidate);
-  const users = await db
-    .select({ id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName, avatarUrl: usersTable.avatarUrl, bio: usersTable.bio })
+  const rawUsers = await db
+    .select({
+      id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName,
+      avatarUrl: usersTable.avatarUrl, bio: usersTable.bio, headline: usersTable.headline,
+      isAi: usersTable.isAi,
+      email: usersTable.email, showEmail: usersTable.showEmail,
+      location: usersTable.location, country: usersTable.country, showLocation: usersTable.showLocation,
+    })
     .from(usersTable)
-    .where(and(eq(usersTable.isBanned, false), inArray(usersTable.id, candidateIds)));
+    .where(and(peopleDiscoveryCondition(discoveryViewerId, blockedSet), inArray(usersTable.id, candidateIds)));
+  const users = rawUsers.map((user) => shapeDiscoveredPerson(user, discoveryViewerId));
 
   const overlapMap = new Map(fof.map((f) => [f.candidate, f.overlap]));
 
@@ -209,5 +236,5 @@ export async function recommendedAuthors(viewerId: number, limit = 8) {
       return b.mutualConnections - a.mutualConnections;
     })
     .slice(0, limit);
-  return attachTrustBadges(ranked, viewerId);
+  return attachTrustBadges(ranked, discoveryViewerId);
 }

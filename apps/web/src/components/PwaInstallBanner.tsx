@@ -7,32 +7,77 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+export const PWA_DISMISSED_KEY = 'qh_pwa_dismissed';
+
+function readDismissed(): boolean {
+  try {
+    return !!localStorage.getItem(PWA_DISMISSED_KEY);
+  } catch {
+    return false;
+  }
+}
+
+function persistDismissed() {
+  try {
+    localStorage.setItem(PWA_DISMISSED_KEY, '1');
+  } catch {
+    /* private mode: dismissal still holds for this session via state */
+  }
+}
+
+function isStandalone(): boolean {
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    (window.navigator as { standalone?: boolean }).standalone === true
+  );
+}
+
+/**
+ * Add-to-home prompt. Dismissal is permanent (localStorage) whether the
+ * user taps our close button or dismisses the browser's own install
+ * dialog — no nagging on later visits. Never shows when already
+ * installed/running standalone.
+ */
 export function PwaInstallBanner() {
   const t = useT();
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
-  const [dismissed, setDismissed] = useState(
-    () => !!localStorage.getItem('qh_pwa_dismissed'),
-  );
+  const [dismissed, setDismissed] = useState(readDismissed);
 
   useEffect(() => {
+    if (dismissed || isStandalone()) return;
     const handler = (e: Event) => {
       e.preventDefault();
       setInstallEvent(e as BeforeInstallPromptEvent);
     };
+    const onInstalled = () => {
+      persistDismissed();
+      setDismissed(true);
+      setInstallEvent(null);
+    };
     window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handler);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, [dismissed]);
 
   if (!installEvent || dismissed) return null;
+
+  const dismiss = () => {
+    persistDismissed();
+    setDismissed(true);
+    setInstallEvent(null);
+  };
 
   const handleInstall = async () => {
     if (!installEvent) return;
     await installEvent.prompt();
     const choice = await installEvent.userChoice;
-    if (choice.outcome === 'accepted') {
-      setInstallEvent(null);
-      localStorage.setItem('qh_pwa_dismissed', '1');
-    }
+    // Accepted or dismissed in the native dialog: either way, do not
+    // ask again.
+    void choice;
+    dismiss();
   };
 
   return (
@@ -50,16 +95,14 @@ export function PwaInstallBanner() {
       </div>
       <div className="flex items-center gap-2 shrink-0">
         <button
-          onClick={handleInstall}
+          onClick={() => void handleInstall()}
           className="text-xs font-semibold text-primary hover:underline"
         >
           {t('pwa.install', 'Install')}
         </button>
         <button
-          onClick={() => {
-            localStorage.setItem('qh_pwa_dismissed', '1');
-            setDismissed(true);
-          }}
+          onClick={dismiss}
+          aria-label={t('pwa.dismiss', 'Dismiss install prompt')}
           className="text-muted-foreground hover:text-foreground"
         >
           <X className="w-4 h-4" />

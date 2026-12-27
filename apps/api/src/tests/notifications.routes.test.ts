@@ -13,6 +13,7 @@ vi.mock("@workspace/db", () => {
     const result = state.selectQueue.shift() ?? [];
     const builder: Record<string, unknown> = {};
     builder.from = () => builder;
+    builder.leftJoin = () => builder;
     builder.where = () => builder;
     builder.orderBy = () => builder;
     builder.limit = () => Promise.resolve(result);
@@ -42,9 +43,19 @@ vi.mock("@workspace/db", () => {
 vi.mock("@workspace/db/schema", () => ({
   notificationsTable: {
     id: "id", userId: "userId", actorId: "actorId", type: "type",
-    isRead: "isRead", createdAt: "createdAt",
+    isRead: "isRead", createdAt: "createdAt", postId: "postId",
+    groupId: "groupId", category: "category",
   },
-  usersTable: { id: "id", username: "username", displayName: "displayName", avatarUrl: "avatarUrl" },
+  usersTable: {
+    id: "id", username: "username", displayName: "displayName",
+    avatarUrl: "avatarUrl", isDeleted: "isDeleted", isBanned: "isBanned",
+  },
+  postsTable: {
+    id: "id", authorId: "authorId", isPublished: "isPublished",
+    isDeleted: "isDeleted", scheduledAt: "scheduledAt",
+    moderationHiddenAt: "moderationHiddenAt",
+  },
+  groupsTable: { id: "id", isDeleted: "isDeleted", isArchived: "isArchived" },
 }));
 vi.mock("drizzle-orm", () => ({
   and: (...args: unknown[]) => ({ and: args }),
@@ -53,7 +64,18 @@ vi.mock("drizzle-orm", () => ({
   eq: (a: unknown, b: unknown) => ({ eq: [a, b] }),
   inArray: (a: unknown, b: unknown) => ({ inArray: [a, b] }),
   lt: (a: unknown, b: unknown) => ({ lt: [a, b] }),
-  sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ sql: strings, values }),
+  or: (...args: unknown[]) => ({ or: args }),
+  sql: Object.assign(
+    (strings: TemplateStringsArray, ...values: unknown[]) => ({ sql: strings, values }),
+    { join: (parts: unknown[], sep: unknown) => ({ join: parts, sep }) },
+  ),
+}));
+vi.mock("drizzle-orm/pg-core", () => ({
+  alias: (table: Record<string, unknown>) => ({ ...table }),
+}));
+vi.mock("../features/safety/blocks.service", () => ({
+  getBlockedByUser: vi.fn(async () => []),
+  getMutedByUser: vi.fn(async () => []),
 }));
 vi.mock("../middleware/admin", () => ({
   requireAuth: (req: express.Request, _res: express.Response, next: express.NextFunction) => {
@@ -98,18 +120,24 @@ describe("notifications API", () => {
   });
 
   it("lists notifications with batched actors and null actor for system rows", async () => {
-    state.selectQueue = [
-      [
-        { id: 2, userId: 42, actorId: null, type: "system", message: "Boost ended", isRead: false },
-        { id: 1, userId: 42, actorId: 5, type: "follow", message: "followed you", isRead: true },
-      ],
-      [{ id: 5, username: "ada", displayName: "Ada", avatarUrl: null }],
-    ];
+    state.selectQueue = [[
+      {
+        notification: { id: 2, userId: 42, actorId: null, type: "system", message: "Boost ended", isRead: false },
+        actor: { id: null, username: null, displayName: null, avatarUrl: null },
+      },
+      {
+        notification: { id: 1, userId: 42, actorId: 5, type: "follow", message: "Ada followed you", isRead: true },
+        actor: { id: 5, username: "ada", displayName: "Ada", avatarUrl: null },
+      },
+    ]];
     const res = await fetch(`${origin}/api/notifications?limit=50`);
     expect(res.status).toBe(200);
     const body = await res.json() as Array<{ id: number; actor: unknown }>;
     expect(body[0].actor).toBeNull();
     expect(body[1].actor).toMatchObject({ username: "ada" });
+    // Legacy actor-prefixed message is normalised to verb-only so the
+    // UI does not render "Ada Ada followed you".
+    expect((body[1] as unknown as { message: string }).message).toBe("followed you");
   });
 
   it("marks one notification read and returns the remaining unread count", async () => {
@@ -137,6 +165,19 @@ describe("notifications API", () => {
     state.deleteReturning = [];
     const res = await fetch(`${origin}/api/notifications/7`, { method: "DELETE" });
     expect(res.status).toBe(404);
+  });
+
+  it("marks one notification unread", async () => {
+    state.updateReturning = [{ id: 7 }];
+    state.selectQueue = [[{ total: 4 }]];
+    const res = await fetch(`${origin}/api/notifications/7/unread`, { method: "PATCH" });
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({ success: true, unread: 4 });
+  });
+
+  it("rejects unknown list filters", async () => {
+    const res = await fetch(`${origin}/api/notifications?filter=nope`);
+    expect(res.status).toBe(400);
   });
 
   it("marks all read through every supported alias", async () => {

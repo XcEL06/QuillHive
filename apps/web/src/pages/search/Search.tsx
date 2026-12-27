@@ -14,6 +14,7 @@ import { Link } from 'wouter';
 import { getStoredToken, apiFetch } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { BackButton } from '@/components/ui/BackButton';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 
 const COUNTRIES = ['United States', 'United Kingdom', 'Canada', 'Australia', 'Germany', 'France', 'India', 'Brazil', 'Japan', 'Nigeria'];
 const CATEGORIES = ['developer', 'designer', 'writer', 'photographer', 'artist', 'musician', 'marketer', 'filmmaker'];
@@ -257,7 +258,10 @@ export default function Search() {
                     <AvatarFallback className="bg-primary/10 text-primary font-semibold">{u.displayName.substring(0, 2).toUpperCase()}</AvatarFallback>
                   </Avatar>
                   <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-foreground truncate">{u.displayName}</p>
+                    <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                      <span className="truncate">{u.displayName}</span>
+                      <AiBadge isAi={resolveIsAi(u)} />
+                    </p>
                     <p className="text-sm text-muted-foreground">@{u.username}</p>
                     {(u as any).headline && <p className="text-xs text-primary/80 truncate mt-0.5">{(u as any).headline}</p>}
                     {u.country && <p className="text-xs text-muted-foreground mt-0.5">📍 {u.country}</p>}

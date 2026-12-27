@@ -862,6 +862,7 @@
     "somethingWrong": "Une erreur s'est produite"
   },
   "trust": {
+    "aiAccount": "Compte IA",
     "trusted": "Fiable",
     "normal": "Normal",
     "limited": "Limité",

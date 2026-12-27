@@ -3,6 +3,7 @@ import { Timestamp } from '@/lib/postTimestamp';
 import { Badge } from "@/components/ui/badge";
 import type { AdminProps } from "./types";
 import { useAdminFetch } from "../hooks/useAdminFetch";
+import AdminRetention from "./AdminRetention";
 
 const EVENT_LABELS: Record<string, string> = {
   SYSTEM_ERROR: "Application error",
@@ -77,6 +78,7 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
 
   return (
     <div className="space-y-6">
+      <AdminRetention token={token} />
       <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

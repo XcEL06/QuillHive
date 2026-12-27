@@ -4,6 +4,7 @@ import { Heart, MessageCircle, Share2, Bookmark, Copy, Check, Repeat2, ShieldChe
 import { EditHistoryModal } from './EditHistoryModal';
 import type { TrustTier } from './TrustIndicator';
 import { TrustBadge as TrustScoreBadge, type TrustBadgeData } from '@/components/trust/TrustBadge';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { AttachmentList } from './AttachmentList';
 import { readingTimeLabel } from '@/lib/readingTime';
 import { useDeletePost, useGetGroup, type Post } from '@workspace/api-client-react';
@@ -48,6 +49,8 @@ type EnrichedPost = Post & {
   authorCreatorLevel?: string | null;
   authorTrustScore?: number | null;
   authorTrustBadge?: TrustBadgeData | null;
+  authorIsAi?: boolean;
+  isAi?: boolean;
   authorStreakDays?: number;
   hasPoll?: boolean;
   reason?: string;
@@ -94,7 +97,7 @@ type EnrichedPost = Post & {
     excerpt?: string | null;
     title?: string | null;
     imageUrl?: string | null;
-    author?: { displayName: string; username: string; avatarUrl?: string | null } | null;
+    author?: { displayName: string; username: string; avatarUrl?: string | null; isAi?: boolean } | null;
   } | null;
 };
 
@@ -426,6 +429,17 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   const { lang } = useI18n();
   const translation = useInlineTranslation('post', post.id, post.content || post.excerpt || '');
   const { translatedText: translatedContent, showTranslated } = translation;
+
+  // Blocking an author hides ALL of their mounted cards (feed, trending,
+  // search, profile…), not just the card the menu was opened from.
+  useEffect(() => {
+    const onAuthorBlocked = (event: Event) => {
+      const { authorId } = (event as CustomEvent<{ authorId: number }>).detail ?? {};
+      if (authorId != null && authorId === initialPost.author.id) setIsHidden(true);
+    };
+    window.addEventListener('quillhive:author-blocked', onAuthorBlocked);
+    return () => window.removeEventListener('quillhive:author-blocked', onAuthorBlocked);
+  }, [initialPost.author.id]);
 
   useEffect(() => {
     setPost(initialPost);
@@ -759,6 +773,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!res.ok) throw new Error('Could not mute author');
+        setIsHidden(true);
         toast({ title: t('post.authorMuted', 'Author muted'), description: t('post.authorHiddenDesc', 'Their posts will no longer appear in your feed.') });
         break;
       }
@@ -768,6 +783,9 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         const result = await response.json().catch(() => null) as { error?: string } | null;
         if (!response.ok) throw new Error(result?.error ?? 'Could not block author');
         setIsHidden(true);
+        window.dispatchEvent(new CustomEvent('quillhive:author-blocked', {
+          detail: { authorId: optionPost.authorId },
+        }));
         await queryClient.invalidateQueries({ queryKey: ['/api/feed'] });
         await queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
         toast({ title: t('post.authorBlocked', 'Author blocked'), description: t('post.authorHiddenDesc', 'Their posts will no longer appear in your feed.') });
@@ -906,12 +924,15 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
 
               <OfficialBadge isOfficial={post.authorIsOfficial} />
               <SuperUserBadge isSuperUser={post.authorIsSuperUser} />
-              {!hideReputation && (
+              {!hideReputation ? (
                 <TrustScoreBadge
                   badge={post.authorTrustBadge}
                   level={post.authorCreatorLevel}
                   score={post.authorTrustScore}
+                  isAi={resolveIsAi(post, post.author)}
                 />
+              ) : (
+                <AiBadge isAi={resolveIsAi(post, post.author)} />
               )}
               {!hideReputation && post.authorTrustTier === 'restricted' && (
                 <TrustBadge tier={post.authorTrustTier} isAdmin={isAdmin} />

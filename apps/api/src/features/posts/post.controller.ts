@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import { getSessionUserId } from "../../lib/auth";
 import * as PostService from "./post.service";
 import { activeSparkCondition, SPARK_LIFETIME_MS, visiblePostExpiryCondition } from "./postExpiry";
-import { postVisibilityCondition, publicPostCondition } from "./postVisibility";
+import { accessiblePostCondition, authorStandingCondition, interactablePostCondition, postVisibilityCondition, publicPostCondition, } from "./postVisibility";
 import { db } from "@workspace/db";
 import {
   postsTable, likesTable, commentsTable, followsTable,
@@ -12,7 +12,7 @@ import {
   postTopicsTable, topicFollowsTable, topicsTable, creatorProfilesTable,
 } from "@workspace/db/schema";
 import { eq, and, desc, inArray, notInArray, sql, isNull, gte, lte, gt, or, ne } from "drizzle-orm";
-import { enrichPost, enrichPosts, getUserWithCounts } from "../profiles/profile.service";
+import { enrichPosts, getUserWithCounts, getUsersWithCounts } from "../profiles/profile.service";
 import { resolveTrustBadges } from "../trust/trustVisibility";
 import { recordPostView } from "../analytics/analytics.service";
 import { updateUserTrustScoreSafe } from "../trust/trust.service";
@@ -27,6 +27,8 @@ import { hasPermission } from "../../middleware/admin";
 import { assessGroupReputation, groupReputationDeniedMessage } from "../groups/groupReputation";
 import { fetchActiveBoostMap, fetchBoostedPostIds } from "../boost/activeBoosts";
 import { mergeBoostedCandidates } from "../boost/boost.logic";
+import { applyFeedDiversity } from "./feedDiversity";
+import { listSavedPosts } from "./savedPosts";
 import { parseReactionType } from "./reactions";
 
 function refreshTrustForUsers(...userIds: Array<number | null | undefined>) {
@@ -104,11 +106,7 @@ async function getAccessibleComment(commentId: number, viewerId: number) {
     .innerJoin(postsTable, eq(postsTable.id, commentsTable.postId))
     .where(and(
       eq(commentsTable.id, commentId),
-      eq(postsTable.isPublished, true),
-      eq(postsTable.isArchived, false),
-      eq(postsTable.isDeleted, false),
-      visiblePostExpiryCondition(),
-      postVisibilityCondition(viewerId),
+      interactablePostCondition(viewerId),
     ));
   return comment ?? null;
 }
@@ -262,7 +260,7 @@ export const listPosts = async (req: Request, res: Response) => {
       ))
       .orderBy(desc(postsTable.createdAt))
       .limit(Math.min(limit, 50));
-    return res.json({ posts });
+    return res.json({ posts: await enrichPosts(posts, viewerId) });
   }
 
   const result = await PostService.listPosts(viewerId, { type, feed, page, limit });
@@ -340,6 +338,11 @@ export const listRecentSparks = async (req: Request, res: Response) => {
     .from(followsTable)
     .where(eq(followsTable.followerId, viewerId));
   const authorIds = [...new Set([viewerId, ...following.map(row => row.userId)])];
+  const [mutedIds, blockedSet] = await Promise.all([
+    PostService.getMutedUserIds(viewerId),
+    import("../safety/blocks.service").then(({ getMutualBlockSet }) => getMutualBlockSet(viewerId)),
+  ]);
+  const hiddenAuthorIds = [...new Set([...mutedIds, ...blockedSet])].filter(id => id !== viewerId);
   const allRows = await db
     .select({
       id: postsTable.id,
@@ -347,7 +350,7 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       authorUsername: usersTable.username,
       authorDisplayName: usersTable.displayName,
       authorAvatarUrl: usersTable.avatarUrl,
-      authorEmail: usersTable.email,
+      authorIsAi: usersTable.isAi,
       content: postsTable.content,
       sparkBackground: postsTable.sparkBackground,
       mediaUrl: postsTable.imageUrl,
@@ -363,17 +366,22 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       eq(postsTable.isArchived, false),
       eq(postsTable.isDeleted, false),
       eq(postsTable.distributionLimited, false),
-      or(inArray(postsTable.authorId, authorIds), sql`${usersTable.email} LIKE '%@ai-agents.invalid'`)!,
+      or(inArray(postsTable.authorId, authorIds), eq(usersTable.isAi, true))!,
+      ...(hiddenAuthorIds.length > 0 ? [notInArray(postsTable.authorId, hiddenAuthorIds)] : []),
+      eq(usersTable.isBanned, false),
+      eq(usersTable.isDeleted, false),
       activeSparkCondition(now),
       postVisibilityCondition(viewerId),
     ))
     .orderBy(desc(postsTable.createdAt))
-    .limit(1000);
+    // Lighter: the rail shows at most ~25 AI authors plus followed
+    // authors; 1000 full rows per load was pure burn.
+    .limit(300);
   const mine = new Set(authorIds);
   const aiShown = new Set<number>();
   const rows = allRows.filter(row => {
     if (mine.has(row.authorId)) return true;
-    if (!String(row.authorEmail).endsWith("@ai-agents.invalid")) return false;
+    if (!row.authorIsAi) return false;
     if (!aiShown.has(row.authorId)) { if (aiShown.size >= 25) return false; aiShown.add(row.authorId); }
     return true;
   });
@@ -394,6 +402,8 @@ export const listRecentSparks = async (req: Request, res: Response) => {
     authorUsername: string;
     authorDisplayName: string;
     authorAvatarUrl: string | null;
+    authorIsAi: boolean;
+    isAi: boolean;
     sparks: Array<{ id: number; content: string; sparkBackground: string | null; mediaUrl: string | null; createdAt: Date; expiresAt: Date | null; viewed: boolean; viewCount?: number; likesCount: number; isLiked: boolean }>;
     hasUnviewed: boolean;
   }>();
@@ -407,6 +417,8 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       authorUsername: row.authorUsername,
       authorDisplayName: row.authorDisplayName,
       authorAvatarUrl: row.authorAvatarUrl,
+      authorIsAi: row.authorIsAi === true,
+      isAi: row.authorIsAi === true,
       sparks: [],
       hasUnviewed: false,
     };
@@ -617,7 +629,7 @@ export const createComment = async (req: Request, res: Response) => {
   const { content } = req.body;
   if (!content) return res.status(400).json({ error: "Content is required" });
   const [post] = await db.select({ authorId: postsTable.authorId, commentsEnabled: postsTable.commentsEnabled })
-    .from(postsTable).where(eq(postsTable.id, id));
+    .from(postsTable).where(and(eq(postsTable.id, id), interactablePostCondition(viewerId)));
   if (!post) return res.status(404).json({ error: "Post not found" });
   if (!post.commentsEnabled) return res.status(403).json({ error: "Comments are turned off for this post" });
   const [groupPost] = await db.select({ commentsEnabled: groupPostDetailsTable.commentsEnabled })
@@ -639,7 +651,7 @@ export const likePost = async (req: Request, res: Response) => {
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   const id = parseInt(req.params.id);
   const [post] = await db.select({ authorId: postsTable.authorId, likesEnabled: postsTable.likesEnabled })
-    .from(postsTable).where(eq(postsTable.id, id));
+    .from(postsTable).where(and(eq(postsTable.id, id), interactablePostCondition(viewerId)));
   if (!post) return res.status(404).json({ error: "Post not found" });
   if (!post.likesEnabled) return res.status(403).json({ error: "Likes are turned off for this post" });
   const parsed = parseReactionType(req.body);
@@ -674,12 +686,16 @@ export const likePost = async (req: Request, res: Response) => {
 export const getCurators = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   const id = parseInt(req.params.id);
+  const [accessible] = await db.select({ id: postsTable.id }).from(postsTable)
+    .where(and(eq(postsTable.id, id), accessiblePostCondition(viewerId), eq(postsTable.isPublished, true)));
+  if (!accessible) return res.status(404).json({ error: "Post not found" });
   const rows = await db
     .select({
       id: usersTable.id,
       username: usersTable.username,
       displayName: usersTable.displayName,
       avatarUrl: usersTable.avatarUrl,
+      isAi: usersTable.isAi,
       tier: userTrustScoresTable.tier,
       creatorLevel: userTrustScoresTable.creatorLevel,
       uti: userTrustScoresTable.uti,
@@ -744,6 +760,7 @@ export const getFeed = async (req: Request, res: Response) => {
     eq(postsTable.distributionLimited, false),
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
+    authorStandingCondition(viewerId),
     ...([...new Set([...mutedIds, ...blockedIds])].length > 0
       ? [notInArray(postsTable.authorId, [...new Set([...mutedIds, ...blockedIds])])]
       : []),
@@ -999,7 +1016,11 @@ export const getFeed = async (req: Request, res: Response) => {
   });
 
   scored.sort((a, b) => b.score - a.score);
-  const topPosts = selectRankedPage(scored, page, limit).map(s => s.post);
+  const rankedPosts = scored.map(s => s.post);
+  const boostedIdSet = new Set(postIds.filter(id => boostMap.has(id)));
+  const topPosts = page === 1
+    ? applyFeedDiversity(rankedPosts, limit, boostedIdSet)
+    : selectRankedPage(scored, page, limit).map(s => s.post);
   const enriched = await enrichPosts(topPosts, viewerId);
   const feedResult = { posts: enriched, total: enriched.length, page, limit, type };
   if (cacheable) await setCache(cacheKey, feedResult, 30);
@@ -1012,11 +1033,7 @@ export const sharePost = async (req: Request, res: Response) => {
   const id = parseInt(req.params.id);
   const [post] = await db.select().from(postsTable).where(and(
     eq(postsTable.id, id),
-    eq(postsTable.isPublished, true),
-    eq(postsTable.isArchived, false),
-    eq(postsTable.isDeleted, false),
-    visiblePostExpiryCondition(),
-    postVisibilityCondition(viewerId),
+    interactablePostCondition(viewerId),
   ));
   if (!post) return res.status(404).json({ error: "Post not found" });
   if (!post.sharingEnabled) return res.status(403).json({ error: "Sharing is turned off for this post" });
@@ -1057,10 +1074,7 @@ export const repostPost = async (req: Request, res: Response) => {
   const id = parseInt(req.params.id);
   const [post] = await db.select().from(postsTable).where(and(
     eq(postsTable.id, id),
-    eq(postsTable.isPublished, true),
-    eq(postsTable.isArchived, false),
-    eq(postsTable.isDeleted, false),
-    postVisibilityCondition(viewerId),
+    interactablePostCondition(viewerId),
   ));
   if (!post) return res.status(404).json({ error: "Post not found" });
   if (!post.repostsEnabled) return res.status(403).json({ error: "Reposts are turned off for this post" });
@@ -1107,11 +1121,8 @@ export const getReposts = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   const [post] = await db.select({ id: postsTable.id }).from(postsTable).where(and(
     eq(postsTable.id, id),
+    accessiblePostCondition(viewerId),
     eq(postsTable.isPublished, true),
-    eq(postsTable.isArchived, false),
-    eq(postsTable.isDeleted, false),
-    visiblePostExpiryCondition(),
-    postVisibilityCondition(viewerId),
   ));
   if (!post) return res.status(404).json({ error: "Post not found" });
   const reposts = await db
@@ -1129,25 +1140,18 @@ export const savePost = async (req: Request, res: Response) => {
   const id = parseInt(req.params.id);
   const [post] = await db.select().from(postsTable).where(and(
     eq(postsTable.id, id),
-    eq(postsTable.isPublished, true),
-    eq(postsTable.isArchived, false),
-    eq(postsTable.isDeleted, false),
-    postVisibilityCondition(viewerId),
+    interactablePostCondition(viewerId),
   ));
   if (!post) return res.status(404).json({ error: "Post not found" });
 
-  const [existing] = await db
-    .select()
-    .from(savedPostsTable)
-    .where(and(eq(savedPostsTable.postId, id), eq(savedPostsTable.userId, viewerId)));
-
-  if (existing) {
-    return res.status(409).json({ error: "Already saved" });
-  }
-
-  await db.insert(savedPostsTable).values({ postId: id, userId: viewerId });
-  refreshTrustForUsers(viewerId, post.authorId);
-  return res.json({ saved: true });
+  // Conflict-safe + idempotent: a double-tap or retry is a success,
+  // never a 409/500 from the unique (user, post) index.
+  const [inserted] = await db.insert(savedPostsTable)
+    .values({ postId: id, userId: viewerId })
+    .onConflictDoNothing({ target: [savedPostsTable.userId, savedPostsTable.postId] })
+    .returning({ id: savedPostsTable.id });
+  if (inserted) refreshTrustForUsers(viewerId, post.authorId);
+  return res.json({ saved: true, alreadySaved: !inserted });
 };
 
 export const unsavePost = async (req: Request, res: Response) => {
@@ -1164,49 +1168,13 @@ export const unsavePost = async (req: Request, res: Response) => {
 export const getMySavedPosts = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-  const page = parseInt(req.query.page as string) || 1;
-  const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
-  const [{ total }] = await db
-    .select({ total: sql<number>`count(*)::int` })
-    .from(savedPostsTable)
-    .innerJoin(postsTable, eq(savedPostsTable.postId, postsTable.id))
-    .where(and(
-      eq(savedPostsTable.userId, viewerId),
-      eq(postsTable.isArchived, false),
-      eq(postsTable.isDeleted, false),
-      visiblePostExpiryCondition(),
-      postVisibilityCondition(viewerId),
-    ));
-
-  const savedRows = await db
-    .select({ postId: savedPostsTable.postId })
-    .from(savedPostsTable)
-    .innerJoin(postsTable, eq(savedPostsTable.postId, postsTable.id))
-    .where(and(
-      eq(savedPostsTable.userId, viewerId),
-      eq(postsTable.isArchived, false),
-      eq(postsTable.isDeleted, false),
-      visiblePostExpiryCondition(),
-      postVisibilityCondition(viewerId),
-    ))
-    .orderBy(desc(savedPostsTable.createdAt))
-    .limit(limit)
-    .offset((page - 1) * limit);
-
-  const postIds = savedRows.map(r => r.postId);
-  if (postIds.length === 0) return res.json({ posts: [], total, page, limit, hasMore: false });
-
-  const posts = await db
-    .select(PostService.stablePostSelection)
-    .from(postsTable)
-    .where(and(inArray(postsTable.id, postIds), eq(postsTable.isArchived, false), eq(postsTable.isDeleted, false)));
-
-  const postsById = new Map(posts.map(post => [post.id, post]));
-  const enriched = await Promise.all(postIds.flatMap(postId => {
-    const post = postsById.get(postId);
-    return post ? [enrichPost(post, viewerId)] : [];
+  return res.json(await listSavedPosts(viewerId, {
+    page: parseInt(req.query.page as string) || 1,
+    limit: parseInt(req.query.limit as string) || 20,
+    q: typeof req.query.q === "string" ? req.query.q : undefined,
+    type: typeof req.query.type === "string" ? req.query.type : undefined,
+    sort: typeof req.query.sort === "string" ? req.query.sort : undefined,
   }));
-  return res.json({ posts: enriched, total, page, limit, hasMore: page * limit < total });
 };
 
 export const replyToComment = async (req: Request, res: Response) => {
@@ -1272,19 +1240,13 @@ export const getCommentReplies = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   const commentId = parseInt(req.params.id);
   if (isNaN(commentId)) return res.status(400).json({ error: "Invalid comment id" });
-  const parent = viewerId === null ? null : await getAccessibleComment(commentId, viewerId);
-  const publicParent = viewerId === null
-    ? await db.select({ id: commentsTable.id }).from(commentsTable)
-      .innerJoin(postsTable, eq(postsTable.id, commentsTable.postId))
-      .where(and(
-        eq(commentsTable.id, commentId),
-        eq(postsTable.isPublished, true),
-        eq(postsTable.isArchived, false),
-        eq(postsTable.isDeleted, false),
-        visiblePostExpiryCondition(),
-        postVisibilityCondition(null),
-      )).then(rows => rows[0] ?? null)
-    : parent;
+  const [publicParent] = await db.select({ id: commentsTable.id }).from(commentsTable)
+    .innerJoin(postsTable, eq(postsTable.id, commentsTable.postId))
+    .where(and(
+      eq(commentsTable.id, commentId),
+      accessiblePostCondition(viewerId),
+      eq(postsTable.isPublished, true),
+    ));
   if (!publicParent) return res.status(404).json({ error: "Comment not found" });
 
   const replies = await db
@@ -1302,11 +1264,13 @@ export const getCommentReplies = async (req: Request, res: Response) => {
         inArray(commentLikesTable.commentId, replies.map(reply => reply.id)),
       ))).map(row => row.commentId))
     : new Set<number>();
-  const enriched = await Promise.all(replies.map(async reply => ({
+  const replyAuthors = await getUsersWithCounts(replies.map(reply => reply.authorId), viewerId);
+  const replyAuthorById = new Map(replyAuthors.map((author: any) => [author.id, author]));
+  const enriched = replies.map(reply => ({
     ...reply,
-    author: await getUserWithCounts(reply.authorId, viewerId),
+    author: replyAuthorById.get(reply.authorId) ?? null,
     isLiked: likedCommentIds.has(reply.id),
-  })));
+  }));
   return res.json(enriched);
 };
 
@@ -1369,12 +1333,8 @@ export const getTopLevelComments = async (req: Request, res: Response) => {
   if (isNaN(postId)) return res.status(400).json({ error: "Invalid post id" });
   const [post] = await db.select({ id: postsTable.id }).from(postsTable).where(and(
     eq(postsTable.id, postId),
+    accessiblePostCondition(viewerId),
     eq(postsTable.isPublished, true),
-    eq(postsTable.isArchived, false),
-    eq(postsTable.isDeleted, false),
-    eq(postsTable.distributionLimited, false),
-    visiblePostExpiryCondition(),
-    postVisibilityCondition(viewerId),
   ));
   if (!post) return res.status(404).json({ error: "Post not found" });
 
@@ -1385,28 +1345,34 @@ export const getTopLevelComments = async (req: Request, res: Response) => {
 };
 
 export const getTrending = async (req: Request, res: Response) => {
-  // Trending is cached under a shared (non-viewer) key and enriched as an
-  // anonymous viewer below, so only public trust badges are embedded and
-  // no viewer-specific state can leak to the next requester.
+  // Anonymous trending is cached under a shared key. A signed-in
+  // viewer's trending excludes blocked/muted authors and carries their
+  // viewer state, so it is never read from or written to that cache.
+  const viewerId = getViewerId(req);
   const limit = Math.min(parseInt(req.query.limit as string) || 20, 50);
 
   const cacheKey = `trending:posts:${limit}`;
-  const memHit = memGet<object>(cacheKey);
-  if (memHit) return res.json(memHit);
-  const cached = await getCache<object>(cacheKey);
-  if (cached) {
-    memSet(cacheKey, cached, 60);
-    return res.json(cached);
+  if (viewerId === null) {
+    const memHit = memGet<object>(cacheKey);
+    if (memHit) return res.json(memHit);
+    const cached = await getCache<object>(cacheKey);
+    if (cached) {
+      memSet(cacheKey, cached, 60);
+      return res.json(cached);
+    }
   }
+  const [mutedIds, blockedSet] = viewerId !== null
+    ? await Promise.all([
+        PostService.getMutedUserIds(viewerId),
+        import("../safety/blocks.service").then(({ getMutualBlockSet }) => getMutualBlockSet(viewerId)),
+      ])
+    : [[], new Set<number>()];
+  const hiddenAuthorIds = [...new Set([...mutedIds, ...blockedSet])];
 
   const trendingConds = [
-    eq(postsTable.isPublished, true),
-    eq(postsTable.isArchived, false),
-    eq(postsTable.isDeleted, false),
-    eq(postsTable.distributionLimited, false),
+    publicPostCondition(),
     ne(postsTable.type, "spark"),
-    visiblePostExpiryCondition(),
-    postVisibilityCondition(null),
+    ...(hiddenAuthorIds.length > 0 ? [notInArray(postsTable.authorId, hiddenAuthorIds)] : []),
   ];
   let posts = await db
     .select()
@@ -1468,11 +1434,17 @@ export const getTrending = async (req: Request, res: Response) => {
   });
 
   scored.sort((a, b) => b.score - a.score);
-  const top = scored.slice(0, limit).map(s => s.post);
-  const enriched = await enrichPosts(top, null);
+  const top = applyFeedDiversity(
+    scored.map(s => s.post),
+    limit,
+    new Set(postIds.filter(id => rankingContext.boosts.has(id))),
+  );
+  const enriched = await enrichPosts(top, viewerId);
   const trendingResult = { posts: enriched, total: enriched.length };
-  memSet(cacheKey, trendingResult, 60);
-  await setCache(cacheKey, trendingResult, 120);
+  if (viewerId === null) {
+    memSet(cacheKey, trendingResult, 60);
+    await setCache(cacheKey, trendingResult, 120);
+  }
   return res.json(trendingResult);
 };
 
@@ -1491,6 +1463,13 @@ export const getMotion = async (req: Request, res: Response) => {
     followingIds = f.map(x => x.userId);
   }
 
+  const [mutedIds, blockedSet] = viewerId !== null
+    ? await Promise.all([
+        PostService.getMutedUserIds(viewerId),
+        import("../safety/blocks.service").then(({ getMutualBlockSet }) => getMutualBlockSet(viewerId)),
+      ])
+    : [[], new Set<number>()];
+  const hiddenAuthorIds = [...new Set([...mutedIds, ...blockedSet])];
   const baseConds = [
     eq(postsTable.isPublished, true),
     eq(postsTable.isArchived, false),
@@ -1498,6 +1477,8 @@ export const getMotion = async (req: Request, res: Response) => {
     eq(postsTable.distributionLimited, false),
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
+    authorStandingCondition(viewerId),
+    ...(hiddenAuthorIds.length > 0 ? [notInArray(postsTable.authorId, hiddenAuthorIds)] : []),
     sql`(${postsTable.type} = 'video' OR ${postsTable.attachments} ILIKE '%"mimeType":"video/%' OR ${postsTable.attachments} ~* '\\.(mp4|mov|webm|m4v|ogv)"')`,
   ];
 
@@ -1564,7 +1545,13 @@ export const getMotion = async (req: Request, res: Response) => {
   });
   scored.sort((a, b) => b.score - a.score);
 
-  const top = scored.slice(0, limit).map(s => s.post);
+  const top = feed === "following"
+    ? scored.slice(0, limit).map(s => s.post)
+    : applyFeedDiversity(
+        scored.map(s => s.post),
+        limit,
+        new Set(postIds.filter(id => rankingContext.boosts.has(id))),
+      );
   const enriched = await enrichPosts(top, viewerId);
   return res.json({ posts: enriched, total: enriched.length, page, limit });
 };

@@ -11,13 +11,18 @@ import {
   repostsTable,
   savedPostsTable,
   pollsTable,
+  postViewsTable,
+  postTrustScoresTable,
+  boostRequestsTable,
 } from "@workspace/db/schema";
-import { eq, and, lte, isNull, or, sql } from "drizzle-orm";
+import { eq, and, inArray, lte, isNull, or, sql } from "drizzle-orm";
 import { getCache, setCache, deleteCache } from "../../lib/cache";
 import { visiblePostExpiryCondition } from "../posts/postExpiry";
 import { accessiblePostCondition } from "../posts/postVisibility";
-import { resolveTrustBadge, resolveTrustBadges, type TrustBadge } from "../trust/trustVisibility";
+import { resolveTrustBadges, type TrustBadge } from "../trust/trustVisibility";
 import { isReactionType, summarizeReactionCounts } from "../posts/reactions";
+import { truncateCardContent } from "../posts/cardPayload";
+export { CARD_CONTENT_LIMIT, truncateCardContent } from "../posts/cardPayload";
 
 export async function getUserWithCounts(userId: number, viewerId: number | null) {
   const cacheKey = `user:${userId}:viewer:${viewerId ?? "anon"}`;
@@ -48,6 +53,8 @@ function toPublicPostAuthor(user: any) {
     avatarUrl: user.avatarUrl,
     createdAt: user.createdAt,
     isOfficialAccount: user.isOfficialAccount,
+    isAi: user.isAi === true,
+    isFollowing: user.isFollowing === true,
     role: user.role,
     hireMeEnabled: user.hireMeEnabled,
   };
@@ -127,37 +134,288 @@ export function sanitizeUserForViewer<T extends Record<string, unknown>>(
 async function _getUserWithCounts(userId: number, viewerId: number | null) {
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
   if (!user || user.isDeleted) return null;
+  const [batched] = await getUsersWithCounts([userId], viewerId);
+  return batched ?? null;
+}
 
-  const [followersResult] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(followsTable)
-    .where(eq(followsTable.followingId, userId));
-  const [followingResult] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(followsTable)
-    .where(eq(followsTable.followerId, userId));
-  const [postsResult] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(postsTable)
-    .where(and(eq(postsTable.authorId, userId), eq(postsTable.isPublished, true), visiblePostExpiryCondition()));
-
-  let isFollowing = false;
-  if (viewerId && viewerId !== userId) {
-    const follow = await db
-      .select()
+/**
+ * Batch user payloads with honest counts: followers/following count
+ * only live accounts (a banned/deleted counterpart is not a follower),
+ * postsCount matches the profile post list (published, not deleted or
+ * archived, not expired). One grouped query per count for the whole
+ * page instead of four queries per user.
+ */
+export async function getUsersWithCounts(userIds: number[], viewerId: number | null) {
+  const ids = [...new Set(userIds.filter((id) => Number.isInteger(id)))];
+  if (ids.length === 0) return [];
+  const liveCounterpart = and(eq(usersTable.isDeleted, false), eq(usersTable.isBanned, false));
+  const [users, followerCounts, followingCounts, postCounts, viewerFollows] = await Promise.all([
+    db.select().from(usersTable).where(inArray(usersTable.id, ids)),
+    db.select({ userId: followsTable.followingId, count: sql<number>`count(*)::int` })
       .from(followsTable)
-      .where(and(eq(followsTable.followerId, viewerId), eq(followsTable.followingId, userId)));
-    isFollowing = follow.length > 0;
-  }
+      .innerJoin(usersTable, and(eq(usersTable.id, followsTable.followerId), liveCounterpart))
+      .where(inArray(followsTable.followingId, ids))
+      .groupBy(followsTable.followingId),
+    db.select({ userId: followsTable.followerId, count: sql<number>`count(*)::int` })
+      .from(followsTable)
+      .innerJoin(usersTable, and(eq(usersTable.id, followsTable.followingId), liveCounterpart))
+      .where(inArray(followsTable.followerId, ids))
+      .groupBy(followsTable.followerId),
+    db.select({ userId: postsTable.authorId, count: sql<number>`count(*)::int` })
+      .from(postsTable)
+      .where(and(
+        inArray(postsTable.authorId, ids),
+        eq(postsTable.isPublished, true),
+        eq(postsTable.isDeleted, false),
+        eq(postsTable.isArchived, false),
+        visiblePostExpiryCondition(),
+      ))
+      .groupBy(postsTable.authorId),
+    viewerId !== null
+      ? db.select({ followingId: followsTable.followingId })
+          .from(followsTable)
+          .where(and(eq(followsTable.followerId, viewerId), inArray(followsTable.followingId, ids)))
+      : Promise.resolve([] as Array<{ followingId: number }>),
+  ]);
+  const followersById = new Map(followerCounts.map((row) => [row.userId, Number(row.count)]));
+  const followingById = new Map(followingCounts.map((row) => [row.userId, Number(row.count)]));
+  const postsById = new Map(postCounts.map((row) => [row.userId, Number(row.count)]));
+  const viewerFollowing = new Set(viewerFollows.map((row) => row.followingId));
+  const byId = new Map(users.filter((user) => !user.isDeleted).map((user) => [user.id, {
+    ...sanitizeUserForViewer(user, viewerId),
+    isAi: user.isAi === true,
+    followersCount: followersById.get(user.id) ?? 0,
+    followingCount: followingById.get(user.id) ?? 0,
+    postsCount: postsById.get(user.id) ?? 0,
+    isFollowing: viewerId !== null && viewerId !== user.id && viewerFollowing.has(user.id),
+  }]));
+  return ids.flatMap((id) => {
+    const user = byId.get(id);
+    return user ? [user] : [];
+  });
+}
 
-  const safeUser = sanitizeUserForViewer(user, viewerId);
-  return {
-    ...safeUser,
-    followersCount: followersResult?.count ?? 0,
-    followingCount: followingResult?.count ?? 0,
-    postsCount: postsResult?.count ?? 0,
-    isFollowing,
+type BoostInfo = {
+  isBoosted: boolean;
+  boostPlan: string | null;
+  boostEndsAt: Date | null;
+  boostReachMultiplier: number;
+  boostPlacementPriority: number;
+};
+const NO_BOOST: BoostInfo = {
+  isBoosted: false, boostPlan: null, boostEndsAt: null,
+  boostReachMultiplier: 1, boostPlacementPriority: 0,
+};
+
+/**
+ * Enrich a page of posts with grouped queries only: ~12 queries for
+ * the whole page regardless of size (previously ~15 per post). Every
+ * payload carries the feed flags the card renders — sponsored fields,
+ * viewsCount, author.isFollowing, and AI disclosure at top level
+ * (isAi/authorIsAi) as well as on the author object, independent of
+ * trust-badge visibility.
+ */
+export async function enrichPosts(posts: any[], viewerId: number | null) {
+  if (posts.length === 0) return [];
+  const postIds = [...new Set(posts.map((post) => post.id))];
+  const authorIds = [...new Set(posts.map((post) => post.authorId))];
+  const quotedIds = [...new Set(posts.map((post) => post.quotedPostId).filter(Boolean))] as number[];
+  const now = new Date();
+  const since24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const optional = async <T,>(query: PromiseLike<T>, fallback: T): Promise<T> => {
+    try { return await query; } catch { return fallback; }
   };
+
+  const [
+    pollRows, reactionRows, commentCounts, shareCounts, repostCounts,
+    viewerLikes, viewerReposts, viewerSaves, authors, quotedRows,
+    trustRows, boostRows, viewRows, badges,
+  ] = await Promise.all([
+    db.select({ postId: pollsTable.postId }).from(pollsTable).where(inArray(pollsTable.postId, postIds)),
+    db.select({ postId: likesTable.postId, reactionType: likesTable.reactionType, count: sql<number>`count(*)::int` })
+      .from(likesTable).where(inArray(likesTable.postId, postIds))
+      .groupBy(likesTable.postId, likesTable.reactionType),
+    db.select({ postId: commentsTable.postId, count: sql<number>`count(*)::int` })
+      .from(commentsTable).where(inArray(commentsTable.postId, postIds)).groupBy(commentsTable.postId),
+    db.select({ postId: postSharesTable.postId, count: sql<number>`count(*)::int` })
+      .from(postSharesTable).where(inArray(postSharesTable.postId, postIds)).groupBy(postSharesTable.postId),
+    db.select({ postId: repostsTable.postId, count: sql<number>`count(*)::int` })
+      .from(repostsTable).where(inArray(repostsTable.postId, postIds)).groupBy(repostsTable.postId),
+    viewerId !== null
+      ? db.select({ postId: likesTable.postId, reactionType: likesTable.reactionType })
+          .from(likesTable).where(and(inArray(likesTable.postId, postIds), eq(likesTable.userId, viewerId)))
+      : Promise.resolve([] as Array<{ postId: number; reactionType: string }>),
+    viewerId !== null
+      ? db.select({ postId: repostsTable.postId }).from(repostsTable)
+          .where(and(inArray(repostsTable.postId, postIds), eq(repostsTable.userId, viewerId)))
+      : Promise.resolve([] as Array<{ postId: number }>),
+    viewerId !== null
+      ? db.select({ postId: savedPostsTable.postId }).from(savedPostsTable)
+          .where(and(inArray(savedPostsTable.postId, postIds), eq(savedPostsTable.userId, viewerId)))
+      : Promise.resolve([] as Array<{ postId: number }>),
+    getUsersWithCounts(authorIds, viewerId),
+    quotedIds.length > 0
+      ? db.select({
+          id: postsTable.id, authorId: postsTable.authorId, content: postsTable.content,
+          excerpt: postsTable.excerpt, title: postsTable.title, imageUrl: postsTable.imageUrl,
+        }).from(postsTable).where(and(
+          inArray(postsTable.id, quotedIds),
+          eq(postsTable.isPublished, true),
+          accessiblePostCondition(viewerId),
+        ))
+      : Promise.resolve([] as Array<any>),
+    optional(
+      db.select({
+        postId: postTrustScoresTable.postId,
+        cis: postTrustScoresTable.cisScore,
+        retention: postTrustScoresTable.retentionScore,
+      }).from(postTrustScoresTable).where(inArray(postTrustScoresTable.postId, postIds)),
+      [] as Array<{ postId: number; cis: number; retention: number }>,
+    ),
+    optional(
+      db.select({
+        postId: boostRequestsTable.postId, plan: boostRequestsTable.plan,
+        boostEndsAt: boostRequestsTable.boostEndsAt,
+        reachMultiplier: boostRequestsTable.reachMultiplier,
+        placementPriority: boostRequestsTable.placementPriority,
+      }).from(boostRequestsTable).where(and(
+        inArray(boostRequestsTable.postId, postIds),
+        eq(boostRequestsTable.status, "approved"),
+        or(isNull(boostRequestsTable.boostStartsAt), lte(boostRequestsTable.boostStartsAt, now)),
+        sql`${boostRequestsTable.boostEndsAt} > ${now}`,
+      )).orderBy(sql`${boostRequestsTable.placementPriority} DESC, ${boostRequestsTable.reachMultiplier} DESC`),
+      [] as Array<any>,
+    ),
+    optional(
+      db.select({
+        postId: postViewsTable.postId,
+        total: sql<number>`count(*)::int`,
+        recent: sql<number>`count(*) FILTER (WHERE ${postViewsTable.createdAt} > ${since24h} AND ${postViewsTable.viewerId} IS DISTINCT FROM ${postsTable.authorId})::int`,
+      }).from(postViewsTable)
+        .innerJoin(postsTable, eq(postsTable.id, postViewsTable.postId))
+        .where(inArray(postViewsTable.postId, postIds))
+        .groupBy(postViewsTable.postId),
+      [] as Array<{ postId: number; total: number; recent: number }>,
+    ),
+    resolveTrustBadges(viewerId, authorIds).catch(() => new Map<number, TrustBadge | null>()),
+  ]);
+
+  const quotedAuthorIds = [...new Set(quotedRows.map((row: any) => row.authorId))];
+  const quotedAuthors = quotedAuthorIds.length > 0
+    ? await getUsersWithCounts(quotedAuthorIds, viewerId)
+    : [];
+  const quotedAuthorById = new Map(quotedAuthors.map((user: any) => [user.id, toPublicPostAuthor(user)]));
+  const quotedById = new Map(quotedRows.map((row: any) => [row.id, {
+    ...truncateCardContent(row),
+    author: quotedAuthorById.get(row.authorId) ?? null,
+  }]));
+
+  const pollPostIds = new Set(pollRows.map((row) => row.postId));
+  const reactionsByPost = new Map<number, Array<{ reactionType: string; count: number }>>();
+  for (const row of reactionRows) {
+    const list = reactionsByPost.get(row.postId) ?? [];
+    list.push({ reactionType: row.reactionType, count: Number(row.count) });
+    reactionsByPost.set(row.postId, list);
+  }
+  const countMap = (rows: Array<{ postId: number; count: number }>) =>
+    new Map(rows.map((row) => [row.postId, Number(row.count)]));
+  const commentsByPost = countMap(commentCounts);
+  const sharesByPost = countMap(shareCounts);
+  const repostsByPost = countMap(repostCounts);
+  const viewerLikeByPost = new Map(viewerLikes.map((row) => [row.postId, row.reactionType]));
+  const viewerReposted = new Set(viewerReposts.map((row) => row.postId));
+  const viewerSaved = new Set(viewerSaves.map((row) => row.postId));
+  const authorById = new Map(authors.map((user: any) => [user.id, user]));
+  const trustByPost = new Map(trustRows.map((row) => [row.postId, row]));
+  const boostByPost = new Map<number, BoostInfo>();
+  for (const row of boostRows) {
+    if (!boostByPost.has(row.postId)) {
+      boostByPost.set(row.postId, {
+        isBoosted: true,
+        boostPlan: row.plan ?? null,
+        boostEndsAt: row.boostEndsAt ?? null,
+        boostReachMultiplier: Number(row.reachMultiplier ?? 1),
+        boostPlacementPriority: Number(row.placementPriority ?? 0),
+      });
+    }
+  }
+  const viewsByPost = new Map(viewRows.map((row) => [row.postId, {
+    total: Number(row.total), recent: Number(row.recent),
+  }]));
+
+  return posts.map((rawPost) => {
+    const post = truncateCardContent(rawPost);
+    const authorWithCounts = authorById.get(post.authorId) ?? null;
+    const author = toPublicPostAuthor(authorWithCounts);
+    const authorTrustBadge = badges.get(post.authorId) ?? null;
+    const authorIsAi = (authorWithCounts as any)?.isAi === true;
+    const reactionCounts = summarizeReactionCounts(reactionsByPost.get(post.id) ?? []);
+    const likesCount = Object.values(reactionCounts).reduce((sum, n) => sum + n, 0);
+    const viewerReactionRaw = viewerLikeByPost.get(post.id);
+    const trustRow = trustByPost.get(post.id);
+    const cis = Number(trustRow?.cis ?? 0);
+    const boostInfo = boostByPost.get(post.id) ?? NO_BOOST;
+    const views = viewsByPost.get(post.id) ?? { total: 0, recent: 0 };
+
+    let ctaButtons: Array<{ label: string; url: string; style: string }> | null = null;
+    try {
+      const raw = (post as { ctaButtons?: unknown }).ctaButtons;
+      if (Array.isArray(raw)) ctaButtons = raw as unknown as typeof ctaButtons;
+      else if (typeof raw === "string" && raw.length > 0) ctaButtons = JSON.parse(raw);
+    } catch { /* non-fatal */ }
+
+    return {
+      ...post,
+      tags: JSON.parse(post.tags || "[]"),
+      author,
+      quotedPost: post.quotedPostId ? quotedById.get(post.quotedPostId) ?? null : null,
+      isAi: authorIsAi,
+      authorIsAi,
+      authorIsOfficial: (authorWithCounts as any)?.isOfficialAccount ?? false,
+      authorIsSuperUser: (authorWithCounts as any)?.role === "super_admin",
+      authorCreatorLevel: authorTrustBadge?.creatorLevel ?? null,
+      authorTrustScore: authorTrustBadge?.uti ?? null,
+      authorTrustTier: authorTrustBadge?.tier ?? null,
+      authorTrustBadge,
+      authorHireEnabled: (authorWithCounts as any)?.hireMeEnabled ?? false,
+      likesCount,
+      reactionCounts,
+      viewerReaction: viewerReactionRaw
+        ? (isReactionType(viewerReactionRaw) ? viewerReactionRaw : "like")
+        : null,
+      commentsCount: commentsByPost.get(post.id) ?? 0,
+      sharesCount: sharesByPost.get(post.id) ?? 0,
+      repostsCount: repostsByPost.get(post.id) ?? 0,
+      viewsCount: views.total,
+      hasPoll: pollPostIds.has(post.id),
+      isLiked: viewerLikeByPost.has(post.id),
+      isReposted: viewerReposted.has(post.id),
+      isSaved: viewerSaved.has(post.id),
+      isFollowing: (authorWithCounts as any)?.isFollowing === true,
+      isSponsored: post.isSponsored === true,
+      sponsorName: post.sponsorName ?? null,
+      sponsorLogoUrl: post.sponsorLogoUrl ?? null,
+      sponsorUrl: post.sponsorUrl ?? null,
+      isEdited:
+        post.updatedAt instanceof Date && post.createdAt instanceof Date
+          ? post.updatedAt.getTime() - post.createdAt.getTime() > 60_000
+          : false,
+      editedCount: post.editedCount,
+      trustScore: trustRow
+        ? { cis, retention: Number(trustRow.retention ?? 0), tier: cis >= 0.7 ? "high" as const : cis >= 0.4 ? "medium" as const : "low" as const }
+        : null,
+      ...boostInfo,
+      isTrending: views.recent >= 50,
+      isOfficialPost: (post as { isOfficialPost?: boolean | null }).isOfficialPost ?? false,
+      postCategory: (post as { postCategory?: string | null }).postCategory ?? null,
+      officialPostPriority: (post as { officialPostPriority?: number | null }).officialPostPriority ?? 0,
+      ctaButtons,
+      challengeHashtag: (post as { challengeHashtag?: string | null }).challengeHashtag ?? null,
+      challengeEndsAt: (post as { challengeEndsAt?: Date | null }).challengeEndsAt ?? null,
+      challengeRewardText: (post as { challengeRewardText?: string | null }).challengeRewardText ?? null,
+      featuredCreatorId: (post as { featuredCreatorId?: number | null }).featuredCreatorId ?? null,
+    };
+  });
 }
 
 export async function enrichPost(
@@ -165,224 +423,24 @@ export async function enrichPost(
   viewerId: number | null,
   preResolvedBadge?: TrustBadge | null,
 ) {
-  // Independent lookups run concurrently instead of ~15 sequential
-  // round-trips per post (feed pages enrich 20 posts at a time).
-  const countFor = (table: any) =>
-    db.select({ count: sql<number>`count(*)::int` }).from(table).where(eq(table.postId, post.id));
-
-  const [
-    [poll],
-    reactionRows,
-    [commentsResult],
-    [sharesResult],
-    [repostsResult],
-    viewerState,
-    authorWithCounts,
-    quotedPost,
-    trustScore,
-    boostInfo,
-    isTrending,
-    authorTrustBadge,
-  ] = await Promise.all([
-    db.select({ id: pollsTable.id }).from(pollsTable).where(eq(pollsTable.postId, post.id)).limit(1),
-    db
-      .select({ reactionType: likesTable.reactionType, count: sql<number>`count(*)::int` })
-      .from(likesTable)
-      .where(eq(likesTable.postId, post.id))
-      .groupBy(likesTable.reactionType),
-    countFor(commentsTable),
-    countFor(postSharesTable),
-    countFor(repostsTable),
-    (async () => {
-      if (!viewerId) return { isLiked: false, viewerReaction: null as string | null, isReposted: false, isSaved: false };
-      const [[like], [repost], [saved]] = await Promise.all([
-        db.select().from(likesTable).where(and(eq(likesTable.postId, post.id), eq(likesTable.userId, viewerId))),
-        db.select().from(repostsTable).where(and(eq(repostsTable.postId, post.id), eq(repostsTable.userId, viewerId))),
-        db.select().from(savedPostsTable).where(and(eq(savedPostsTable.postId, post.id), eq(savedPostsTable.userId, viewerId))),
-      ]);
-      return {
-        isLiked: !!like,
-        viewerReaction: like ? (isReactionType(like.reactionType) ? like.reactionType : "like") : null,
-        isReposted: !!repost,
-        isSaved: !!saved,
-      };
-    })(),
-    getUserWithCounts(post.authorId, viewerId).then(toPublicPostAuthor),
-    (async (): Promise<Record<string, unknown> | null> => {
-      if (!post.quotedPostId) return null;
-      const [quoted] = await db
-        .select({
-          id: postsTable.id,
-          authorId: postsTable.authorId,
-          content: postsTable.content,
-          excerpt: postsTable.excerpt,
-          title: postsTable.title,
-          imageUrl: postsTable.imageUrl,
-        })
-        .from(postsTable)
-        // Never embed a quoted post the viewer cannot see (it may have
-        // been made private, unpublished, archived, or expired since).
-        .where(and(
-          eq(postsTable.id, post.quotedPostId),
-          eq(postsTable.isPublished, true),
-          accessiblePostCondition(viewerId),
-        ))
-        .limit(1);
-      if (!quoted) return null;
-      return {
-        ...quoted,
-        author: toPublicPostAuthor(await getUserWithCounts(quoted.authorId, viewerId)),
-      };
-    })(),
-    (async () => {
-      // Trust score (best-effort)
-      type TrustTier = "high" | "medium" | "low";
-      try {
-        const { postTrustScoresTable } = await import("@workspace/db/schema");
-        const [tRow] = await db
-          .select({ cis: postTrustScoresTable.cisScore, retention: postTrustScoresTable.retentionScore })
-          .from(postTrustScoresTable)
-          .where(eq(postTrustScoresTable.postId, post.id));
-        if (!tRow) return null;
-        const cis = Number(tRow.cis ?? 0);
-        const tier: TrustTier = cis >= 0.7 ? "high" : cis >= 0.4 ? "medium" : "low";
-        return { cis, retention: Number(tRow.retention ?? 0), tier };
-      } catch {
-        return null; /* non-fatal */
-      }
-    })(),
-    (async () => {
-      // Boost status (best-effort)
-      const fallback = { isBoosted: false, boostPlan: null as string | null, boostEndsAt: null as Date | null, boostReachMultiplier: 1, boostPlacementPriority: 0 };
-      try {
-        const { boostRequestsTable } = await import("@workspace/db/schema");
-        const now = new Date();
-        const [boost] = await db
-          .select({
-            id: boostRequestsTable.id,
-            plan: boostRequestsTable.plan,
-            boostEndsAt: boostRequestsTable.boostEndsAt,
-            reachMultiplier: boostRequestsTable.reachMultiplier,
-            placementPriority: boostRequestsTable.placementPriority,
-          })
-          .from(boostRequestsTable)
-          .where(
-            and(
-              eq(boostRequestsTable.postId, post.id),
-              eq(boostRequestsTable.status, "approved"),
-              or(isNull(boostRequestsTable.boostStartsAt), lte(boostRequestsTable.boostStartsAt, now)),
-              sql`${boostRequestsTable.boostEndsAt} > ${now}`,
-            ),
-          )
-          .orderBy(sql`${boostRequestsTable.placementPriority} DESC, ${boostRequestsTable.reachMultiplier} DESC`)
-          .limit(1);
-        return {
-          isBoosted: !!boost,
-          boostPlan: boost?.plan ?? null,
-          boostEndsAt: boost?.boostEndsAt ?? null,
-          boostReachMultiplier: Number(boost?.reachMultiplier ?? 1),
-          boostPlacementPriority: Number(boost?.placementPriority ?? 0),
-        };
-      } catch {
-        return fallback; /* non-fatal */
-      }
-    })(),
-    (async () => {
-      // Trending status: 50+ views in last 24h (best-effort)
-      try {
-        const { postViewsTable } = await import("@workspace/db/schema");
-        const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-        const [trendRow] = await db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(postViewsTable)
-          .where(
-            and(
-              eq(postViewsTable.postId, post.id),
-              sql`${postViewsTable.createdAt} > ${since}`,
-              sql`${postViewsTable.viewerId} IS DISTINCT FROM ${post.authorId}`,
-            ),
-          );
-        return (trendRow?.count ?? 0) >= 50;
-      } catch {
-        return false; /* non-fatal */
-      }
-    })(),
-    // Author trust badge, resolved through the owner's visibility/display
-    // settings: null when this viewer may not see the score or level.
-    preResolvedBadge !== undefined
-      ? Promise.resolve(preResolvedBadge)
-      : resolveTrustBadge(viewerId, post.authorId).catch(() => null),
-  ]);
-
-  const reactionCounts = summarizeReactionCounts(reactionRows);
-  const likesCount = Object.values(reactionCounts).reduce((sum, n) => sum + n, 0);
-  const { isLiked, viewerReaction, isReposted, isSaved } = viewerState;
-  const { isBoosted, boostPlan, boostEndsAt, boostReachMultiplier, boostPlacementPriority } = boostInfo;
-
-  // Parse CTA buttons (stored as JSONB)
-  let ctaButtons: Array<{ label: string; url: string; style: string }> | null = null;
-  try {
-    const raw = (post as { ctaButtons?: unknown }).ctaButtons;
-    if (Array.isArray(raw)) ctaButtons = raw as unknown as typeof ctaButtons;
-    else if (typeof raw === "string" && raw.length > 0) ctaButtons = JSON.parse(raw);
-  } catch { /* non-fatal */ }
-
-  return {
-    ...post,
-    tags: JSON.parse(post.tags || "[]"),
-    author: authorWithCounts,
-    quotedPost,
-    authorIsOfficial: (authorWithCounts as any)?.isOfficialAccount ?? false,
-    authorIsSuperUser: (authorWithCounts as any)?.role === "super_admin",
-    authorCreatorLevel: authorTrustBadge?.creatorLevel ?? null,
-    authorTrustScore: authorTrustBadge?.uti ?? null,
-    authorTrustTier: authorTrustBadge?.tier ?? null,
-    authorTrustBadge,
-    authorHireEnabled: (authorWithCounts as any)?.hireMeEnabled ?? false,
-    likesCount,
-    reactionCounts,
-    viewerReaction,
-    commentsCount: commentsResult?.count ?? 0,
-    sharesCount: sharesResult?.count ?? 0,
-    repostsCount: repostsResult?.count ?? 0,
-    hasPoll: !!poll,
-    isLiked,
-    isReposted,
-    isSaved,
-    isEdited:
-      post.updatedAt instanceof Date && post.createdAt instanceof Date
-        ? post.updatedAt.getTime() - post.createdAt.getTime() > 60_000
-        : false,
-    editedCount: post.editedCount,
-    trustScore,
-    isBoosted,
-    boostPlan,
-    boostEndsAt,
-    boostReachMultiplier,
-    boostPlacementPriority,
-    isTrending,
-    isOfficialPost: (post as { isOfficialPost?: boolean | null }).isOfficialPost ?? false,
-    postCategory: (post as { postCategory?: string | null }).postCategory ?? null,
-    officialPostPriority: (post as { officialPostPriority?: number | null }).officialPostPriority ?? 0,
-    ctaButtons,
-    challengeHashtag: (post as { challengeHashtag?: string | null }).challengeHashtag ?? null,
-    challengeEndsAt: (post as { challengeEndsAt?: Date | null }).challengeEndsAt ?? null,
-    challengeRewardText: (post as { challengeRewardText?: string | null }).challengeRewardText ?? null,
-    featuredCreatorId: (post as { featuredCreatorId?: number | null }).featuredCreatorId ?? null,
+  const [enriched] = await enrichPosts([post], viewerId);
+  // Detail reads keep the full body; only card lists truncate.
+  const full = {
+    ...enriched,
+    content: post.content,
+    contentTruncated: false,
+    ...(preResolvedBadge !== undefined
+      ? {
+          authorTrustBadge: preResolvedBadge,
+          authorCreatorLevel: preResolvedBadge?.creatorLevel ?? null,
+          authorTrustScore: preResolvedBadge?.uti ?? null,
+          authorTrustTier: preResolvedBadge?.tier ?? null,
+        }
+      : {}),
   };
+  return full;
 }
 
-/**
- * Enrich a page of posts, resolving every author's trust badge in one
- * batch query instead of one lookup per post.
- */
-export async function enrichPosts(posts: any[], viewerId: number | null) {
-  const badges = await resolveTrustBadges(viewerId, posts.map((p) => p.authorId))
-    .catch(() => new Map<number, TrustBadge | null>());
-  return Promise.all(
-    posts.map((post) => enrichPost(post, viewerId, badges.get(post.authorId) ?? null)),
-  );
-}
 
 export async function getCreatorProfile(userId: number) {
   const [profile] = await db

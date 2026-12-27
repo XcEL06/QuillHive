@@ -53,7 +53,13 @@ vi.mock("@workspace/db/schema", () => ({
   usersTable: {
     id: "id", username: "username", displayName: "displayName", avatarUrl: "avatarUrl",
     email: "email", notificationPrefs: "notificationPrefs", isDeleted: "isDeleted",
+    isBanned: "isBanned", isAi: "isAi", createdAt: "createdAt",
   },
+  mutedUsersTable: { muterId: "muterId", mutedId: "mutedId" },
+  safetyPreferencesTable: { userId: "userId", blockedUserIds: "blockedUserIds" },
+  creatorProfilesTable: { userId: "userId" },
+  userTrustScoresTable: { userId: "userId", uti: "uti", activeWeeks: "activeWeeks" },
+  postsTable: { authorId: "authorId", isPublished: "isPublished", isDeleted: "isDeleted" },
 }));
 vi.mock("drizzle-orm", () => ({
   and: (...args: unknown[]) => ({ and: args }),
@@ -61,6 +67,8 @@ vi.mock("drizzle-orm", () => ({
   eq: (a: unknown, b: unknown) => ({ eq: [a, b] }),
   gte: (a: unknown, b: unknown) => ({ gte: [a, b] }),
   inArray: (a: unknown, b: unknown) => ({ inArray: [a, b] }),
+  count: () => "count",
+  isNull: (a: unknown) => ({ isNull: a }),
 }));
 vi.mock("../lib/socket", () => ({ emitToUser: vi.fn() }));
 vi.mock("../lib/logger", () => ({
@@ -262,5 +270,121 @@ describe("official notices", () => {
       "notification:new",
       expect.objectContaining({ type: "official_notice", message: "verified staff message" }),
     );
+  });
+});
+
+describe("verb-only messages, dedupe, aggregation, revalidation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectQueue = [];
+    state.insertedValues = [];
+    state.updatedSets = [];
+    state.blocked = [];
+    state.muted = [];
+  });
+
+  it("strips the actor name from stored messages (no 'Ada Ada liked')", async () => {
+    const { notify, stripActorPrefix } = await import("../features/notifications/notification.service");
+    expect(stripActorPrefix("Ada liked your post", { displayName: "Ada", username: "ada" }))
+      .toBe("liked your post");
+    expect(stripActorPrefix("@ada followed you", { displayName: "Ada", username: "ada" }))
+      .toBe("followed you");
+    expect(stripActorPrefix("Ada Lovelace was a pioneer", { displayName: "Ada", username: "ada" }))
+      .toBe("Ada Lovelace was a pioneer");
+    state.selectQueue = [recipient(), actor, []];
+    await notify({ userId: 9, actorId: 5, type: "comment", message: "Ada commented on your post", postId: 10 });
+    expect(state.insertedValues[0]).toMatchObject({ message: "commented on your post" });
+  });
+
+  it("deduplicates by digestGroup event key", async () => {
+    const { notify } = await import("../features/notifications/notification.service");
+    state.selectQueue = [recipient(), actor, [{ id: 55 }]];
+    await notify({
+      userId: 9, actorId: 5, type: "mention", message: "mentioned you",
+      postId: 10, digestGroup: "mention:10",
+    });
+    expect(state.insertedValues).toHaveLength(0);
+  });
+
+  it("counts distinct people in like aggregation (A then B then A = 2)", async () => {
+    const { notify } = await import("../features/notifications/notification.service");
+    const existing = {
+      id: 7, userId: 9, actorId: 4, type: "like", postId: 10,
+      groupCount: 2, groupActorIds: [4, 5], url: "/post/10",
+    };
+    state.selectQueue = [recipient(), actor, [existing]];
+    await notify({ userId: 9, actorId: 5, type: "like", message: "liked your post", postId: 10 });
+    expect(state.updatedSets[0]).toMatchObject({ groupCount: 2, groupActorIds: [4, 5] });
+  });
+
+  it("drops notifications from banned actors and to banned recipients", async () => {
+    const { notify } = await import("../features/notifications/notification.service");
+    state.selectQueue = [recipient(), [{ ...actor[0], isBanned: true }]];
+    await notify({ userId: 9, actorId: 5, type: "comment", message: "commented", postId: 10 });
+    expect(state.insertedValues).toHaveLength(0);
+
+    state.selectQueue = [[{ ...recipient()[0], isBanned: true }]];
+    await notify({ userId: 9, actorId: 5, type: "comment", message: "commented", postId: 10 });
+    expect(state.insertedValues).toHaveLength(0);
+  });
+
+  it("audience targeting matches creators/readers/new/power users", async () => {
+    const { audienceMatches } = await import("../features/notifications/notification.service");
+    const now = new Date("2026-12-27T00:00:00Z");
+    const base = {
+      createdAt: new Date("2026-01-01T00:00:00Z"),
+      hasCreatorProfile: false, publishedPostCount: 0, trustUti: 0, activeWeeks: 0,
+    };
+    expect(audienceMatches("readers", base, now)).toBe(true);
+    expect(audienceMatches("creators", base, now)).toBe(false);
+    expect(audienceMatches("creators", { ...base, publishedPostCount: 2 }, now)).toBe(true);
+    expect(audienceMatches("new_users", { ...base, createdAt: new Date("2026-12-20T00:00:00Z") }, now)).toBe(true);
+    expect(audienceMatches("new_users", base, now)).toBe(false);
+    expect(audienceMatches("power_users", { ...base, trustUti: 69 }, now)).toBe(true);
+    expect(audienceMatches("power_users", { ...base, activeWeeks: 8 }, now)).toBe(true);
+    expect(audienceMatches("all", base, now)).toBe(true);
+  });
+});
+
+describe("official notice email (single-send, email-off honoured)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectQueue = [];
+    state.insertedValues = [];
+    state.blocked = [];
+    state.muted = [];
+  });
+
+  it("emails a one-to-one notice by default and reports it", async () => {
+    const { notifyOfficialNotice } = await import("../features/notifications/notification.service");
+    const { sendEmail } = await mocks();
+    // loadRecipient (explicit-pref check) + createNotification recipient
+    state.selectQueue = [recipient(), recipient()];
+    const result = await notifyOfficialNotice({
+      userId: 9, message: "staff message", sendEmail: true,
+    });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(result.emailSent).toBe(true);
+  });
+
+  it("honours an explicit email-off for official notices", async () => {
+    const { notifyOfficialNotice } = await import("../features/notifications/notification.service");
+    const { sendEmail } = await mocks();
+    const prefs = { official_notice: { inApp: true, push: false, email: false } };
+    state.selectQueue = [recipient(prefs), recipient(prefs)];
+    const result = await notifyOfficialNotice({
+      userId: 9, message: "staff message", sendEmail: true,
+    });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(result.emailSent).toBe(false);
+    expect(state.insertedValues).toHaveLength(1); // in-app still lands
+  });
+
+  it("broadcast-style notices do not email on the default", async () => {
+    const { notifyOfficialNotice } = await import("../features/notifications/notification.service");
+    const { sendEmail } = await mocks();
+    state.selectQueue = [recipient()];
+    await notifyOfficialNotice({ userId: 9, message: "broadcast" });
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 });

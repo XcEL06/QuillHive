@@ -77,8 +77,10 @@ effects; on a fresh database they run in order.
 
 Later migrations continue the same rule: `0063` trust-score visibility,
 `0064` trust-score history, `0065` trust-score redesign, `0066` CV
-profiles, `0067` support-ticket assignment — all idempotent, all executed
-automatically from `0047` onward on the next deploy, in journal order.
+profiles, `0067` support-ticket assignment, `0068` messaging,
+`0069` notification aggregation (`group_actor_ids` + dedupe/cursor
+indexes) — all idempotent, all executed automatically from `0047`
+onward on the next deploy, in journal order.
 
 Verify coverage any time (no database needed):
 
@@ -99,7 +101,8 @@ pnpm --filter @workspace/db db:check-migrations
    `UPDATE users SET role='super_admin' WHERE email='your@email.com';`
 6. Deploy web to Cloudflare Pages; set `VITE_*` build vars
    (`apps/web/.env.example`), then trigger a fresh build after any change.
-7. Configure email DNS (SPF/DKIM/DMARC) for the sending domain.
+7. Configure email (see "Email" below) and its DNS (SPF/DKIM/DMARC)
+   for the sending domain.
 
 ## Every subsequent deploy
 
@@ -122,6 +125,29 @@ Point each provider at the API origin (`API_URL`); secrets must match env:
 - Ad/boost payment verification also runs on buyer return; webhooks are
   the backstop, so configure them — do not rely on the return page alone.
   If a route moves, update this file in the same change.
+
+## Email
+
+One send path for all mail (auth, notifications, digests, support):
+`RESEND_API_KEY` if set, otherwise SMTP (`SMTP_HOST`/`SMTP_USER`/
+`SMTP_PASS`, all three), otherwise sends report "not configured" —
+they never silently succeed. Set one provider, not both.
+
+- Resend: verify the sending domain in Resend (SPF/DKIM records)
+  first. Sender is `EMAIL_FROM`, else `MAIL_FROM`, else
+  `no-reply@$MAIL_DOMAIN` (default `quillhive.app`). Only send from a
+  domain you own and have verified; QuillHive does not own
+  quillhive.com, and an unverified sender is rejected/bounces.
+- Brevo SMTP (free alternative): `SMTP_HOST=smtp-relay.brevo.com`,
+  `SMTP_PORT=587`, `SMTP_SECURE=false` (STARTTLS),
+  `SMTP_USER=<Brevo login email>`, `SMTP_PASS=<SMTP key from
+  Brevo Settings → SMTP & API, not the account password>`, with the
+  sender verified in Brevo. This is also the route for Gmail
+  "Send as" for a support address (needs a domain you own; impossible
+  on pages.dev).
+- Free tiers cap daily sends: notification email defaults are
+  deliberately conservative, official broadcasts email only users who
+  explicitly enabled it, and AI persona addresses are never emailed.
 
 ## Uploads
 
@@ -175,9 +201,26 @@ setting). Without a DSN, Sentry is disabled and behavior is unchanged.
   (2s bound), cache status, media storage kind, version, uptime.
   Detail endpoints: `/api/health/db|cache|email|ai|cdn|payments` (admin).
 
+### Render free tier: spin-down and the 750-hour budget
+- A free Render web service spins down after ~15 minutes without
+  inbound traffic; the next request cold-starts it (often ~1 minute).
+  `/api/healthz` is shallow (no DB/Redis), so pinging it is cheap, but
+  it does not make a spun-down service instant for the first visitor.
+- Free instance hours are capped at 750/month per workspace, shared
+  across free services. One service kept awake 24/7 uses ~730
+  hours/month, so a 5-minute uptime ping that prevents spin-down
+  nearly exhausts the budget on its own and leaves nothing for a
+  second free service. Decide deliberately: accept cold starts
+  (monitor at a longer interval, or monitor only for alerts), or keep
+  exactly one free service awake and watch the hours. Do not add
+  keep-alive pings to several free services and assume it is free.
+- The API also self-pings `/api/healthz` every 10 minutes in
+  production when `API_URL` is set, which counts the same way.
+
 ### Uptime monitoring (UptimeRobot free)
 1. uptimerobot.com → sign up free (no card) → Add New Monitor.
-2. Type HTTP(s), URL `https://<api-host>/api/healthz`, interval 5 minutes.
+2. Type HTTP(s), URL `https://<api-host>/api/healthz`, interval 5 minutes
+   (see the 750-hour note above before using this as a keep-alive).
 3. Alert contact: your email. Optional second monitor on
    `https://quillhive.pages.dev` for the web app.
 

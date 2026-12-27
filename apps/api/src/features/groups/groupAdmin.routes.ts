@@ -665,12 +665,17 @@ groupAdminRouter.patch("/:id/posts/:postId/approval", requireAuth, async (req, r
     const [group] = await db.select({ name: groupsTable.name }).from(groupsTable).where(eq(groupsTable.id, groupId));
     const recipients = await db.select({ userId: groupMembersTable.userId }).from(groupMembersTable)
       .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.status, "active")));
-    const { notify } = await import("../notifications/notification.service");
-    await Promise.all(recipients.map(({ userId }) => notify({
-      userId, actorId, type: "group_announcement", title: "New group announcement",
+    const { notifyMany } = await import("../notifications/notification.service");
+    await notifyMany({
+      userIds: recipients.map(({ userId }) => userId),
+      // The announcement's author, not the approving moderator.
+      actorId: groupPost?.authorId ?? actorId,
+      type: "group_announcement", title: "New group announcement",
       message: `A new announcement was posted in ${group?.name ?? "your group"}.`,
       url: `/g/${groupId}`, postId, groupId,
-    })));
+      dedupeKey: `group_announcement:${postId}`,
+      dedupeWindowMs: 0,
+    });
   }
   await db.insert(groupActivityLogsTable).values({ groupId, actorId, action: approved ? "post_approved" : "post_rejected", details: { postId } });
   return res.json({ ok: true, status: approved ? "approved" : "rejected" });

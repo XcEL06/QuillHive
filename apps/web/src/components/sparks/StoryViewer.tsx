@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ChevronLeft, ChevronRight, Eye, Heart, MessageCircle, Send, X } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Eye, Heart, MessageCircle, Send, X } from "lucide-react";
 import { apiRequest, apiUrl, getStoredToken, mediaUrl, apiFetch } from "@/lib/api";
 import { formatPostTimestamp } from "@/lib/postTimestamp";
 import { useAuthStore } from "@/store/auth";
@@ -10,6 +10,9 @@ import { useToast } from "@/hooks/use-toast";
 import { sparkPlaybackSequence } from "./sparksOrdering";
 import { InlineTranslate } from "@/components/post/InlineTranslate";
 import { sparkBackgroundFor } from "./sparkBackgrounds";
+import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
+import { useSavePost } from "@/hooks/useSavePost";
+import { useT } from "@/lib/i18n";
 
 interface StorySpark {
   id: number;
@@ -20,19 +23,22 @@ interface StorySpark {
   viewCount?: number;
   likesCount?: number;
   isLiked?: boolean;
+  isSaved?: boolean;
 }
 
 interface SparkComment {
   id: number;
   content: string;
   createdAt: string;
-  author?: { id: number; username: string; displayName: string; avatarUrl?: string | null };
+  author?: { id: number; username: string; displayName: string; avatarUrl?: string | null; isAi?: boolean };
 }
 
 interface StoryGroup {
   authorId: number;
   authorDisplayName: string;
   authorAvatarUrl?: string | null;
+  authorIsAi?: boolean;
+  isAi?: boolean;
   sparks: StorySpark[];
 }
 
@@ -76,8 +82,10 @@ export function StoryViewer({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const { user } = useAuthStore();
   const { toast } = useToast();
+  const t = useT();
   const current = group.sparks[index];
   const currentTimestamp = current?.createdAt ? formatPostTimestamp(current.createdAt) : null;
+  const { isSaved: sparkIsSaved, saving: savingSpark, toggleSave: toggleSaveSpark } = useSavePost(current?.id, current?.isSaved);
   const isOwner = user?.id === group.authorId;
 
   useEffect(() => {
@@ -356,7 +364,10 @@ export function StoryViewer({
           <AvatarFallback>{group.authorDisplayName.slice(0, 2).toUpperCase()}</AvatarFallback>
         </Avatar>
         <div>
-          <span className="block text-sm font-medium">{group.authorDisplayName}</span>
+          <span className="flex items-center gap-1.5 text-sm font-medium">
+            {group.authorDisplayName}
+            <AiBadge isAi={resolveIsAi(group)} />
+          </span>
           {currentTimestamp && (
             <time className="block text-xs text-white/70" style={palette ? { color: palette.textColor, opacity: 0.75 } : undefined} dateTime={currentTimestamp.dateTime} title={currentTimestamp.title}>
               {currentTimestamp.label}
@@ -436,6 +447,22 @@ export function StoryViewer({
         <Button
           type="button"
           variant="secondary"
+          disabled={savingSpark}
+          aria-pressed={sparkIsSaved}
+          aria-label={sparkIsSaved ? t("post.removeBookmark", "Remove bookmark") : t("post.bookmark", "Bookmark this post")}
+          onClick={() => {
+            if (!user) { toast({ title: t("post.signInToSave", "Sign in to save posts"), variant: "destructive" }); return; }
+            void toggleSaveSpark();
+          }}
+          className="gap-2 rounded-full bg-white/15 text-white hover:bg-white/25"
+          data-testid={`spark-bookmark-${current.id}`}
+        >
+          <Bookmark className={`h-4 w-4 ${sparkIsSaved ? "fill-current" : ""}`} />
+          {sparkIsSaved ? t("post.saved", "Saved") : t("post.save", "Save")}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
           onClick={toggleThread}
           aria-expanded={threadOpen}
           className="gap-2 rounded-full bg-white/15 text-white hover:bg-white/25"
@@ -481,7 +508,7 @@ export function StoryViewer({
                   <AvatarFallback>{(comment.author?.displayName || "?").slice(0, 2).toUpperCase()}</AvatarFallback>
                 </Avatar>}
                 <div className="min-w-0 flex-1 rounded-xl bg-muted/60 px-3 py-2">
-                  {comment.author?.username ? <Link href={`/u/${encodeURIComponent(comment.author.username)}`} className="text-xs font-semibold hover:text-primary hover:underline">{comment.author.displayName || comment.author.username}</Link> : <p className="text-xs font-semibold">{comment.author?.displayName || "Member"}</p>}
+                  <span className="flex items-center gap-1.5">{comment.author?.username ? <Link href={`/u/${encodeURIComponent(comment.author.username)}`} className="text-xs font-semibold hover:text-primary hover:underline">{comment.author.displayName || comment.author.username}</Link> : <p className="text-xs font-semibold">{comment.author?.displayName || "Member"}</p>}<AiBadge isAi={resolveIsAi(comment.author)} /></span>
                   <p className="whitespace-pre-wrap break-words text-sm">{comment.content}</p>
                   <InlineTranslate entityType="comment" entityId={comment.id} text={comment.content} className="mt-1" />
                 </div>

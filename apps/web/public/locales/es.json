@@ -862,6 +862,7 @@
     "somethingWrong": "Algo salió mal"
   },
   "trust": {
+    "aiAccount": "Cuenta de IA",
     "trusted": "Confiable",
     "normal": "Normal",
     "limited": "Limitado",

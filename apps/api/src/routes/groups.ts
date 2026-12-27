@@ -447,9 +447,9 @@ router.post("/:id/posts", async (req, res) => {
     const recipients = await db.select({ userId: groupMembersTable.userId })
       .from(groupMembersTable)
       .where(and(eq(groupMembersTable.groupId, groupId), inArray(groupMembersTable.status, ["active", "muted"])));
-    const { notify } = await import("../features/notifications/notification.service");
-    await Promise.all(recipients.map(({ userId }) => notify({
-      userId,
+    const { notifyMany } = await import("../features/notifications/notification.service");
+    await notifyMany({
+      userIds: recipients.map(({ userId }) => userId),
       actorId: viewerId,
       type: "group_announcement",
       title: "New group announcement",
@@ -457,7 +457,9 @@ router.post("/:id/posts", async (req, res) => {
       url: `/g/${groupId}`,
       postId: post.id,
       groupId,
-    })));
+      dedupeKey: `group_announcement:${post.id}`,
+      dedupeWindowMs: 0,
+    });
   }
   return res.status(201).json({ ...(await enrichPost(post, viewerId)), groupDetails: details });
 });

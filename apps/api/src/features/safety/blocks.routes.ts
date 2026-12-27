@@ -4,6 +4,7 @@ import { usersTable } from "@workspace/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { getViewerId } from "../../lib/auth-types";
 import { blockUser, unblockUser, getBlockedByUser, getMutedByUser, muteUser, unmuteUser } from "./blocks.service";
+import { severFollowsBetween } from "../profiles/peopleDiscovery";
 
 export const blocksRouter: Router = Router();
 
@@ -55,6 +56,7 @@ blocksRouter.post("/:userId", async (req, res) => {
   const [target] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.id, targetId));
   if (!target) return res.status(404).json({ error: "User not found" });
   await blockUser(viewerId, targetId);
+  await severFollowsBetween(viewerId, targetId);
   return res.json({ ok: true, blocked: true });
 });
 

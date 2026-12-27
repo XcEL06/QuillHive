@@ -862,6 +862,7 @@
     "somethingWrong": "문제가 발생했습니다"
   },
   "trust": {
+    "aiAccount": "AI 계정",
     "trusted": "신뢰됨",
     "normal": "일반",
     "limited": "제한됨",

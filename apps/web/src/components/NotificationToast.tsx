@@ -97,11 +97,17 @@ export function NotificationToast() {
       const title = isOfficialNotice
         ? <span className="flex items-center gap-1.5 text-amber-800 dark:text-amber-100"><BadgeCheck className="h-4 w-4" /> {data.title || "Official QuillHive notice"}</span>
         : heading;
+      // Stored messages are verb-only and the heading carries the actor
+      // name; strip a legacy "Jane liked…" prefix so it never renders
+      // as "Jane / Jane liked…".
+      const verbMessage = actorName && data.message.startsWith(`${actorName} `)
+        ? data.message.slice(actorName.length + 1)
+        : data.message;
       const description = isOfficialNotice
         ? <div className="space-y-2"><p>{data.message}</p><p className="border-t border-amber-500/20 pt-2 text-xs text-amber-900/80 dark:text-amber-100/80">{OFFICIAL_NOTICE_WARNING}</p></div>
-        : data.message === heading
-          ? actorName || data.message
-          : data.message;
+        : verbMessage === heading
+          ? actorName || verbMessage
+          : verbMessage;
 
       toast({
         title,

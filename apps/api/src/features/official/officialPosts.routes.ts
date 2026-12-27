@@ -170,9 +170,11 @@ export async function seedQuillHiveAccount(): Promise<void> {
 }
 
 /**
- * Send targeted notifications for an official post.
- * Rate-limited: max 3 official notifications per user per 24h.
- * Supports opt-out via user preference (future-proof).
+ * Send targeted notifications for an official post through the shared
+ * bulk helper, which applies preferences, block/mute, AI/banned/deleted
+ * exclusion, audience targeting (previously accepted but ignored),
+ * dedupe, and the max-3-official-notifications-per-user-per-24h cap.
+ * Recipients are paged by id cursor instead of a silent 5000-user cap.
  */
 async function sendOfficialNotifications(
   postId: number,
@@ -182,97 +184,57 @@ async function sendOfficialNotifications(
   targetAudience: string,
 ): Promise<void> {
   try {
-    const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const officialAccountId = await ensureQuillHiveAccount();
+    const { notifyMany } = await import("../notifications/notification.service");
+    const audience = (["all", "creators", "readers", "new_users", "power_users"].includes(targetAudience)
+      ? targetAudience
+      : "all") as "all" | "creators" | "readers" | "new_users" | "power_users";
 
-    // Get recent notification counts per user to rate-limit
-    const recentOfficial = await db
-      .select({ userId: notificationsTable.userId })
-      .from(notificationsTable)
-      .where(
-        and(
-          inArray(notificationsTable.type, [
-            "official_announcement", "challenge_started",
-            "creator_spotlight", "feature_release",
-          ]),
-          sql`${notificationsTable.createdAt} > ${since24h}`,
-        ),
-      )
-      .limit(10000);
-
-    const recentCounts = new Map<number, number>();
-    for (const r of recentOfficial) {
-      const uid = r.userId as number;
-      recentCounts.set(uid, (recentCounts.get(uid) ?? 0) + 1);
-    }
-
-    // Get eligible users (not deleted, not banned, audience filter)
-    const baseQuery = db
-      .select({ id: usersTable.id })
-      .from(usersTable)
-      .where(
-        and(
-          eq(usersTable.isDeleted, false),
-          eq(usersTable.isBanned, false),
-        ),
-      )
-      .limit(5000);
-
-    const users = await baseQuery;
-
-    const eligibleUsers = users
-      .map((u) => u.id as number)
-      .filter((uid) => (recentCounts.get(uid) ?? 0) < 3);
-
-    if (eligibleUsers.length === 0) return;
-
-    // Deduplication: don't send same post notification twice
+    // Legacy rows for this post carry no dedupe key; exclude their
+    // recipients explicitly so a re-send cannot duplicate them.
     const alreadyNotified = await db
       .select({ userId: notificationsTable.userId })
       .from(notificationsTable)
-      .where(
-        and(
-          eq(notificationsTable.type, notifType as "official_announcement"),
-          eq(notificationsTable.postId, postId),
-        ),
-      )
-      .limit(10000);
-
+      .where(and(
+        eq(notificationsTable.type, notifType as "official_announcement"),
+        eq(notificationsTable.postId, postId),
+      ));
     const notifiedSet = new Set(alreadyNotified.map((n) => n.userId as number));
-    const toNotify = eligibleUsers.filter((uid) => !notifiedSet.has(uid));
 
-    if (toNotify.length === 0) return;
-
-    // Actor is the official account, not each recipient (recipients were
-    // previously shown as notifying themselves), and the socket event is
-    // "notification:new" like every other notification (the old
-    // "notification" event had no client listener, so no toast/badge).
-    const officialAccountId = await ensureQuillHiveAccount();
-    const { getNotificationPrefsForUsers, deliverCreatedNotification } =
-      await import("../notifications/notification.service");
-    const prefsByUser = await getNotificationPrefsForUsers(toNotify, notifType);
-    const inAppRecipients = toNotify.filter((uid) => prefsByUser.get(uid)?.inApp);
-
-    // Batch insert notifications in chunks of 500
-    const CHUNK = 500;
-    for (let i = 0; i < inAppRecipients.length; i += CHUNK) {
-      const chunk = inAppRecipients.slice(i, i + CHUNK);
-      const created = await db.insert(notificationsTable).values(
-        chunk.map((uid) => ({
-          userId: uid,
+    const { gt, asc } = await import("drizzle-orm");
+    let lastUserId = 0;
+    for (;;) {
+      const users = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(gt(usersTable.id, lastUserId))
+        .orderBy(asc(usersTable.id))
+        .limit(500);
+      if (users.length === 0) break;
+      lastUserId = users[users.length - 1].id as number;
+      const userIds = users
+        .map((u) => u.id as number)
+        .filter((uid) => !notifiedSet.has(uid));
+      if (userIds.length > 0) {
+        await notifyMany({
+          userIds,
           actorId: officialAccountId,
-          type: notifType,
+          type: notifType as "official_announcement",
           title,
           message: body || title,
-          postId: postId ?? null,
-          url: postId ? `/post/${postId}` : "/notifications",
-          category: "admin",
-          isRead: false,
-        })),
-      ).returning();
-
-      for (const notification of created) {
-        await deliverCreatedNotification(notification);
+          postId,
+          url: `/post/${postId}`,
+          audience,
+          dedupeKey: `official:${postId}:${notifType}`,
+          dedupeWindowMs: 0,
+          rateLimit: {
+            types: ["official_announcement", "challenge_started", "creator_spotlight", "feature_release"],
+            max: 3,
+            windowMs: 24 * 60 * 60_000,
+          },
+        });
       }
+      if (users.length < 500) break;
     }
   } catch (err) {
     const { logger } = await import("../../lib/logger");

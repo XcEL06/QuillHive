@@ -26,6 +26,8 @@ export interface EditableJob {
   applyUrl?: string | null;
   applyEmail?: string | null;
   category?: string | null;
+  feeDetails?: string | null;
+  expiresAt?: string | null;
 }
 
 const JOB_TYPES = [
@@ -66,6 +68,9 @@ export function PostJobDialog({
   const [companyName, setCompanyName] = useState('');
   const [applyEmail, setApplyEmail] = useState('');
   const [applyUrl, setApplyUrl] = useState('');
+  const [category, setCategory] = useState('');
+  const [feeDetails, setFeeDetails] = useState('');
+  const [expiresAt, setExpiresAt] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -83,6 +88,10 @@ export function PostJobDialog({
     setCompanyName(job?.companyName ?? '');
     setApplyEmail(job?.applyEmail ?? '');
     setApplyUrl(job?.applyUrl ?? '');
+    setCategory(job?.category ?? '');
+    setFeeDetails(job?.feeDetails ?? '');
+    setExpiresAt(job?.expiresAt ? new Date(job.expiresAt).toISOString().slice(0, 10)
+      : new Date(Date.now() + 30 * 24 * 60 * 60_000).toISOString().slice(0, 10));
   }, [open, job]);
 
   const numOrNull = (v: string) => {
@@ -96,6 +105,23 @@ export function PostJobDialog({
     const max = numOrNull(budgetMax);
     if (min != null && max != null && max < min) {
       toast({ title: 'Maximum budget must be at least the minimum.', variant: 'destructive' });
+      return;
+    }
+    if (isPaid && (budgetMin.trim() || budgetMax.trim()) && !/^[A-Za-z]{3}$/.test(budgetCurrency.trim())) {
+      toast({ title: 'Currency must be a 3-letter code, e.g. USD or NGN.', variant: 'destructive' });
+      return;
+    }
+    if (applyUrl.trim() && !/^https?:\/\//i.test(applyUrl.trim())) {
+      toast({ title: 'Apply URL must start with http:// or https://', variant: 'destructive' });
+      return;
+    }
+    const expiryDate = expiresAt ? new Date(`${expiresAt}T23:59:59`) : null;
+    if (!expiryDate || Number.isNaN(expiryDate.getTime()) || expiryDate <= new Date()) {
+      toast({ title: 'Choose a future end date for this opportunity.', variant: 'destructive' });
+      return;
+    }
+    if (expiryDate.getTime() > Date.now() + 366 * 24 * 60 * 60_000) {
+      toast({ title: 'The end date must be within one year.', variant: 'destructive' });
       return;
     }
     setSaving(true);
@@ -115,6 +141,9 @@ export function PostJobDialog({
         companyName: companyName.trim() || null,
         applyEmail: applyEmail.trim() || null,
         applyUrl: applyUrl.trim() || null,
+        category: category.trim() || null,
+        feeDetails: feeDetails.trim() || null,
+        expiresAt: expiryDate.toISOString(),
       };
       const res = await apiFetch(job ? `/api/jobs/${job.id}` : '/api/jobs', {
         method: job ? 'PATCH' : 'POST',
@@ -123,7 +152,16 @@ export function PostJobDialog({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || 'Could not save this opportunity.');
-      toast({ title: job ? 'Opportunity updated' : 'Opportunity posted to Workspace' });
+      // Honest outcome: a scam-flagged listing is held for review and
+      // is NOT live, so never toast "posted" for it.
+      if (data?.moderationStatus === 'under_review' || data?.isApproved === false) {
+        toast({
+          title: 'Submitted for review',
+          description: 'Your listing mentions upfront-fee language, so it is being reviewed and is not visible to others yet. Edit it to remove that language if it was a mistake.',
+        });
+      } else {
+        toast({ title: job ? 'Opportunity updated' : 'Opportunity posted to Workspace' });
+      }
       onOpenChange(false);
       onSaved();
     } catch (err: any) {
@@ -167,6 +205,16 @@ export function PostJobDialog({
             <Label htmlFor="job-skills">Skills (comma-separated)</Label>
             <Input id="job-skills" value={skills} onChange={e => setSkills(e.target.value)} placeholder="illustration, storytelling" />
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="job-category">Category (optional)</Label>
+              <Input id="job-category" value={category} onChange={e => setCategory(e.target.value)} maxLength={80} placeholder="e.g. Writing, Design, Tech" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="job-expires">Applications close</Label>
+              <Input id="job-expires" type="date" value={expiresAt} onChange={e => setExpiresAt(e.target.value)} required />
+            </div>
+          </div>
           <div className="flex flex-wrap gap-4 text-sm">
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={remote} onChange={e => setRemote(e.target.checked)} /> Remote
@@ -204,6 +252,11 @@ export function PostJobDialog({
               </div>
             </div>
           )}
+          <div className="space-y-1.5">
+            <Label htmlFor="job-fee-details">Fee &amp; payment terms (optional)</Label>
+            <Textarea id="job-fee-details" value={feeDetails} onChange={e => setFeeDetails(e.target.value)} rows={2} maxLength={2000}
+              placeholder="How and when you pay, e.g. half on start, half on delivery. Shown to you and to accepted applicants — never ask applicants to pay to apply." />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="job-apply-email">Apply email (optional)</Label>

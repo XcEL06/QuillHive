@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Briefcase, Users2, Handshake, Store, X } from "lucide-react";
+import { Briefcase, Users2, Handshake, Store, Inbox, X } from "lucide-react";
 import { JobsPanel } from "./JobsPanel";
 import { TalentPanel } from "./TalentPanel";
 import { CollaboratePanel } from "./CollaboratePanel";
 import { ServicesPanel } from "./ServicesPanel";
+import { ApplicationsPanel } from "./ApplicationsPanel";
 import { BackButton } from "@/components/ui/BackButton";
 import { useT } from "@/lib/i18n";
 import { useFeature } from "@/lib/features";
@@ -32,7 +33,7 @@ export default function Workspace() {
 
   useEffect(() => {
     const requestedTab = new URLSearchParams(search).get("tab") ?? "work";
-    const validTab = ["work", "talent", "collaborate", ...(creatorIncomeEnabled ? ["services"] : [])].includes(requestedTab);
+    const validTab = ["work", "applications", "talent", "collaborate", ...(creatorIncomeEnabled ? ["services"] : [])].includes(requestedTab);
     setTab(validTab ? requestedTab : "work");
   }, [search, creatorIncomeEnabled]);
 
@@ -82,11 +83,16 @@ export default function Workspace() {
         )}
 
         <Tabs value={tab} onValueChange={handleTabChange}>
-          <TabsList className={`w-full grid ${creatorIncomeEnabled ? "grid-cols-4" : "grid-cols-3"} mb-6`}>
+          <TabsList className={`w-full grid ${creatorIncomeEnabled ? "grid-cols-5" : "grid-cols-4"} mb-6`}>
             <TabsTrigger value="work" className="gap-1.5">
               <Briefcase className="w-4 h-4" />
               <span className="hidden sm:inline">{t("workspace.tabOpportunities", "Opportunities")}</span>
               <span className="sm:hidden">{t("workspace.tabWorkShort", "Work")}</span>
+            </TabsTrigger>
+            <TabsTrigger value="applications" className="gap-1.5">
+              <Inbox className="w-4 h-4" />
+              <span className="hidden sm:inline">Applications</span>
+              <span className="sm:hidden">Applied</span>
             </TabsTrigger>
             <TabsTrigger value="talent" className="gap-1.5">
                 <Users2 className="w-4 h-4" />
@@ -110,6 +116,8 @@ export default function Workspace() {
           <TabsContent value="work">
             <JobsPanel />
           </TabsContent>
+
+          <TabsContent value="applications"><ApplicationsPanel /></TabsContent>
 
           <TabsContent value="talent"><TalentPanel /></TabsContent>
 

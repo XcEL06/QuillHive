@@ -1,7 +1,9 @@
 import { db } from "@workspace/db";
 import { postsTable, usersTable, topicsTable, followsTable, userTrustScoresTable } from "@workspace/db/schema";
-import { and, desc, eq, gt, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import { getMutualBlockSet } from "../safety/blocks.service";
+import { and, desc, eq, ilike, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm";
+import { getMutualBlockSet, getMutedByUser } from "../safety/blocks.service";
+import { accessiblePostCondition } from "../posts/postVisibility";
+import { peopleDiscoveryCondition, shapeDiscoveredPerson } from "../profiles/peopleDiscovery";
 import { calculateRankingScore } from "../posts/ranking.service";
 import { fetchActiveBoostMap } from "../boost/activeBoosts";
 import { attachTrustBadges, resolveTrustBadges } from "../trust/trustVisibility";
@@ -28,42 +30,70 @@ export async function search(opts: SearchOptions) {
   if (q.length < 2) return { posts: [], users: [], topics: [] };
   const limit = Math.min(50, Math.max(1, opts.limit ?? 20));
   const wantAll = !opts.type || opts.type === "all";
-  const blocked = opts.viewerId ? await getMutualBlockSet(opts.viewerId) : new Set<number>();
+  const viewerId = opts.viewerId ?? null;
+  const [blocked, muted] = viewerId
+    ? await Promise.all([getMutualBlockSet(viewerId), getMutedByUser(viewerId)])
+    : [new Set<number>(), [] as number[]];
+  const hiddenAuthorIds = [...new Set([...blocked, ...muted])];
 
   const tsQuery = sql<string>`plainto_tsquery('english', ${q})`;
 
+  const rankSql = sql<number>`ts_rank(
+    setweight(to_tsvector('english', coalesce(${postsTable.title},'')), 'A') ||
+    setweight(to_tsvector('english', coalesce(${postsTable.excerpt},'')), 'B') ||
+    setweight(to_tsvector('english', coalesce(${postsTable.content},'')), 'C'),
+    ${tsQuery}
+  )`;
   const postsP = wantAll || opts.type === "post"
-    ? db.execute(sql`
-        SELECT id, title, excerpt, content, author_id as "authorId", created_at as "createdAt", image_url as "imageUrl",
-          ts_rank(
-            setweight(to_tsvector('english', coalesce(title,'')), 'A') ||
-            setweight(to_tsvector('english', coalesce(excerpt,'')), 'B') ||
-            setweight(to_tsvector('english', coalesce(content,'')), 'C'),
-            ${tsQuery}
-          ) as score
-        FROM posts
-        WHERE is_published = true AND is_deleted = false
-          AND (
-            to_tsvector('english', coalesce(title,'') || ' ' || coalesce(excerpt,'') || ' ' || coalesce(content,'')) @@ ${tsQuery}
-            OR title ILIKE ${"%" + q + "%"}
-          )
-        ORDER BY score DESC, created_at DESC
-        LIMIT ${limit * 5}
-      `)
-    : Promise.resolve({ rows: [] as any[] });
+    ? db
+        .select({
+          id: postsTable.id,
+          title: postsTable.title,
+          excerpt: postsTable.excerpt,
+          content: postsTable.content,
+          authorId: postsTable.authorId,
+          createdAt: postsTable.createdAt,
+          imageUrl: postsTable.imageUrl,
+          isSponsored: postsTable.isSponsored,
+          sponsorName: postsTable.sponsorName,
+          score: rankSql,
+        })
+        .from(postsTable)
+        .where(and(
+          // Global search obeys the same accessible-post gate as every
+          // other surface, plus distribution limits: no private,
+          // followers-only, group-private, archived, expired,
+          // moderation-hidden, future-scheduled or banned-author posts,
+          // and nothing from blocked/muted authors.
+          accessiblePostCondition(viewerId),
+          eq(postsTable.isPublished, true),
+          eq(postsTable.distributionLimited, false),
+          isNull(postsTable.moderationHiddenAt),
+          or(isNull(postsTable.scheduledAt), lte(postsTable.scheduledAt, new Date())),
+          ...(hiddenAuthorIds.length > 0 ? [notInArray(postsTable.authorId, hiddenAuthorIds)] : []),
+          or(
+            sql`to_tsvector('english', coalesce(${postsTable.title},'') || ' ' || coalesce(${postsTable.excerpt},'') || ' ' || coalesce(${postsTable.content},'')) @@ ${tsQuery}`,
+            ilike(postsTable.title, `%${q}%`),
+          )!,
+        ))
+        .orderBy(desc(rankSql), desc(postsTable.createdAt))
+        .limit(limit * 5)
+    : Promise.resolve([] as any[]);
 
   const followerCountSql = sql<number>`(SELECT COUNT(*)::int FROM ${followsTable} WHERE ${followsTable.followingId} = ${usersTable.id})`.as("follower_count");
   const usersP = wantAll || opts.type === "user"
     ? db
         .select({
           id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName,
-          avatarUrl: usersTable.avatarUrl, bio: usersTable.bio, followers: followerCountSql,
+          avatarUrl: usersTable.avatarUrl, bio: usersTable.bio, headline: usersTable.headline,
+          isAi: usersTable.isAi, followers: followerCountSql,
+          email: usersTable.email, showEmail: usersTable.showEmail,
+          location: usersTable.location, country: usersTable.country, showLocation: usersTable.showLocation,
         })
         .from(usersTable)
         .where(
           and(
-            eq(usersTable.isBanned, false),
-            eq(usersTable.showInSearch, true),
+            peopleDiscoveryCondition(viewerId, blocked),
             or(ilike(usersTable.displayName, `%${q}%`), ilike(usersTable.username, `%${q}%`), ilike(usersTable.bio, `%${q}%`)),
           ),
         )
@@ -80,8 +110,9 @@ export async function search(opts: SearchOptions) {
         .limit(limit)
     : Promise.resolve([] as any[]);
 
-  const [postsRes, users, topics] = await Promise.all([postsP, usersP, topicsP]);
-  const searchRows = ((postsRes as any).rows ?? []).filter((p: any) => !blocked.has(p.authorId));
+  const [postsRes, rawUsers, topics] = await Promise.all([postsP, usersP, topicsP]);
+  const users = (rawUsers as any[]).map((user) => shapeDiscoveredPerson(user, viewerId));
+  const searchRows = (postsRes as any[]).filter((p: any) => !blocked.has(p.authorId));
   const authorIds: number[] = Array.from(new Set<number>(searchRows.map((p: any) => Number(p.authorId))));
   const postIds: number[] = searchRows.map((p: any) => Number(p.id));
   const now = new Date();
@@ -93,6 +124,7 @@ export async function search(opts: SearchOptions) {
           displayName: usersTable.displayName,
           avatarUrl: usersTable.avatarUrl,
           isOfficialAccount: usersTable.isOfficialAccount,
+          isAi: usersTable.isAi,
           role: usersTable.role,
           reachMultiplier: usersTable.reachMultiplier,
         })
@@ -112,18 +144,25 @@ export async function search(opts: SearchOptions) {
     .map((p: any) => {
       const author = authorMap.get(Number(p.authorId));
       const trust = trustMap.get(Number(p.authorId));
+      const content = typeof p.content === "string" ? p.content : "";
       return {
         ...p,
+        content: content.length > 600 ? `${content.slice(0, 600).trimEnd()}…` : content,
+        contentTruncated: content.length > 600,
+        isAi: author?.isAi === true,
+        authorIsAi: author?.isAi === true,
         author: author ? {
           id: author.id,
           username: author.username,
           displayName: author.displayName,
           avatarUrl: author.avatarUrl,
+          isAi: author.isAi === true,
         } : {
           id: Number(p.authorId),
           username: "unknown",
           displayName: "Unknown user",
           avatarUrl: null,
+          isAi: false,
         },
         authorIsOfficial: author?.isOfficialAccount ?? false,
         authorIsSuperUser: author?.role === "super_admin",

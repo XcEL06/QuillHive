@@ -7,8 +7,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Link } from 'wouter';
 import { apiFetch, apiUrl, getStoredToken } from '@/lib/api';
+import { useFeature } from '@/lib/features';
+import { useAuthStore } from '@/store/auth';
 import { useToast } from '@/hooks/use-toast';
 import { getInitials } from '@/lib/utils';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { useLocation } from 'wouter';
 import {
   Search, Award, Clock, MessageCircle, ChevronRight, Users2, Zap, RefreshCw,
@@ -16,7 +19,7 @@ import {
 
 interface SkillBadge { skill: string; endorsements: number }
 interface Creator {
-  user: { id: number; username: string; displayName: string; avatarUrl: string | null; bio: string | null };
+  user: { id: number; username: string; displayName: string; avatarUrl: string | null; bio: string | null; isAi?: boolean; trustBadge?: { isAi?: boolean } | null };
   availability: {
     status: string; availableFor: string[]; hoursPerWeek: number | null;
     ratePerHour: number | null; currency: string; timezone: string | null;
@@ -34,7 +37,7 @@ const STATUS_LABELS: Record<string, string> = {
   open_to_opportunities: 'Open to opportunities',
 };
 
-function CreatorCard({ creator, onMessage, messaging }: { creator: Creator; onMessage: () => void; messaging: boolean }) {
+function CreatorCard({ creator, onMessage, messaging, showRate }: { creator: Creator; onMessage: () => void; messaging: boolean; showRate: boolean }) {
   const { user, availability, skills, totalEndorsements, affinityScore } = creator;
   const topSkills = skills.slice(0, 3);
 
@@ -55,6 +58,7 @@ function CreatorCard({ creator, onMessage, messaging }: { creator: Creator; onMe
             <Link href={`/profile/${user.username}`} className="font-semibold text-sm text-foreground hover:text-primary transition-colors truncate">
               {user.displayName || user.username}
             </Link>
+            <AiBadge isAi={resolveIsAi(user)} />
             {affinityScore > 0.1 && (
               <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-950/40 px-1.5 py-0.5 rounded-full border border-violet-200 dark:border-violet-800">
                 <Zap className="w-2 h-2" /> Match
@@ -73,7 +77,7 @@ function CreatorCard({ creator, onMessage, messaging }: { creator: Creator; onMe
                 <Clock className="w-3 h-3" />{availability.hoursPerWeek}h/wk
               </span>
             )}
-            {availability.ratePerHour && (
+            {showRate && availability.ratePerHour && (
               <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground">
                 {availability.currency} {availability.ratePerHour}/hr
               </span>
@@ -141,6 +145,8 @@ function CreatorCardSkeleton() {
 
 export function TalentPanel() {
   const { toast } = useToast();
+  const creatorIncomeEnabled = useFeature('creator_income_enabled');
+  const { user } = useAuthStore();
   const [, setLocation] = useLocation();
   const token = getStoredToken();
 
@@ -155,6 +161,58 @@ export function TalentPanel() {
   const [availableForFilter, setAvailableForFilter] = useState('all');
   const [maxRate, setMaxRate] = useState('');
   const [messagingUserId, setMessagingUserId] = useState<number | null>(null);
+  // Own availability (status/hours are not earnings: editable while
+  // creator income is off; the rate field only shows when it is on).
+  const [availStatus, setAvailStatus] = useState('available');
+  const [availHours, setAvailHours] = useState('');
+  const [availRate, setAvailRate] = useState('');
+  const [availCurrency, setAvailCurrency] = useState('USD');
+  const [availPublic, setAvailPublic] = useState(true);
+  const [availSaving, setAvailSaving] = useState(false);
+  useEffect(() => {
+    if (!token || !user) return;
+    let cancelled = false;
+    apiFetch('/api/users/me/availability')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (cancelled || !data || !data.status || data.status === 'unknown') return;
+        setAvailStatus(data.status);
+        setAvailHours(data.hoursPerWeek != null ? String(data.hoursPerWeek) : '');
+        setAvailRate(data.ratePerHour != null ? String(data.ratePerHour) : '');
+        setAvailCurrency(data.currency || 'USD');
+        setAvailPublic(data.isPublic !== false);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [token, user?.id]);
+  const saveAvailability = async () => {
+    const hoursValue = availHours.trim() ? Number(availHours) : undefined;
+    const rateValue = creatorIncomeEnabled && availRate.trim() ? Number(availRate) : undefined;
+    if (hoursValue !== undefined && (!Number.isInteger(hoursValue) || hoursValue < 1 || hoursValue > 80)) {
+      toast({ title: 'Hours per week must be between 1 and 80.', variant: 'destructive' }); return;
+    }
+    if (rateValue !== undefined && (!Number.isFinite(rateValue) || rateValue <= 0 || !/^[A-Za-z]{3}$/.test(availCurrency.trim()))) {
+      toast({ title: 'Rate must be positive with a 3-letter currency code.', variant: 'destructive' }); return;
+    }
+    setAvailSaving(true);
+    try {
+      const res = await apiFetch('/api/users/me/availability', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: availStatus, hoursPerWeek: hoursValue,
+          ratePerHour: rateValue, currency: availCurrency.toUpperCase(),
+          isPublic: availPublic,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? 'Could not save availability.');
+      toast({ title: 'Availability saved' });
+      void fetchCreators(true);
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : 'Could not save availability.', variant: 'destructive' });
+    } finally { setAvailSaving(false); }
+  };
   const requestSequence = useRef(0);
 
   const handleMessage = async (userId: number) => {
@@ -191,7 +249,7 @@ export function TalentPanel() {
     });
     if (skillFilter.trim()) params.set('skill', skillFilter.trim());
     if (availableForFilter !== 'all') params.set('availableFor', availableForFilter);
-    if (maxRate) { params.set('maxRate', maxRate); params.set('maxRateCurrency', 'USD'); }
+    if (maxRate && creatorIncomeEnabled) { params.set('maxRate', maxRate); params.set('maxRateCurrency', 'USD'); }
 
     try {
       const res = await fetch(apiUrl(`/api/opportunities?${params}`), {
@@ -217,7 +275,7 @@ export function TalentPanel() {
     } finally {
       if (requestId === requestSequence.current) setLoading(false);
     }
-  }, [skillFilter, availableForFilter, maxRate, offset, token]);
+  }, [skillFilter, availableForFilter, maxRate, offset, token, creatorIncomeEnabled]);
 
   useEffect(() => {
     requestSequence.current += 1;
@@ -228,7 +286,7 @@ export function TalentPanel() {
     setLoading(true);
     const debounce = window.setTimeout(() => void fetchCreators(true), 250);
     return () => window.clearTimeout(debounce);
-  }, [skillFilter, availableForFilter, maxRate, token]);
+  }, [skillFilter, availableForFilter, maxRate, token, creatorIncomeEnabled]);
 
   const hasMore = creators.length < total;
 
@@ -244,12 +302,12 @@ export function TalentPanel() {
             className="pl-9 h-9 text-sm"
           />
         </div>
-        <Input
+        {creatorIncomeEnabled && <Input
           value={maxRate}
           onChange={e => setMaxRate(e.target.value)}
           type="number" min="0" placeholder="Max $/hr"
           className="h-9 w-28 text-sm"
-        />
+        />}
         <Select value={availableForFilter} onValueChange={setAvailableForFilter}>
           <SelectTrigger className="w-36 h-9 text-xs">
             <SelectValue placeholder="Available for…" />
@@ -263,6 +321,37 @@ export function TalentPanel() {
           </SelectContent>
         </Select>
       </div>
+
+      {user && (
+        <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
+          <h3 className="text-sm font-semibold">Your availability</h3>
+          <p className="text-xs text-muted-foreground">
+            Let people find you for opportunities. {creatorIncomeEnabled ? '' : 'Rates and paid services stay off until creator earnings are enabled — your status, hours and skills still show.'}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <select value={availStatus} onChange={e => setAvailStatus(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm" aria-label="Availability status">
+              <option value="available">Available</option>
+              <option value="open_to_opportunities">Open to opportunities</option>
+              <option value="busy">Busy</option>
+              <option value="unavailable">Unavailable</option>
+            </select>
+            <Input value={availHours} onChange={e => setAvailHours(e.target.value)} type="number" min="1" max="80" placeholder="Hours / week" className="h-9 w-32 text-sm" />
+            {creatorIncomeEnabled && (
+              <>
+                <Input value={availRate} onChange={e => setAvailRate(e.target.value)} type="number" min="0" step="0.01" placeholder="Rate / hour" className="h-9 w-32 text-sm" />
+                <Input value={availCurrency} onChange={e => setAvailCurrency(e.target.value.toUpperCase())} maxLength={3} aria-label="Rate currency" className="h-9 w-20 text-sm" />
+              </>
+            )}
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={availPublic} onChange={e => setAvailPublic(e.target.checked)} />
+              Show publicly
+            </label>
+            <Button size="sm" variant="outline" disabled={availSaving} onClick={() => void saveAvailability()}>
+              {availSaving ? 'Saving…' : 'Save availability'}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {total > 0 && (
         <p className="text-xs text-muted-foreground">{total.toLocaleString()} creators open to opportunities</p>
@@ -278,14 +367,23 @@ export function TalentPanel() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {loading && creators.length === 0
           ? Array.from({ length: 4 }).map((_, i) => <CreatorCardSkeleton key={i} />)
-          : creators.map(c => <CreatorCard key={c.user.id} creator={c} onMessage={() => handleMessage(c.user.id)} messaging={messagingUserId === c.user.id} />)
+          : creators.map(c => <CreatorCard key={c.user.id} creator={c} onMessage={() => handleMessage(c.user.id)} messaging={messagingUserId === c.user.id} showRate={creatorIncomeEnabled} />)
         }
       </div>
 
       {!loading && !loadError && creators.length === 0 && (
         <div className="text-center py-12">
           <Users2 className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
-          <p className="text-sm text-muted-foreground">No creators are open to opportunities yet.</p>
+          <p className="text-sm text-muted-foreground">
+            {(skillFilter.trim() || availableForFilter !== 'all' || maxRate)
+              ? 'No creators match your filters.'
+              : 'No creators are open to opportunities yet. Set your availability above to be the first.'}
+          </p>
+          {(skillFilter.trim() || availableForFilter !== 'all' || maxRate) && (
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => { setSkillFilter(''); setAvailableForFilter('all'); setMaxRate(''); }}>
+              Clear filters
+            </Button>
+          )}
         </div>
       )}
 

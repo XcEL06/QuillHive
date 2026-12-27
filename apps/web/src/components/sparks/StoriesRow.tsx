@@ -5,12 +5,15 @@ import { apiUrl, getStoredToken, apiFetch } from "@/lib/api";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { sortSparkGroups } from "./sparksOrdering";
 import { sparkBackgroundFor } from "./sparkBackgrounds";
+import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 
 interface StoryGroup {
   authorId: number;
   authorUsername: string;
   authorDisplayName: string;
   authorAvatarUrl?: string | null;
+  authorIsAi?: boolean;
+  isAi?: boolean;
   sparks: Array<{ id: number; content: string; sparkBackground?: string | null; mediaUrl?: string | null; createdAt?: string; viewCount?: number; viewed?: boolean }>;
   hasUnviewed: boolean;
 }
@@ -95,8 +98,9 @@ export function StoriesRow({
               <AvatarFallback>{group.authorDisplayName.slice(0, 2).toUpperCase()}</AvatarFallback>
             </Avatar>
           </div>
-          <span className="max-w-[56px] truncate text-[11px] text-foreground">
-            {group.authorDisplayName}
+          <span className="flex max-w-[72px] items-center gap-1 text-[11px] text-foreground">
+            <span className="truncate">{group.authorDisplayName}</span>
+            <AiBadge isAi={resolveIsAi(group)} />
           </span>
         </button>
       ))}

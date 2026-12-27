@@ -333,7 +333,7 @@ async function processJob(job: Job): Promise<void> {
         const { db } = await import("@workspace/db");
         const { usersTable } = await import("@workspace/db/schema");
         const { gt, eq, and, asc } = await import("drizzle-orm");
-        const { notifyOfficialNotice } = await import(
+        const { notifyOfficialBroadcast } = await import(
           "../../features/notifications/notification.service"
         );
         const progress = typeof job.progress === "object" && job.progress !== null
@@ -352,17 +352,21 @@ async function processJob(job: Job): Promise<void> {
             .limit(batchSize);
           if (!recipients.length) break;
 
-          for (const recipient of recipients) {
-            await notifyOfficialNotice({
-              userId: recipient.id,
-              actorId,
-              title,
-              message,
-              url: postId ? `/post/${postId}` : "/notifications",
-            });
-          }
+          // Shared bulk path: AI/banned/deleted excluded, in-app
+          // forced, email only on explicit opt-in, deduped by job id
+          // so a retried job cannot double-send to earlier batches.
+          const broadcast = await notifyOfficialBroadcast({
+            userIds: recipients.map((r) => r.id),
+            actorId,
+            title,
+            message,
+            postId: postId ?? null,
+            url: postId ? `/post/${postId}` : "/notifications",
+            dedupeKey: `broadcast:${job.id}`,
+            dedupeWindowMs: 0,
+          });
 
-          sent += recipients.length;
+          sent += broadcast.created;
           lastUserId = recipients[recipients.length - 1].id;
           await job.updateProgress({ sent, lastUserId });
         }
@@ -400,69 +404,77 @@ async function processJob(job: Job): Promise<void> {
         const { db } = await import("@workspace/db");
         const { topicFollowsTable, usersTable, notificationsTable, postsTable, postTopicsTable } =
           await import("@workspace/db/schema");
-        const { eq, and, ne, sql } = await import("drizzle-orm");
-        const createdNotifications = await db.transaction(async (tx) => {
-          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"topic_post:" + topicId + ":" + postId}))`);
-          const [publishedPost] = await tx
-            .select({ id: postsTable.id })
-            .from(postsTable)
-            .innerJoin(postTopicsTable, and(
-              eq(postTopicsTable.postId, postsTable.id),
-              eq(postTopicsTable.topicId, topicId),
-            ))
-            .where(and(
-              eq(postsTable.id, postId),
-              eq(postsTable.authorId, authorId),
-              eq(postsTable.isPublished, true),
-              eq(postsTable.isDeleted, false),
-            ))
-            .limit(1);
-          if (!publishedPost) return [];
+        const { eq, and, ne, gt, asc } = await import("drizzle-orm");
+        const { notifyMany } = await import("../../features/notifications/notification.service");
 
-          const followers = await tx
+        // Revalidate the target at send time: unpublished/deleted posts
+        // and posts no longer in the topic notify nobody.
+        const [publishedPost] = await db
+          .select({ id: postsTable.id })
+          .from(postsTable)
+          .innerJoin(postTopicsTable, and(
+            eq(postTopicsTable.postId, postsTable.id),
+            eq(postTopicsTable.topicId, topicId),
+          ))
+          .where(and(
+            eq(postsTable.id, postId),
+            eq(postsTable.authorId, authorId),
+            eq(postsTable.isPublished, true),
+            eq(postsTable.isDeleted, false),
+          ))
+          .limit(1);
+        if (!publishedPost) break;
+
+        // Legacy rows carry no dedupe key; exclude their recipients.
+        const existing = await db
+          .select({ userId: notificationsTable.userId })
+          .from(notificationsTable)
+          .where(and(
+            eq(notificationsTable.type, "topic_post"),
+            eq(notificationsTable.postId, postId),
+          ));
+        const alreadyNotified = new Set(existing.map(({ userId }) => userId));
+
+        // Page followers by cursor (the old silent 200 cap dropped the
+        // rest). The shared bulk helper applies prefs, block/mute, and
+        // AI/banned/deleted exclusion; topicNotificationEnabled — the
+        // dedicated opt-out that nothing previously read — filters here.
+        let lastUserId = 0;
+        let sentCount = 0;
+        for (;;) {
+          const followers = await db
             .select({ userId: topicFollowsTable.userId })
             .from(topicFollowsTable)
             .innerJoin(usersTable, eq(topicFollowsTable.userId, usersTable.id))
             .where(and(
               eq(topicFollowsTable.topicId, topicId),
               ne(topicFollowsTable.userId, authorId),
-              eq(usersTable.isDeleted, false),
-              eq(usersTable.isBanned, false),
+              gt(topicFollowsTable.userId, lastUserId),
+              eq(usersTable.topicNotificationEnabled, true),
             ))
-            .limit(200);
-          if (followers.length === 0) return [];
-
-          const existing = await tx
-            .select({ userId: notificationsTable.userId })
-            .from(notificationsTable)
-            .where(and(
-              eq(notificationsTable.type, "topic_post"),
-              eq(notificationsTable.postId, postId),
-            ));
-          const alreadyNotified = new Set(existing.map(({ userId }) => userId));
-          const candidates = followers.filter(({ userId }) => !alreadyNotified.has(userId));
-          if (candidates.length === 0) return [];
-          // Respect in-app preferences before inserting rows.
-          const { getNotificationPrefsForUsers } = await import("../../features/notifications/notification.service");
-          const prefsByUser = await getNotificationPrefsForUsers(candidates.map((c) => c.userId), "topic_post");
-          const notifValues = candidates
-            .filter(({ userId }) => prefsByUser.get(userId)?.inApp)
-            .map(({ userId }) => ({
-              userId,
-              type: "topic_post",
+            .orderBy(asc(topicFollowsTable.userId))
+            .limit(500);
+          if (followers.length === 0) break;
+          lastUserId = followers[followers.length - 1].userId;
+          const userIds = followers
+            .map(({ userId }) => userId)
+            .filter((userId) => !alreadyNotified.has(userId));
+          if (userIds.length > 0) {
+            const sent = await notifyMany({
+              userIds,
               actorId: authorId,
+              type: "topic_post",
               postId,
               url: `/post/${postId}`,
-              message: "A new post was published in a topic you follow",
-            }));
-          if (notifValues.length === 0) return [];
-          return tx.insert(notificationsTable).values(notifValues).returning();
-        });
-        const { deliverCreatedNotification } = await import("../../features/notifications/notification.service");
-        for (const notification of createdNotifications) {
-          await deliverCreatedNotification(notification);
+              message: "published a new post in a topic you follow",
+              dedupeKey: `topic_post:${postId}`,
+              dedupeWindowMs: 0,
+            });
+            sentCount += sent.created;
+          }
+          if (followers.length < 500) break;
         }
-        logger.info({ topicId, postId, count: createdNotifications.length }, "Topic notifications sent");
+        logger.info({ topicId, postId, count: sentCount }, "Topic notifications sent");
       } catch (err) {
         logger.error({ err, topicId, postId }, "Failed to send topic notifications");
         throw err;

@@ -7,6 +7,9 @@ import { getViewerId } from "../../lib/auth-types";
 import { notify } from "../notifications/notification.service";
 import { attachmentsSchema } from "../uploads/upload.logic";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
+import { accessiblePostCondition, interactablePostCondition } from "../posts/postVisibility";
+import { hasDuplicateOptionIds, hasDuplicateOptionLabels, pollResultsVisible } from "./pollLogic";
+export { hasDuplicateOptionIds, hasDuplicateOptionLabels, pollResultsVisible } from "./pollLogic";
 
 export const pollsRouter: Router = Router();
 
@@ -15,6 +18,7 @@ const createPollSchema = z.object({
   question: z.string().min(3).max(280),
   options: z.array(z.string().min(1).max(120)).min(2).max(8),
   allowMultiple: z.boolean().optional(),
+  showResultsBeforeVoting: z.boolean().optional(),
   closesAt: z.string().datetime().optional(),
 });
 
@@ -27,6 +31,31 @@ const updatePollSchema = z.object({
   options: z.array(z.string().trim().min(1).max(120)).min(2).max(8),
   allowMultiple: z.boolean(),
 });
+
+/**
+ * A poll is only readable/votable through its backing post: the post
+ * must be accessible to this viewer (published, not deleted/archived/
+ * expired, audience-visible, author in good standing). Returns the
+ * poll row or null; callers answer 404 so private polls do not leak
+ * their existence.
+ */
+async function loadAccessiblePoll(
+  where: ReturnType<typeof eq>,
+  viewerId: number | null,
+  mode: "read" | "vote",
+) {
+  const [row] = await db
+    .select({ poll: pollsTable })
+    .from(pollsTable)
+    .innerJoin(postsTable, eq(postsTable.id, pollsTable.postId))
+    .where(and(
+      where,
+      mode === "vote"
+        ? interactablePostCondition(viewerId)
+        : and(accessiblePostCondition(viewerId), eq(postsTable.isPublished, true)),
+    ));
+  return row?.poll ?? null;
+}
 
 async function loadPollWithResults(pollId: number, viewerId: number | null) {
   const [poll] = await db.select().from(pollsTable).where(eq(pollsTable.id, pollId));
@@ -47,6 +76,13 @@ async function loadPollWithResults(pollId: number, viewerId: number | null) {
     myVotes = votes.map((v) => v.optionId);
   }
 
+  const isClosed = poll.closesAt ? poll.closesAt.getTime() < Date.now() : false;
+  const resultsVisible = pollResultsVisible({
+    showResultsBeforeVoting: poll.showResultsBeforeVoting !== false,
+    myVotes,
+    isAuthor: viewerId !== null && viewerId === poll.authorId,
+    isClosed,
+  });
   const totalVotes = options.reduce((sum, o) => sum + o.voteCount, 0);
   return {
     id: poll.id,
@@ -54,16 +90,19 @@ async function loadPollWithResults(pollId: number, viewerId: number | null) {
     authorId: poll.authorId,
     question: poll.question,
     allowMultiple: poll.allowMultiple,
+    showResultsBeforeVoting: poll.showResultsBeforeVoting !== false,
+    resultsVisible,
     closesAt: poll.closesAt,
     createdAt: poll.createdAt,
-    totalVotes,
+    // Hidden results are null, not zero: zero would be a false count.
+    totalVotes: resultsVisible ? totalVotes : null,
     myVotes,
-    isClosed: poll.closesAt ? poll.closesAt.getTime() < Date.now() : false,
+    isClosed,
     options: options.map((o) => ({
       id: o.id,
       label: o.label,
       position: o.position,
-      voteCount: o.voteCount,
+      voteCount: resultsVisible ? o.voteCount : null,
     })),
   };
 }
@@ -87,44 +126,46 @@ pollsRouter.post("/standalone", async (req, res) => {
     return res.status(400).json({ error: "Invalid poll data", issues: parsed.error.issues });
   }
 
-  const { question, options, durationHours, multipleChoice, attachments } = parsed.data;
+  const { question, options, durationHours, multipleChoice, showResultsBeforeVoting, attachments } = parsed.data;
+  if (hasDuplicateOptionLabels(options)) {
+    return res.status(400).json({ error: "Poll options must be unique" });
+  }
   const ownership = await assertOwnedMediaUrls(userId, (attachments ?? []).map((a) => a.url));
   if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
   const closesAt = durationHours ? new Date(Date.now() + durationHours * 60 * 60 * 1000) : null;
 
-  // Create the backing post (type='post', isPublished=true)
-  const [post] = await db
-    .insert(postsTable)
-    .values({
-      authorId: userId,
-      title: question.slice(0, 180),
-      content: question,
-      attachments: JSON.stringify(attachments ?? []),
-      isPublished: true,
-    } as any)
-    .returning();
-
-  const [poll] = await db
-    .insert(pollsTable)
-    .values({
-      postId: post.id,
-      authorId: userId,
-      question,
-      allowMultiple: multipleChoice ?? false,
-      closesAt,
-    })
-    .returning();
-
-  await db.insert(pollOptionsTable).values(
-    options.map((label, idx) => ({
-      pollId: poll.id,
-      label,
-      position: idx,
-    })),
-  );
+  // Backing post + poll + options in one transaction: a failed poll
+  // insert must not leave an orphan question post in the feed.
+  const poll = await db.transaction(async (tx) => {
+    const [post] = await tx
+      .insert(postsTable)
+      .values({
+        authorId: userId,
+        title: question.slice(0, 180),
+        content: question,
+        attachments: JSON.stringify(attachments ?? []),
+        isPublished: true,
+      } as any)
+      .returning();
+    const [created] = await tx
+      .insert(pollsTable)
+      .values({
+        postId: post.id,
+        authorId: userId,
+        question,
+        allowMultiple: multipleChoice ?? false,
+        showResultsBeforeVoting: showResultsBeforeVoting ?? false,
+        closesAt,
+      })
+      .returning();
+    await tx.insert(pollOptionsTable).values(
+      options.map((label, idx) => ({ pollId: created.id, label, position: idx })),
+    );
+    return created;
+  });
 
   const result = await loadPollWithResults(poll.id, userId);
-  return res.status(201).json({ ...result, pollId: poll.id, postId: post.id });
+  return res.status(201).json({ ...result, pollId: poll.id, postId: poll.postId });
 });
 
 pollsRouter.post("/", async (req, res) => {
@@ -136,6 +177,9 @@ pollsRouter.post("/", async (req, res) => {
     return res.status(400).json({ error: "Invalid poll", issues: parsed.error.issues });
   }
 
+  if (hasDuplicateOptionLabels(parsed.data.options)) {
+    return res.status(400).json({ error: "Poll options must be unique" });
+  }
   const [post] = await db.select().from(postsTable).where(eq(postsTable.id, parsed.data.postId));
   if (!post) return res.status(404).json({ error: "Post not found" });
   if (post.authorId !== userId) return res.status(403).json({ error: "Forbidden" });
@@ -143,24 +187,23 @@ pollsRouter.post("/", async (req, res) => {
   const [existing] = await db.select().from(pollsTable).where(eq(pollsTable.postId, parsed.data.postId));
   if (existing) return res.status(409).json({ error: "Poll already exists for this post" });
 
-  const [poll] = await db
-    .insert(pollsTable)
-    .values({
-      postId: parsed.data.postId,
-      authorId: userId,
-      question: parsed.data.question,
-      allowMultiple: parsed.data.allowMultiple ?? false,
-      closesAt: parsed.data.closesAt ? new Date(parsed.data.closesAt) : null,
-    })
-    .returning();
-
-  await db.insert(pollOptionsTable).values(
-    parsed.data.options.map((label, idx) => ({
-      pollId: poll.id,
-      label,
-      position: idx,
-    })),
-  );
+  const poll = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(pollsTable)
+      .values({
+        postId: parsed.data.postId,
+        authorId: userId,
+        question: parsed.data.question,
+        allowMultiple: parsed.data.allowMultiple ?? false,
+        showResultsBeforeVoting: parsed.data.showResultsBeforeVoting ?? true,
+        closesAt: parsed.data.closesAt ? new Date(parsed.data.closesAt) : null,
+      })
+      .returning();
+    await tx.insert(pollOptionsTable).values(
+      parsed.data.options.map((label, idx) => ({ pollId: created.id, label, position: idx })),
+    );
+    return created;
+  });
 
   const result = await loadPollWithResults(poll.id, userId);
   return res.status(201).json(result);
@@ -234,7 +277,7 @@ pollsRouter.get("/post/:postId", async (req, res) => {
     return res.status(400).json({ error: "Invalid post id" });
   }
   const viewerId = getViewerId(req);
-  const [poll] = await db.select({ id: pollsTable.id }).from(pollsTable).where(eq(pollsTable.postId, postId));
+  const poll = await loadAccessiblePoll(eq(pollsTable.postId, postId), viewerId, "read");
   if (!poll) return res.status(404).json({ error: "No poll for this post" });
   const result = await loadPollWithResults(poll.id, viewerId);
   return res.json(result);
@@ -246,6 +289,8 @@ pollsRouter.get("/:id", async (req, res) => {
     return res.status(400).json({ error: "Invalid poll id" });
   }
   const viewerId = getViewerId(req);
+  const poll = await loadAccessiblePoll(eq(pollsTable.id, pollId), viewerId, "read");
+  if (!poll) return res.status(404).json({ error: "Poll not found" });
   const result = await loadPollWithResults(pollId, viewerId);
   if (!result) return res.status(404).json({ error: "Poll not found" });
   return res.json(result);
@@ -262,8 +307,11 @@ pollsRouter.post("/:id/vote", async (req, res) => {
 
   const parsed = voteSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid vote" });
+  if (hasDuplicateOptionIds(parsed.data.optionIds)) {
+    return res.status(400).json({ error: "Duplicate option ids" });
+  }
 
-  const [poll] = await db.select().from(pollsTable).where(eq(pollsTable.id, pollId));
+  const poll = await loadAccessiblePoll(eq(pollsTable.id, pollId), userId, "vote");
   if (!poll) return res.status(404).json({ error: "Poll not found" });
   if (poll.closesAt && poll.closesAt.getTime() < Date.now()) {
     return res.status(403).json({ error: "Poll closed" });
@@ -281,34 +329,34 @@ pollsRouter.post("/:id/vote", async (req, res) => {
     return res.status(400).json({ error: "Unknown option id" });
   }
 
-  // Replace prior votes (idempotent + handles change-of-mind)
-  const previousVotes = await db
-    .select({ optionId: pollVotesTable.optionId })
-    .from(pollVotesTable)
-    .where(and(eq(pollVotesTable.pollId, pollId), eq(pollVotesTable.userId, userId)));
-
-  if (previousVotes.length > 0) {
-    await db
+  // Atomic vote replacement: prior-vote removal, new votes and the
+  // denormalised counts move together or not at all, and counts are
+  // recomputed from the votes table inside the transaction so they
+  // can never drift from the rows (concurrent votes included). The
+  // poll row lock serialises voters on the same poll.
+  const { hadPreviousVote } = await db.transaction(async (tx) => {
+    await tx.select({ id: pollsTable.id }).from(pollsTable)
+      .where(eq(pollsTable.id, pollId)).for("update");
+    const previousVotes = await tx
+      .select({ optionId: pollVotesTable.optionId })
+      .from(pollVotesTable)
+      .where(and(eq(pollVotesTable.pollId, pollId), eq(pollVotesTable.userId, userId)));
+    await tx
       .delete(pollVotesTable)
       .where(and(eq(pollVotesTable.pollId, pollId), eq(pollVotesTable.userId, userId)));
-    for (const pv of previousVotes) {
-      await db
-        .update(pollOptionsTable)
-        .set({ voteCount: sql`${pollOptionsTable.voteCount} - 1` })
-        .where(eq(pollOptionsTable.id, pv.optionId));
-    }
-  }
-
-  for (const optionId of parsed.data.optionIds) {
-    await db.insert(pollVotesTable).values({ pollId, optionId, userId }).onConflictDoNothing();
-    await db
-      .update(pollOptionsTable)
-      .set({ voteCount: sql`${pollOptionsTable.voteCount} + 1` })
-      .where(eq(pollOptionsTable.id, optionId));
-  }
+    await tx.insert(pollVotesTable).values(
+      parsed.data.optionIds.map((optionId) => ({ pollId, optionId, userId })),
+    ).onConflictDoNothing();
+    await tx.update(pollOptionsTable)
+      .set({
+        voteCount: sql`(SELECT count(*)::int FROM poll_votes WHERE poll_votes.option_id = ${pollOptionsTable.id})`,
+      })
+      .where(eq(pollOptionsTable.pollId, pollId));
+    return { hadPreviousVote: previousVotes.length > 0 };
+  });
 
   // Notify the poll author (best-effort; no notification on vote-changes)
-  if (previousVotes.length === 0) {
+  if (!hadPreviousVote) {
     await notify({
       userId: poll.authorId,
       actorId: userId,
@@ -323,7 +371,12 @@ pollsRouter.post("/:id/vote", async (req, res) => {
   return res.json(result);
 });
 
-/** Voters per option. Public: vote casts are public-by-design like Twitter polls. */
+/**
+ * Voters per option. Vote casts are public-by-design like Twitter
+ * polls, but only through an accessible backing post, only when the
+ * poll's results are visible to this viewer, and only for live
+ * (not banned/deleted) voter accounts.
+ */
 pollsRouter.get("/:id/voters", async (req, res) => {
   const pollId = Number(req.params.id);
   if (!Number.isInteger(pollId) || pollId <= 0) {
@@ -331,6 +384,20 @@ pollsRouter.get("/:id/voters", async (req, res) => {
   }
   const optionId = req.query.optionId ? Number(req.query.optionId) : null;
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+  const viewerId = getViewerId(req);
+  const poll = await loadAccessiblePoll(eq(pollsTable.id, pollId), viewerId, "read");
+  if (!poll) return res.status(404).json({ error: "Poll not found" });
+  const [myVote] = viewerId !== null
+    ? await db.select({ id: pollVotesTable.id }).from(pollVotesTable)
+        .where(and(eq(pollVotesTable.pollId, pollId), eq(pollVotesTable.userId, viewerId))).limit(1)
+    : [];
+  const resultsVisible = pollResultsVisible({
+    showResultsBeforeVoting: poll.showResultsBeforeVoting !== false,
+    myVotes: myVote ? [1] : [],
+    isAuthor: viewerId !== null && viewerId === poll.authorId,
+    isClosed: poll.closesAt ? poll.closesAt.getTime() < Date.now() : false,
+  });
+  if (!resultsVisible) return res.status(403).json({ error: "Results are hidden until you vote" });
 
   const whereClause = optionId
     ? and(eq(pollVotesTable.pollId, pollId), eq(pollVotesTable.optionId, optionId))
@@ -345,9 +412,14 @@ pollsRouter.get("/:id/voters", async (req, res) => {
       username: usersTable.username,
       displayName: usersTable.displayName,
       avatarUrl: usersTable.avatarUrl,
+      isAi: usersTable.isAi,
     })
     .from(pollVotesTable)
-    .leftJoin(usersTable, eq(usersTable.id, pollVotesTable.userId))
+    .innerJoin(usersTable, and(
+      eq(usersTable.id, pollVotesTable.userId),
+      eq(usersTable.isBanned, false),
+      eq(usersTable.isDeleted, false),
+    ))
     .where(whereClause)
     .orderBy(desc(pollVotesTable.createdAt))
     .limit(limit);
@@ -357,7 +429,7 @@ pollsRouter.get("/:id/voters", async (req, res) => {
       voteId: r.voteId,
       optionId: r.optionId,
       votedAt: r.createdAt,
-      user: { id: r.userId, username: r.username, displayName: r.displayName, avatarUrl: r.avatarUrl },
+      user: { id: r.userId, username: r.username, displayName: r.displayName, avatarUrl: r.avatarUrl, isAi: r.isAi === true },
     })),
   );
 });

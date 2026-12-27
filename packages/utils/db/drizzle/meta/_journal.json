@@ -484,6 +484,27 @@
       "when": 1797690905015,
       "tag": "0068_messaging_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797690906015,
+      "tag": "0069_notification_aggregation",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1797690907015,
+      "tag": "0070_surfaces",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797690908015,
+      "tag": "0071_workspace_list_indexes",
+      "breakpoints": true
     }
   ]
 }

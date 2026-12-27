@@ -10,6 +10,7 @@ import { useAuthStore } from "@/store/auth";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useToast } from "@/hooks/use-toast";
 import { useT } from "@/lib/i18n";
+import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 
 type NetworkUser = {
   id: number;
@@ -17,6 +18,8 @@ type NetworkUser = {
   displayName: string;
   avatarUrl?: string | null;
   headline?: string | null;
+  isAi?: boolean;
+  trustBadge?: { isAi?: boolean } | null;
 };
 
 type ListState = { items: NetworkUser[]; status: "loading" | "ready" | "error"; visible: number };
@@ -33,9 +36,12 @@ function PersonRow({ user, action }: { user: NetworkUser; action?: React.ReactNo
         </Avatar>
       </Link>
       <div className="min-w-0 flex-1">
-        <Link href={`/profile/${user.username}`} className="block truncate text-sm font-semibold hover:text-primary">
-          {user.displayName}
-        </Link>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Link href={`/profile/${user.username}`} className="truncate text-sm font-semibold hover:text-primary">
+            {user.displayName}
+          </Link>
+          <AiBadge isAi={resolveIsAi(user)} />
+        </div>
         <p className="truncate text-xs text-muted-foreground">{user.headline || `@${user.username}`}</p>
       </div>
       {action}

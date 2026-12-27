@@ -59,3 +59,63 @@ describe("Workspace Services i18n", () => {
     expect(draft).toMatch(/\/api\/collaboration\/project-drafts/);
   });
 });
+
+describe("Workspace Part B surfaces", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
+
+  it("applications inbox covers owner review and applicant tracking", () => {
+    const panel = read("src/pages/workspace/ApplicationsPanel.tsx");
+    expect(panel).toContain('role, page: String(page)');
+    expect(panel).toContain('act(application, "accepted")');
+    expect(panel).toContain('act(application, "rejected")');
+    expect(panel).toContain("Withdraw");
+    expect(panel).toContain("Confirm complete");
+    expect(panel).toContain("Re-apply");
+    expect(read("src/pages/workspace/Workspace.tsx")).toContain("ApplicationsPanel");
+  });
+
+  it("share links preserve the opportunity id and land on its detail page", () => {
+    expect(read("src/components/opportunities/OpportunityShareDialog.tsx")).toContain("/opportunities/${opportunityId}");
+    expect(read("src/App.tsx")).toContain('path="/opportunities/:id"');
+    expect(read("src/App.tsx")).toContain("OpportunityDetail");
+  });
+
+  it("apply requires confirmation and rejected/withdrawn can re-apply", () => {
+    const actions = read("src/components/opportunities/ApplyOpportunityActions.tsx");
+    expect(actions).toContain("Confirm application");
+    expect(actions).toContain('status === "rejected" || status === "cancelled"');
+    expect(actions).toContain("role=applicant&jobId=");
+  });
+
+  it("jobs panel debounces search, resets page on type filter, honest empty states", () => {
+    const panel = read("src/pages/workspace/JobsPanel.tsx");
+    expect(panel).toContain("debouncedSearch");
+    expect(panel).toContain("setTypeFilter(v as JobType); setPage(1);");
+    expect(panel).toContain("No opportunities match your filters.");
+    expect(panel).toContain("scope: showMine ? 'mine' : undefined");
+  });
+
+  it("post dialog has category/fee/expiry and an honest review toast", () => {
+    const dialog = read("src/pages/workspace/PostJobDialog.tsx");
+    expect(dialog).toContain("job-category");
+    expect(dialog).toContain("job-fee-details");
+    expect(dialog).toContain("job-expires");
+    expect(dialog).toContain("Submitted for review");
+    expect(dialog).toContain("not visible to others yet");
+  });
+
+  it("services panel edits/deletes, paginates and loads availability values", () => {
+    const panel = read("src/pages/workspace/ServicesPanel.tsx");
+    expect(panel).toContain("startEdit");
+    expect(panel).toContain("deleteListing");
+    expect(panel).toContain("/api/users/me/availability");
+    expect(panel).toContain("data?.total");
+  });
+
+  it("skills/endorsements are not earnings-gated on the profile", () => {
+    const profile = read("src/pages/profile/Profile.tsx");
+    expect(profile).not.toContain("creatorIncomeEnabled && creatorProfile.skills");
+    expect(profile).toContain("alreadyEndorsed");
+    expect(profile).toContain("skill.toLowerCase()");
+  });
+});

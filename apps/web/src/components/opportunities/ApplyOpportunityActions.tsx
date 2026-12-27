@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,20 +12,29 @@ import { useToast } from "@/hooks/use-toast";
 import { getStoredToken, apiFetch } from "@/lib/api";
 import { ChevronDown, MessageSquare, Send } from "lucide-react";
 
+type ApplyMode = "apply" | "apply_and_message";
+
+/**
+ * Apply / re-apply actions. Status comes from the applications API
+ * (scoped to this job): pending/accepted/completed show their state,
+ * rejected/withdrawn applications can re-apply. Both plain Apply and
+ * Apply + discuss fee go through a confirmation dialog first — nothing
+ * is sent on the first click.
+ */
 export function ApplyOpportunityActions({ jobId, title, compact = false, externalHref, closed = false }: { jobId: number; title: string; compact?: boolean; externalHref?: string; closed?: boolean }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<ApplyMode>("apply");
   const [message, setMessage] = useState("");
   const [budget, setBudget] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [sending, setSending] = useState(false);
   const [appliedLocally, setAppliedLocally] = useState(false);
   const { data: applications = [] } = useQuery({
-    queryKey: ["/api/jobs/applications"],
+    queryKey: ["/api/jobs/applications", jobId],
     queryFn: async () => {
-      const token = getStoredToken();
-      const response = await apiFetch("/api/jobs/applications", { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const response = await apiFetch(`/api/jobs/applications?role=applicant&jobId=${jobId}&limit=5`);
       if (!response.ok) throw new Error("Could not load application status");
       const data = await response.json();
       return Array.isArray(data?.applications) ? data.applications : [];
@@ -32,24 +42,49 @@ export function ApplyOpportunityActions({ jobId, title, compact = false, externa
     enabled: Boolean(getStoredToken()),
     staleTime: 30_000,
   });
-  const hasApplied = appliedLocally || applications.some((application: any) => application.jobId === jobId && application.isMine);
+  const mine = applications.find((application: any) => application.jobId === jobId && application.isMine);
+  const status: string | null = appliedLocally ? "pending" : mine?.status ?? null;
+  const canReapply = status === "rejected" || status === "cancelled";
+  const settled = status === "pending" || status === "accepted" || status === "completed";
 
-  const submit = async (mode: "apply" | "apply_and_message") => {
-    const token = getStoredToken();
-    if (closed || hasApplied) return;
-    if (!token) { toast({ title: "Sign in to apply", variant: "destructive" }); return; }
+  const openConfirm = (nextMode: ApplyMode) => {
+    if (!getStoredToken()) { toast({ title: "Sign in to apply", variant: "destructive" }); return; }
+    setMode(nextMode);
+    setOpen(true);
+  };
+
+  const submit = async () => {
+    if (closed || settled) return;
+    if (mode === "apply_and_message" && !message.trim()) return;
+    const proposedBudget = budget.trim() ? Number(budget) : undefined;
+    if (proposedBudget !== undefined && (!Number.isFinite(proposedBudget) || proposedBudget <= 0)) {
+      toast({ title: "Proposed fee must be a positive amount.", variant: "destructive" });
+      return;
+    }
+    if (proposedBudget !== undefined && !/^[A-Za-z]{3}$/.test(currency.trim())) {
+      toast({ title: "Currency must be a 3-letter code.", variant: "destructive" });
+      return;
+    }
     setSending(true);
     try {
       const res = await apiFetch(`/api/jobs/${jobId}/apply`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ mode, message: message.trim() || undefined, proposedBudget: budget ? Number(budget) : undefined, proposedCurrency: currency }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode,
+          message: message.trim() || undefined,
+          proposedBudget,
+          proposedCurrency: currency.trim().toUpperCase() || "USD",
+        }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not apply");
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "Could not apply");
       setAppliedLocally(true);
       void queryClient.invalidateQueries({ queryKey: ["/api/jobs/applications"] });
-      toast({ title: mode === "apply" ? "Application sent" : "Application and message sent" });
+      toast({
+        title: canReapply ? "Application re-sent" : mode === "apply" ? "Application sent" : "Application and message sent",
+        description: "Track it under Workspace → Applications.",
+      });
       setOpen(false);
       setMessage("");
       setBudget("");
@@ -60,37 +95,63 @@ export function ApplyOpportunityActions({ jobId, title, compact = false, externa
 
   return <>
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-      {hasApplied ? <Badge variant="secondary">Applied</Badge> : closed ? <Badge variant="outline">Closed</Badge> : <>
-      <div className="flex items-center">
-      <Button size={compact ? "sm" : "default"} title="Apply if you can do this work." aria-label="Apply if you can do this work" className="gap-1 whitespace-normal rounded-e-none text-center leading-tight" onClick={() => void submit("apply")} disabled={sending}>
-        <Send className="h-3.5 w-3.5" /> Apply
-      </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" size={compact ? "sm" : "default"} className="rounded-s-none border-s border-primary-foreground/20 px-2" disabled={sending} aria-label="More application options">
-            <ChevronDown className="h-4 w-4" />
+      {settled ? (
+        <span className="flex items-center gap-2">
+          <Badge variant="secondary">{status === "pending" ? "Applied" : status === "accepted" ? "Accepted" : "Completed"}</Badge>
+          <Link href="/workspace?tab=applications&role=applicant" className="text-[11px] underline">Track</Link>
+        </span>
+      ) : closed ? <Badge variant="outline">Closed</Badge> : <>
+        {canReapply && <Badge variant="outline">{status === "rejected" ? "Rejected" : "Withdrawn"}</Badge>}
+        <div className="flex items-center">
+          <Button size={compact ? "sm" : "default"} title="Apply if you can do this work." aria-label="Apply if you can do this work" className="gap-1 whitespace-normal rounded-e-none text-center leading-tight" onClick={() => openConfirm("apply")} disabled={sending}>
+            <Send className="h-3.5 w-3.5" /> {canReapply ? "Re-apply" : "Apply"}
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setOpen(true)}>
-            <MessageSquare className="h-4 w-4" /> Apply + discuss fee
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      </div>
-      <span className="basis-full text-[11px] text-muted-foreground">Apply if you can do this work.</span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" size={compact ? "sm" : "default"} className="rounded-s-none border-s border-primary-foreground/20 px-2" disabled={sending} aria-label="More application options">
+                <ChevronDown className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => openConfirm("apply_and_message")}>
+                <MessageSquare className="h-4 w-4" /> Apply + discuss fee
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        <span className="basis-full text-[11px] text-muted-foreground">
+          {canReapply ? "You can apply again — your previous application was closed." : "Apply if you can do this work."}
+        </span>
       </>}
       {externalHref && !closed && <a href={externalHref} target={externalHref.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" className="text-[10px] text-muted-foreground underline">External application</a>}
     </div>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader><DialogTitle>Apply and discuss fee for {title}</DialogTitle></DialogHeader>
+        <DialogHeader>
+          <DialogTitle>{canReapply ? "Re-apply" : "Apply"} for {title}</DialogTitle>
+          <DialogDescription>
+            {mode === "apply"
+              ? "Confirm your application. The poster will see your profile and any note you add — nothing is sent until you confirm."
+              : "Your application and a message thread with the poster will be sent together."}
+          </DialogDescription>
+        </DialogHeader>
         <div className="space-y-4 py-2">
-          <div><Label>Message to the poster</Label><Textarea className="mt-1.5" rows={5} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Introduce yourself, discuss the scope, and ask or propose a fee..." /></div>
-          <div className="grid grid-cols-[1fr_5rem] gap-2"><div><Label>Proposed fee or rate</Label><Input className="mt-1.5" type="number" min="0" value={budget} onChange={(event) => setBudget(event.target.value)} placeholder="Optional" /></div><div><Label>Currency</Label><Input className="mt-1.5" maxLength={3} value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} /></div></div>
-          <p className="text-xs text-muted-foreground">Use your message to discuss scope, milestones, and payment timing. Your proposed fee will be included in the application.</p>
+          <div>
+            <Label htmlFor={`apply-message-${jobId}`}>Message to the poster{mode === "apply" ? " (optional)" : ""}</Label>
+            <Textarea id={`apply-message-${jobId}`} className="mt-1.5" rows={5} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Introduce yourself, discuss the scope, and ask or propose a fee..." />
+          </div>
+          <div className="grid grid-cols-[1fr_5rem] gap-2">
+            <div><Label htmlFor={`apply-budget-${jobId}`}>Proposed fee or rate</Label><Input id={`apply-budget-${jobId}`} className="mt-1.5" type="number" min="0" step="0.01" value={budget} onChange={(event) => setBudget(event.target.value)} placeholder="Optional" /></div>
+            <div><Label htmlFor={`apply-currency-${jobId}`}>Currency</Label><Input id={`apply-currency-${jobId}`} className="mt-1.5" maxLength={3} value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} /></div>
+          </div>
+          <p className="text-xs text-muted-foreground">Never pay a fee to apply for work. QuillHive does not hold payment for Workspace work — agree scope and payment timing with the poster directly.</p>
         </div>
-        <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button onClick={() => void submit("apply_and_message")} disabled={sending || !message.trim()}><MessageSquare className="me-2 h-4 w-4" />{sending ? "Sending..." : "Apply + discuss fee"}</Button></DialogFooter>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button onClick={() => void submit()} disabled={sending || (mode === "apply_and_message" && !message.trim())}>
+            <Send className="me-2 h-4 w-4" />{sending ? "Sending..." : mode === "apply" ? "Confirm application" : "Apply + discuss fee"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   </>;

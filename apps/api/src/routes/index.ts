@@ -45,6 +45,7 @@ import { discoveryRouter } from "../features/discovery/discovery.routes";
 import { publicApiRouter, apiKeysAdminRouter } from "../features/distribution/publicApi.routes";
 import { webhooksRouter } from "../features/distribution/webhooks.routes";
 import { monitoringRouter } from "../features/admin/monitoring.routes";
+import { retentionRouter } from "../features/admin/retention.routes";
 import { adminExtensionsRouter, publicFeaturedRouter } from "../features/admin/extensions.routes";
 import { invitesRouter } from "../features/invites/invites.routes";
 import { rewardsRouter } from "../features/rewards/rewards.routes";
@@ -146,6 +147,7 @@ router.use("/me/webhooks", webhooksRouter);
 
 // Owner intelligence - admin-only
 router.use("/admin/monitoring", monitoringRouter);
+router.use("/admin/retention", retentionRouter);
 
 // Admin extensions: job/post/group moderation, featured slots
 router.use("/admin", adminExtensionsRouter);

@@ -18,7 +18,7 @@ interface PollOption {
   id: number;
   label: string;
   position: number;
-  voteCount: number;
+  voteCount: number | null;
 }
 
 interface PollData {
@@ -28,7 +28,8 @@ interface PollData {
   allowMultiple: boolean;
   closesAt: string | null;
   isClosed: boolean;
-  totalVotes: number;
+  totalVotes: number | null;
+  resultsVisible?: boolean;
   myVotes: number[];
   options: PollOption[];
 }
@@ -104,7 +105,8 @@ export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId
   if (isLoading || error || !data) return null;
 
   const hasVoted = data.myVotes.length > 0;
-  const total = Math.max(1, data.totalVotes);
+  const showResults = data.resultsVisible !== false && (hasVoted || data.isClosed);
+  const total = Math.max(1, data.totalVotes ?? 0);
 
   function toggle(optionId: number) {
     if (data!.isClosed) return;
@@ -134,7 +136,7 @@ export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId
 
       <div className="space-y-2">
         {data.options.map((o) => {
-          const pct = hasVoted ? Math.round((o.voteCount / total) * 100) : 0;
+          const pct = showResults && o.voteCount != null ? Math.round((o.voteCount / total) * 100) : 0;
           const isSelected = selected.has(o.id);
           const isMyVote = data.myVotes.includes(o.id);
           return (
@@ -147,7 +149,7 @@ export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId
                 isSelected || isMyVote ? 'border-primary' : 'border-border hover:border-foreground/30'
               } ${data.isClosed ? 'opacity-80 cursor-default' : ''}`}
             >
-              {hasVoted && (
+              {showResults && (
                 <div
                   className="absolute inset-y-0 start-0 bg-primary/10"
                   style={{ width: `${pct}%` }}
@@ -159,7 +161,7 @@ export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId
                   {isMyVote && <Check className="w-3.5 h-3.5 text-primary" />}
                   {o.label}
                 </span>
-                {hasVoted && (
+                {showResults && o.voteCount != null && (
                   <span className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
                     {pct}% · {o.voteCount}
                     {o.voteCount > 0 && (

@@ -32,31 +32,31 @@ pushRouter.post(
     if (!isPushEnabled()) return res.status(503).json({ error: "Push notifications not configured" });
     const userId = (req as AuthedRequest).currentUser.id;
     const { endpoint, keys, userAgent } = req.body as z.infer<typeof subscribeSchema>;
-    const [existing] = await db
-      .select()
-      .from(pushSubscriptionsTable)
-      .where(eq(pushSubscriptionsTable.endpoint, endpoint));
-    if (existing) {
-      await db
-        .update(pushSubscriptionsTable)
-        .set({
+    // Atomic upsert on the unique endpoint: the old select-then-insert
+    // raced concurrent subscribes (double mount / two tabs) into a
+    // unique-violation 500. Re-subscribing also reassigns the device to
+    // the current account, so a shared device follows the signed-in user.
+    await db
+      .insert(pushSubscriptionsTable)
+      .values({
+        userId,
+        endpoint,
+        p256dh: keys.p256dh,
+        auth: keys.auth,
+        userAgent: userAgent ?? null,
+        lastUsedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: pushSubscriptionsTable.endpoint,
+        set: {
           userId,
           p256dh: keys.p256dh,
           auth: keys.auth,
           userAgent: userAgent ?? null,
           lastUsedAt: new Date(),
-        })
-        .where(eq(pushSubscriptionsTable.id, existing.id));
-      return res.json({ ok: true, updated: true });
-    }
-    await db.insert(pushSubscriptionsTable).values({
-      userId,
-      endpoint,
-      p256dh: keys.p256dh,
-      auth: keys.auth,
-      userAgent: userAgent ?? null,
-    });
-    return res.status(201).json({ ok: true });
+        },
+      });
+    return res.json({ ok: true });
   },
 );
 

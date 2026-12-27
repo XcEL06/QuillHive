@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   flwVerify: vi.fn(),
   stripeSession: vi.fn(),
   stripeEvent: vi.fn(),
+  blockedAdvertisers: [] as number[],
 }));
 
 vi.mock("@workspace/db", () => {
@@ -89,6 +90,12 @@ vi.mock("../features/boost/stripe.service", () => ({
 
 vi.mock("../features/notifications/notification.service", () => ({
   notify: vi.fn(async () => {}),
+}));
+
+vi.mock("../features/safety/blocks.service", () => ({
+  getMutualBlockSet: async () => new Set(state.blockedAdvertisers),
+  isBlockedBetween: async (_viewerId: number, advertiserId: number) =>
+    state.blockedAdvertisers.includes(advertiserId),
 }));
 
 vi.mock("../features/uploads/upload.ownership", () => ({
@@ -177,6 +184,7 @@ beforeEach(() => {
   state.insert = [];
   state.setPayloads = [];
   state.insertPayloads = [];
+  state.blockedAdvertisers = [];
   state.flags = { ads_enabled: true, creator_income_enabled: false };
   state.flwVerify.mockReset();
   state.stripeSession.mockReset();
@@ -441,6 +449,19 @@ describe("feed delivery eligibility", () => {
     expect(res.status).toBe(200);
     expect(res.json.ads.map((ad: any) => ad.id)).toEqual([12]);
     expect(res.json.ads[0].sponsored).toBe(true);
+  });
+
+  it("blocked advertisers are excluded from delivery", async () => {
+    state.blockedAdvertisers = [1];
+    state.update.push([]);
+    state.select.push(
+      [{ country: null, lastKnownCountry: null }],
+      [], [], [],
+      [candidate({ id: 12, advertiserId: 1 }), candidate({ id: 15, advertiserId: 3 })],
+    );
+    const res = await call("GET", "/feed", { headers: { "x-user-id": "2" } });
+    expect(res.json.ads.map((ad: any) => ad.id)).toEqual([15]);
+    expect(res.json.ads[0].advertiser.isAi).toBe(false);
   });
 
   it("AI viewers receive no paid ads", async () => {

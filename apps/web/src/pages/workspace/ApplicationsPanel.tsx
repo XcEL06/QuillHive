@@ -1,0 +1,268 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useSearch } from "wouter";
+import { apiFetch, getStoredToken } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { getInitials } from "@/lib/utils";
+import { Inbox, MessageSquare, RefreshCw } from "lucide-react";
+
+export interface WorkspaceApplication {
+  id: number;
+  jobId: number;
+  applicantId: number;
+  message: string | null;
+  proposedBudget: number | null;
+  proposedCurrency: string;
+  status: "pending" | "accepted" | "rejected" | "cancelled" | "completed";
+  conversationId: number | null;
+  completionRequestedById: number | null;
+  completedAt: string | null;
+  createdAt: string;
+  jobTitle: string;
+  jobAuthorId: number;
+  jobIsActive: boolean;
+  applicant: { id: number; username: string; displayName: string; avatarUrl: string | null };
+  isMine: boolean;
+  isOwner: boolean;
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  pending: "Pending",
+  accepted: "Accepted",
+  rejected: "Rejected",
+  cancelled: "Withdrawn / cancelled",
+  completed: "Completed",
+};
+const PAGE_SIZE = 20;
+
+/**
+ * Applications inbox: owners review applicants for their opportunities
+ * (accept/reject/cancel, completion), applicants track their own
+ * applications (withdraw/cancel, completion, re-apply after a
+ * rejection or withdrawal). Deep-linkable via
+ * /workspace?tab=applications&jobId=<id>&role=owner|applicant
+ */
+export function ApplicationsPanel() {
+  const { toast } = useToast();
+  const search = useSearch();
+  const params = new URLSearchParams(search);
+  const jobIdParam = params.get("jobId");
+  const jobId = jobIdParam && /^\d+$/.test(jobIdParam) ? Number(jobIdParam) : null;
+  const [role, setRole] = useState<"owner" | "applicant">(
+    params.get("role") === "applicant" ? "applicant" : "owner",
+  );
+  const [status, setStatus] = useState("all");
+  const [page, setPage] = useState(1);
+  const [applications, setApplications] = useState<WorkspaceApplication[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const token = getStoredToken();
+
+  const load = useCallback(async () => {
+    if (!token) { setLoading(false); return; }
+    setLoading(true);
+    setError("");
+    const query = new URLSearchParams({ role, page: String(page), limit: String(PAGE_SIZE) });
+    if (status !== "all") query.set("status", status);
+    if (jobId) query.set("jobId", String(jobId));
+    try {
+      const res = await apiFetch(`/api/jobs/applications?${query}`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? "Could not load applications.");
+      setApplications(Array.isArray(data?.applications) ? data.applications : []);
+      setTotal(Number(data?.total ?? 0));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load applications.");
+    } finally {
+      setLoading(false);
+    }
+  }, [role, status, page, jobId, token]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const act = async (application: WorkspaceApplication, action: "accepted" | "rejected" | "cancelled") => {
+    const verb = action === "accepted" ? "Accept" : action === "rejected" ? "Reject" : application.isMine ? "Withdraw" : "Cancel";
+    if (!window.confirm(`${verb} this application for "${application.jobTitle}"?`)) return;
+    setBusyId(application.id);
+    try {
+      const res = await apiFetch(`/api/jobs/applications/${application.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? "Could not update this application.");
+      toast({ title: `Application ${action === "cancelled" && application.isMine ? "withdrawn" : action}` });
+      await load();
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "Could not update this application.", variant: "destructive" });
+    } finally { setBusyId(null); }
+  };
+
+  const completion = async (application: WorkspaceApplication, action: "request" | "confirm") => {
+    if (action === "confirm" && !window.confirm(`Confirm the work on "${application.jobTitle}" is complete?`)) return;
+    setBusyId(application.id);
+    try {
+      const res = await apiFetch(`/api/jobs/applications/${application.id}/completion`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? "Could not update completion.");
+      toast({ title: data?.completed ? "Work marked complete" : "Completion requested — waiting for the other person to confirm" });
+      await load();
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "Could not update completion.", variant: "destructive" });
+    } finally { setBusyId(null); }
+  };
+
+  if (!token) {
+    return <Card className="p-8 text-center text-sm text-muted-foreground">Sign in to see your applications.</Card>;
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Tabs value={role} onValueChange={(v) => { setRole(v as "owner" | "applicant"); setPage(1); }}>
+          <TabsList>
+            <TabsTrigger value="owner">Received</TabsTrigger>
+            <TabsTrigger value="applicant">My applications</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <select
+          aria-label="Filter by status"
+          value={status}
+          onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+          className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+        >
+          <option value="all">All statuses</option>
+          {Object.entries(STATUS_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        {jobId && (
+          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+            Showing applications for one opportunity.
+            <Link href="/workspace?tab=applications" className="underline">Show all</Link>
+          </span>
+        )}
+        {total > 0 && <span className="text-xs text-muted-foreground">{total} application{total === 1 ? "" : "s"}</span>}
+      </div>
+
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
+          <p className="text-sm text-destructive">{error}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
+            <RefreshCw className="mr-2 h-3.5 w-3.5" />Retry
+          </Button>
+        </div>
+      )}
+
+      {loading && applications.length === 0 ? (
+        <div className="space-y-3">{[0, 1].map(i => <Skeleton key={i} className="h-28 rounded-2xl" />)}</div>
+      ) : !error && applications.length === 0 ? (
+        <Card className="p-10 text-center">
+          <Inbox className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">
+            {status !== "all"
+              ? "No applications with this status."
+              : role === "owner"
+                ? "No one has applied to your opportunities yet. Share an opportunity to get applicants."
+                : "You have not applied to any opportunities yet."}
+          </p>
+          {status !== "all"
+            ? <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => { setStatus("all"); setPage(1); }}>Clear filter</Button>
+            : <Button asChild variant="outline" size="sm" className="mt-3"><Link href="/workspace?tab=work">Browse opportunities</Link></Button>}
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {applications.map((application) => {
+            const busy = busyId === application.id;
+            const completionRequestedByMe = application.completionRequestedById != null
+              && ((application.isMine && application.completionRequestedById === application.applicantId)
+                || (application.isOwner && application.completionRequestedById === application.jobAuthorId));
+            const completionAwaitingMe = application.status === "accepted"
+              && application.completionRequestedById != null && !completionRequestedByMe;
+            return (
+              <Card key={application.id} className="space-y-2 p-4">
+                <div className="flex flex-wrap items-start gap-3">
+                  <Link href={`/profile/${application.applicant.username}`} className="shrink-0">
+                    <Avatar className="h-10 w-10">
+                      {application.applicant.avatarUrl ? <AvatarImage src={application.applicant.avatarUrl} alt="" /> : null}
+                      <AvatarFallback className="text-xs">{getInitials(application.applicant.displayName || application.applicant.username)}</AvatarFallback>
+                    </Avatar>
+                  </Link>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm">
+                      {role === "owner"
+                        ? <><Link href={`/profile/${application.applicant.username}`} className="font-semibold hover:text-primary">{application.applicant.displayName || application.applicant.username}</Link>{" applied to "}</>
+                        : "You applied to "}
+                      <Link href={`/opportunities/${application.jobId}`} className="font-semibold hover:text-primary">{application.jobTitle}</Link>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(application.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                      {application.proposedBudget != null && <> · Proposed {application.proposedCurrency} {application.proposedBudget}</>}
+                      {!application.jobIsActive && <> · Opportunity closed</>}
+                    </p>
+                    {application.message && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{application.message}</p>}
+                    {application.status === "accepted" && application.completionRequestedById != null && (
+                      <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                        {completionAwaitingMe ? "The other person asked to mark this complete — confirm when the work is done." : "Completion requested — waiting for the other person to confirm."}
+                      </p>
+                    )}
+                  </div>
+                  <Badge variant="outline" className="shrink-0 text-[10px]">{STATUS_LABELS[application.status] ?? application.status}</Badge>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {application.isOwner && application.status === "pending" && (
+                    <>
+                      <Button size="sm" disabled={busy} onClick={() => void act(application, "accepted")}>Accept</Button>
+                      <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(application, "rejected")}>Reject</Button>
+                    </>
+                  )}
+                  {(application.status === "pending" || application.status === "accepted") && (
+                    <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => void act(application, "cancelled")}>
+                      {application.isMine ? "Withdraw" : "Cancel"}
+                    </Button>
+                  )}
+                  {application.status === "accepted" && application.completionRequestedById == null && (
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void completion(application, "request")}>Request completion</Button>
+                  )}
+                  {completionAwaitingMe && (
+                    <Button size="sm" disabled={busy} onClick={() => void completion(application, "confirm")}>Confirm complete</Button>
+                  )}
+                  {application.isMine && (application.status === "rejected" || application.status === "cancelled") && application.jobIsActive && (
+                    <Button asChild size="sm" variant="outline"><Link href={`/opportunities/${application.jobId}`}>Re-apply</Link></Button>
+                  )}
+                  {application.conversationId && (
+                    <Button asChild size="sm" variant="outline">
+                      <Link href={`/messages?conv=${application.conversationId}`}><MessageSquare className="mr-1.5 h-3.5 w-3.5" />Message</Link>
+                    </Button>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {total > PAGE_SIZE && (
+        <div className="flex items-center justify-center gap-2 pt-2">
+          <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage(p => Math.max(1, p - 1))}>Previous</Button>
+          <span className="text-xs text-muted-foreground">Page {page} of {totalPages}</span>
+          <Button variant="outline" size="sm" disabled={page >= totalPages || loading} onClick={() => setPage(p => p + 1)}>Next</Button>
+        </div>
+      )}
+    </div>
+  );
+}

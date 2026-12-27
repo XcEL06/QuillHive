@@ -10,6 +10,9 @@ export const pollsTable = pgTable("polls", {
   authorId: integer("author_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
   question: text("question").notNull(),
   allowMultiple: boolean("allow_multiple").notNull().default(false),
+  // Standalone polls may hide results until the viewer votes (or the
+  // poll closes). Attached polls keep the historical show-always default.
+  showResultsBeforeVoting: boolean("show_results_before_voting").notNull().default(true),
   closesAt: timestamp("closes_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

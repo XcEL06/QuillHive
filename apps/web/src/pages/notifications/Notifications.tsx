@@ -15,6 +15,33 @@ import { useToast } from '@/hooks/use-toast';
 import { clsx } from 'clsx';
 import { useT } from '@/lib/i18n';
 import { OFFICIAL_NOTICE_WARNING } from '@/lib/official-notice';
+import { enablePushNotifications } from '@/hooks/usePushNotifications';
+import { useAuthStore } from '@/store/auth';
+
+const FILTER_TABS = [
+  { key: 'all', label: 'All' },
+  { key: 'unread', label: 'Unread' },
+  { key: 'mentions', label: 'Mentions' },
+  { key: 'social', label: 'Social' },
+  { key: 'opportunities', label: 'Opportunities' },
+  { key: 'system', label: 'System' },
+] as const;
+type NotificationFilter = (typeof FILTER_TABS)[number]['key'];
+
+/** Legacy rows stored "Jane liked your post" and the UI prepends the
+ * actor name, rendering "Jane Jane…". Strip the stored prefix. */
+function verbOnlyMessage(notif: any): string {
+  const message = String(notif.message ?? '');
+  const names = [notif.actor?.displayName, notif.actor?.username]
+    .filter((n): n is string => Boolean(n));
+  for (const name of names) {
+    if (message.startsWith(`${name} `)) {
+      const rest = message.slice(name.length + 1).trimStart();
+      if (rest && /^[a-z]/.test(rest)) return rest;
+    }
+  }
+  return message;
+}
 
 const PAGE_SIZE = 50;
 
@@ -25,6 +52,9 @@ export default function Notifications() {
   const t = useT();
   const search = useSearch();
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+  const [filter, setFilter] = useState<NotificationFilter>('all');
+  const [pushState, setPushState] = useState<'idle' | 'working' | 'done' | 'denied' | 'unavailable'>('idle');
+  const { user } = useAuthStore();
   const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
   const requestedNoticeId = new URLSearchParams(search).get('notice');
 
@@ -34,15 +64,22 @@ export default function Notifications() {
   const {
     data, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage,
   } = useInfiniteQuery({
-    queryKey: ['/api/notifications'],
-    initialPageParam: undefined as number | undefined,
+    queryKey: ['/api/notifications', filter],
+    initialPageParam: undefined as { id: number; createdAt: string } | undefined,
     queryFn: async ({ pageParam }) => {
-      const res = await apiFetch(`/api/notifications?limit=${PAGE_SIZE}${pageParam ? `&before=${pageParam}` : ''}`);
+      // Composite (createdAt, id) cursor: aggregated rows bump createdAt
+      // while keeping their id, so an id-only cursor skipped/duplicated.
+      const cursor = pageParam
+        ? `&before=${pageParam.id}&beforeAt=${encodeURIComponent(pageParam.createdAt)}`
+        : '';
+      const res = await apiFetch(`/api/notifications?limit=${PAGE_SIZE}&filter=${filter}${cursor}`);
       if (!res.ok) throw new Error('Could not load notifications');
       return res.json() as Promise<any[]>;
     },
     getNextPageParam: (lastPage) =>
-      lastPage.length === PAGE_SIZE ? lastPage[lastPage.length - 1].id : undefined,
+      lastPage.length === PAGE_SIZE
+        ? { id: lastPage[lastPage.length - 1].id, createdAt: lastPage[lastPage.length - 1].createdAt }
+        : undefined,
   });
   const { data: countData } = useQuery({
     queryKey: ['/api/notifications/count'],
@@ -137,6 +174,33 @@ export default function Notifications() {
     });
   };
 
+  const handleMarkUnread = async (notif: any) => {
+    try {
+      const res = await apiFetch(`/api/notifications/${notif.id}/unread`, { method: 'PATCH' });
+      if (!res.ok) throw new Error('Could not mark notification as unread');
+      queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/notifications/count'] });
+    } catch {
+      toast({ title: 'Could not mark notification as unread', variant: 'destructive' });
+    }
+  };
+
+  const handleEnablePush = async () => {
+    if (!user?.id) return;
+    setPushState('working');
+    const result = await enablePushNotifications(user.id);
+    if (result === 'subscribed') {
+      setPushState('done');
+      toast({ title: 'Push notifications on for this device' });
+    } else if (result === 'denied') {
+      setPushState('denied');
+      toast({ title: 'Notifications are blocked in your browser settings', variant: 'destructive' });
+    } else {
+      setPushState('unavailable');
+      toast({ title: 'Push notifications are not available on this device', variant: 'destructive' });
+    }
+  };
+
   const allNotifs: any[] = data?.pages.flat() ?? [];
   useEffect(() => {
     if (isLoading || !requestedNoticeId) return;
@@ -158,6 +222,33 @@ export default function Notifications() {
               className="max-w-full whitespace-normal text-primary hover:text-primary/80 hover:bg-primary/10"
             >
               <CheckCheck className="w-4 h-4 me-2" /> {t('notifications.markAllRead')}
+            </Button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 mb-4" role="tablist" aria-label="Notification filters">
+          {FILTER_TABS.map(tab => (
+            <Button
+              key={tab.key}
+              role="tab"
+              aria-selected={filter === tab.key}
+              variant={filter === tab.key ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setFilter(tab.key)}
+            >
+              {tab.label}
+            </Button>
+          ))}
+          {typeof Notification !== 'undefined' && Notification.permission !== 'granted' && pushState !== 'done' && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ms-auto"
+              onClick={handleEnablePush}
+              disabled={pushState === 'working'}
+            >
+              <Bell className="w-4 h-4 me-2" />
+              {pushState === 'working' ? 'Enabling…' : 'Enable push on this device'}
             </Button>
           )}
         </div>
@@ -223,7 +314,7 @@ export default function Notifications() {
                       : notif.title && notif.title !== notif.message
                       ? <Link href={getLink(notif)} onClick={() => markNotificationRead(notif)} className="hover:text-primary hover:underline">
                           <span className="block font-semibold text-foreground">{notif.title}</span>
-                          <span className="block">{notif.message}</span>
+                          <span className="block">{verbOnlyMessage(notif)}</span>
                         </Link>
                       : <>
                           {notif.actor?.username ? (
@@ -234,7 +325,7 @@ export default function Notifications() {
                             <span className="font-bold text-foreground">{notif.actor.displayName}</span>
                           ) : (
                             <span className="font-bold text-foreground">{notif.type === 'birthday' ? 'QuillHive' : 'System'}</span>
-                          )}{' '}<Link href={getLink(notif)} onClick={() => markNotificationRead(notif)} className="hover:text-primary hover:underline">{notif.message}</Link>
+                          )}{' '}<Link href={getLink(notif)} onClick={() => markNotificationRead(notif)} className="hover:text-primary hover:underline">{verbOnlyMessage(notif)}</Link>
                         </>}
                   </p>
 
@@ -254,6 +345,16 @@ export default function Notifications() {
 
               <div className="flex shrink-0 items-center gap-2 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
                 {!notif.isRead && <div className="w-2 h-2 rounded-full bg-primary mt-1" />}
+                {notif.isRead && (
+                  <button
+                    onClick={() => handleMarkUnread(notif)}
+                    className="p-1 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+                    title="Mark as unread"
+                    aria-label="Mark as unread"
+                  >
+                    <Bell className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 <button
                   onClick={() => handleDelete(notif.id)}
                   disabled={deletingIds.has(notif.id)}

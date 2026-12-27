@@ -22,7 +22,15 @@ export default function SparksNew() {
   const t = useT();
   const aiToolsAvailable = useFeature('ai_tools_enabled') && (user?.role === 'admin' || user?.role === 'super_admin');
 
-  const [content, setContent] = useState('');
+  // Daily Spark prompt notifications deep-link here with ?prompt=…;
+  // prefill it so the tap lands on a ready-to-answer composer.
+  const [content, setContent] = useState(() => {
+    try {
+      return (new URLSearchParams(window.location.search).get('prompt') ?? '').slice(0, MAX_CHARS);
+    } catch {
+      return '';
+    }
+  });
   const [visibility, setVisibility] = useState<'public' | 'followers' | 'private'>('public');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [sparkBackground, setSparkBackground] = useState<string | null>(null);

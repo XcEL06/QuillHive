@@ -296,21 +296,17 @@ router.post("/users/:id/notice", requireSuperAdmin, async (req: any, res) => {
     .where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
 
-  await notifyOfficialNotice({
+  const result = await notifyOfficialNotice({
     userId: id,
     actorId: await getOfficialSystemAccountId(),
     title: "A message from the QuillHive team",
     message,
     url: "/notifications",
-  });
-  const email = await sendEmail({
-    to: target.email,
-    subject: "A message from the QuillHive team",
-    text: message,
+    sendEmail: true,
   });
   await auditLog(req.currentUser.id, "official_notice_sent", "user", id, message);
 
-  return res.status(201).json({ success: true, emailQueued: email.ok });
+  return res.status(201).json({ success: true, emailQueued: result.emailSent });
 });
 
 router.get("/support/status", requireSuperAdmin, async (_req, res) => {

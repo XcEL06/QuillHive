@@ -1,5 +1,11 @@
 {
   "nav": {
+    "editProfile": "Edit Profile",
+    "trustScore": "Trust Score",
+    "cvBuilder": "CV Builder",
+    "cvPremiumOnly": "Premium members only — see plans",
+    "premium": "Premium",
+    "income": "Income",
     "home": "Home",
     "explore": "Explore",
     "write": "Write",
@@ -57,6 +63,14 @@
     "accountMenu": "Account menu"
   },
   "home": {
+    "loadMore": "Load more",
+    "loadingMore": "Loading more…",
+    "loadMoreFailed": "Couldn't load more posts.",
+    "endOfFeed": "You're all caught up.",
+    "newPostPillOne": "1 new post — tap to view",
+    "newPostPillMany": "{{count}} new posts — tap to view",
+    "suggestedLoadError": "Couldn't load suggestions",
+    "suggestedLoadErrorDesc": "Check your connection and try again.",
     "title": "Home",
     "tagline": "Build your portfolio.",
     "taglineHighlight": "Grow your audience.",
@@ -301,6 +315,10 @@
     "successDesc": "Our team will review and activate your boost soon."
   },
   "post": {
+    "bookmark": "Bookmark this post",
+    "removeBookmark": "Remove bookmark",
+    "removedFromSaved": "Removed from saved",
+    "saveFailed": "Failed to update saved posts",
     "like": "Like",
     "liked": "Liked",
     "comment": "Comment",
@@ -815,6 +833,8 @@
     "trustSaving": "Saving…"
   },
   "common": {
+    "previous": "Previous",
+    "page": "Page {{page}}",
     "somethingWrong": "Something went wrong",
     "follow": "Follow",
     "following": "Following",
@@ -858,6 +878,10 @@
     "topics": "Topics"
   },
   "onboarding": {
+    "searchTopics": "Search topics…",
+    "noTopicsMatch": "No topics match that search.",
+    "followFailed": "Could not follow that creator",
+    "suggestedLoadError": "Couldn't load suggestions right now.",
     "welcome": "Welcome to QuillHive",
     "subtitle": "Let's set up your creative home",
     "next": "Next",
@@ -876,6 +900,7 @@
     "buildNetwork": "Build your opportunity network"
   },
   "trust": {
+    "aiAccount": "AI account",
     "trusted": "Trusted",
     "normal": "Normal",
     "limited": "Limited",
@@ -1048,6 +1073,12 @@
     "followFailed": "Failed to update follow"
   },
   "profile": {
+    "achievements": "Achievements",
+    "writingStreak": "Writing streak",
+    "dayWritingStreak": "day writing streak",
+    "streakCurrent": "Current",
+    "streakLongest": "Longest",
+    "streakTotal": "Total",
     "availableForCommissions": "⚡ Open to opportunities",
     "inviteToCollaborate": "Invite to Collaborate",
     "openForProjects": "Open to opportunities",
@@ -1264,12 +1295,30 @@
   "supportHub": "Support Hub",
   "uploadCenter": "Upload Center",
   "trending": {
+    "loadErrorTitle": "Couldn't load trending",
     "title": "Trending",
     "subtitle": "The most engaging posts right now",
     "noPostsTitle": "No trending posts yet",
     "noPostsDesc": "Be the first to create content that sparks engagement!"
   },
   "saved": {
+    "searchPlaceholder": "Search saved posts…",
+    "searchLabel": "Search saved posts",
+    "clearSearch": "Clear search",
+    "filterType": "Filter by type",
+    "allTypes": "All types",
+    "sortLabel": "Sort saved posts",
+    "sortRecentlySaved": "Recently saved",
+    "sortNewest": "Newest first",
+    "sortOldest": "Oldest first",
+    "sortMostLiked": "Most liked",
+    "sortMostCommented": "Most commented",
+    "showingCount": "Showing {{shown}} of {{loaded}} loaded",
+    "totalMatching": "{{count}} matching in total",
+    "loadErrorDesc": "Check your connection and try again.",
+    "noMatchesTitle": "No saved posts match",
+    "noMatchesDesc": "Try a different search or clear the type filter.",
+    "clearFilters": "Clear search and filters",
     "title": "Saved Posts",
     "subtitle": "Your bookmarked content",
     "noPostsTitle": "No saved posts yet",
@@ -1625,6 +1674,7 @@
     }
   },
   "pwa": {
+    "dismiss": "Dismiss install prompt",
     "installTitle": "Add QuillHive to your home screen",
     "installDesc": "Quick access, works offline",
     "install": "Install"

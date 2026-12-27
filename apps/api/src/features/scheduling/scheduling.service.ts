@@ -409,6 +409,7 @@ export async function sendDraftReminders(): Promise<void> {
         _gt(postsTable.updatedAt, cutoff14d),
         eq(usersTable.isDeleted, false),
         eq(usersTable.isBanned, false),
+        eq(usersTable.isAi, false),
       ))
       .limit(100);
 
@@ -780,103 +781,272 @@ async function sendNurtureEmails(): Promise<void> {
   logger.info({ day3: day3Users.rows.length, day7: day7Users.rows.length, sent }, "nurture email job complete");
 }
 
+/**
+ * Retention nudges go through notifyMany (preferences, AI/banned/deleted
+ * exclusion, dedupe) instead of raw INSERTs that bypassed all of it and
+ * stored actor_id = recipient (rendered as notifying yourself).
+ */
 async function notifyDormantUsers(): Promise<void> {
-  const { db: _db } = await import("@workspace/db");
-  const { sql: _sql } = await import("drizzle-orm");
-
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-
-  const inserted = await _db.transaction(async (tx) => {
-    await tx.execute(_sql`SELECT pg_advisory_xact_lock(hashtext('dormant_nudge'))`);
-    return tx.execute(_sql`
-      INSERT INTO notifications (user_id, actor_id, type, message, category, is_read)
-      SELECT u.id, u.id, 'dormant_nudge',
-        '✍️ Your audience misses you, ' || COALESCE(NULLIF(u.display_name, ''), u.username) || '! Share what you''ve been creating lately.',
-        'growth', false
-      FROM users u
-      WHERE u.is_deleted = false
-        AND u.is_banned = false
-        AND u.email_verified = true
-        AND EXISTS (
-          SELECT 1 FROM posts p
-          WHERE p.author_id = u.id
-            AND p.is_published = true
-            AND p.is_deleted = false
-            AND p.created_at < ${sevenDaysAgo}
-            AND p.created_at > ${thirtyDaysAgo}
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM posts p2
-          WHERE p2.author_id = u.id
-            AND p2.is_published = true
-            AND p2.is_deleted = false
-            AND p2.created_at > ${sevenDaysAgo}
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM notifications n
-          WHERE n.user_id = u.id
-            AND n.type = 'dormant_nudge'
-            AND n.created_at > ${fourteenDaysAgo}
-        )
-      LIMIT 50
-      RETURNING id
-    `);
+  const candidates = await db.execute<{ id: number }>(sql`
+    SELECT u.id
+    FROM users u
+    WHERE u.is_deleted = false
+      AND u.is_banned = false
+      AND u.is_ai = false
+      AND u.email_verified = true
+      AND EXISTS (
+        SELECT 1 FROM posts p
+        WHERE p.author_id = u.id
+          AND p.is_published = true
+          AND p.is_deleted = false
+          AND p.created_at < ${sevenDaysAgo}
+          AND p.created_at > ${thirtyDaysAgo}
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM posts p2
+        WHERE p2.author_id = u.id
+          AND p2.is_published = true
+          AND p2.is_deleted = false
+          AND p2.created_at > ${sevenDaysAgo}
+      )
+    -- Rotate the cap daily so the same first 50 users are not always picked.
+    ORDER BY md5(u.id::text || CURRENT_DATE::text)
+    LIMIT 50
+  `);
+  if (candidates.rows.length === 0) return;
+  const { notifyMany } = await import("../notifications/notification.service");
+  const sent = await notifyMany({
+    userIds: candidates.rows.map((r) => Number(r.id)),
+    type: "dormant_nudge",
+    title: "Your audience misses you",
+    message: (recipient) =>
+      `✍️ Your audience misses you, ${recipient.displayName || recipient.username}! Share what you've been creating lately.`,
+    url: "/write",
+    dedupeKey: "dormant_nudge",
+    dedupeWindowMs: 14 * 24 * 60 * 60_000,
   });
-
-  if (inserted.rows.length > 0) {
-    logger.info({ count: inserted.rows.length }, "dormant nudges sent");
-  }
+  if (sent.created > 0) logger.info({ count: sent.created }, "dormant nudges sent");
 }
 
 async function sendOpportunityNotifications(): Promise<void> {
-  try {
-    const { db: _db } = await import("@workspace/db");
-    const { sql: _sql } = await import("drizzle-orm");
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const candidates = await db.execute<{ id: number; followers_gained: number; post_count: number }>(sql`
+    SELECT
+      u.id,
+      (SELECT COUNT(*)::int FROM follows f WHERE f.following_id = u.id AND f.created_at > ${sevenDaysAgo}) AS followers_gained,
+      (SELECT COUNT(*)::int FROM posts p
+        WHERE p.author_id = u.id AND p.is_published = true AND p.is_deleted = false AND p.created_at > ${sevenDaysAgo}) AS post_count
+    FROM users u
+    WHERE u.is_deleted = false AND u.is_banned = false AND u.is_ai = false AND u.email_verified = true
+    LIMIT 500
+  `);
+  const eligible = candidates.rows.filter(
+    (r) => Number(r.followers_gained) >= 3 || Number(r.post_count) >= 2,
+  ).slice(0, 30);
+  if (eligible.length === 0) return;
+  const byId = new Map(eligible.map((r) => [Number(r.id), r]));
+  const { notifyMany } = await import("../notifications/notification.service");
+  const sent = await notifyMany({
+    userIds: eligible.map((r) => Number(r.id)),
+    type: "opportunity_insight",
+    message: (recipient) => {
+      const row = byId.get(recipient.id);
+      return row && Number(row.followers_gained) >= 3
+        ? `⚡ You gained ${row.followers_gained} new followers this week - your growth is accelerating!`
+        : "📈 Great posting streak! Your content consistency is building long-term audience trust.";
+    },
+    url: "/dashboard",
+    dedupeKey: "opportunity_insight",
+    dedupeWindowMs: 3 * 24 * 60 * 60_000,
+  });
+  if (sent.created > 0) logger.info({ count: sent.created }, "opportunity notifications sent");
+}
 
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+const DAILY_SPARK_PROMPTS = [
+  "What's one small thing that made today better?",
+  "Share a sentence you wish someone had told you a year ago.",
+  "What's a skill you're quietly getting better at?",
+  "Describe your morning in exactly five words.",
+  "What's the best advice you've ever ignored?",
+  "Name a book, song, or film that changed how you think.",
+  "What would you do with one completely free hour today?",
+  "Share a tiny win from this week, however small.",
+  "What's something you believed as a child that still feels true?",
+  "If your week had a title, what would it be?",
+  "What's one question you keep coming back to?",
+  "Tell us about a place that feels like home.",
+  "What's the kindest thing a stranger has done for you?",
+  "Share an idea you haven't told anyone yet.",
+] as const;
 
-    const inserted = await _db.transaction(async (tx) => {
-      await tx.execute(_sql`SELECT pg_advisory_xact_lock(hashtext('opportunity_insight'))`);
-      return tx.execute(_sql`
-        WITH eligible AS (
-          SELECT
-            u.id,
-            (SELECT COUNT(*)::int FROM follows f WHERE f.following_id = u.id AND f.created_at > ${sevenDaysAgo}) AS followers_gained,
-            (SELECT COUNT(*)::int FROM posts p
-              WHERE p.author_id = u.id AND p.is_published = true AND p.is_deleted = false AND p.created_at > ${sevenDaysAgo}) AS post_count
-          FROM users u
-          WHERE u.is_deleted = false AND u.is_banned = false AND u.email_verified = true
-            AND NOT EXISTS (
-              SELECT 1 FROM notifications n
-              WHERE n.user_id = u.id AND n.type = 'opportunity_insight' AND n.created_at > ${threeDaysAgo}
-            )
-        )
-        INSERT INTO notifications (user_id, actor_id, type, message, category, is_read)
-        SELECT eligible.id, eligible.id, 'opportunity_insight',
-          CASE
-            WHEN eligible.followers_gained >= 3 THEN
-              '⚡ You gained ' || eligible.followers_gained || ' new followers this week - your growth is accelerating!'
-            ELSE
-              '📈 Great posting streak! Your content consistency is building long-term audience trust.'
-          END,
-          'growth', false
-        FROM eligible
-        WHERE eligible.followers_gained >= 3 OR eligible.post_count >= 2
-        LIMIT 30
-        RETURNING id
-      `);
+/** Deterministic prompt for a date, so every user sees the same daily Spark. */
+export function dailySparkPrompt(date: Date = new Date()): string {
+  const dayNumber = Math.floor(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) / 86_400_000);
+  return DAILY_SPARK_PROMPTS[((dayNumber % DAILY_SPARK_PROMPTS.length) + DAILY_SPARK_PROMPTS.length) % DAILY_SPARK_PROMPTS.length];
+}
+
+/**
+ * Daily Spark prompt to recently-active and new users who have not posted
+ * today. In-app only by default (daily_prompt prefs), deduped per day,
+ * capped so a growing user base cannot turn this into a burn problem.
+ */
+async function sendDailySparkPrompt(): Promise<void> {
+  const now = new Date();
+  const dayKey = now.toISOString().slice(0, 10);
+  const startOfDay = new Date(`${dayKey}T00:00:00.000Z`);
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60_000);
+  const candidates = await db.execute<{ id: number }>(sql`
+    SELECT u.id
+    FROM users u
+    WHERE u.is_deleted = false
+      AND u.is_banned = false
+      AND u.is_ai = false
+      AND u.email_verified = true
+      AND (u.created_at > ${thirtyDaysAgo} OR EXISTS (
+        SELECT 1 FROM posts p
+        WHERE p.author_id = u.id AND p.is_published = true AND p.is_deleted = false
+          AND p.created_at > ${thirtyDaysAgo}
+      ))
+      AND NOT EXISTS (
+        SELECT 1 FROM posts p2
+        WHERE p2.author_id = u.id AND p2.is_published = true AND p2.is_deleted = false
+          AND p2.created_at >= ${startOfDay}
+      )
+    -- Rotate the cap daily so the same first 200 users are not always picked.
+    ORDER BY md5(u.id::text || ${dayKey})
+    LIMIT 200
+  `);
+  if (candidates.rows.length === 0) return;
+  const prompt = dailySparkPrompt(now);
+  const { notifyMany } = await import("../notifications/notification.service");
+  const sent = await notifyMany({
+    userIds: candidates.rows.map((r) => Number(r.id)),
+    type: "daily_prompt",
+    title: "Today's Spark prompt",
+    message: prompt,
+    url: `/sparks/new?prompt=${encodeURIComponent(prompt)}`,
+    dedupeKey: `daily_prompt:${dayKey}`,
+    dedupeWindowMs: 0,
+  });
+  if (sent.created > 0) logger.info({ count: sent.created, dayKey }, "daily spark prompts sent");
+}
+
+/**
+ * Weekly group digest: one notification per member summarising their
+ * busiest group's week, instead of a notification per group post.
+ */
+async function sendGroupDigests(): Promise<void> {
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60_000);
+  const rows = await db.execute<{
+    user_id: number; group_id: number; group_name: string; post_count: number;
+  }>(sql`
+    SELECT DISTINCT ON (gm.user_id)
+      gm.user_id, g.id AS group_id, g.name AS group_name,
+      COUNT(p.id)::int AS post_count
+    FROM group_members gm
+    JOIN groups g ON g.id = gm.group_id
+    JOIN group_post_details gpd ON gpd.group_id = g.id
+    JOIN posts p ON p.id = gpd.post_id
+    JOIN users u ON u.id = gm.user_id
+    WHERE gm.status = 'active'
+      AND g.is_deleted = false AND g.is_archived = false
+      AND u.is_deleted = false AND u.is_banned = false AND u.is_ai = false
+      AND p.is_published = true AND p.is_deleted = false
+      AND gpd.approval_status = 'approved'
+      AND p.created_at > ${weekAgo}
+      AND p.author_id <> gm.user_id
+    GROUP BY gm.user_id, g.id, g.name
+    HAVING COUNT(p.id) >= 3
+    ORDER BY gm.user_id, COUNT(p.id) DESC
+    LIMIT 200
+  `);
+  if (rows.rows.length === 0) return;
+  const now = new Date();
+  const weekKey = `${now.getUTCFullYear()}-W${String(Math.ceil((((now.getTime() - Date.UTC(now.getUTCFullYear(), 0, 1)) / 86_400_000) + 1) / 7)).padStart(2, "0")}`;
+  const { notifyMany } = await import("../notifications/notification.service");
+  // One send per recipient because the deep link is their busiest group;
+  // notifyMany still applies prefs/AI/banned/dedupe for each.
+  let created = 0;
+  for (const row of rows.rows) {
+    const sent = await notifyMany({
+      userIds: [Number(row.user_id)],
+      type: "group_digest",
+      title: "Your group this week",
+      message: `${row.post_count} new posts in ${row.group_name} this week. Catch up with the conversation.`,
+      groupId: Number(row.group_id),
+      url: `/groups/${row.group_id}`,
+      dedupeKey: `group_digest:${weekKey}`,
+      dedupeWindowMs: 0,
     });
-
-    if (inserted.rows.length > 0) {
-      logger.info({ count: inserted.rows.length }, "opportunity notifications sent");
-    }
-  } catch (err) {
-    logger.warn({ err }, "sendOpportunityNotifications attempt failed");
-    throw err;
+    created += sent.created;
   }
+  if (created > 0) logger.info({ count: created, weekKey }, "group digests sent");
+}
+
+/**
+ * Matching-opportunity notification (creators side): when a newly
+ * approved opportunity's skills overlap a creator profile's skills,
+ * notify that creator once per opportunity with a Workspace deep link.
+ * Runs daily over the last day's opportunities; dedupe makes re-runs safe.
+ */
+async function sendMatchingOpportunityNotifications(): Promise<void> {
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60_000);
+  const jobs = await db
+    .select({ id: jobsTable.id, authorId: jobsTable.authorId, title: jobsTable.title, skills: jobsTable.skills })
+    .from(jobsTable)
+    .where(and(
+      eq(jobsTable.isActive, true),
+      eq(jobsTable.isApproved, true),
+      eq(jobsTable.moderationStatus, "published"),
+      sql`${jobsTable.createdAt} > ${dayAgo}`,
+    ))
+    .limit(50);
+  if (jobs.length === 0) return;
+  const { creatorProfilesTable } = await import("@workspace/db/schema");
+  const creators = await db
+    .select({ userId: creatorProfilesTable.userId, skills: creatorProfilesTable.skills })
+    .from(creatorProfilesTable)
+    .limit(1000);
+  const parseSkills = (value: string): string[] => {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return Array.isArray(parsed)
+        ? parsed.filter((s): s is string => typeof s === "string").map((s) => s.toLowerCase().trim()).filter(Boolean)
+        : [];
+    } catch {
+      return value.split(",").map((s) => s.toLowerCase().trim()).filter(Boolean);
+    }
+  };
+  const { notifyMany } = await import("../notifications/notification.service");
+  let created = 0;
+  for (const job of jobs) {
+    const jobSkills = parseSkills(job.skills);
+    if (jobSkills.length === 0) continue;
+    const matched = creators
+      .filter((creator) => creator.userId !== job.authorId)
+      .filter((creator) => {
+        const creatorSkills = parseSkills(creator.skills);
+        return jobSkills.some((skill) =>
+          creatorSkills.some((cs) => cs.includes(skill) || skill.includes(cs)));
+      })
+      .map((creator) => creator.userId)
+      .slice(0, 100);
+    if (matched.length === 0) continue;
+    const sent = await notifyMany({
+      userIds: matched,
+      actorId: job.authorId,
+      type: "opportunity_nudge",
+      title: "An opportunity matches your skills",
+      message: `"${job.title.slice(0, 100)}" matches skills on your creator profile.`,
+      url: `/workspace?tab=work&jobId=${job.id}`,
+      dedupeKey: `matching_opportunity:${job.id}`,
+      dedupeWindowMs: 0,
+    });
+    created += sent.created;
+  }
+  if (created > 0) logger.info({ count: created }, "matching opportunity notifications sent");
 }
 
 async function sendProfileViewNotifications(): Promise<void> {
@@ -1045,6 +1215,9 @@ export function startScheduling(): void {
     void runIfDue("notifyDormantUsers", DAY, notifyDormantUsers);
     void runIfDue("sendNurtureEmails", DAY, sendNurtureEmails);
     void runIfDue("sendOpportunityNotifications", DAY, sendOpportunityNotifications);
+    void runIfDue("sendDailySparkPrompt", DAY, sendDailySparkPrompt);
+    void runIfDue("sendMatchingOpportunityNotifications", DAY, sendMatchingOpportunityNotifications);
+    void runIfDue("sendGroupDigests", 7 * DAY, sendGroupDigests);
     void runIfDue("runScheduledModerationRules", DAY, runScheduledModerationRules);
     void runIfDue("cleanupExpiredAuthArtifacts", DAY, () => cleanupExpiredAuthArtifacts());
     void runIfDue("sendProfileViewNotifications", 7 * DAY, sendProfileViewNotifications);

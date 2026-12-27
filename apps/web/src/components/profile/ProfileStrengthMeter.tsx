@@ -49,7 +49,9 @@ export function ProfileStrengthMeter() {
 
   if (!data) return null;
 
-  const monetizationKeys = ['skills', 'endorsed', 'service', 'links', 'hire'];
+  // Skills/endorsements/links/availability are not earnings; only the
+  // paid service-listing item follows the earnings toggle.
+  const monetizationKeys = ['service'];
   const missing = creatorIncomeEnabled
     ? data.missing
     : data.missing.filter(item => !monetizationKeys.includes(item.key));

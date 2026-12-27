@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Timestamp, formatPostTimestamp } from '@/lib/postTimestamp';
-import { Heart, Send, Share2, MessageCircle, ChevronDown, ChevronRight, CornerDownRight, ShieldCheck, Clock, BarChart3, BadgeCheck, Award, BookOpen, Zap } from 'lucide-react';
+import { Heart, Send, Share2, MessageCircle, ChevronDown, ChevronRight, CornerDownRight, ShieldCheck, Clock, BarChart3, BadgeCheck, Award, BookOpen, Zap, Bookmark } from 'lucide-react';
 import { BoostModal } from '@/components/boost/BoostModal';
 import { safeHtml } from '@/lib/sanitize';
 import { linkifyHashtags } from '@/lib/hashtags';
@@ -38,6 +38,8 @@ import { BackButton } from '@/components/ui/BackButton';
 import { useRecordRead } from '@/hooks/useReadingStreak';
 import { PollComposer, type DraftPoll } from '@/components/post/PollComposer';
 import { LiveReadCounter } from '@/components/post/LiveReadCounter';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
+import { useSavePost } from '@/hooks/useSavePost';
 
 const MAX_DEPTH = 3;
 
@@ -393,6 +395,10 @@ export default function PostDetail() {
   const repostsEnabled = interactionPost?.repostsEnabled !== false;
   const sharingEnabled = interactionPost?.sharingEnabled !== false;
   const progress = useReadingProgress(postId, { enabled: !!post });
+  const { isSaved: postIsSaved, saving: savingPost, toggleSave: toggleSavePost } = useSavePost(
+    post?.id,
+    (post as { isSaved?: boolean } | undefined)?.isSaved,
+  );
   useRecordRead(post ? postId : null, !!user && !!post);
   const { data: comments, isLoading: isLoadingComments } = useGetPostComments(postId);
   const commentTarget = /^#comment-(\d+)$/.exec(window.location.hash);
@@ -538,6 +544,7 @@ export default function PostDetail() {
               <div>
                 <h3 className="font-semibold text-base text-foreground group-hover:text-primary transition-colors flex items-center gap-1">
                   {post.author.displayName}
+                  <AiBadge isAi={resolveIsAi(post, post.author)} />
                   {(post as any).authorIsOfficial && (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -617,6 +624,22 @@ export default function PostDetail() {
               }} className={post.isLiked ? 'text-rose-500 hover:text-rose-600' : 'text-muted-foreground'}>
                 <Heart className={`w-5 h-5 ${post.isLiked ? 'fill-current' : ''}`} />
               </Button>}
+              <Button
+                size="icon"
+                variant="ghost"
+                disabled={savingPost}
+                aria-pressed={postIsSaved}
+                aria-label={postIsSaved ? t('post.removeBookmark', 'Remove bookmark') : t('post.bookmark', 'Bookmark this post')}
+                title={postIsSaved ? t('post.removeBookmark', 'Remove bookmark') : t('post.bookmark', 'Bookmark this post')}
+                data-testid="button-bookmark-post"
+                onClick={() => {
+                  if (!user) { toast({ title: t('post.signInToSave', 'Sign in to save posts'), variant: 'destructive' }); return; }
+                  void toggleSavePost();
+                }}
+                className={postIsSaved ? 'text-primary hover:text-primary/80' : 'text-muted-foreground hover:text-foreground'}
+              >
+                <Bookmark className={`w-5 h-5 ${postIsSaved ? 'fill-current' : ''}`} />
+              </Button>
               {sharingEnabled && <ShareSheet
                 postId={post.id}
                 title={post.title || undefined}

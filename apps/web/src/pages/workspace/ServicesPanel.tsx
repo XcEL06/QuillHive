@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getInitials } from "@/lib/utils";
+import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 import { Loader2, Plus, Search, Store, Wallet } from "lucide-react";
 
 interface Listing {
@@ -27,7 +28,7 @@ interface Listing {
   deliveryDays: number | null;
   skills: string;
   isActive?: boolean;
-  creator?: { id: number; displayName: string; username: string; avatarUrl: string | null } | null;
+  creator?: { id: number; displayName: string; username: string; avatarUrl: string | null; isAi?: boolean; trustBadge?: { isAi?: boolean } | null } | null;
 }
 
 interface Balance {
@@ -73,6 +74,10 @@ export function ServicesPanel() {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<Listing | null>(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const PAGE_SIZE = 12;
   const [commissionFor, setCommissionFor] = useState<Listing | null>(null);
 
   // Create-listing form
@@ -87,12 +92,14 @@ export function ServicesPanel() {
   const [commissionTitle, setCommissionTitle] = useState("");
   const [commissionDescription, setCommissionDescription] = useState("");
   const [commissionBudget, setCommissionBudget] = useState("");
+  const [commissionDeadline, setCommissionDeadline] = useState("");
 
   // Availability / withdraw forms
   const [rate, setRate] = useState("");
   const [hours, setHours] = useState("");
   const [rateCurrency, setRateCurrency] = useState("USD");
   const [availabilityPublic, setAvailabilityPublic] = useState(true);
+  const [availabilityStatus, setAvailabilityStatus] = useState("available");
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawCurrency, setWithdrawCurrency] = useState("USD");
   const [withdrawMethod, setWithdrawMethod] = useState("bank_transfer");
@@ -103,18 +110,29 @@ export function ServicesPanel() {
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({ limit: "30" });
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String((page - 1) * PAGE_SIZE) });
       if (query.trim()) params.set("q", query.trim());
       const res = await apiFetch(`/api/services?${params}`);
       if (!res.ok) throw new Error(t("workspace.services.loadFailed", "Could not load services."));
       const data = await res.json();
-      setListings(Array.isArray(data) ? data : []);
+      setListings(Array.isArray(data?.listings) ? data.listings : Array.isArray(data) ? data : []);
+      setTotal(Number(data?.total ?? 0));
       if (user) {
-        const [mine, balance] = await Promise.all([
-          apiFetch("/api/services/me").then((r) => (r.ok ? r.json() : [])).catch(() => []),
+        const [mine, balance, availability] = await Promise.all([
+          apiFetch("/api/services/me?limit=50").then((r) => (r.ok ? r.json() : null)).catch(() => null),
           apiFetch("/api/payments/earnings/balance").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+          apiFetch("/api/users/me/availability").then((r) => (r.ok ? r.json() : null)).catch(() => null),
         ]);
-        setMyListings(Array.isArray(mine) ? mine : []);
+        setMyListings(Array.isArray(mine?.listings) ? mine.listings : Array.isArray(mine) ? mine : []);
+        // Load saved availability values into the form (was: blank form
+        // that silently overwrote status on save).
+        if (availability && availability.status && availability.status !== "unknown") {
+          setAvailabilityStatus(availability.status);
+          setRate(availability.ratePerHour != null ? String(availability.ratePerHour) : "");
+          setHours(availability.hoursPerWeek != null ? String(availability.hoursPerWeek) : "");
+          setRateCurrency(availability.currency || "USD");
+          setAvailabilityPublic(availability.isPublic !== false);
+        }
         setBalances(Array.isArray(balance?.balances) ? balance.balances : []);
         setWithdrawals(Array.isArray(balance?.withdrawRequests) ? balance.withdrawRequests : []);
       }
@@ -123,7 +141,7 @@ export function ServicesPanel() {
     } finally {
       setLoading(false);
     }
-  }, [query, user, t, creatorIncomeEnabled]);
+  }, [query, page, user, t, creatorIncomeEnabled]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 250);
@@ -148,17 +166,48 @@ export function ServicesPanel() {
       variant: "destructive",
     });
 
-  const createListing = async () => {
+  const startEdit = (listing: Listing) => {
+    setEditing(listing);
+    setShowCreate(true);
+    setTitle(listing.title);
+    setDescription(listing.description);
+    setCategory(listing.category);
+    setPrice(listing.priceFrom != null ? String(listing.priceFrom) : "");
+    setCurrency(listing.currency || "USD");
+    setSkills(parseSkills(listing.skills).join(", "));
+  };
+
+  const deleteListing = async (listing: Listing) => {
+    if (!window.confirm(`Delete "${listing.title}"? Existing commission requests keep their history but lose the listing link.`)) return;
+    setBusyId(listing.id);
     try {
-      const res = await apiFetch("/api/services", {
-        method: "POST",
+      const res = await apiFetch(`/api/services/${listing.id}`, { method: "DELETE" });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
+      toast({ title: t("workspace.services.deleted", "Service listing deleted") });
+      await load();
+    } catch (err) { fail(err); } finally { setBusyId(null); }
+  };
+
+  const createListing = async () => {
+    const priceValue = price.trim() ? Number(price) : undefined;
+    if (title.trim().length < 5) return fail(new Error("Title needs at least 5 characters."));
+    if (description.trim().length < 20) return fail(new Error("Description needs at least 20 characters."));
+    if (category.trim().length < 2) return fail(new Error("Add a category."));
+    if (priceValue === undefined || !Number.isFinite(priceValue) || priceValue <= 0) {
+      return fail(new Error("A fixed-price listing needs a positive price."));
+    }
+    if (!/^[A-Za-z]{3}$/.test(currency.trim())) return fail(new Error("Currency must be a 3-letter code."));
+    try {
+      const res = await apiFetch(editing ? `/api/services/${editing.id}` : "/api/services", {
+        method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),
           description: description.trim(),
           category: category.trim(),
           pricingModel: "fixed",
-          priceFrom: price ? Number(price) : undefined,
+          priceFrom: priceValue,
           currency: currency.toUpperCase(),
           skills: skills.split(",").map((s) => s.trim()).filter(Boolean),
           deliverables: [],
@@ -167,8 +216,9 @@ export function ServicesPanel() {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
-      toast({ title: t("workspace.services.created", "Service listing created") });
+      toast({ title: editing ? t("workspace.services.updated", "Service listing updated") : t("workspace.services.created", "Service listing created") });
       setShowCreate(false);
+      setEditing(null);
       setTitle(""); setDescription(""); setCategory(""); setPrice(""); setSkills("");
       await load();
     } catch (err) { fail(err); }
@@ -206,6 +256,16 @@ export function ServicesPanel() {
 
   const sendCommission = async () => {
     if (!commissionFor) return;
+    if (commissionTitle.trim().length < 5) return fail(new Error("Commission title needs at least 5 characters."));
+    if (commissionDescription.trim().length < 20) return fail(new Error("Brief needs at least 20 characters."));
+    const budgetValue = commissionBudget.trim() ? Number(commissionBudget) : undefined;
+    if (budgetValue !== undefined && (!Number.isFinite(budgetValue) || budgetValue <= 0)) {
+      return fail(new Error("Budget must be a positive amount."));
+    }
+    const deadlineDate = commissionDeadline ? new Date(`${commissionDeadline}T23:59:59`) : null;
+    if (deadlineDate && (Number.isNaN(deadlineDate.getTime()) || deadlineDate <= new Date())) {
+      return fail(new Error("Deadline must be in the future."));
+    }
     setBusyId(commissionFor.id);
     try {
       const res = await apiFetch(`/api/services/${commissionFor.id}/commission`, {
@@ -214,32 +274,45 @@ export function ServicesPanel() {
         body: JSON.stringify({
           title: commissionTitle.trim(),
           description: commissionDescription.trim(),
-          budget: commissionBudget ? Number(commissionBudget) : undefined,
+          budget: budgetValue,
           currency: commissionFor.currency,
+          deadline: deadlineDate ? deadlineDate.toISOString() : undefined,
         }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
       toast({ title: t("workspace.services.commissionSent", "Commission request sent") });
       setCommissionFor(null);
-      setCommissionTitle(""); setCommissionDescription(""); setCommissionBudget("");
+      setCommissionTitle(""); setCommissionDescription(""); setCommissionBudget(""); setCommissionDeadline("");
     } catch (err) { fail(err); } finally { setBusyId(null); }
   };
 
   const saveAvailability = async () => {
+    const rateValue = rate.trim() ? Number(rate) : undefined;
+    const hoursValue = hours.trim() ? Number(hours) : undefined;
+    if (rateValue !== undefined && (!Number.isFinite(rateValue) || rateValue <= 0)) {
+      return fail(new Error("Rate must be a positive amount."));
+    }
+    if (rateValue !== undefined && !/^[A-Za-z]{3}$/.test(rateCurrency.trim())) {
+      return fail(new Error("Currency must be a 3-letter code."));
+    }
+    if (hoursValue !== undefined && (!Number.isInteger(hoursValue) || hoursValue < 1 || hoursValue > 80)) {
+      return fail(new Error("Hours per week must be between 1 and 80."));
+    }
     try {
       const res = await apiFetch("/api/users/me/availability", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          status: "available",
-          ratePerHour: rate ? Number(rate) : undefined,
-          hoursPerWeek: hours ? Number(hours) : undefined,
+          status: availabilityStatus,
+          ratePerHour: rateValue,
+          hoursPerWeek: hoursValue,
           currency: rateCurrency.toUpperCase(),
           isPublic: availabilityPublic,
         }),
       });
-      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
       toast({ title: t("workspace.services.availabilitySaved", "Availability saved") });
     } catch (err) { fail(err); }
   };
@@ -277,13 +350,13 @@ export function ServicesPanel() {
           <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setPage(1); }}
             placeholder={t("workspace.services.search", "Search services…")}
             className="h-9 pl-9 text-sm"
           />
         </div>
         {user && (
-          <Button size="sm" className="h-9 gap-1.5" onClick={() => setShowCreate((v) => !v)}>
+          <Button size="sm" className="h-9 gap-1.5" onClick={() => { setEditing(null); setTitle(""); setDescription(""); setCategory(""); setPrice(""); setSkills(""); setShowCreate((v) => !v); }}>
             <Plus className="h-4 w-4" /> {t("workspace.services.create", "Offer a service")}
           </Button>
         )}
@@ -299,9 +372,16 @@ export function ServicesPanel() {
             <Input value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} aria-label={t("workspace.services.currency", "Currency")} />
             <Input value={skills} onChange={(e) => setSkills(e.target.value)} placeholder={t("workspace.services.skills", "Skills, comma separated")} />
           </div>
-          <Button size="sm" onClick={() => void createListing()}>
-            {t("workspace.services.publish", "Publish listing")}
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => void createListing()}>
+              {editing ? t("workspace.services.saveChanges", "Save changes") : t("workspace.services.publish", "Publish listing")}
+            </Button>
+            {editing && (
+              <Button size="sm" variant="outline" onClick={() => { setEditing(null); setShowCreate(false); }}>
+                {t("common.cancel", "Cancel")}
+              </Button>
+            )}
+          </div>
         </Card>
       )}
 
@@ -316,7 +396,16 @@ export function ServicesPanel() {
       ) : listings.length === 0 && !error ? (
         <Card className="p-10 text-center">
           <Store className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">{t("workspace.services.empty", "No services listed yet.")}</p>
+          <p className="text-sm text-muted-foreground">
+            {query.trim()
+              ? t("workspace.services.emptyFiltered", "No services match your search.")
+              : t("workspace.services.empty", "No services listed yet.")}
+          </p>
+          {query.trim() && (
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => { setQuery(""); setPage(1); }}>
+              {t("workspace.services.clearSearch", "Clear search")}
+            </Button>
+          )}
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -342,6 +431,7 @@ export function ServicesPanel() {
                       <AvatarFallback className="text-[9px]">{getInitials(listing.creator.displayName || listing.creator.username)}</AvatarFallback>
                     </Avatar>
                     {listing.creator.displayName || listing.creator.username}
+                    <AiBadge isAi={resolveIsAi(listing.creator)} />
                   </Link>
                 )}
                 <span className="ml-auto text-sm font-semibold">
@@ -370,6 +460,10 @@ export function ServicesPanel() {
                   <Input value={commissionTitle} onChange={(e) => setCommissionTitle(e.target.value)} placeholder={t("workspace.services.commissionTitle", "Commission title")} />
                   <Textarea value={commissionDescription} onChange={(e) => setCommissionDescription(e.target.value)} placeholder={t("workspace.services.commissionBrief", "Brief (at least 20 characters)")} rows={3} />
                   <Input value={commissionBudget} onChange={(e) => setCommissionBudget(e.target.value)} type="number" min="0" step="0.01" placeholder={`${t("workspace.services.budget", "Budget")} (${listing.currency})`} />
+                  <label className="block text-xs text-muted-foreground">
+                    {t("workspace.services.deadline", "Deadline (optional)")}
+                    <Input value={commissionDeadline} onChange={(e) => setCommissionDeadline(e.target.value)} type="date" className="mt-1" />
+                  </label>
                   <div className="flex gap-2">
                     <Button size="sm" disabled={busyId === listing.id} onClick={() => void sendCommission()}>
                       {t("workspace.services.send", "Send request")}
@@ -385,6 +479,14 @@ export function ServicesPanel() {
         </div>
       )}
 
+      {total > PAGE_SIZE && (
+        <div className="flex items-center justify-center gap-2">
+          <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage(p => Math.max(1, p - 1))}>Previous</Button>
+          <span className="text-xs text-muted-foreground">Page {page} of {Math.ceil(total / PAGE_SIZE)} · {total} services</span>
+          <Button variant="outline" size="sm" disabled={page >= Math.ceil(total / PAGE_SIZE) || loading} onClick={() => setPage(p => p + 1)}>Next</Button>
+        </div>
+      )}
+
       {user && myListings.length > 0 && (
         <Card className="space-y-2 p-4">
           <h3 className="text-sm font-semibold">{t("workspace.services.mine", "My listings")}</h3>
@@ -394,8 +496,14 @@ export function ServicesPanel() {
               <Badge variant="outline" className="text-[10px]">
                 {listing.isActive === false ? t("workspace.services.inactive", "Inactive") : t("workspace.services.active", "Active")}
               </Badge>
+              <Button size="sm" variant="outline" disabled={busyId === listing.id} onClick={() => startEdit(listing)}>
+                {t("workspace.services.edit", "Edit")}
+              </Button>
               <Button size="sm" variant="outline" disabled={busyId === listing.id} onClick={() => void toggleListing(listing)}>
                 {listing.isActive === false ? t("workspace.services.activate", "Activate") : t("workspace.services.deactivate", "Deactivate")}
+              </Button>
+              <Button size="sm" variant="ghost" className="text-destructive" disabled={busyId === listing.id} onClick={() => void deleteListing(listing)}>
+                {t("workspace.services.delete", "Delete")}
               </Button>
             </div>
           ))}
@@ -461,7 +569,13 @@ export function ServicesPanel() {
       {user && (
         <Card className="space-y-3 p-4">
           <h3 className="text-sm font-semibold">{t("workspace.services.availability", "Your availability & rate")}</h3>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <select value={availabilityStatus} onChange={(e) => setAvailabilityStatus(e.target.value)} className="h-10 rounded-md border border-input bg-background px-2 text-sm" aria-label={t("workspace.services.availabilityStatus", "Availability status")}>
+              <option value="available">Available</option>
+              <option value="open_to_opportunities">Open to opportunities</option>
+              <option value="busy">Busy</option>
+              <option value="unavailable">Unavailable</option>
+            </select>
             <Input value={rate} onChange={(e) => setRate(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.ratePerHour", "Rate / hour")} />
             <Input value={rateCurrency} onChange={(e) => setRateCurrency(e.target.value)} maxLength={3} aria-label={t("workspace.services.currency", "Currency")} />
             <Input value={hours} onChange={(e) => setHours(e.target.value)} type="number" min="1" max="80" placeholder={t("workspace.services.hoursPerWeek", "Hours / week")} />

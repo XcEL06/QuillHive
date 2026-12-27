@@ -77,37 +77,18 @@ export async function recordWrite(userId: number, postId: number) {
   const milestone = STREAK_MILESTONES.find(m => m.days === nextStreak);
   if (milestone) {
     try {
-      const { db: _db } = await import("@workspace/db");
-      const { notificationsTable } = await import("@workspace/db/schema");
-      const { getNotificationPrefsForUsers, deliverCreatedNotification } =
-        await import("../notifications/notification.service");
-      const prefs = (await getNotificationPrefsForUsers([userId], "streak_milestone")).get(userId);
-      const notification = await _db.transaction(async (tx) => {
-        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"streak_milestone:" + userId + ":" + milestone.days}))`);
-        const message = `${milestone.emoji} You've hit a ${milestone.days}-day streak! You've earned the "${milestone.name}" badge.`;
-        const [existingNotification] = await tx
-          .select({ id: notificationsTable.id })
-          .from(notificationsTable)
-          .where(and(
-            eq(notificationsTable.userId, userId),
-            eq(notificationsTable.type, "streak_milestone"),
-            eq(notificationsTable.message, message),
-          ))
-          .limit(1);
-        if (existingNotification) return null;
-        // Respect in-app preference: no row when the user turned it off.
-        if (!prefs?.inApp) return null;
-        const [created] = await tx.insert(notificationsTable).values({
-          userId,
-          actorId: null,
-          type: "streak_milestone",
-          message,
-          category: "growth",
-          url: "/dashboard",
-        }).returning();
-        return created ?? null;
+      // Through notify() so preferences (in-app/push/email), banned/AI
+      // handling and dedupe all apply; the hand-rolled insert only
+      // honoured in-app and re-implemented dedupe by message match.
+      const { notify } = await import("../notifications/notification.service");
+      await notify({
+        userId,
+        type: "streak_milestone",
+        message: `${milestone.emoji} You've hit a ${milestone.days}-day streak! You've earned the "${milestone.name}" badge.`,
+        url: "/dashboard",
+        digestGroup: `streak_milestone:${userId}:${milestone.days}`,
+        dedupeWindowMs: 0,
       });
-      if (notification) await deliverCreatedNotification(notification, null);
     } catch (err) {
       const { logger } = await import("../../lib/logger");
       logger.warn({ err, userId }, "streak_milestone_notification_failed");
