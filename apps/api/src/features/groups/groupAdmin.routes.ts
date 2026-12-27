@@ -28,6 +28,7 @@ import {
   type GroupRole,
 } from "./groupPermissions";
 import { assessGroupReputation } from "./groupReputation";
+import { resolveTrustBadges } from "../trust/trustVisibility";
 import { isValidMediaUrl } from "../uploads/upload.logic";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { requiresManualJoinReview } from "./groupPermissions";
@@ -158,7 +159,20 @@ groupAdminRouter.get("/:id/members", optionalAuth, async (req, res: Response) =>
     .where(eq(groupMembersTable.groupId, groupId))
     .orderBy(desc(groupMembersTable.joinedAt))
     .limit(200);
-  return res.json({ members });
+  const badges = await resolveTrustBadges(viewerId, members.map((m) => m.userId));
+  return res.json({
+    members: members.map((m) => {
+      const badge = badges.get(m.userId) ?? null;
+      return {
+        ...m,
+        // Numeric scores (current and at-join snapshot) only when the
+        // owner's settings disclose the score itself to this viewer.
+        trustScore: badge?.uti ?? null,
+        trustScoreAtJoin: badge?.uti != null ? m.trustScoreAtJoin : null,
+        trustBadge: badge,
+      };
+    }),
+  });
 });
 
 groupAdminRouter.post("/:id/invite", requireAuth, async (req, res: Response) => {
@@ -414,7 +428,13 @@ groupAdminRouter.get("/:id/join-requests", requireAuth, async (req, res: Respons
     .leftJoin(userTrustScoresTable, eq(userTrustScoresTable.userId, groupJoinRequestsTable.userId))
     .where(and(eq(groupJoinRequestsTable.groupId, groupId), eq(groupJoinRequestsTable.status, "pending")))
     .orderBy(desc(groupJoinRequestsTable.createdAt));
-  return res.json({ requests });
+  const badges = await resolveTrustBadges(actorId, requests.map((r) => r.userId));
+  return res.json({
+    requests: requests.map((r) => {
+      const badge = badges.get(r.userId) ?? null;
+      return { ...r, trustScore: badge?.uti ?? null, trustBadge: badge };
+    }),
+  });
 });
 
 groupAdminRouter.post("/:id/join-requests/:requestId/approve", requireAuth, async (req, res: Response) => {

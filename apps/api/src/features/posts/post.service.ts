@@ -24,7 +24,8 @@ import {
   topicFollowsTable,
 } from "@workspace/db/schema";
 import { eq, and, desc, inArray, sql, notInArray, gt, gte, lte, isNull, or, ne } from "drizzle-orm";
-import { getUserWithCounts, enrichPost } from "../profiles/profile.service";
+import { getUserWithCounts, enrichPost, enrichPosts } from "../profiles/profile.service";
+import { resolveTrustBadges } from "../trust/trustVisibility";
 import { sanitizeRichText, sanitizePlain } from "../../lib/sanitize";
 import { notify } from "../notifications/notification.service";
 import { calculateRankingScore } from "./ranking.service";
@@ -59,7 +60,7 @@ export async function getMutedUserIds(viewerId: number | null): Promise<number[]
   return rows.map((row) => row.mutedId);
 }
 
-export { enrichPost };
+export { enrichPost, enrichPosts };
 
 // Keep feed reads compatible with deployments that have the baseline posts
 // schema while optional post metadata migrations are rolled out separately.
@@ -452,15 +453,16 @@ export async function listPosts(
   }
   const sliced = ranked.slice(0, limit);
 
-  const enriched = await Promise.all(sliced.map(async p => {
+  const enrichedPosts = await enrichPosts(sliced, viewerId);
+  const enriched = sliced.map((p, i) => {
     const rawReason = getFeedReason(p as typeof postsTable.$inferSelect, followingIds);
     const reasonDetails = getFeedReasonDetails(p as typeof postsTable.$inferSelect, followingIds);
     return {
-      ...(await enrichPost(p as typeof postsTable.$inferSelect, viewerId)),
+      ...enrichedPosts[i],
       reason: normalizeFeedReason(rawReason),
       ...(reasonDetails ? { reasonDetails } : {}),
     };
-  }));
+  });
   if (feed === "following" && viewerId && enriched.length > 0) {
     const followingIdsVisible = followingIds.filter(id => !hiddenAuthorIds.includes(id));
     const repostRows = await db.select({
@@ -929,11 +931,19 @@ export async function getComments(postId: number, viewerId: number | null) {
     : new Set<number>();
 
   const authorCache = new Map<number, ReturnType<typeof getUserWithCounts>>();
+  const authorBadges = await resolveTrustBadges(viewerId, comments.map(c => c.authorId))
+    .catch(() => new Map());
   const enriched = await Promise.all(
     comments.map(async c => {
       if (!authorCache.has(c.authorId)) authorCache.set(c.authorId, getUserWithCounts(c.authorId, viewerId));
       const author = await authorCache.get(c.authorId);
-      return { ...c, author, isLiked: likedCommentIds.has(c.id) };
+      const trustBadge = authorBadges.get(c.authorId) ?? null;
+      return {
+        ...c,
+        author: author ? { ...author, trustBadge, trustTier: trustBadge?.tier ?? null } : author,
+        trustTier: trustBadge?.tier ?? null,
+        isLiked: likedCommentIds.has(c.id),
+      };
     })
   );
 

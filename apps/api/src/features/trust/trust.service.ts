@@ -362,6 +362,54 @@ export function getCreatorLevel(uti: number): string {
   return "new_voice";
 }
 
+export interface LevelProgress {
+  level: string;
+  levelName: string;
+  /** Score at which the current level starts. */
+  levelMin: number;
+  nextLevel: string | null;
+  nextLevelName: string | null;
+  /** Score needed for the next level, or null at the top level. */
+  nextLevelMin: number | null;
+  /** Points still needed to reach the next level (0 at the top level). */
+  pointsToNextLevel: number;
+  /** 0-100 progress through the current level band. */
+  progressPercent: number;
+}
+
+/** Owner-facing progress toward the next Creator Level. Display only. */
+export function getLevelProgress(uti: number): LevelProgress {
+  const score = clamp(uti);
+  const level = getCreatorLevel(score);
+  const levelMin = LEVEL_THRESHOLDS.find((t) => t.level === level)?.min ?? 0;
+  const next = getNextLevelEntry(level);
+  if (!next) {
+    return {
+      level,
+      levelName: LEVEL_NAMES[level] ?? level,
+      levelMin,
+      nextLevel: null,
+      nextLevelName: null,
+      nextLevelMin: null,
+      pointsToNextLevel: 0,
+      progressPercent: 100,
+    };
+  }
+  const band = next.min - levelMin;
+  return {
+    level,
+    levelName: LEVEL_NAMES[level] ?? level,
+    levelMin,
+    nextLevel: next.level,
+    nextLevelName: LEVEL_NAMES[next.level] ?? next.level,
+    nextLevelMin: next.min,
+    pointsToNextLevel: Math.max(0, Math.ceil(next.min - score)),
+    progressPercent: band > 0
+      ? Math.min(100, Math.max(0, Math.round(((score - levelMin) / band) * 100)))
+      : 100,
+  };
+}
+
 async function sendLevelProximityNudge(userId: number, currentLevel: string, currentUti: number): Promise<void> {
   try {
     const next = getNextLevelEntry(currentLevel);

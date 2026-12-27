@@ -9,6 +9,7 @@ import { eq, desc, and, or, isNull, gt, sql, inArray, gte, ilike, lte, count } f
 import { z } from "zod";
 import { getSessionUserId } from "../lib/auth";
 import { getUserWithCounts } from "../features/profiles/profile.service";
+import { resolveTrustBadge, resolveTrustBadges } from "../features/trust/trustVisibility";
 import { notify } from "../features/notifications/notification.service";
 import {
   DEFAULT_OPPORTUNITY_LIFETIME_MS,
@@ -148,13 +149,11 @@ function getViewerId(req: any): number | null {
 
 async function enrichJob(job: any, viewerId: number | null) {
   const author = await getUserWithCounts(job.authorId, viewerId);
-  const [trust] = await db
-    .select({ tier: userTrustScoresTable.tier, uti: userTrustScoresTable.uti })
-    .from(userTrustScoresTable)
-    .where(eq(userTrustScoresTable.userId, job.authorId))
-    .limit(1);
+  // Author trust disclosure follows the author's visibility/display
+  // settings; hidden means null fields, not a fabricated default score.
+  const trustBadge = await resolveTrustBadge(viewerId, job.authorId);
   const joinedAt = author?.createdAt ? new Date(author.createdAt).getTime() : 0;
-  const isNewAccount = joinedAt > 0 && Date.now() - joinedAt < 14 * 24 * 60 * 60 * 1000 && (trust?.uti ?? 50) <= 50;
+  const isNewAccount = trustBadge?.uti != null && joinedAt > 0 && Date.now() - joinedAt < 14 * 24 * 60 * 60 * 1000 && trustBadge.uti <= 50;
   const effectiveExpiry = getOpportunityExpiry(job.expiresAt, new Date(job.createdAt));
   return {
     ...job,
@@ -169,8 +168,10 @@ async function enrichJob(job: any, viewerId: number | null) {
       avatarUrl: author.avatarUrl,
       createdAt: author.createdAt,
       headline: author.headline,
-      trustTier: isNewAccount ? "new" : (trust?.tier ?? "new"),
-      trustScore: trust?.uti ?? 50,
+      trustTier: isNewAccount ? "new" : trustBadge?.tier ?? null,
+      trustScore: trustBadge?.uti ?? null,
+      creatorLevel: trustBadge?.creatorLevel ?? null,
+      trustBadge,
     } : null,
   };
 }
@@ -539,8 +540,10 @@ router.get("/applications", async (req, res) => {
     .innerJoin(usersTable, eq(usersTable.id, opportunityApplicationsTable.applicantId))
     .where(and(...conditions))
     .orderBy(desc(opportunityApplicationsTable.createdAt));
+  const applicantBadges = await resolveTrustBadges(viewerId, applications.map(a => a.applicantId));
   return res.json({ applications: applications.map(application => ({
     ...application,
+    applicant: { ...application.applicant, trustBadge: applicantBadges.get(application.applicantId) ?? null },
     isMine: application.applicantId === viewerId,
     isOwner: application.jobAuthorId === viewerId,
   })) });

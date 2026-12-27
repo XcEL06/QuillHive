@@ -4,6 +4,7 @@ import { and, desc, eq, gt, ilike, inArray, isNull, lte, or, sql } from "drizzle
 import { getMutualBlockSet } from "../safety/blocks.service";
 import { calculateRankingScore } from "../posts/ranking.service";
 import { fetchActiveBoostMap } from "../boost/activeBoosts";
+import { attachTrustBadges, resolveTrustBadges } from "../trust/trustVisibility";
 
 export interface SearchHit<T> {
   type: "post" | "user" | "topic";
@@ -103,6 +104,9 @@ export async function search(opts: SearchOptions) {
     : [[], [], new Map()];
   const authorMap = new Map((authors as any[]).map((a) => [a.id, a]));
   const trustMap = new Map((trustScores as any[]).map((t) => [t.userId, t]));
+  // Disclosure follows each author's trust visibility/display settings;
+  // the raw trust rows above remain ranking inputs only.
+  const authorBadges = await resolveTrustBadges(opts.viewerId ?? null, authorIds);
   const boostMap = activeBoosts as Map<number, any>;
   const posts = searchRows
     .map((p: any) => {
@@ -123,8 +127,10 @@ export async function search(opts: SearchOptions) {
         },
         authorIsOfficial: author?.isOfficialAccount ?? false,
         authorIsSuperUser: author?.role === "super_admin",
-        authorTrustTier: trust?.tier,
-        authorCreatorLevel: trust?.creatorLevel ?? null,
+        authorTrustTier: authorBadges.get(Number(p.authorId))?.tier ?? null,
+        authorCreatorLevel: authorBadges.get(Number(p.authorId))?.creatorLevel ?? null,
+        authorTrustScore: authorBadges.get(Number(p.authorId))?.uti ?? null,
+        authorTrustBadge: authorBadges.get(Number(p.authorId)) ?? null,
         score: calculateRankingScore({
           relevanceScore: Number(p.score ?? 0),
           ageHours: (now.getTime() - new Date(p.createdAt).getTime()) / 3_600_000,
@@ -141,5 +147,5 @@ export async function search(opts: SearchOptions) {
     .sort((a: any, b: any) => b.score - a.score)
     .slice(0, limit);
 
-  return { posts, users, topics };
+  return { posts, users: await attachTrustBadges(users as any[], opts.viewerId ?? null), topics };
 }

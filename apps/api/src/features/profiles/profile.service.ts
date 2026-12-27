@@ -16,7 +16,7 @@ import { eq, and, lte, isNull, or, sql } from "drizzle-orm";
 import { getCache, setCache, deleteCache } from "../../lib/cache";
 import { visiblePostExpiryCondition } from "../posts/postExpiry";
 import { accessiblePostCondition } from "../posts/postVisibility";
-import { getUserTrustScore } from "../trust/trust.service";
+import { resolveTrustBadge, resolveTrustBadges, type TrustBadge } from "../trust/trustVisibility";
 import { isReactionType, summarizeReactionCounts } from "../posts/reactions";
 
 export async function getUserWithCounts(userId: number, viewerId: number | null) {
@@ -109,6 +109,8 @@ export function sanitizeUserForViewer<T extends Record<string, unknown>>(
       "day3NurtureSentAt",
       "day7NurtureSentAt",
       "dateOfBirth",
+      "trustScoreVisibility",
+      "trustScoreDisplay",
     ]) {
       delete safe[field];
     }
@@ -158,7 +160,11 @@ async function _getUserWithCounts(userId: number, viewerId: number | null) {
   };
 }
 
-export async function enrichPost(post: any, viewerId: number | null) {
+export async function enrichPost(
+  post: any,
+  viewerId: number | null,
+  preResolvedBadge?: TrustBadge | null,
+) {
   // Independent lookups run concurrently instead of ~15 sequential
   // round-trips per post (feed pages enrich 20 posts at a time).
   const countFor = (table: any) =>
@@ -176,7 +182,7 @@ export async function enrichPost(post: any, viewerId: number | null) {
     trustScore,
     boostInfo,
     isTrending,
-    authorCreatorLevel,
+    authorTrustBadge,
   ] = await Promise.all([
     db.select({ id: pollsTable.id }).from(pollsTable).where(eq(pollsTable.postId, post.id)).limit(1),
     db
@@ -301,9 +307,11 @@ export async function enrichPost(post: any, viewerId: number | null) {
         return false; /* non-fatal */
       }
     })(),
-    getUserTrustScore(post.authorId)
-      .then((t) => t?.creatorLevel ?? null)
-      .catch(() => null),
+    // Author trust badge, resolved through the owner's visibility/display
+    // settings: null when this viewer may not see the score or level.
+    preResolvedBadge !== undefined
+      ? Promise.resolve(preResolvedBadge)
+      : resolveTrustBadge(viewerId, post.authorId).catch(() => null),
   ]);
 
   const reactionCounts = summarizeReactionCounts(reactionRows);
@@ -326,7 +334,10 @@ export async function enrichPost(post: any, viewerId: number | null) {
     quotedPost,
     authorIsOfficial: (authorWithCounts as any)?.isOfficialAccount ?? false,
     authorIsSuperUser: (authorWithCounts as any)?.role === "super_admin",
-    authorCreatorLevel,
+    authorCreatorLevel: authorTrustBadge?.creatorLevel ?? null,
+    authorTrustScore: authorTrustBadge?.uti ?? null,
+    authorTrustTier: authorTrustBadge?.tier ?? null,
+    authorTrustBadge,
     authorHireEnabled: (authorWithCounts as any)?.hireMeEnabled ?? false,
     likesCount,
     reactionCounts,
@@ -359,6 +370,18 @@ export async function enrichPost(post: any, viewerId: number | null) {
     challengeRewardText: (post as { challengeRewardText?: string | null }).challengeRewardText ?? null,
     featuredCreatorId: (post as { featuredCreatorId?: number | null }).featuredCreatorId ?? null,
   };
+}
+
+/**
+ * Enrich a page of posts, resolving every author's trust badge in one
+ * batch query instead of one lookup per post.
+ */
+export async function enrichPosts(posts: any[], viewerId: number | null) {
+  const badges = await resolveTrustBadges(viewerId, posts.map((p) => p.authorId))
+    .catch(() => new Map<number, TrustBadge | null>());
+  return Promise.all(
+    posts.map((post) => enrichPost(post, viewerId, badges.get(post.authorId) ?? null)),
+  );
 }
 
 export async function getCreatorProfile(userId: number) {

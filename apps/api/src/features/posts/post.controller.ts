@@ -12,7 +12,8 @@ import {
   postTopicsTable, topicFollowsTable, topicsTable, creatorProfilesTable,
 } from "@workspace/db/schema";
 import { eq, and, desc, inArray, notInArray, sql, isNull, gte, lte, gt, or, ne } from "drizzle-orm";
-import { enrichPost, getUserWithCounts } from "../profiles/profile.service";
+import { enrichPost, enrichPosts, getUserWithCounts } from "../profiles/profile.service";
+import { resolveTrustBadges } from "../trust/trustVisibility";
 import { recordPostView } from "../analytics/analytics.service";
 import { updateUserTrustScoreSafe } from "../trust/trust.service";
 import { getCache, setCache, deleteCachePattern } from "../../lib/cache";
@@ -287,7 +288,7 @@ export const listArchivedPosts = async (req: Request, res: Response) => {
     .where(and(...conditions))
     .orderBy(desc(postsTable.updatedAt), desc(postsTable.createdAt))
     .limit(limit).offset((page - 1) * limit);
-  const posts = await Promise.all(rows.map(post => enrichPost(post as typeof postsTable.$inferSelect, viewerId)));
+  const posts = await enrichPosts(rows, viewerId);
   return res.json({ posts, total, page, limit, hasMore: page * limit < total });
 };
 
@@ -671,6 +672,7 @@ export const likePost = async (req: Request, res: Response) => {
 };
 
 export const getCurators = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
   const id = parseInt(req.params.id);
   const rows = await db
     .select({
@@ -693,7 +695,18 @@ export const getCurators = async (req: Request, res: Response) => {
     c.tier === "trusted" ||
     ["established", "featured", "luminary"].includes(c.creatorLevel ?? "")
   );
-  return res.json({ curators: notable.slice(0, 12), total: rows.length });
+  // A curator whose trust is not disclosable to this viewer is omitted
+  // entirely (their presence here would itself reveal a high level);
+  // level-only owners appear without a numeric score.
+  const badges = await resolveTrustBadges(viewerId, notable.map(c => c.id));
+  const curators = notable
+    .filter(c => badges.get(c.id))
+    .slice(0, 12)
+    .map(c => {
+      const badge = badges.get(c.id)!;
+      return { ...c, tier: badge.tier, creatorLevel: badge.creatorLevel, uti: badge.uti, trustBadge: badge };
+    });
+  return res.json({ curators, total: rows.length });
 };
 
 export const getFeed = async (req: Request, res: Response) => {
@@ -774,7 +787,7 @@ export const getFeed = async (req: Request, res: Response) => {
   }
 
   if (type === "chronological") {
-    const enriched = await Promise.all(posts.slice(0, limit).map(p => enrichPost(p, viewerId)));
+    const enriched = await enrichPosts(posts.slice(0, limit), viewerId);
     const result = { posts: enriched, total: enriched.length, page, limit, type };
     if (cacheable) await setCache(cacheKey, result, 30);
     return res.json(result);
@@ -987,7 +1000,7 @@ export const getFeed = async (req: Request, res: Response) => {
 
   scored.sort((a, b) => b.score - a.score);
   const topPosts = selectRankedPage(scored, page, limit).map(s => s.post);
-  const enriched = await Promise.all(topPosts.map(p => enrichPost(p, viewerId)));
+  const enriched = await enrichPosts(topPosts, viewerId);
   const feedResult = { posts: enriched, total: enriched.length, page, limit, type };
   if (cacheable) await setCache(cacheKey, feedResult, 30);
   return res.json(feedResult);
@@ -1372,7 +1385,9 @@ export const getTopLevelComments = async (req: Request, res: Response) => {
 };
 
 export const getTrending = async (req: Request, res: Response) => {
-  const viewerId = getViewerId(req);
+  // Trending is cached under a shared (non-viewer) key and enriched as an
+  // anonymous viewer below, so only public trust badges are embedded and
+  // no viewer-specific state can leak to the next requester.
   const limit = Math.min(parseInt(req.query.limit as string) || 20, 50);
 
   const cacheKey = `trending:posts:${limit}`;
@@ -1454,7 +1469,7 @@ export const getTrending = async (req: Request, res: Response) => {
 
   scored.sort((a, b) => b.score - a.score);
   const top = scored.slice(0, limit).map(s => s.post);
-  const enriched = await Promise.all(top.map(p => enrichPost(p, viewerId)));
+  const enriched = await enrichPosts(top, null);
   const trendingResult = { posts: enriched, total: enriched.length };
   memSet(cacheKey, trendingResult, 60);
   await setCache(cacheKey, trendingResult, 120);
@@ -1550,6 +1565,6 @@ export const getMotion = async (req: Request, res: Response) => {
   scored.sort((a, b) => b.score - a.score);
 
   const top = scored.slice(0, limit).map(s => s.post);
-  const enriched = await Promise.all(top.map(p => enrichPost(p as typeof postsTable.$inferSelect, viewerId)));
+  const enriched = await enrichPosts(top, viewerId);
   return res.json({ posts: enriched, total: enriched.length, page, limit });
 };

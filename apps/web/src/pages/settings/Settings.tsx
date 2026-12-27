@@ -22,6 +22,13 @@ import { useI18n, useT, SUPPORTED_LANGS } from '@/lib/i18n';
 import { IDENTITY_VALUES, identityLabel } from '@/lib/identity';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { SessionsCard } from '@/components/settings/SessionsCard';
+import { TrustBadge } from '@/components/trust/TrustBadge';
+import {
+  previewTrustBadge,
+  type TrustAudience,
+  type TrustDisplayChoice,
+  type TrustVisibilityChoice,
+} from '@/components/trust/trustVisibilityPreview';
 import { BackButton } from '@/components/ui/BackButton';
 import { useFeature } from '@/lib/features';
 import {
@@ -219,6 +226,8 @@ export default function Settings() {
   // Privacy preferences (persisted via /api/users/me/privacy)
   type PrivacyPrefs = {
     profileVisibility: 'public' | 'private' | 'followers';
+    trustScoreVisibility: TrustVisibilityChoice;
+    trustScoreDisplay: TrustDisplayChoice;
     showEmail: boolean;
     showWebsite: boolean;
     showLocation: boolean;
@@ -228,6 +237,8 @@ export default function Settings() {
   };
   const [privacy, setPrivacy] = useState<PrivacyPrefs>({
     profileVisibility: 'public',
+    trustScoreVisibility: 'public',
+    trustScoreDisplay: 'score_level',
     showEmail: false,
     showWebsite: true,
     showLocation: true,
@@ -239,6 +250,7 @@ export default function Settings() {
   const [privacyLoading, setPrivacyLoading] = useState(false);
   const [privacyLoadFailed, setPrivacyLoadFailed] = useState(false);
   const [privacySaving, setPrivacySaving] = useState<string | null>(null);
+  const [ownTrust, setOwnTrust] = useState<{ uti: number; creatorLevel: string } | null>(null);
 
   // Passkeys state
   type Passkey = { id: number; deviceName: string | null; createdAt: string; lastUsedAt: string | null };
@@ -277,11 +289,24 @@ export default function Settings() {
         !data
         || typeof data.profileVisibility !== 'string'
         || !['public', 'private', 'followers'].includes(data.profileVisibility)
+        || (data.trustScoreVisibility !== undefined
+          && !['public', 'followers', 'mutuals', 'private'].includes(data.trustScoreVisibility))
+        || (data.trustScoreDisplay !== undefined
+          && !['score_level', 'level_only', 'hidden'].includes(data.trustScoreDisplay))
         || !['showEmail', 'showWebsite', 'showLocation', 'showPostsToEveryone', 'allowMessagesFromAnyone', 'showInSearch']
           .every((key) => typeof data[key as keyof PrivacyPrefs] === 'boolean')
       ) throw new Error('The privacy settings response was invalid.');
       setPrivacy((p) => ({ ...p, ...data }));
       setPrivacyLoaded(true);
+      try {
+        const trustRes = await apiFetch('/api/trust/me', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+        if (trustRes.ok) {
+          const trustData = await trustRes.json();
+          if (typeof trustData?.uti === 'number' && typeof trustData?.creatorLevel === 'string') {
+            setOwnTrust({ uti: trustData.uti, creatorLevel: trustData.creatorLevel });
+          }
+        }
+      } catch { /* preview falls back to a sample badge */ }
     } catch (error) {
       setPrivacyLoadFailed(true);
       toast({ title: error instanceof Error ? error.message : 'Could not load your privacy settings.', variant: 'destructive' });
@@ -1255,6 +1280,78 @@ export default function Settings() {
                             <SelectItem value="private">Private: only you can see your profile</SelectItem>
                           </SelectContent>
                         </Select>
+                      </div>
+                      <div className="max-w-lg space-y-4 rounded-xl border border-border/50 px-4 py-4" data-testid="trust-visibility-settings">
+                        <div>
+                          <p className="text-sm font-medium">{t('settings.trustVisibilityTitle', 'Trust Score visibility')}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {t('settings.trustVisibilityDesc', 'Your Trust Score is your track record on QuillHive. Choose who can see it and how it appears. You always see your full score, and hiding it never changes your score or reach.')}
+                          </p>
+                        </div>
+                        <div>
+                          <Label>{t('settings.trustWhoCanSee', 'Who can see it')}</Label>
+                          <Select
+                            value={privacy.trustScoreVisibility}
+                            onValueChange={(value) => updatePrivacy('trustScoreVisibility', value as TrustVisibilityChoice)}
+                          >
+                            <SelectTrigger className="mt-1.5 min-h-11 rounded-xl" data-testid="select-trust-visibility"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="public">{t('settings.trustVisibilityPublic', 'Everyone — including people who are not signed in')}</SelectItem>
+                              <SelectItem value="followers">{t('settings.trustVisibilityFollowers', 'Followers — people who follow you')}</SelectItem>
+                              <SelectItem value="mutuals">{t('settings.trustVisibilityMutuals', 'Mutuals — people you follow each other with')}</SelectItem>
+                              <SelectItem value="private">{t('settings.trustVisibilityPrivate', 'Only me — nobody else')}</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div>
+                          <Label>{t('settings.trustWhatTheySee', 'What they see')}</Label>
+                          <Select
+                            value={privacy.trustScoreDisplay}
+                            onValueChange={(value) => updatePrivacy('trustScoreDisplay', value as TrustDisplayChoice)}
+                          >
+                            <SelectTrigger className="mt-1.5 min-h-11 rounded-xl" data-testid="select-trust-display"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="score_level">{t('settings.trustDisplayScoreLevel', 'Score and level — e.g. Established Creator 62')}</SelectItem>
+                              <SelectItem value="level_only">{t('settings.trustDisplayLevelOnly', 'Level only — e.g. Established Creator')}</SelectItem>
+                              <SelectItem value="hidden">{t('settings.trustDisplayHidden', 'Hidden — no badge anywhere')}</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="rounded-lg bg-muted/30 px-3 py-2.5" data-testid="trust-visibility-preview">
+                          <p className="mb-2 text-xs font-medium">{t('settings.trustPreviewTitle', 'Preview — what others see')}</p>
+                          <div className="space-y-1.5">
+                            {([
+                              { audience: 'public' as TrustAudience, label: t('settings.trustPreviewPublic', 'Everyone else') },
+                              { audience: 'follower' as TrustAudience, label: t('settings.trustPreviewFollower', 'A follower') },
+                              { audience: 'mutual' as TrustAudience, label: t('settings.trustPreviewMutual', 'A mutual') },
+                            ]).map(({ audience, label }) => {
+                              const preview = previewTrustBadge(
+                                privacy.trustScoreVisibility,
+                                privacy.trustScoreDisplay,
+                                audience,
+                                ownTrust ?? { uti: 62, creatorLevel: 'established' },
+                              );
+                              return (
+                                <div key={audience} className="flex min-h-6 items-center justify-between gap-3">
+                                  <span className="text-xs text-muted-foreground">{label}</span>
+                                  {preview ? (
+                                    <TrustBadge badge={preview} size="sm" showNewVoice />
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground">{t('settings.trustPreviewNothing', 'Nothing')}</span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {!ownTrust && (
+                            <p className="mt-2 text-[11px] text-muted-foreground">{t('settings.trustPreviewSample', 'Shown with a sample score.')}</p>
+                          )}
+                        </div>
+                        {privacySaving?.startsWith('trustScore') && (
+                          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t('settings.trustSaving', 'Saving…')}
+                          </p>
+                        )}
                       </div>
                       <div className="divide-y divide-border/40 rounded-xl border border-border/50 px-4">
                         <p className="py-3 text-sm font-medium">Profile details</p>

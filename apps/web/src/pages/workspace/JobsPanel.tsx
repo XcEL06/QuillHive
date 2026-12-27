@@ -356,7 +356,8 @@ export function JobsPanel() {
                 {j.companyName && <p className="text-xs text-muted-foreground">at {j.companyName}</p>}
 
                 <p className="text-xs text-muted-foreground mt-1">
-                  Posted by {job.author.displayName} · Trust: {j.author.trustTier ?? 'new'}
+                  Posted by {job.author.displayName}
+                  {j.author.trustTier && <> · Trust: {j.author.trustTier}</>}
                   {j.author.trustTier === 'new' && (
                     <span className="ml-2 font-medium text-amber-500">· New trust profile — verify before paying anything</span>
                   )}

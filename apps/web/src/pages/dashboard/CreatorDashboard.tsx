@@ -34,6 +34,14 @@ type TrustScore = {
   isDisputed?: boolean;
   disputeReason?: string | null;
   indicators?: Array<{ key: string; label: string; source: string; criteria: string }>;
+  trustScoreVisibility?: string;
+  trustScoreDisplay?: string;
+  progress?: {
+    pointsToNextLevel: number;
+    nextLevel: string | null;
+    nextLevelName: string | null;
+    progressPercent: number;
+  };
 };
 
 type DailyPoint = { date: string; count: number };
@@ -677,6 +685,28 @@ export default function CreatorDashboard() {
                           </Badge>
                           <span className="text-xs text-muted-foreground">{tierInfo.description}</span>
                         </div>
+                        {trust.progress?.nextLevelName ? (
+                          <p className="mt-1.5 text-xs text-muted-foreground">
+                            {t("trust.pointsToNextLevel", "{{points}} points to {{level}}", {
+                              points: trust.progress.pointsToNextLevel,
+                              level: trust.progress.nextLevelName,
+                            })}
+                          </p>
+                        ) : trust.progress ? (
+                          <p className="mt-1.5 text-xs text-muted-foreground">{t("trust.topLevel", "You've reached the highest creator level!")}</p>
+                        ) : null}
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {trust.trustScoreVisibility === "private" || trust.trustScoreDisplay === "hidden"
+                            ? t("trust.visibilityNotePrivate", "Only you can see your Trust Score.")
+                            : trust.trustScoreVisibility === "followers"
+                              ? t("trust.visibilityNoteFollowers", "People who follow you can see your Trust Score.")
+                              : trust.trustScoreVisibility === "mutuals"
+                                ? t("trust.visibilityNoteMutuals", "People you follow each other with can see your Trust Score.")
+                                : t("trust.visibilityNotePublic", "Everyone can see your Trust Score.")}{" "}
+                          <Link href="/settings" className="font-medium text-primary hover:underline">
+                            {t("trust.changeVisibility", "Change who can see it")}
+                          </Link>
+                        </p>
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-4">

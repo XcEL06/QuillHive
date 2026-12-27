@@ -442,6 +442,13 @@
       "when": 1797690900014,
       "tag": "0062_resource_burn_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797690901014,
+      "tag": "0063_trust_score_visibility",
+      "breakpoints": true
     }
   ]
 }

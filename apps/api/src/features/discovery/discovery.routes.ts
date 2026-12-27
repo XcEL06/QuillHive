@@ -7,7 +7,7 @@ import { getViewerId } from "../../lib/auth-types";
 import { search } from "./discovery.service";
 import { similarPosts, recommendedAuthors } from "./recommendations.service";
 import { recordRead, getStreak, getRecentActivity } from "./streaks.service";
-import { enrichPost } from "../profiles/profile.service";
+import { enrichPosts } from "../profiles/profile.service";
 import { accessiblePostCondition, publicPostCondition } from "../posts/postVisibility";
 
 export const discoveryRouter: Router = Router();
@@ -102,7 +102,7 @@ discoveryRouter.get("/new-voices", async (req, res) => {
     return true;
   }).slice(0, limit);
 
-  const enriched = await Promise.all(deduped.map(p => enrichPost(p, viewerId)));
+  const enriched = await enrichPosts(deduped, viewerId);
   return res.json(enriched);
 });
 

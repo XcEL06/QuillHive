@@ -14,7 +14,9 @@ import {
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { getSessionUserId } from "../../lib/auth";
 import { requireModeratorOrAdmin, requirePermission } from "../../middleware/admin";
-import { updateUserTrustScore, getUserTrustScore } from "./trust.service";
+import { updateUserTrustScore, getUserTrustScore, getLevelProgress } from "./trust.service";
+import { resolveTrustBadge } from "./trustVisibility";
+import { STAFF_ROLES } from "./trustVisibilityPolicy";
 import { getUserReputationTimeline } from "./reputation.service";
 
 export const trustRouter = Router();
@@ -35,7 +37,23 @@ trustRouter.get("/me", async (req, res) => {
   if (!score) {
     score = await updateUserTrustScore(userId);
   }
-  return res.json({ ...score, indicators: TRUST_INDICATOR_DEFINITIONS });
+  const [settings] = await db
+    .select({
+      trustScoreVisibility: usersTable.trustScoreVisibility,
+      trustScoreDisplay: usersTable.trustScoreDisplay,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.id, userId));
+  // The owner always sees their full score, component breakdown, level
+  // progress, and their own visibility/display choices.
+  return res.json({
+    ...score,
+    uti: Math.round(score.uti),
+    progress: getLevelProgress(score.uti),
+    trustScoreVisibility: settings?.trustScoreVisibility ?? "public",
+    trustScoreDisplay: settings?.trustScoreDisplay ?? "score_level",
+    indicators: TRUST_INDICATOR_DEFINITIONS,
+  });
 });
 
 const TRUST_INDICATOR_DEFINITIONS = [
@@ -89,18 +107,45 @@ trustRouter.get("/:userId", async (req, res) => {
   if (isNaN(targetId)) return res.status(400).json({ error: "Invalid user id" });
 
   const viewerId = getViewerId(req);
-  const score = await getUserTrustScore(targetId);
-  if (!score) {
-    return res.json(viewerId === targetId
-      ? { tier: "restricted", userId: targetId, uti: 0, cvs: 0, bcs: 0, cts: 0, avgCis: 0, creatorLevel: "new_voice", visibilityMultiplier: 0.3 }
-      : { tier: "restricted", userId: targetId, uti: 0, creatorLevel: "new_voice" });
+  const isOwner = viewerId === targetId;
+  let isStaff = false;
+  if (viewerId !== null && !isOwner) {
+    const [viewer] = await db.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, viewerId));
+    isStaff = Boolean(viewer && (STAFF_ROLES as readonly string[]).includes(viewer.role));
   }
-  if (viewerId !== targetId) {
-    // Public badge summary only; component scores and the visibility
-    // multiplier are the owner's business.
-    return res.json({ tier: score.tier, userId: targetId, uti: Math.round(score.uti), creatorLevel: score.creatorLevel ?? "new_voice" });
+
+  if (isOwner || isStaff) {
+    // Owner and platform staff (moderation) always see the full record.
+    const score = await getUserTrustScore(targetId);
+    if (!score) {
+      return res.json({
+        tier: "restricted", userId: targetId, uti: 0, cvs: 0, bcs: 0, cts: 0,
+        avgCis: 0, creatorLevel: "new_voice", visibilityMultiplier: 0.3,
+        progress: getLevelProgress(0),
+      });
+    }
+    return res.json({
+      tier: score.tier, userId: targetId, uti: Math.round(score.uti),
+      cvs: score.cvs, bcs: score.bcs, cts: score.cts, avgCis: score.avgCis,
+      creatorLevel: score.creatorLevel ?? "new_voice",
+      visibilityMultiplier: score.visibilityMultiplier,
+      progress: getLevelProgress(score.uti),
+    });
   }
-  return res.json({ tier: score.tier, userId: targetId, uti: Math.round(score.uti), cvs: score.cvs, bcs: score.bcs, cts: score.cts, avgCis: score.avgCis, creatorLevel: score.creatorLevel ?? "new_voice", visibilityMultiplier: score.visibilityMultiplier });
+
+  // Everyone else gets exactly what the owner's visibility/display
+  // settings allow — a hidden score is null here, never UI-hidden data.
+  const badge = await resolveTrustBadge(viewerId, targetId);
+  if (!badge) {
+    return res.json({ userId: targetId, uti: null, creatorLevel: null, tier: null, hidden: true });
+  }
+  return res.json({
+    userId: targetId,
+    uti: badge.uti,
+    creatorLevel: badge.creatorLevel,
+    tier: badge.tier,
+    hidden: false,
+  });
 });
 
 trustRouter.post("/recalculate", async (req, res) => {
@@ -108,7 +153,7 @@ trustRouter.post("/recalculate", async (req, res) => {
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
   const score = await updateUserTrustScore(userId);
-  return res.json(score);
+  return res.json({ ...score, uti: Math.round(score.uti), progress: getLevelProgress(score.uti), indicators: TRUST_INDICATOR_DEFINITIONS });
 });
 
 adminTrustRouter.get("/users", requirePermission("view_users"), async (req, res) => {

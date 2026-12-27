@@ -4,6 +4,7 @@ import { and, desc, eq, gt, inArray, isNull, lte, ne, sql, notInArray, or } from
 import { getMutualBlockSet } from "../safety/blocks.service";
 import { calculateRankingScore } from "../posts/ranking.service";
 import { fetchActiveBoostMap } from "../boost/activeBoosts";
+import { attachTrustBadges } from "../trust/trustVisibility";
 
 /**
  * Posts similar to `postId`. Combines two cheap signals:
@@ -129,7 +130,7 @@ export async function recommendedAuthors(viewerId: number, limit = 8) {
       .where(and(eq(usersTable.isBanned, false), ne(usersTable.id, viewerId), eq(usersTable.showInSearch, true)))
       .orderBy(desc(followerCountSql))
       .limit(limit);
-    return rows.map((r) => ({ ...r, mutualConnections: 0, affinityMatch: false }));
+    return attachTrustBadges(rows.map((r) => ({ ...r, mutualConnections: 0, affinityMatch: false })), viewerId);
   }
 
   const blocked = await getMutualBlockSet(viewerId);
@@ -197,7 +198,7 @@ export async function recommendedAuthors(viewerId: number, limit = 8) {
   }
 
   // 5. Sort: affinity-matched creators first, then by mutual connections, limit to `limit`
-  return users
+  const ranked = users
     .map((u) => ({
       ...u,
       mutualConnections: overlapMap.get(u.id) ?? 0,
@@ -208,4 +209,5 @@ export async function recommendedAuthors(viewerId: number, limit = 8) {
       return b.mutualConnections - a.mutualConnections;
     })
     .slice(0, limit);
+  return attachTrustBadges(ranked, viewerId);
 }

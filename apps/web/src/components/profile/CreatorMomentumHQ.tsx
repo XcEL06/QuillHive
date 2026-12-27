@@ -34,7 +34,7 @@ const LEVELS: Level[] = [
   },
   {
     value: 'rising',    label: 'Level 2', subtitle: 'Proven Writer',
-    minUti: 35,  icon: <TrendingUp className="w-4 h-4" />, color: 'text-blue-500',   bgColor: 'bg-blue-500/15',
+    minUti: 30,  icon: <TrendingUp className="w-4 h-4" />, color: 'text-blue-500',   bgColor: 'bg-blue-500/15',
   },
   {
     value: 'established', label: 'Level 3', subtitle: 'Certified Operator',

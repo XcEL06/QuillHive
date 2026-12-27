@@ -13,10 +13,11 @@ import {
   destroySession,
   blacklistToken,
 } from "../../lib/auth";
+import { attachTrustBadges } from "../trust/trustVisibility";
 import {
   getUserWithCounts,
   invalidateUserCache,
-  enrichPost,
+  enrichPosts,
   getCreatorProfile,
   upsertCreatorProfile,
   syncCreatorAvailability,
@@ -442,7 +443,8 @@ export const me = async (req: Request, res: Response) => {
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
   const userWithCounts = await getUserWithCounts(userId, userId);
   if (!userWithCounts) return res.status(404).json({ error: "User not found" });
-  return res.json(userWithCounts);
+  const [withBadge] = await attachTrustBadges([userWithCounts], userId);
+  return res.json(withBadge);
 };
 
 // ─── Users ───────────────────────────────────────────────────────────────────
@@ -458,7 +460,7 @@ export const listUsers = async (req: Request, res: Response) => {
 
   const users = await query.limit(limit).offset((page - 1) * limit);
   const result = await Promise.all(users.map(u => getUserWithCounts(u.id, viewerId)));
-  return res.json({ users: result.filter(Boolean), total: result.length, page, limit });
+  return res.json({ users: await attachTrustBadges(result.filter(Boolean) as any[], viewerId), total: result.length, page, limit });
 };
 
 export const searchUsers = async (req: Request, res: Response) => {
@@ -500,7 +502,7 @@ export const searchUsers = async (req: Request, res: Response) => {
   }
 
   const result = await Promise.all(filtered.slice(0, 20).map(u => getUserWithCounts(u.id, viewerId)));
-  return res.json(result.filter(Boolean));
+  return res.json(await attachTrustBadges(result.filter(Boolean) as any[], viewerId));
 };
 
 export const getRecommendedUsers = async (req: Request, res: Response) => {
@@ -526,7 +528,7 @@ export const getRecommendedUsers = async (req: Request, res: Response) => {
 
   const shuffled = candidates.sort(() => Math.random() - 0.5).slice(0, limit);
   const result = await Promise.all(shuffled.map(id => getUserWithCounts(id, viewerId)));
-  return res.json(result.filter(Boolean));
+  return res.json(await attachTrustBadges(result.filter(Boolean) as any[], viewerId));
 };
 
 export const getSuggestedUsers = async (req: Request, res: Response) => {
@@ -671,7 +673,7 @@ export const getSuggestedUsers = async (req: Request, res: Response) => {
       : null;
   }));
 
-  return res.json(result.filter(Boolean));
+  return res.json(await attachTrustBadges(result.filter(Boolean) as any[], viewerId));
 };
 
 export const getFeaturedUsers = async (req: Request, res: Response) => {
@@ -686,7 +688,7 @@ export const getFeaturedUsers = async (req: Request, res: Response) => {
 
   const valid = featured.filter(u => !u.featuredUntil || u.featuredUntil > now);
   const result = await Promise.all(valid.map(u => getUserWithCounts(u.id, viewerId)));
-  return res.json(result.filter(Boolean));
+  return res.json(await attachTrustBadges(result.filter(Boolean) as any[], viewerId));
 };
 
 export const getHireableCreators = async (req: Request, res: Response) => {
@@ -705,7 +707,7 @@ export const getHireableCreators = async (req: Request, res: Response) => {
       .where(or(eq(creatorAvailabilityTable.status, "available"), eq(creatorAvailabilityTable.status, "open_to_opportunities")))
       .orderBy(sql`RANDOM()`)
       .limit(limit);
-    return res.json(rows);
+    return res.json(await attachTrustBadges(rows, getViewerId(req)));
   } catch {
     return res.json([]);
   }
@@ -761,7 +763,10 @@ export const getUserByUsername = async (req: Request, res: Response) => {
     .limit(6);
 
   const creatorProfile = await getCreatorProfile(profileUser.id);
-  const publicUser = { ...userWithCounts } as Record<string, any>;
+  const [publicUser] = await attachTrustBadges(
+    [{ ...userWithCounts } as Record<string, any>],
+    viewerId,
+  );
   if (profileUser.showEmail) publicUser.email = profileUser.email;
   if (!profileUser.showWebsite) publicUser.website = null;
   if (!profileUser.showLocation) {
@@ -897,7 +902,7 @@ export const getUserPosts = async (req: Request, res: Response) => {
     .limit(limit)
     .offset((page - 1) * limit);
 
-  const enriched = await Promise.all(posts.map(p => enrichPost(p, viewerId)));
+  const enriched = await enrichPosts(posts, viewerId);
   const total = Number(countRow?.count ?? 0);
   return res.json({ posts: enriched, total, page, limit, hasMore: page * limit < total });
 };
@@ -1017,7 +1022,7 @@ export const getFollowers = async (req: Request, res: Response) => {
     .where(eq(followsTable.followingId, user.id));
 
   const result = await Promise.all(followers.map(f => getUserWithCounts(f.userId, viewerId)));
-  return res.json(result.filter(Boolean));
+  return res.json(await attachTrustBadges(result.filter(Boolean) as any[], viewerId));
 };
 
 export const getFollowing = async (req: Request, res: Response) => {
@@ -1033,7 +1038,7 @@ export const getFollowing = async (req: Request, res: Response) => {
     .where(eq(followsTable.followerId, user.id));
 
   const result = await Promise.all(following.map(f => getUserWithCounts(f.userId, viewerId)));
-  return res.json(result.filter(Boolean));
+  return res.json(await attachTrustBadges(result.filter(Boolean) as any[], viewerId));
 };
 
 export const updateMyProfile = async (req: Request, res: Response) => {
@@ -1369,7 +1374,7 @@ export const getMySavedPosts = async (req: Request, res: Response) => {
     .from(postsTable)
     .where(and(inArray(postsTable.id, postIds), eq(postsTable.isDeleted, false)));
 
-  const enrichedPosts = await Promise.all(posts.map(p => enrichPost(p, viewerId)));
+  const enrichedPosts = await enrichPosts(posts, viewerId);
   const enrichedById = new Map(enrichedPosts.map(post => [post.id, post]));
   const orderedPosts = postIds.flatMap(postId => {
     const post = enrichedById.get(postId);

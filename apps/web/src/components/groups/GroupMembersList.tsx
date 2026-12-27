@@ -49,7 +49,10 @@ interface GroupMembersListProps {
 const ROLES: GroupRole[] = ["admin", "moderator", "member"];
 
 function TrustBadge({ score }: { score: number | null }) {
-  return <Badge variant="outline" className="whitespace-nowrap">Trust {score ?? "--"}</Badge>;
+  // Null means the member's trust settings do not disclose a score to
+  // this viewer — show nothing rather than a placeholder.
+  if (score == null) return null;
+  return <Badge variant="outline" className="whitespace-nowrap">Trust {Math.round(score)}</Badge>;
 }
 
 export function GroupMembersList({ groupId }: GroupMembersListProps) {

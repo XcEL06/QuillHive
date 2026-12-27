@@ -25,6 +25,12 @@ export const usersTable = pgTable("users", {
   twitter: text("twitter"),
   instagram: text("instagram"),
   profileVisibility: text("profile_visibility").notNull().default("public"),
+  // Trust Score display controls (owner-chosen; enforced server-side on
+  // every payload that would otherwise expose another user's score/level).
+  // trustScoreVisibility: public | followers | mutuals | private
+  // trustScoreDisplay: score_level | level_only | hidden
+  trustScoreVisibility: text("trust_score_visibility").notNull().default("public"),
+  trustScoreDisplay: text("trust_score_display").notNull().default("score_level"),
   showEmail: boolean("show_email").notNull().default(false),
   showWebsite: boolean("show_website").notNull().default(true),
   showLocation: boolean("show_location").notNull().default(true),

@@ -26,3 +26,36 @@ There are no neutral defaults. A new account with no posts or activity has CVS, 
 | 85-100 | Luminary |
 
 The legacy database `tier` field remains for compatibility with older feed clients, but new UI and API consumers should use `creatorLevel` and the component breakdown. The dashboard and admin trust panel show the UTI, level, and all four components so users can understand what changed.
+## Visibility and display (owner controls)
+
+Users choose who sees their Trust Score and Creator Level, and how it is
+shown. The calculation, ranking inputs, and perks do not change — only
+disclosure does. Settings live on `users.trust_score_visibility` /
+`users.trust_score_display` (migration 0063, defaults `public` /
+`score_level`, preserving previous behaviour) and are edited in
+Settings → Privacy, with a live preview.
+
+- **Visibility**: `public` (everyone, including signed-out), `followers`
+  (people who follow you), `mutuals` (you follow each other), `private`
+  (only you). There is deliberately no "following-only" option: it is
+  easily confused with followers-only, and mutuals covers the
+  close-circle case.
+- **Display**: `score_level` (e.g. "Established Creator 62"),
+  `level_only` (level with no number), `hidden` (no badge anywhere).
+
+Enforcement is server-side on every payload that would otherwise expose
+another user's score/level/tier — profile, post author, search and
+discovery, suggested/recommended users, workspace jobs and applicants,
+group members and join requests, post curators, comments, and
+`GET /api/trust/:userId` — via `resolveTrustBadges`
+(`apps/api/src/features/trust/trustVisibility.ts`) and the pure policy in
+`trustVisibilityPolicy.ts`. A withheld score is `null`/absent in the
+payload, never UI-hidden data. OG/embed/RSS/sitemap/public-API surfaces
+carry no trust fields.
+
+Hard rules: the owner always sees their full score, component breakdown
+and level progress; platform staff (moderator/admin/super_admin) always
+see it for moderation (group admins do not); blocked users never see
+it; a private profile hides it from everyone else and a followers-only
+profile limits it to followers; anonymous viewers only see public
+badges.

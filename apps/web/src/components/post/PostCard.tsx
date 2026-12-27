@@ -3,6 +3,7 @@ import { Link, useLocation } from 'wouter';
 import { Heart, MessageCircle, Share2, Bookmark, Copy, Check, Repeat2, ShieldCheck, AlertTriangle, HelpCircle, Code2, Clock, Zap, History, Pin, Rocket, Loader2, TrendingUp, BadgeCheck, Eye, Megaphone, Star, Lightbulb, Trophy, Sparkles, Bell, Users, Globe, Lock, ExternalLink, Quote as QuoteIcon } from 'lucide-react';
 import { EditHistoryModal } from './EditHistoryModal';
 import type { TrustTier } from './TrustIndicator';
+import { TrustBadge as TrustScoreBadge, type TrustBadgeData } from '@/components/trust/TrustBadge';
 import { AttachmentList } from './AttachmentList';
 import { readingTimeLabel } from '@/lib/readingTime';
 import { useDeletePost, useGetGroup, type Post } from '@workspace/api-client-react';
@@ -41,10 +42,12 @@ type EnrichedPost = Post & {
   reactionCounts?: Partial<Record<ReactionType, number>> | null;
   repostedBy?: { id: number; username: string; displayName: string; avatarUrl?: string | null };
   isSaved?: boolean;
-  authorTrustTier?: string;
+  authorTrustTier?: string | null;
   authorIsOfficial?: boolean;
   authorIsSuperUser?: boolean;
   authorCreatorLevel?: string | null;
+  authorTrustScore?: number | null;
+  authorTrustBadge?: TrustBadgeData | null;
   authorStreakDays?: number;
   hasPoll?: boolean;
   reason?: string;
@@ -903,7 +906,16 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
 
               <OfficialBadge isOfficial={post.authorIsOfficial} />
               <SuperUserBadge isSuperUser={post.authorIsSuperUser} />
-              {!hideReputation && <TrustBadge tier={post.authorTrustTier} isAdmin={isAdmin} />}
+              {!hideReputation && (
+                <TrustScoreBadge
+                  badge={post.authorTrustBadge}
+                  level={post.authorCreatorLevel}
+                  score={post.authorTrustScore}
+                />
+              )}
+              {!hideReputation && post.authorTrustTier === 'restricted' && (
+                <TrustBadge tier={post.authorTrustTier} isAdmin={isAdmin} />
+              )}
               {post.groupId != null && post.authorGroupRole && (
                 <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px]">
                   {post.authorGroupRole === 'owner' || post.authorGroupRole === 'admin' ? t('post.groupAdmin', 'Group Admin') : t('post.moderator', 'Moderator')}

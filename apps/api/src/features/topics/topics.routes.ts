@@ -10,7 +10,7 @@ import {
 import { eq, desc, and, sql, gt, isNull, lte, or, inArray } from "drizzle-orm";
 import { getSessionUserId } from "../../lib/auth";
 import { parseLimit } from "../../lib/pagination";
-import { enrichPost } from "../posts/post.service";
+import { enrichPosts } from "../posts/post.service";
 import { calculateRankingScore } from "../posts/ranking.service";
 import { visiblePostExpiryCondition } from "../posts/postExpiry";
 import { postVisibilityCondition } from "../posts/postVisibility";
@@ -139,7 +139,7 @@ topicsRouter.get("/:slug", async (req, res) => {
       };
       return rank(b) - rank(a);
     });
-    posts = await Promise.all(rawPosts.map(p => enrichPost(p, viewerId)));
+    posts = await enrichPosts(rawPosts, viewerId);
   }
 
   return res.json({ ...topic, isFollowing, posts });
@@ -263,7 +263,7 @@ topicFeedRouter.get("/feed/topic/:slug", async (req, res) => {
     };
     return rank(b) - rank(a);
   });
-  const posts = await Promise.all(rawPosts.map(p => enrichPost(p, viewerId)));
+  const posts = await enrichPosts(rawPosts, viewerId);
   return res.json({ topic: topicResponse, posts, total: posts.length });
 });
 
