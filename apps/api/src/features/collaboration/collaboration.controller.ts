@@ -31,8 +31,18 @@ export const sendRequest = async (req: Request, res: Response) => {
   if (!receiverId || !message) return res.status(400).json({ error: "receiverId and message are required" });
   if (Number(receiverId) === viewerId) return res.status(400).json({ error: "Cannot send request to yourself" });
 
-  const result = await CollaborationService.sendCollaborationRequest(viewerId, Number(receiverId), message);
-  return res.status(result.duplicate ? 200 : 201).json(result);
+  if (typeof message !== "string" || !message.trim() || message.trim().length > 2_000) {
+    return res.status(400).json({ error: "Message must be 1 to 2,000 characters" });
+  }
+  try {
+    const result = await CollaborationService.sendCollaborationRequest(viewerId, Number(receiverId), message);
+    return res.status(result.duplicate ? 200 : 201).json(result);
+  } catch (e: any) {
+    if (e.message === "Forbidden") return res.status(403).json({ error: "You cannot send a collaboration request to this user." });
+    if (e.message === "Not found") return res.status(404).json({ error: "User not found" });
+    if (e.message === "InvalidContent") return res.status(400).json({ error: "Message must be 1 to 2,000 characters" });
+    throw e;
+  }
 };
 
 export const getReceivedRequests = async (req: Request, res: Response) => {
@@ -63,6 +73,7 @@ export const updateRequest = async (req: Request, res: Response) => {
     return res.json(result);
   } catch (e: any) {
     if (e.message === "Forbidden") return res.status(403).json({ error: "Forbidden" });
+    if (e.message === "RequestPending") return res.status(409).json({ error: "Accept the message request first, then retry." });
     if (e.message === "RequestResolved") return res.status(409).json({ error: "This collaboration request has already been resolved" });
     throw e;
   }

@@ -8,6 +8,19 @@ import { and, eq } from "drizzle-orm";
 import { isAllowedOrigin } from "./corsOrigins";
 import { getAccountBanStatus } from "./accountRestriction";
 import { accessiblePostCondition } from "../features/posts/postVisibility";
+import {
+  FixedWindowRateLimiter,
+  JOIN_LIMIT,
+  MESSAGE_SEND_LIMIT,
+  TYPING_LIMIT,
+  validateMessageContent,
+} from "../features/messaging/messaging.logic";
+
+// Socket events share the HTTP spam ceilings: message:send previously
+// bypassed the 20/min HTTP limit entirely.
+const sendLimiter = new FixedWindowRateLimiter(MESSAGE_SEND_LIMIT.max, MESSAGE_SEND_LIMIT.windowMs);
+const typingLimiter = new FixedWindowRateLimiter(TYPING_LIMIT.max, TYPING_LIMIT.windowMs);
+const joinLimiter = new FixedWindowRateLimiter(JOIN_LIMIT.max, JOIN_LIMIT.windowMs);
 
 let io: SocketServer | null = null;
 
@@ -144,8 +157,15 @@ export function setupSocket(httpServer: HttpServer): SocketServer {
     });
 
     socket.on("join:conversation", async (conversationId: number) => {
-      if (!Number.isInteger(conversationId) || !(await canUseConversation(conversationId, socket.data.userId))) return;
+      if (!joinLimiter.tryConsume(`user:${socket.data.userId}`)) return;
+      if (!Number.isInteger(conversationId) || conversationId <= 0) return;
+      if (!(await canUseConversation(conversationId, socket.data.userId))) return;
       socket.join(`conversation:${conversationId}`);
+    });
+
+    socket.on("leave:conversation", (conversationId: number) => {
+      if (!Number.isInteger(conversationId) || conversationId <= 0) return;
+      socket.leave(`conversation:${conversationId}`);
     });
 
     socket.on("join:group", async (groupId: number) => {
@@ -168,22 +188,45 @@ export function setupSocket(httpServer: HttpServer): SocketServer {
       await publishGroupPresence(groupId);
     });
 
-    socket.on("message:send", async (data: { conversationId: number; content: string }) => {
-      if (!Number.isInteger(data?.conversationId) || typeof data.content !== "string" || !data.content.trim() || data.content.length > 5_000) return;
+    socket.on("message:send", async (
+      data: { conversationId: number; content: string; clientMessageId?: string },
+      ack?: (result: { ok: boolean; message?: unknown; error?: string }) => void,
+    ) => {
+      const reply = typeof ack === "function" ? ack : () => {};
+      if (!Number.isInteger(data?.conversationId) || data.conversationId <= 0
+        || !validateMessageContent(data?.content).ok) {
+        reply({ ok: false, error: "Invalid message" });
+        return;
+      }
+      if (!sendLimiter.tryConsume(`user:${socket.data.userId}`)) {
+        reply({ ok: false, error: "You are sending messages too quickly. Please wait a moment." });
+        socket.emit("message:error", { conversationId: data.conversationId, error: "rate_limited" });
+        return;
+      }
       try {
         const { sendMessage } = await import("../features/messaging/messaging.service");
-        await sendMessage(socket.data.userId, { conversationId: data.conversationId, content: data.content });
+        const message = await sendMessage(socket.data.userId, {
+          conversationId: data.conversationId,
+          content: data.content,
+          clientMessageId: typeof data.clientMessageId === "string" ? data.clientMessageId : undefined,
+        });
+        reply({ ok: true, message });
       } catch (error) {
         logger.warn({ err: error, userId: socket.data.userId, conversationId: data.conversationId }, "Socket message rejected");
+        const code = error instanceof Error ? error.message : "send_failed";
+        reply({ ok: false, error: code });
+        socket.emit("message:error", { conversationId: data.conversationId, error: code });
       }
     });
 
     socket.on("typing:start", async (data: { conversationId: number; userId: number }) => {
+      if (!typingLimiter.tryConsume(`user:${socket.data.userId}`)) return;
       if (!Number.isInteger(data?.conversationId) || !(await canUseConversation(data.conversationId, socket.data.userId))) return;
       socket.to(`conversation:${data.conversationId}`).emit("typing:start", { conversationId: data.conversationId, userId: socket.data.userId });
     });
 
     socket.on("typing:stop", async (data: { conversationId: number; userId: number }) => {
+      if (!typingLimiter.tryConsume(`user:${socket.data.userId}`)) return;
       if (!Number.isInteger(data?.conversationId) || !(await canUseConversation(data.conversationId, socket.data.userId))) return;
       socket.to(`conversation:${data.conversationId}`).emit("typing:stop", { conversationId: data.conversationId, userId: socket.data.userId });
     });
@@ -260,6 +303,13 @@ export function setupSocket(httpServer: HttpServer): SocketServer {
   });
 
   return io;
+}
+
+/** Remove a user's sockets from a conversation room (e.g. after a block). */
+export function evictUserFromConversation(userId: number, conversationId: number): void {
+  for (const socket of io?.sockets.sockets.values() ?? []) {
+    if (socket.data.userId === userId) socket.leave(`conversation:${conversationId}`);
+  }
 }
 
 export function disconnectUserSockets(userId: number): void {

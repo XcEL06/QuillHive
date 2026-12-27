@@ -58,6 +58,9 @@ export const useAuthStore = create<AuthState>((set, get) => {
   };
 
   const applyUnauthenticated = () => {
+    // Logout must drop the realtime socket immediately; a stale socket
+    // kept receiving the previous account's events until reload.
+    void import("@/lib/socket").then(({ disconnectSocket }) => disconnectSocket()).catch(() => {});
     clearStoredToken();
     set({ user: null, token: null, isAuthenticated: false, isInitializing: false, status: "unauthenticated" });
   };

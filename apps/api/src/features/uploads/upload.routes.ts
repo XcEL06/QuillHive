@@ -8,8 +8,8 @@ import { z } from "zod";
 import sharp from "sharp";
 import { v2 as cloudinary } from "cloudinary";
 import { db } from "@workspace/db";
-import { uploadedFilesTable } from "@workspace/db/schema";
-import { and, eq, gte, sql } from "drizzle-orm";
+import { conversationParticipantsTable, conversationsTable, messagesTable, uploadedFilesTable } from "@workspace/db/schema";
+import { and, eq, gte, like, or, sql } from "drizzle-orm";
 import { requireAuth } from "../../middleware/admin";
 import { validateBody, validateParams, validateQuery } from "../../middleware/validate";
 import { logger } from "../../lib/logger";
@@ -390,7 +390,44 @@ uploadRouter.get(
       });
       if (!authorized || res.headersSent) return;
       const currentUser = (req as any).currentUser;
-      if (!canAccessPrivateUpload(file, currentUser)) {
+      // DM attachment: the recipient may open it only if a message in a
+      // conversation they participate in actually references this file
+      // (owner alone can access it before it is sent). Blocked threads do
+      // not grant access; reported evidence stays reachable by staff via
+      // the staff roles in canAccessPrivateUpload.
+      let isConversationParticipant = false;
+      if (file.category === "message" && currentUser && file.ownerId !== currentUser.id) {
+        const refs = await db
+          .select({ conversationId: messagesTable.conversationId })
+          .from(messagesTable)
+          .innerJoin(conversationParticipantsTable, and(
+            eq(conversationParticipantsTable.conversationId, messagesTable.conversationId),
+            eq(conversationParticipantsTable.userId, currentUser.id),
+          ))
+          .innerJoin(conversationsTable, eq(conversationsTable.id, messagesTable.conversationId))
+          .where(and(
+            eq(messagesTable.senderId, file.ownerId ?? -1),
+            or(
+              like(messagesTable.content, `%/api/file/${file.id}%`),
+              eq(messagesTable.content, file.storagePath),
+              like(messagesTable.content, `%${file.storagePath}%`),
+            ),
+          ))
+          .limit(5);
+        for (const ref of refs) {
+          const participants = await db.select({ userId: conversationParticipantsTable.userId })
+            .from(conversationParticipantsTable)
+            .where(eq(conversationParticipantsTable.conversationId, ref.conversationId));
+          const { isBlockedBetween } = await import("../safety/blocks.service");
+          const others = participants.filter((entry) => entry.userId !== currentUser.id);
+          let blocked = false;
+          for (const other of others) {
+            if (await isBlockedBetween(currentUser.id, other.userId)) { blocked = true; break; }
+          }
+          if (!blocked) { isConversationParticipant = true; break; }
+        }
+      }
+      if (!canAccessPrivateUpload(file, currentUser, { isConversationParticipant })) {
         return res.status(403).json({ error: "You do not have access to this file." });
       }
     }
@@ -410,9 +447,11 @@ uploadRouter.get(
           }
           res.setHeader("Content-Type", file.mimeType);
           res.setHeader("Cache-Control", "private, no-store");
+          const inlinePrivate = INLINE_MIME_PREFIXES.some((prefix) => file.mimeType.startsWith(prefix))
+            || file.mimeType === "application/pdf" || file.mimeType.startsWith("text/");
           res.setHeader(
             "Content-Disposition",
-            `attachment; filename="${file.originalName.replace(/["\r\n]/g, "")}"`,
+            `${inlinePrivate ? "inline" : "attachment"}; filename="${file.originalName.replace(/["\r\n]/g, "")}"`,
           );
           const { Readable } = await import("stream");
           return Readable.fromWeb(upstream.body as any).pipe(res);

@@ -34,6 +34,7 @@ export const startConversation = async (req: Request, res: Response) => {
   } catch (error: any) {
     if (error?.message === "Forbidden") return res.status(403).json({ error: "You cannot start this conversation." });
     if (error?.message === "Not found") return res.status(404).json({ error: "User or context not found." });
+    if (error?.message === "RateLimited") return res.status(429).json({ error: "You have too many unanswered message requests. Please wait for replies before starting more." });
     throw error;
   }
 };
@@ -60,7 +61,9 @@ export const getConversationMessages = async (req: Request, res: Response) => {
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   const convId = parseInt(req.params.conversationId);
   try {
-    const messages = await MessagingService.getConversationMessages(convId, viewerId);
+    const paginated = req.query.before !== undefined || req.query.limit !== undefined;
+    const messages = await MessagingService.getConversationMessages(convId, viewerId,
+      paginated ? { before: req.query.before, limit: req.query.limit } : {});
     return res.json(messages);
   } catch (e: any) {
     if (e.message === "Forbidden") return res.status(403).json({ error: "Forbidden" });
@@ -79,14 +82,17 @@ export const getUnreadCount = async (req: Request, res: Response) => {
 export const sendMessage = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-  const { recipientId, conversationId, content } = req.body;
+  const { recipientId, conversationId, content, clientMessageId } = req.body;
   if (!content) return res.status(400).json({ error: "Content is required" });
   try {
-    const message = await MessagingService.sendMessage(viewerId, { conversationId, recipientId, content });
+    const message = await MessagingService.sendMessage(viewerId, { conversationId, recipientId, content, clientMessageId });
     return res.status(201).json(message);
   } catch (error: any) {
     if (error?.message === "Forbidden") return res.status(403).json({ error: "Forbidden" });
     if (error?.message === "RequestPending") return res.status(403).json({ error: "This conversation is awaiting acceptance." });
+    if (error?.message === "InvalidContent") return res.status(400).json({ error: "Message cannot be empty." });
+    if (error?.message === "Not found") return res.status(404).json({ error: "This user is no longer available." });
+    if (error?.message === "RateLimited") return res.status(429).json({ error: "You have too many unanswered message requests." });
     throw error;
   }
 };
@@ -114,6 +120,7 @@ export const getPaymentProposals = async (req: Request, res: Response) => {
   } catch (error: any) {
     if (error?.message === "Forbidden") return res.status(403).json({ error: "Forbidden" });
     if (error?.message === "RequestPending") return res.status(403).json({ error: "Accept this message request first." });
+    if (error?.message === "InvalidTransition") return res.status(409).json({ error: "This proposal has already been resolved." });
     throw error;
   }
 };
@@ -133,6 +140,9 @@ export const createPaymentProposal = async (req: Request, res: Response) => {
   } catch (error: any) {
     if (error?.message === "Forbidden") return res.status(403).json({ error: "Forbidden" });
     if (error?.message === "RequestPending") return res.status(403).json({ error: "Accept this message request first." });
+    if (typeof error?.message === "string" && error.message.startsWith("InvalidProposal:")) {
+      return res.status(400).json({ error: error.message.slice("InvalidProposal:".length) });
+    }
     throw error;
   }
 };
@@ -141,11 +151,12 @@ export const updatePaymentProposal = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   try {
-    return res.json(await MessagingService.updatePaymentProposal(Number(req.params.proposalId), viewerId, req.body.status));
+    return res.json(await MessagingService.updatePaymentProposal(Number(req.params.proposalId), viewerId, req.body.status, Number(req.params.conversationId)));
   } catch (error: any) {
     if (error?.message === "Forbidden") return res.status(403).json({ error: "Forbidden" });
     if (error?.message === "Not found") return res.status(404).json({ error: error.message });
     if (error?.message === "RequestPending") return res.status(403).json({ error: "Accept this message request first." });
+    if (error?.message === "InvalidTransition") return res.status(409).json({ error: "This proposal has already been resolved." });
     throw error;
   }
 };

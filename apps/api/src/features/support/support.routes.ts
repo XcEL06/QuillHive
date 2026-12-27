@@ -2,7 +2,7 @@ import { Router } from "express";
 import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { z } from "zod";
 import { db } from "@workspace/db";
-import { adminLogsTable, reportsTable, safetyPreferencesTable, supportMessagesTable, supportTicketsTable, uploadedFilesTable, usersTable } from "@workspace/db/schema";
+import { adminLogsTable, commentsTable, conversationParticipantsTable, jobsTable, messagesTable, postsTable, reportsTable, safetyPreferencesTable, supportMessagesTable, supportTicketsTable, uploadedFilesTable, usersTable } from "@workspace/db/schema";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { requireAuth, requirePermission } from "../../middleware/admin";
 import { preventSpam } from "../../middleware/abuseProtection";
@@ -14,6 +14,7 @@ import { sendEmail } from "../email/email.service";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { escapeHtmlAttr, escapeHtmlText } from "../../lib/htmlEscape";
 import { canTransitionStatus, isPublicIntakeMessage, parsePublicIntakeEmail, statusAfterOwnerReply, ticketAging } from "./support.logic";
+import { mergeSafetyPreferences, validateReportTarget } from "../messaging/messaging.logic";
 
 export const supportRouter = Router();
 supportRouter.use(requireAuth);
@@ -359,6 +360,56 @@ supportRouter.post("/report", preventSpam("reports", { max: 8, windowMs: 60_000,
   category: z.enum(["scam_fraud", "spam", "harassment", "csam", "self_harm", "violence", "ip_violation", "impersonation", "misinfo", "other"]).optional(),
   severity: z.enum(["low", "normal", "high", "urgent"]).optional(),
 })), async (req: any, res) => {
+  // Target validation: exists, not the reporter's own content, and for
+  // DM messages the reporter must be a conversation participant (so a
+  // report cannot be used to probe/enumerate other people's messages).
+  // Evidence is preserved: blocking never deletes messages, and staff
+  // can still read a reported message after a block.
+  {
+    const { targetType, targetId } = req.body;
+    let ownerId: number | null = null;
+    let exists = false;
+    if (targetType === "user") {
+      const [row] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.id, targetId));
+      exists = Boolean(row); ownerId = row?.id ?? null;
+    } else if (targetType === "post") {
+      const [row] = await db.select({ authorId: postsTable.authorId }).from(postsTable).where(eq(postsTable.id, targetId));
+      exists = Boolean(row); ownerId = row?.authorId ?? null;
+    } else if (targetType === "comment") {
+      const [row] = await db.select({ authorId: commentsTable.authorId }).from(commentsTable).where(eq(commentsTable.id, targetId));
+      exists = Boolean(row); ownerId = row?.authorId ?? null;
+    } else if (targetType === "job") {
+      const [row] = await db.select({ authorId: jobsTable.authorId }).from(jobsTable).where(eq(jobsTable.id, targetId));
+      exists = Boolean(row); ownerId = row?.authorId ?? null;
+    } else if (targetType === "upload") {
+      const [row] = await db.select({ ownerId: uploadedFilesTable.ownerId }).from(uploadedFilesTable).where(eq(uploadedFilesTable.id, targetId));
+      exists = Boolean(row); ownerId = row?.ownerId ?? null;
+    } else if (targetType === "message") {
+      const [row] = await db.select({ senderId: messagesTable.senderId, conversationId: messagesTable.conversationId })
+        .from(messagesTable).where(eq(messagesTable.id, targetId));
+      exists = Boolean(row); ownerId = row?.senderId ?? null;
+      if (row && !["moderator", "admin", "super_admin"].includes(req.currentUser.role)) {
+        const [participation] = await db.select({ id: conversationParticipantsTable.id })
+          .from(conversationParticipantsTable)
+          .where(and(eq(conversationParticipantsTable.conversationId, row.conversationId),
+            eq(conversationParticipantsTable.userId, req.currentUser.id)));
+        if (!participation) return res.status(403).json({ error: "You can only report messages in your own conversations." });
+      }
+    } else {
+      exists = true; // "other" has no resolvable target row
+    }
+    const verdict = validateReportTarget({
+      targetType, targetId, reporterId: req.currentUser.id, ownerId, exists,
+    });
+    if (!verdict.ok) return res.status(verdict.status).json({ error: verdict.error });
+    const [duplicate] = await db.select().from(reportsTable).where(and(
+      eq(reportsTable.reporterId, req.currentUser.id),
+      eq(reportsTable.targetType, targetType),
+      eq(reportsTable.targetId, targetId),
+      eq(reportsTable.status, "pending"),
+    )).limit(1);
+    if (duplicate) return res.status(200).json({ ...duplicate, duplicate: true });
+  }
   const category = req.body.category ?? "other";
   const details = typeof req.body.details === "string" ? req.body.details.trim() : "";
   // Auto-route critical categories to urgent priority
@@ -476,11 +527,25 @@ supportRouter.put("/safety", validateBody(z.object({
   contentFilter: z.enum(["off", "standard", "strict"]).optional(),
 })), async (req: any, res) => {
   const existing = await db.select().from(safetyPreferencesTable).where(eq(safetyPreferencesTable.userId, req.currentUser.id));
+  // Partial update: omitted fields keep their stored values (previously
+  // omitting blockedUserIds silently wiped the user's block list).
+  const parseList = (value: string | undefined) => {
+    try { const parsed = JSON.parse(value ?? "[]"); return Array.isArray(parsed) ? parsed : []; }
+    catch { return []; }
+  };
+  const merged = mergeSafetyPreferences(
+    existing[0] ? {
+      mutedWords: parseList(existing[0].mutedWords),
+      blockedUserIds: parseList(existing[0].blockedUserIds),
+      contentFilter: existing[0].contentFilter,
+    } : null,
+    req.body,
+  );
   const values = {
     userId: req.currentUser.id,
-    mutedWords: JSON.stringify(req.body.mutedWords ?? []),
-    blockedUserIds: JSON.stringify(req.body.blockedUserIds ?? []),
-    contentFilter: req.body.contentFilter ?? "standard",
+    mutedWords: JSON.stringify(merged.mutedWords),
+    blockedUserIds: JSON.stringify(merged.blockedUserIds),
+    contentFilter: merged.contentFilter,
     updatedAt: new Date(),
   };
   const [prefs] = existing.length

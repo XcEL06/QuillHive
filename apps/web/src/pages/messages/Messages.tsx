@@ -13,18 +13,51 @@ import { ArrowLeft, Send, Users, Search, MessageCircle, PenSquare, Check, CheckC
 import NewConversationModal from '@/components/messages/NewConversationModal';
 import { ReportDialog } from '@/components/report/ReportDialog';
 import { Timestamp, formatPostTimestamp } from '@/lib/postTimestamp';
-import { useSocketEvent, useJoinConversation } from '@/hooks/useSocket';
+import { useSocketEvent, useJoinConversation, useSocketConnected } from '@/hooks/useSocket';
 import { getSocket } from '@/lib/socket';
 import { useT } from '@/lib/i18n';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, apiUrl, getStoredToken } from '@/lib/api';
 import { reportCaughtError } from '@/lib/reportCaughtError';
 import { AttachmentPicker, type Attachment } from '@/components/post/AttachmentPicker';
 import { useToast } from '@/hooks/use-toast';
 
+function AuthenticatedFileLink({ path }: { path: string }) {
+  const [busy, setBusy] = useState(false);
+  const open = async (event: React.MouseEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch(apiUrl(path), {
+        headers: getStoredToken() ? { Authorization: `Bearer ${getStoredToken()}` } : {},
+        credentials: 'include',
+      });
+      if (!response.ok) throw new Error('unavailable');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      // Fall back to a direct navigation (public files still work).
+      window.open(apiUrl(path), '_blank', 'noopener,noreferrer');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <a href={apiUrl(path)} onClick={open} className="underline underline-offset-2 break-all">
+      {busy ? 'Opening…' : 'Open attachment'}
+    </a>
+  );
+}
+
 function renderMessageContent(content: string) {
   const parts = content.split(/(https?:\/\/[^\s<>]+|\/api\/file\/\d+(?:\?[^\s<>]*)?)/g);
   return parts.map((part, index) => {
-    if (/^https?:\/\//i.test(part) || /^\/api\/file\/\d+/.test(part)) {
+    if (/^\/api\/file\/\d+/.test(part)) {
+      return <AuthenticatedFileLink key={index} path={part} />;
+    }
+    if (/^https?:\/\//i.test(part)) {
       return (
         <a key={index} href={part} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 break-all">
           {part}
@@ -33,6 +66,14 @@ function renderMessageContent(content: string) {
     }
     return part;
   });
+}
+
+function AiBadge() {
+  return (
+    <span className="ms-1.5 inline-flex shrink-0 items-center rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-violet-600 dark:text-violet-300" title="AI account">
+      AI
+    </span>
+  );
 }
 
 interface LocalMessage {
@@ -49,7 +90,10 @@ interface LocalMessage {
     displayName?: string;
     avatarUrl?: string;
     isOfficialAccount?: boolean;
+    isAi?: boolean;
   };
+  pending?: boolean;
+  clientMessageId?: string;
 }
 
 interface MessageRequest {
@@ -59,6 +103,7 @@ interface MessageRequest {
     username?: string;
     displayName?: string;
     avatarUrl?: string | null;
+    isAi?: boolean;
   };
   createdAt: string;
   lastMessageAt: string;
@@ -79,14 +124,34 @@ export default function Messages() {
   const [conversationFolder, setConversationFolder] = useState<'inbox' | 'requests'>('inbox');
   const [respondingRequestId, setRespondingRequestId] = useState<number | null>(null);
   const [isNewConvOpen, setIsNewConvOpen] = useState(false);
-  const [messageText, setMessageText] = useState('');
-  const [messageAttachments, setMessageAttachments] = useState<Attachment[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  // Drafts + attachments are per conversation: switching threads must not
+  // carry text/files into the wrong DM.
+  const [drafts, setDrafts] = useState<Record<number, { text: string; attachments: Attachment[] }>>({});
+  const [mutedIds, setMutedIds] = useState<Set<number>>(new Set());
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [proposalAmount, setProposalAmount] = useState('');
+  const [proposalCurrency, setProposalCurrency] = useState('USD');
+  const socketConnected = useSocketConnected();
   const [localMessages, setLocalMessages] = useState<LocalMessage[]>([]);
   const [typingUsers, setTypingUsers] = useState<Set<number>>(new Set());
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTypingRef = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const requestedUserStartRef = useRef<number | null>(null);
+  const typingExpiryRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
+  const seenRef = useRef<string>('');
+  const messageText = activeConvId ? drafts[activeConvId]?.text ?? '' : '';
+  const messageAttachments = activeConvId ? drafts[activeConvId]?.attachments ?? [] : [];
+  const setMessageText = useCallback((text: string) => {
+    if (!activeConvId) return;
+    setDrafts(prev => ({ ...prev, [activeConvId]: { text, attachments: prev[activeConvId]?.attachments ?? [] } }));
+  }, [activeConvId]);
+  const setMessageAttachments = useCallback((attachments: Attachment[]) => {
+    if (!activeConvId) return;
+    setDrafts(prev => ({ ...prev, [activeConvId]: { text: prev[activeConvId]?.text ?? '', attachments } }));
+  }, [activeConvId]);
 
   const { data: conversations, isLoading: isConvsLoading } = useGetConversations();
   const conversationList = Array.isArray(conversations) ? conversations : [];
@@ -98,11 +163,33 @@ export default function Messages() {
       return response.json() as Promise<MessageRequest[]>;
     },
   });
-  const visibleConversations = conversationList.filter((conversation) => (
-    conversationFilter === 'all' || conversation.unreadCount > 0
-  ));
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const matchesSearch = (name?: string | null, username?: string | null, preview?: string | null) =>
+    !normalizedSearch
+    || (name ?? '').toLowerCase().includes(normalizedSearch)
+    || (username ?? '').toLowerCase().includes(normalizedSearch)
+    || (preview ?? '').toLowerCase().includes(normalizedSearch);
+  const visibleConversations = conversationList.filter((conversation) => {
+    if (conversationFilter !== 'all' && !(conversation.unreadCount > 0)) return false;
+    const partner = (conversation as { participants?: Array<{ id: number; displayName?: string; username?: string }> })
+      .participants?.find((participant) => participant.id !== currentUser?.id);
+    return matchesSearch(partner?.displayName, partner?.username,
+      (conversation as { lastMessage?: { content?: string } }).lastMessage?.content);
+  });
+  const visibleRequests = messageRequests.filter((request) =>
+    matchesSearch(request.requester.displayName, request.requester.username));
 
-  const { data: messages, isLoading: isMsgsLoading, isError: isMsgsError } = useGetMessages(activeConvId ?? 0, {
+  useEffect(() => {
+    void apiFetch('/api/blocks/muted')
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = await response.json().catch(() => null);
+        if (Array.isArray(data?.mutedUserIds)) setMutedIds(new Set(data.mutedUserIds));
+      })
+      .catch(() => {});
+  }, []);
+
+  const { data: messages, isLoading: isMsgsLoading, isError: isMsgsError, refetch: refetchMessages } = useGetMessages(activeConvId ?? 0, {
     query: { enabled: !!activeConvId, queryKey: getGetMessagesQueryKey(activeConvId ?? 0) }
   });
   const activeConvRequest = conversationList.find((conversation) => conversation.id === activeConvId) as
@@ -114,8 +201,20 @@ export default function Messages() {
     && activeConvRequest.requestRecipientId !== currentUser?.id;
 
   useEffect(() => {
-    setLocalMessages(Array.isArray(messages) ? messages as unknown as LocalMessage[] : []);
-  }, [messages]);
+    if (!Array.isArray(messages)) { setLocalMessages([]); return; }
+    const incoming = messages as unknown as LocalMessage[];
+    setHasOlder(incoming.length >= 200);
+    setLocalMessages(prev => {
+      // Merge instead of replace so load-older pages and optimistic
+      // bubbles survive a catch-up refetch; server rows win by id.
+      const byId = new Map<number, LocalMessage>();
+      for (const msg of prev) byId.set(msg.id, msg);
+      for (const msg of incoming) byId.set(msg.id, msg);
+      return [...byId.values()]
+        .filter(msg => !activeConvId || !msg.conversationId || msg.conversationId === activeConvId)
+        .sort((a, b) => (a.pending ? 1 : 0) - (b.pending ? 1 : 0) || a.id - b.id);
+    });
+  }, [messages, activeConvId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -125,7 +224,11 @@ export default function Messages() {
     activeConvRequest.requestStatus === 'accepted'
     || activeConvRequest.requestRecipientId !== currentUser?.id
   );
-  useJoinConversation(canJoinActiveConversation ? activeConvId : null);
+  useJoinConversation(canJoinActiveConversation ? activeConvId : null, useCallback(() => {
+    // Catch up on anything missed while the socket was down.
+    void refetchMessages();
+    void queryClient.invalidateQueries({ queryKey: ['/api/messages/conversations'] });
+  }, [refetchMessages, queryClient]));
 
   useSocketEvent<LocalMessage & { conversationId: number }>('message:receive', useCallback((msg) => {
     if (msg.conversationId !== activeConvId) {
@@ -151,21 +254,27 @@ export default function Messages() {
 
   useEffect(() => {
     if (!activeConvId || !currentUser?.id || !conversationList.some(conversation => conversation.id === activeConvId)) return;
-
+    const latestId = localMessages.length ? localMessages[localMessages.length - 1].id : 0;
     const markSeen = async () => {
+      // Only mark seen when the user can actually see the thread, and
+      // only once per (conversation, latest message) — previously every
+      // conversation-list refetch re-posted /seen, even in a hidden tab.
+      if (document.visibilityState !== 'visible') return;
+      const key = `${activeConvId}:${latestId}`;
+      if (seenRef.current === key) return;
+      seenRef.current = key;
       try {
-        await apiFetch(`/api/messages/conversations/${activeConvId}/seen`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${localStorage.getItem('auth_token') ?? ''}` },
-        });
+        await apiFetch(`/api/messages/conversations/${activeConvId}/seen`, { method: 'POST' });
       } catch (error) {
-        console.error('Failed to mark messages as seen', error);
+        seenRef.current = '';
         reportCaughtError(error, { action: 'mark_messages_seen', conversationId: activeConvId });
       }
     };
-
     void markSeen();
-  }, [activeConvId, currentUser?.id, conversationList]);
+    const onVisibility = () => { void markSeen(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [activeConvId, currentUser?.id, conversationList, localMessages]);
 
   useSocketEvent<{ conversationId: number; seenAt: string; messageIds?: number[] }>('messages:seen', useCallback((data) => {
     if (!activeConvId || data.conversationId !== activeConvId) return;
@@ -180,6 +289,16 @@ export default function Messages() {
   useSocketEvent<{ conversationId: number; userId: number }>('typing:start', useCallback((data) => {
     if (data.conversationId === activeConvId && data.userId !== currentUser?.id) {
       setTypingUsers(prev => new Set(prev).add(data.userId));
+      // Typing indicators expire even if typing:stop is lost.
+      const existing = typingExpiryRef.current.get(data.userId);
+      if (existing) clearTimeout(existing);
+      typingExpiryRef.current.set(data.userId, setTimeout(() => {
+        setTypingUsers(prev => {
+          const next = new Set(prev);
+          next.delete(data.userId);
+          return next;
+        });
+      }, 4_000));
     }
   }, [activeConvId, currentUser?.id]));
 
@@ -210,13 +329,13 @@ export default function Messages() {
 
   const { mutate: sendMsg, isPending: isSending } = useSendMessage({
     mutation: {
-      onSuccess: (data: unknown) => {
+      onSuccess: (data: unknown, variables: unknown) => {
         const msg = data as LocalMessage;
-        setMessageText('');
-        setMessageAttachments([]);
+        const clientMessageId = (variables as { data?: { clientMessageId?: string } })?.data?.clientMessageId;
         setLocalMessages(prev => {
-          if (prev.find((m) => m.id === msg.id)) return prev;
-          return [...prev, msg];
+          const withoutOptimistic = prev.filter(m => !(m.pending && m.clientMessageId === clientMessageId));
+          if (withoutOptimistic.find((m) => m.id === msg.id)) return withoutOptimistic;
+          return [...withoutOptimistic, msg].sort((a, b) => (a.pending ? 1 : 0) - (b.pending ? 1 : 0) || a.id - b.id);
         });
         if (activeConvId && currentUser) {
           const socket = getSocket();
@@ -224,13 +343,22 @@ export default function Messages() {
           socket.emit('typing:stop', { conversationId: activeConvId, userId: currentUser.id });
         }
         queryClient.invalidateQueries({ queryKey: ['/api/messages/conversations'] });
-      }
+      },
+      onError: (error: unknown, variables: unknown) => {
+        const clientMessageId = (variables as { data?: { clientMessageId?: string } })?.data?.clientMessageId;
+        setLocalMessages(prev => prev.filter(m => !(m.pending && m.clientMessageId === clientMessageId)));
+        toast({
+          title: 'Message not sent',
+          description: error instanceof Error ? error.message : 'Please check your connection and try again. Your draft was kept.',
+          variant: 'destructive',
+        });
+      },
     }
   });
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if ((!messageText.trim() && messageAttachments.length === 0) || !activeConvId) return;
+    if ((!messageText.trim() && messageAttachments.length === 0) || !activeConvId || !currentUser) return;
     const attachmentContent = messageAttachments.map(attachment => (
       `[Attachment: ${attachment.filename || 'file'}]\n${attachment.url}`
     )).join('\n\n');
@@ -239,7 +367,146 @@ export default function Messages() {
       toast({ title: 'Message is too long', description: 'Remove some attachments or shorten your message.', variant: 'destructive' });
       return;
     }
-    sendMsg({ data: { conversationId: activeConvId, content } });
+    const clientMessageId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    // Optimistic bubble; replaced by the server row on success, removed
+    // with a toast (draft kept) on failure. clientMessageId makes a
+    // retry after a flaky network idempotent server-side.
+    setLocalMessages(prev => [...prev, {
+      id: -Date.now(),
+      senderId: currentUser.id,
+      content,
+      createdAt: new Date().toISOString(),
+      conversationId: activeConvId,
+      pending: true,
+      clientMessageId,
+    }]);
+    const draftText = messageText;
+    const draftAttachments = messageAttachments;
+    setMessageText('');
+    setMessageAttachments([]);
+    sendMsg(
+      { data: { conversationId: activeConvId, content, clientMessageId } },
+      {
+        onError: () => {
+          // Restore the draft so nothing typed is lost.
+          if (activeConvId) {
+            setDrafts(prev => ({ ...prev, [activeConvId]: { text: draftText, attachments: draftAttachments } }));
+          }
+        },
+      },
+    );
+  };
+
+  const loadOlder = async () => {
+    if (!activeConvId || loadingOlder || localMessages.length === 0) return;
+    setLoadingOlder(true);
+    try {
+      const oldest = localMessages.find(m => m.id > 0);
+      if (!oldest) return;
+      const response = await apiFetch(
+        `/api/messages/conversations/${activeConvId}?before=${oldest.id}&limit=50`,
+      );
+      if (!response.ok) throw new Error('Could not load older messages.');
+      const data = await response.json() as { messages: LocalMessage[]; hasMore: boolean };
+      setHasOlder(Boolean(data.hasMore));
+      setLocalMessages(prev => {
+        const byId = new Map(prev.map(m => [m.id, m]));
+        for (const msg of data.messages ?? []) byId.set(msg.id, msg);
+        return [...byId.values()].sort((a, b) => (a.pending ? 1 : 0) - (b.pending ? 1 : 0) || a.id - b.id);
+      });
+    } catch (error) {
+      toast({ title: 'Could not load older messages', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  const toggleMute = async (userId: number) => {
+    const isMuted = mutedIds.has(userId);
+    try {
+      const response = await apiFetch(`/api/blocks/mute/${userId}`, { method: isMuted ? 'DELETE' : 'POST' });
+      if (!response.ok) throw new Error('Could not update mute.');
+      setMutedIds(prev => {
+        const next = new Set(prev);
+        if (isMuted) next.delete(userId); else next.add(userId);
+        return next;
+      });
+      toast({ title: isMuted ? 'Unmuted' : 'Muted', description: isMuted ? undefined : 'You will no longer get push or unread alerts for this person.' });
+      void queryClient.invalidateQueries({ queryKey: ['/api/messages/conversations'] });
+    } catch (error) {
+      toast({ title: 'Could not update mute', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    }
+  };
+
+  const blockUser = async (userId: number) => {
+    if (!window.confirm('Block this person? They will not be able to message you, and this conversation will leave your inbox.')) return;
+    try {
+      const response = await apiFetch(`/api/blocks/${userId}`, { method: 'POST' });
+      if (!response.ok) throw new Error('Could not block this user.');
+      toast({ title: 'Blocked' });
+      setActiveConvId(null);
+      setConversationFolder('inbox');
+      setLocation('/messages');
+      void queryClient.invalidateQueries({ queryKey: ['/api/messages/conversations'] });
+      void queryClient.invalidateQueries({ queryKey: ['/api/messages/requests'] });
+    } catch (error) {
+      toast({ title: 'Could not block', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    }
+  };
+
+  const { data: paymentProposals = [], refetch: refetchProposals } = useQuery<Array<{
+    id: number; proposerId: number; amount: number; currency: string;
+    note?: string | null; status: string; createdAt: string;
+  }>>({
+    queryKey: ['/api/messages/payment-proposals', activeConvId],
+    enabled: !!activeConvId && activeConvRequest?.requestStatus === 'accepted',
+    queryFn: async () => {
+      const response = await apiFetch(`/api/messages/conversations/${activeConvId}/payment-proposals`);
+      if (!response.ok) return [];
+      return response.json();
+    },
+  });
+  useSocketEvent('payment:proposal', useCallback(() => { void refetchProposals(); }, [refetchProposals]));
+  useSocketEvent('payment:proposal-updated', useCallback(() => { void refetchProposals(); }, [refetchProposals]));
+
+  const createProposal = async () => {
+    if (!activeConvId) return;
+    const amount = Number(proposalAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) {
+      toast({ title: 'Enter a valid amount', description: 'Amount must be between 0 and 1,000,000.', variant: 'destructive' });
+      return;
+    }
+    try {
+      const response = await apiFetch(`/api/messages/conversations/${activeConvId}/payment-proposals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount, currency: proposalCurrency }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || 'Could not propose payment terms.');
+      setProposalAmount('');
+      await refetchProposals();
+      toast({ title: 'Payment terms proposed', description: 'The other person can accept or reject them. No money moves yet.' });
+    } catch (error) {
+      toast({ title: 'Could not propose payment terms', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    }
+  };
+
+  const respondProposal = async (proposalId: number, status: 'accepted' | 'rejected') => {
+    if (!activeConvId) return;
+    try {
+      const response = await apiFetch(
+        `/api/messages/conversations/${activeConvId}/payment-proposals/${proposalId}`,
+        { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) },
+      );
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || 'Could not update this proposal.');
+      await refetchProposals();
+    } catch (error) {
+      toast({ title: 'Could not update proposal', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    }
   };
 
   const respondToRequest = async (conversationId: number, action: 'accept' | 'decline') => {
@@ -361,7 +628,7 @@ export default function Messages() {
     handleSelectConv(convId);
   };
 
-  const activeConv = conversationList.find((c) => (c as { id: number }).id === activeConvId) as { id: number; isGroup?: boolean; groupName?: string; contextCard?: { type: string; title: string; url: string } | null; participants: Array<{ id: number; displayName?: string; avatarUrl?: string | null; username?: string }> } | undefined;
+  const activeConv = conversationList.find((c) => (c as { id: number }).id === activeConvId) as { id: number; isGroup?: boolean; groupName?: string; contextCard?: { type: string; title: string; url: string } | null; participants: Array<{ id: number; displayName?: string; avatarUrl?: string | null; username?: string; isAi?: boolean }> } | undefined;
   const otherUser = activeConv?.participants.find((p) => p.id !== currentUser?.id);
   const latestSeenMessage = localMessages
     .filter(message => message.senderId === currentUser?.id && message.seenAt)
@@ -390,7 +657,7 @@ export default function Messages() {
             </div>
             <div className="relative">
               <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input placeholder={t('messages.searchPlaceholder')} className="ps-9 bg-background rounded-xl border-border/60" />
+              <Input placeholder={t('messages.searchPlaceholder')} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="ps-9 bg-background rounded-xl border-border/60" />
             </div>
             <div className="mt-3 flex gap-1" role="tablist" aria-label={t('messages.folder', 'Message folder')}>
               {(['inbox', 'requests'] as const).map((folder) => (
@@ -430,13 +697,13 @@ export default function Messages() {
                 <div className="p-6 text-center text-sm text-muted-foreground">{t('messages.loadingRequests', 'Loading message requests...')}</div>
               ) : requestsFailed ? (
                 <div className="p-6 text-center text-sm text-destructive">{t('messages.requestsLoadFailed', 'Could not load message requests. Please try again.')}</div>
-              ) : messageRequests.length === 0 ? (
+              ) : visibleRequests.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center px-6 py-16 text-center text-muted-foreground">
                   <MessageCircle className="mb-3 h-8 w-8 opacity-40" />
                   <p className="text-sm font-medium">{t('messages.noRequests', 'No message requests')}</p>
                   <p className="mt-1 text-xs">{t('messages.noRequestsDesc', 'Requests from people you do not follow will appear here.')}</p>
                 </div>
-              ) : messageRequests.map((request) => (
+              ) : visibleRequests.map((request) => (
                 <div key={request.id} className="flex items-center gap-3 border-b border-border/30 p-4">
                   {request.requester.username ? (
                     <Link href={`/profile/${request.requester.username}`} className="shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring">
@@ -451,13 +718,16 @@ export default function Messages() {
                     </Avatar>
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{request.requester.displayName}</p>
+                    <p className="truncate text-sm font-semibold">{request.requester.displayName}{request.requester.isAi && <AiBadge />}</p>
                     <p className="text-xs text-muted-foreground">{t('messages.request', 'Message request')}</p>
                     {request.contextCard && <Link href={request.contextCard.url} className="text-xs text-primary hover:underline" onClick={(event) => event.stopPropagation()}>{t('messages.about', 'About: {{title}}', { title: request.contextCard.title })}</Link>}
                   </div>
-                  <div className="flex shrink-0 gap-2">
+                  <div className="flex shrink-0 flex-wrap justify-end gap-2">
                     <Button size="sm" className="h-8 px-3 text-xs" disabled={respondingRequestId === request.id} onClick={() => void respondToRequest(request.id, 'accept')}>{t('messages.accept', 'Accept')}</Button>
                     <Button size="sm" variant="outline" className="h-8 px-3 text-xs" disabled={respondingRequestId === request.id} onClick={() => void respondToRequest(request.id, 'decline')}>{t('messages.decline', 'Decline')}</Button>
+                    {/* Report/block from the request preview, without accepting first. */}
+                    <ReportDialog targetType="user" targetId={request.requester.id} label={t('messages.report', 'Report')} className="h-8 px-2 text-xs" />
+                    <Button size="sm" variant="ghost" className="h-8 px-2 text-xs text-destructive" onClick={() => void blockUser(request.requester.id)}>{t('messages.block', 'Block')}</Button>
                   </div>
                 </div>
               ))
@@ -491,7 +761,7 @@ export default function Messages() {
                 <p className="font-medium text-sm">{t('messages.noUnread', 'No unread conversations')}</p>
               </div>
             ) : visibleConversations?.map((conv) => {
-              const typedConv = conv as { id: number; isGroup?: boolean; groupName?: string; lastMessageContent?: string; lastMessageAt?: string; participants: Array<{ id: number; displayName?: string; avatarUrl?: string | null; username?: string }> };
+              const typedConv = conv as { id: number; isGroup?: boolean; groupName?: string; lastMessageContent?: string; lastMessageAt?: string; participants: Array<{ id: number; displayName?: string; avatarUrl?: string | null; username?: string; isAi?: boolean }> };
               const partner = typedConv.participants.find((p) => p.id !== currentUser?.id);
               const isActive = activeConvId === conv.id;
 
@@ -532,7 +802,7 @@ export default function Messages() {
                         <h4 className="font-semibold text-sm truncate">{conv.isGroup ? conv.groupName : partner?.displayName}</h4>
                       ) : (
                         <Link href={`/profile/${partner.username}`} onClick={event => event.stopPropagation()} className="font-semibold text-sm truncate hover:text-primary transition-colors">
-                          {partner.displayName}
+                          {partner.displayName}{partner.isAi && <AiBadge />}
                         </Link>
                       )}
                       {conv.lastMessage && (
@@ -542,7 +812,7 @@ export default function Messages() {
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground truncate">
-                      {conv.lastMessage?.content || t('messages.sayHi', 'Say hi!')}
+                      {partner && mutedIds.has(partner.id) ? 'Muted · ' : ''}{conv.lastMessage?.content || t('messages.sayHi', 'Say hi!')}
                     </p>
                     {(conv as { requestStatus?: string }).requestStatus === 'pending_request' && (
                       <p className="mt-1 text-[10px] font-medium text-primary">{t('messages.requestSent', 'Message request sent')}</p>
@@ -608,7 +878,7 @@ export default function Messages() {
                     <h3 className="truncate font-semibold text-foreground">{activeConv?.isGroup ? activeConv?.groupName : otherUser?.displayName}</h3>
                   ) : (
                     <Link href={`/profile/${otherUser.username}`} className="block truncate font-semibold text-foreground hover:text-primary transition-colors">
-                      {otherUser.displayName}
+                      {otherUser.displayName}{(otherUser as { isAi?: boolean }).isAi && <AiBadge />}
                     </Link>
                   )}
                   {typingUsers.size > 0 ? (
@@ -617,6 +887,17 @@ export default function Messages() {
                     <p className="text-xs text-muted-foreground">@{otherUser?.username}</p>
                   )}
                 </div>
+                {otherUser && !activeConv?.isGroup && (
+                  <div className="ms-auto flex shrink-0 items-center gap-1">
+                    <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => void toggleMute(otherUser.id)}>
+                      {mutedIds.has(otherUser.id) ? t('messages.unmute', 'Unmute') : t('messages.mute', 'Mute')}
+                    </Button>
+                    <ReportDialog targetType="user" targetId={otherUser.id} label={t('messages.report', 'Report')} className="h-8 px-2 text-xs" />
+                    <Button size="sm" variant="ghost" className="h-8 px-2 text-xs text-destructive" onClick={() => void blockUser(otherUser.id)}>
+                      {t('messages.block', 'Block')}
+                    </Button>
+                  </div>
+                )}
                 {(isOutgoingRequest || isClosedOutgoingRequest) && (
                   <p className="min-w-0 basis-full text-xs text-muted-foreground sm:ms-auto sm:basis-auto sm:text-end">
                     {isOutgoingRequest ? 'Your message request is awaiting acceptance.' : 'This conversation is unavailable.'}
@@ -624,6 +905,11 @@ export default function Messages() {
                 )}
               </div>
 
+              {!socketConnected && (
+                <div className="border-b border-border/50 bg-amber-500/10 px-4 py-2 text-center text-xs text-amber-700 dark:text-amber-300" role="status">
+                  {t('messages.offline', 'You are offline. Messages will update when you reconnect.')}
+                </div>
+              )}
               {/* Messages */}
               <ScrollArea className="min-h-0 flex-1 p-3 sm:p-5">
                 <div className="flex min-h-full flex-col justify-end gap-3">
@@ -635,6 +921,13 @@ export default function Messages() {
                   {isMsgsError && activeConv && (
                     <div className="my-auto text-center text-sm text-destructive">
                       {t('messages.conversationLoadFailed', 'Could not load this conversation. Please try again.')}
+                    </div>
+                  )}
+                  {hasOlder && localMessages.length > 0 && (
+                    <div className="flex justify-center">
+                      <Button size="sm" variant="outline" className="h-8 rounded-full text-xs" disabled={loadingOlder} onClick={() => void loadOlder()}>
+                        {loadingOlder ? t('messages.loadingOlder', 'Loading…') : t('messages.loadOlder', 'Load older messages')}
+                      </Button>
                     </div>
                   )}
                   {isMsgsLoading && localMessages.length === 0 && (
@@ -667,6 +960,11 @@ export default function Messages() {
                           )
                         )}
                         <div className={`rounded-2xl px-3.5 py-2 text-sm shadow-sm sm:px-4 ${isMine ? 'bg-primary text-primary-foreground rounded-tr-sm' : 'bg-muted/60 text-foreground border border-border/50 rounded-tl-sm'}`}>
+                          {!isMine && sender?.isAi && (
+                            <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold text-violet-600 dark:text-violet-300">
+                              AI account · @{sender.username}
+                            </p>
+                          )}
                           {!isMine && sender?.isOfficialAccount && (
                             <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
                               <BadgeCheck className="h-3.5 w-3.5" /> {t('messages.officialAccount', 'Official QuillHive account')} · @{sender.username}
@@ -674,7 +972,7 @@ export default function Messages() {
                           )}
                           <p className="whitespace-pre-wrap break-words">{renderMessageContent(msg.content)}</p>
                           <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] opacity-80">
-                            <Timestamp value={msg.createdAt} />
+                            {msg.pending ? <span>Sending…</span> : <Timestamp value={msg.createdAt} />}
                             {isMine && (
                               <div className="inline-flex items-center gap-0.5" title={msg.seenAt ? `${t('messages.seen', 'Seen')} ${formatPostTimestamp(msg.seenAt)?.title ?? ''}` : msg.deliveredAt ? t('messages.delivered', 'Delivered') : t('messages.sent', 'Sent')}>
                                 {msg.seenAt ? (
@@ -712,6 +1010,45 @@ export default function Messages() {
                 </div>
               </ScrollArea>
 
+              {activeConv && activeConvRequest?.requestStatus === 'accepted' && (
+                <div className="shrink-0 border-t border-border/50 bg-muted/20 px-4 py-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{t('messages.paymentTerms', 'Payment terms')}</span>
+                    <Input
+                      type="number" min="0" step="0.01" placeholder="Amount"
+                      value={proposalAmount} onChange={e => setProposalAmount(e.target.value)}
+                      className="h-8 w-28 text-xs" aria-label="Proposal amount"
+                    />
+                    <select
+                      value={proposalCurrency} onChange={e => setProposalCurrency(e.target.value)}
+                      className="h-8 rounded-md border border-border/60 bg-background px-2 text-xs" aria-label="Proposal currency"
+                    >
+                      {['USD', 'NGN', 'EUR', 'GBP', 'GHS', 'KES', 'ZAR'].map(code => (
+                        <option key={code} value={code}>{code}</option>
+                      ))}
+                    </select>
+                    <Button size="sm" variant="outline" className="h-8 px-3 text-xs" onClick={() => void createProposal()}>
+                      {t('messages.propose', 'Propose')}
+                    </Button>
+                    <span className="text-muted-foreground">{t('messages.proposalNote', 'Proposals record agreed terms only; no money moves.')}</span>
+                  </div>
+                  {paymentProposals.length > 0 && (
+                    <ul className="mt-2 space-y-1">
+                      {paymentProposals.map(proposal => (
+                        <li key={proposal.id} className="flex flex-wrap items-center gap-2">
+                          <span>{proposal.currency} {Number(proposal.amount).toLocaleString()} — {proposal.status}{proposal.proposerId === currentUser?.id ? ' (proposed by you)' : ''}</span>
+                          {proposal.status === 'proposed' && proposal.proposerId !== currentUser?.id && (
+                            <>
+                              <Button size="sm" className="h-7 px-2 text-[11px]" onClick={() => void respondProposal(proposal.id, 'accepted')}>Accept</Button>
+                              <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => void respondProposal(proposal.id, 'rejected')}>Reject</Button>
+                            </>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               {/* Input */}
               {activeConv && (isOutgoingRequest && localMessages.length > 0) ? (
                   <div className="border-t border-border/50 bg-card px-4 py-3 text-center text-xs text-muted-foreground">

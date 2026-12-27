@@ -6,7 +6,7 @@ import {
   userTrustScoresTable, topicsTable, moderationRulesTable, adminNotesTable,
   behaviorEventsTable, reputationEventsTable, blockedEmailAttemptsTable, translationCacheTable,
   boostRequestsTable,
-  inviteCodesTable, workHistoryTable, educationHistoryTable,
+  inviteCodesTable, workHistoryTable, educationHistoryTable, messagesTable,
 } from "@workspace/db/schema";
 import { eq, desc, asc, and, count, ne, lt, sql, inArray, or, gt, gte, isNotNull, ilike } from "drizzle-orm";
 import { requireAdmin, requireModeratorOrAdmin, requireSuperAdmin, requirePermission } from "../middleware/admin";
@@ -1276,11 +1276,42 @@ router.get("/reports", requirePermission("view_reports"), async (req, res) => {
     : [];
   const userMap = new Map(userPreviews.map((u) => [u.id, u]));
 
+  // Message reports: moderators need the reported content + sender to act
+  // (previously target was null, so DM reports were unactionable). Bounded
+  // to the single reported message, truncated, and audit-logged below.
+  const messageIds = reports.filter((r) => r.targetType === "message").map((r) => r.targetId);
+  const messagePreviews = messageIds.length
+    ? await db.select({
+        id: messagesTable.id, conversationId: messagesTable.conversationId,
+        senderId: messagesTable.senderId, content: messagesTable.content,
+        createdAt: messagesTable.createdAt,
+      }).from(messagesTable).where(inArray(messagesTable.id, messageIds))
+    : [];
+  const senderIds = [...new Set(messagePreviews.map((m) => m.senderId))];
+  const senders = senderIds.length
+    ? await db.select({ id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName, isAi: usersTable.isAi })
+        .from(usersTable).where(inArray(usersTable.id, senderIds))
+    : [];
+  const senderMap = new Map(senders.map((u) => [u.id, u]));
+  const messageMap = new Map(messagePreviews.map((m) => [m.id, {
+    id: m.id,
+    conversationId: m.conversationId,
+    senderId: m.senderId,
+    sender: senderMap.get(m.senderId) ?? null,
+    content: m.content.slice(0, 500),
+    createdAt: m.createdAt,
+  }]));
+  if (messageIds.length) {
+    await auditLog((req as any).currentUser.id, "message_reports_viewed", "report",
+      undefined, `message report targets: ${messageIds.join(",")}`);
+  }
+
   const enriched = reports.map((r) => ({
     ...r,
     reporter: reporterMap.get(r.reporterId) ?? null,
     target: r.targetType === "post" ? postMap.get(r.targetId) ?? null
           : r.targetType === "user" ? userMap.get(r.targetId) ?? null
+          : r.targetType === "message" ? messageMap.get(r.targetId) ?? null
           : null,
   }));
 

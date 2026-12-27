@@ -244,6 +244,7 @@ export interface Conversation {
 }
 
 export interface SendMessageRequest {
+  clientMessageId?: string;
   /** @nullable */
   recipientId?: number | null;
   /** @nullable */

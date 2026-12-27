@@ -3,7 +3,7 @@ import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { getViewerId } from "../../lib/auth-types";
-import { blockUser, unblockUser, getBlockedByUser, muteUser, unmuteUser } from "./blocks.service";
+import { blockUser, unblockUser, getBlockedByUser, getMutedByUser, muteUser, unmuteUser } from "./blocks.service";
 
 export const blocksRouter: Router = Router();
 
@@ -17,6 +17,12 @@ blocksRouter.get("/", async (req, res) => {
     .from(usersTable)
     .where(inArray(usersTable.id, ids));
   return res.json(users);
+});
+
+blocksRouter.get("/muted", async (req, res) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  return res.json({ mutedUserIds: await getMutedByUser(viewerId) });
 });
 
 blocksRouter.post("/mute/:userId", async (req, res) => {

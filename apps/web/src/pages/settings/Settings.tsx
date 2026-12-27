@@ -1545,6 +1545,9 @@ export default function Settings() {
                         { key: 'poll_vote', label: 'Poll votes' },
                         { key: 'trending', label: 'Your post is trending' },
                       ]},
+                      { label: 'Messages', types: [
+                        { key: 'message', label: 'Direct messages' },
+                      ]},
                       { label: 'Community', types: [
                         { key: 'group_invite', label: 'Group invitations' },
                       ]},
@@ -1594,7 +1597,7 @@ export default function Settings() {
                                     <span className="min-w-0 text-sm">{item.label}</span>
                                     <div className="flex justify-center"><Switch aria-label={`${item.label}: in-app`} disabled={isSavingNotifPref} checked={p.inApp} onCheckedChange={v => patchNotifPref(item.key, 'inApp', v)} /></div>
                                     <div className="flex justify-center"><Switch aria-label={`${item.label}: push`} disabled={isSavingNotifPref} checked={p.push} onCheckedChange={v => patchNotifPref(item.key, 'push', v)} /></div>
-                                    <div className="flex justify-center"><Switch aria-label={`${item.label}: email`} disabled={isSavingNotifPref} checked={p.email} onCheckedChange={v => patchNotifPref(item.key, 'email', v)} /></div>
+                                    <div className="flex justify-center"><Switch aria-label={`${item.label}: email`} title={item.key === 'message' ? 'Direct messages do not send email' : undefined} disabled={isSavingNotifPref || item.key === 'message'} checked={item.key === 'message' ? false : p.email} onCheckedChange={v => patchNotifPref(item.key, 'email', v)} /></div>
                                   </div>
                                 );
                               })}

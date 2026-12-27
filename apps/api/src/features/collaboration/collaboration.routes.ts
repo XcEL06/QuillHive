@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import * as CollaborationController from "./collaboration.controller";
 import { db } from "@workspace/db";
 import { collaborationRoomsTable } from "@workspace/db/schema";
+import { preventSpam } from "../../middleware/abuseProtection";
 
 export const collaborationRouter = Router();
 collaborationRouter.param("roomId", async (req: Request, res: Response, next: NextFunction, id: string) => {
@@ -17,7 +18,7 @@ collaborationRouter.param("roomId", async (req: Request, res: Response, next: Ne
     return next(error);
   }
 });
-collaborationRouter.post("/request", CollaborationController.sendRequest);
+collaborationRouter.post("/request", preventSpam("collaboration-requests", { max: 10, windowMs: 60_000 }), CollaborationController.sendRequest);
 collaborationRouter.get("/requests/received", CollaborationController.getReceivedRequests);
 collaborationRouter.get("/requests/sent", CollaborationController.getSentRequests);
 collaborationRouter.patch("/requests/:requestId", CollaborationController.updateRequest);

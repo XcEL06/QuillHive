@@ -32,6 +32,10 @@ export function normalizeCategory(value: unknown): UploadCategory {
 export const PRIVATE_UPLOAD_CATEGORIES: ReadonlySet<string> = new Set([
   "support",
   "moderation",
+  // DM attachments: previously absent, so image/PDF/text message files
+  // were auto-approved and publicly enumerable via /api/file/<id>, while
+  // video/audio/docx stayed pending_review and the recipient got 403.
+  "message",
 ]);
 
 export function isPrivateUpload(file: { category: string; moderationStatus: string }): boolean {
@@ -46,9 +50,13 @@ export function isPrivateUpload(file: { category: string; moderationStatus: stri
 export function canAccessPrivateUpload(
   file: { category: string; ownerId: number | null },
   user: { id: number; role: string } | null | undefined,
+  opts: { isConversationParticipant?: boolean } = {},
 ): boolean {
   if (!user) return false;
   if (file.ownerId === user.id) return true;
+  // A DM recipient who is a participant of the conversation the file was
+  // sent in may open it whatever its type/moderation status; nobody else.
+  if (file.category === "message" && opts.isConversationParticipant) return true;
   const staffRoles = file.category === "support"
     ? ["admin", "super_admin"]
     : ["moderator", "admin", "super_admin"];

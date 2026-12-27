@@ -17,7 +17,8 @@ const startConversationSchema = z.object({
 const sendMessageSchema = z.object({
   recipientId: z.coerce.number().int().positive().optional(),
   conversationId: z.coerce.number().int().positive().optional(),
-  content: z.string().min(1).max(5_000),
+  content: z.string().min(1).max(5_000).refine((v) => v.trim().length > 0, "Message cannot be empty"),
+  clientMessageId: z.string().min(1).max(128).optional(),
 }).refine(value => value.recipientId || value.conversationId, { message: "recipientId or conversationId is required" });
 
 export const messagesRouter = Router();
@@ -30,5 +31,5 @@ messagesRouter.get("/conversations/:conversationId", validateParams(conversation
 messagesRouter.post("/conversations/:conversationId/seen", requireAuth, validateParams(conversationParamsSchema), MessagingController.markConversationSeen);
 messagesRouter.post("/send", preventSpam("messages", { max: 20, windowMs: 60_000 }), validateBody(sendMessageSchema), MessagingController.sendMessage);
 messagesRouter.get("/conversations/:conversationId/payment-proposals", validateParams(conversationParamsSchema), MessagingController.getPaymentProposals);
-messagesRouter.post("/conversations/:conversationId/payment-proposals", validateParams(conversationParamsSchema), validateBody(z.object({ amount: z.coerce.number().positive(), currency: z.string().length(3), note: z.string().max(1000).optional() })), MessagingController.createPaymentProposal);
+messagesRouter.post("/conversations/:conversationId/payment-proposals", preventSpam("payment-proposals", { max: 10, windowMs: 60_000, contentField: "note" }), validateParams(conversationParamsSchema), validateBody(z.object({ amount: z.coerce.number().positive().max(1_000_000), currency: z.string().length(3), note: z.string().max(1000).optional() })), MessagingController.createPaymentProposal);
 messagesRouter.patch("/conversations/:conversationId/payment-proposals/:proposalId", validateParams(z.object({ conversationId: z.coerce.number().int().positive(), proposalId: z.coerce.number().int().positive() })), validateBody(z.object({ status: z.enum(["accepted", "rejected"]) })), MessagingController.updatePaymentProposal);

@@ -12,6 +12,9 @@ export const conversationsTable = pgTable("conversations", {
   contextId: integer("context_id"),
   requestStatus: text("request_status").notNull().default("accepted"),
   requestRecipientId: integer("request_recipient_id").references(() => usersTable.id),
+  // "minUserId:maxUserId" for 1:1 threads so start/apply/collaboration
+  // dedupe to one conversation instead of scanning participations.
+  directPairKey: text("direct_pair_key"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -40,6 +43,9 @@ export const messagesTable = pgTable("messages", {
   conversationId: integer("conversation_id").notNull().references(() => conversationsTable.id),
   senderId: integer("sender_id").notNull().references(() => usersTable.id),
   content: text("content").notNull(),
+  // Client-generated idempotency key: a retried send (double tap, flaky
+  // network) returns the original message instead of duplicating it.
+  clientMessageId: text("client_message_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   deliveredAt: timestamp("delivered_at"),
   seenAt: timestamp("seen_at"),

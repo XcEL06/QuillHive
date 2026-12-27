@@ -3,7 +3,7 @@ import { db } from "@workspace/db";
 import {
   jobsTable, usersTable, topicFollowsTable, topicsTable,
   creatorProfilesTable, creatorAvailabilityTable, userTrustScoresTable, postsTable,
-  opportunityApplicationsTable, conversationsTable, conversationParticipantsTable, messagesTable, collaborationRoomsTable,
+  opportunityApplicationsTable, conversationsTable, collaborationRoomsTable,
 } from "@workspace/db/schema";
 import { eq, desc, and, or, isNull, gt, sql, inArray, gte, ilike, lte, count } from "drizzle-orm";
 import { z } from "zod";
@@ -19,6 +19,8 @@ import {
   resolveCompletionAction,
 } from "../features/creator-economy/opportunityWorkflow";
 import { canReapply, isPublicJob } from "../features/payments/money.logic";
+import { sendMessage, startConversation } from "../features/messaging/messaging.service";
+import { preventSpam } from "../middleware/abuseProtection";
 
 /** Display compensation derived from structured budget fields. */
 export function compensationDisplay(job: {
@@ -429,7 +431,7 @@ const applyOpportunitySchema = z.object({
   proposedCurrency: z.string().length(3).default("USD"),
 });
 
-router.post("/:id/apply", async (req, res) => {
+router.post("/:id/apply", preventSpam("opportunity-apply", { max: 20, windowMs: 60_000, contentField: "message" }), async (req, res) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   const id = Number(req.params.id);
@@ -459,22 +461,31 @@ router.post("/:id/apply", async (req, res) => {
     return res.status(409).json({ error: "You have already applied to this opportunity" });
   }
 
+  // apply_and_message goes through the same DM gating as a normal DM
+  // (block, message-request privacy, banned/deleted, dedupe to the
+  // existing 1:1 thread) instead of inserting a raw accepted thread.
   let conversationId: number | null = null;
-  const result = await db.transaction(async (tx) => {
-    if (data.mode === "apply_and_message") {
-      const [conversation] = await tx.insert(conversationsTable).values({ isGroup: false, opportunityId: id }).returning();
-      conversationId = conversation.id;
-      await tx.insert(conversationParticipantsTable).values([
-        { conversationId: conversation.id, userId: viewerId, unreadCount: 0 },
-        { conversationId: conversation.id, userId: job.authorId, unreadCount: 1 },
-      ]);
-      await tx.insert(messagesTable).values({
-        conversationId: conversation.id,
-        senderId: viewerId,
-        content: data.message?.trim() || `I would like to apply for ${job.title}.`,
-        deliveredAt: new Date(),
-      });
+  if (data.mode === "apply_and_message") {
+    try {
+      const started = await startConversation(viewerId, job.authorId);
+      if (started.requestStatus === "declined") {
+        return res.status(403).json({ error: "This user is not accepting messages from you. You can still apply without a message." });
+      }
+      conversationId = started.conversationId;
+      await db.update(conversationsTable).set({ opportunityId: id })
+        .where(eq(conversationsTable.id, conversationId));
+    } catch (error: any) {
+      if (error?.message === "Forbidden") {
+        return res.status(403).json({ error: "This user is not accepting messages from you. You can still apply without a message." });
+      }
+      if (error?.message === "RateLimited") {
+        return res.status(429).json({ error: "You have too many unanswered message requests. Apply without a message or wait for replies." });
+      }
+      if (error?.message === "Not found") return res.status(404).json({ error: "Opportunity not found" });
+      throw error;
     }
+  }
+  const result = await db.transaction(async (tx) => {
     if (existing) {
       // Re-apply after rejection/cancellation reopens the same row
       // (unique job+applicant); accepted/completed can never re-apply.
@@ -501,6 +512,23 @@ router.post("/:id/apply", async (req, res) => {
     return application;
   });
 
+  if (data.mode === "apply_and_message" && conversationId) {
+    try {
+      await sendMessage(viewerId, {
+        conversationId,
+        content: data.message?.trim() || `I would like to apply for ${job.title}.`,
+      });
+    } catch (error: any) {
+      // Application is recorded; surface that the DM could not be sent
+      // (e.g. a request is already awaiting acceptance) instead of
+      // pretending both succeeded.
+      if (error?.message === "RequestPending" || error?.message === "Forbidden") {
+        await notify({ userId: job.authorId, actorId: viewerId, type: "system", title: "New opportunity application", message: `Someone applied to "${job.title.slice(0, 100)}".`, url: "/workspace" });
+        return res.status(201).json({ application: result, conversationId, messageSent: false, messageError: "Your application was sent, but the message is awaiting acceptance." });
+      }
+      throw error;
+    }
+  }
   await notify({ userId: job.authorId, actorId: viewerId, type: "system", title: "New opportunity application", message: `Someone applied to "${job.title.slice(0, 100)}".`, url: "/workspace" });
   return res.status(201).json({ application: result, conversationId });
 });

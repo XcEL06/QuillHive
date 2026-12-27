@@ -1,5 +1,5 @@
 import { db } from "@workspace/db";
-import { mutedUsersTable, safetyPreferencesTable } from "@workspace/db/schema";
+import { conversationParticipantsTable, conversationsTable, mutedUsersTable, safetyPreferencesTable } from "@workspace/db/schema";
 import { and, eq, or, sql } from "drizzle-orm";
 
 const cache = new Map<number, { ids: number[]; until: number }>();
@@ -72,6 +72,32 @@ export async function blockUser(viewerId: number, targetId: number): Promise<voi
       .where(eq(safetyPreferencesTable.userId, viewerId));
   }
   cache.delete(viewerId);
+  // Block side-effects for DMs: clear the blocker's unread in the shared
+  // 1:1 thread, decline any pending request between the pair, and evict
+  // both users' sockets from the room. Message rows are preserved so a
+  // report filed before/after the block still has evidence for admins.
+  try {
+    const pairKey = viewerId < targetId ? `${viewerId}:${targetId}` : `${targetId}:${viewerId}`;
+    const threads = await db.select({ id: conversationsTable.id, requestStatus: conversationsTable.requestStatus })
+      .from(conversationsTable)
+      .where(and(eq(conversationsTable.directPairKey, pairKey), eq(conversationsTable.isGroup, false)));
+    const { evictUserFromConversation } = await import("../../lib/socket");
+    for (const thread of threads) {
+      await db.update(conversationParticipantsTable).set({ unreadCount: 0 })
+        .where(and(eq(conversationParticipantsTable.conversationId, thread.id),
+          eq(conversationParticipantsTable.userId, viewerId)));
+      if (thread.requestStatus === "pending_request") {
+        await db.update(conversationsTable)
+          .set({ requestStatus: "declined", updatedAt: new Date() })
+          .where(eq(conversationsTable.id, thread.id));
+      }
+      evictUserFromConversation(viewerId, thread.id);
+      evictUserFromConversation(targetId, thread.id);
+    }
+  } catch {
+    // Block itself already persisted; DM cleanup is best-effort and the
+    // read paths also exclude blocked threads.
+  }
 }
 
 export async function unblockUser(viewerId: number, targetId: number): Promise<void> {
@@ -99,6 +125,20 @@ export async function getMutedByUser(userId: number): Promise<number[]> {
 export async function muteUser(viewerId: number, targetId: number): Promise<void> {
   if (viewerId === targetId) return;
   await db.insert(mutedUsersTable).values({ muterId: viewerId, mutedId: targetId }).onConflictDoNothing();
+  try {
+    const pairKey = viewerId < targetId ? `${viewerId}:${targetId}` : `${targetId}:${viewerId}`;
+    const threads = await db.select({ id: conversationsTable.id }).from(conversationsTable)
+      .where(and(eq(conversationsTable.directPairKey, pairKey), eq(conversationsTable.isGroup, false)));
+    for (const thread of threads) {
+      await db.update(conversationParticipantsTable).set({ unreadCount: 0 })
+        .where(and(eq(conversationParticipantsTable.conversationId, thread.id),
+          eq(conversationParticipantsTable.userId, viewerId)));
+    }
+  } catch { /* mute persisted; unread read path also excludes muted */ }
+}
+
+export async function getMutedUserIds(userId: number): Promise<number[]> {
+  return getMutedByUser(userId);
 }
 
 export async function unmuteUser(viewerId: number, targetId: number): Promise<void> {

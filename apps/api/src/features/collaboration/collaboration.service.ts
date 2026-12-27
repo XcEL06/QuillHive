@@ -1,15 +1,23 @@
 import { db } from "@workspace/db";
-import { collaborationRequestsTable, collaborationRoomsTable, opportunityApplicationsTable, jobsTable } from "@workspace/db/schema";
+import { collaborationRequestsTable, collaborationRoomsTable, conversationsTable, opportunityApplicationsTable, jobsTable, usersTable } from "@workspace/db/schema";
 import { eq, and, or, desc, inArray } from "drizzle-orm";
 import { getUserWithCounts } from "../profiles/profile.service";
 import { startConversation, sendMessage } from "../messaging/messaging.service";
 import { canAccessOpportunityWorkspace } from "../creator-economy/opportunityWorkflow";
+import { isBlockedBetween } from "../safety/blocks.service";
 
 export async function sendCollaborationRequest(
   senderId: number,
   receiverId: number,
   message: string
 ) {
+  if (senderId === receiverId) throw new Error("Forbidden");
+  if (!message?.trim() || message.trim().length > 2_000) throw new Error("InvalidContent");
+  message = message.trim();
+  const [receiverRow] = await db.select({ id: usersTable.id, isDeleted: usersTable.isDeleted, isBanned: usersTable.isBanned })
+    .from(usersTable).where(eq(usersTable.id, receiverId));
+  if (!receiverRow || receiverRow.isDeleted || receiverRow.isBanned) throw new Error("Not found");
+  if (await isBlockedBetween(senderId, receiverId)) throw new Error("Forbidden");
   const existing = await db
     .select()
     .from(collaborationRequestsTable)
@@ -89,6 +97,9 @@ export async function updateRequestStatus(
   if (!request) return null;
   if (request.receiverId !== userId) throw new Error("Forbidden");
   if (request.status !== "pending") throw new Error("RequestResolved");
+  if (status === "accepted" && await isBlockedBetween(request.senderId, request.receiverId)) {
+    throw new Error("Forbidden");
+  }
 
   const [updated] = await db
     .update(collaborationRequestsTable)
@@ -98,7 +109,23 @@ export async function updateRequestStatus(
   if (!updated) throw new Error("RequestResolved");
 
   if (status === "accepted") {
-    const { conversationId } = await startConversation(request.senderId, request.receiverId);
+    // Accepting a collaboration request is consent to talk: if the DM
+    // thread is a pending message request to the accepter, accept that
+    // too. Previously startConversation under default privacy created a
+    // pending request and the accepter's own message then threw
+    // RequestPending, failing the whole accept.
+    if (await isBlockedBetween(request.senderId, request.receiverId)) throw new Error("Forbidden");
+    const { conversationId, requestStatus, requestRecipientId } =
+      await startConversation(request.senderId, request.receiverId);
+    if (requestStatus === "pending_request" && requestRecipientId === request.receiverId) {
+      await db.update(conversationsTable)
+        .set({ requestStatus: "accepted", requestRecipientId: null, updatedAt: new Date() })
+        .where(eq(conversationsTable.id, conversationId));
+    } else if (requestStatus === "declined" && requestRecipientId === request.receiverId) {
+      await db.update(conversationsTable)
+        .set({ requestStatus: "accepted", requestRecipientId: null, updatedAt: new Date() })
+        .where(eq(conversationsTable.id, conversationId));
+    }
     await sendMessage(request.receiverId, {
       conversationId,
       content: `I accepted your collaboration request! Let's connect.`,
