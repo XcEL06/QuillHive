@@ -57,3 +57,13 @@ export type UserTrustScore = typeof userTrustScoresTable.$inferSelect;
 export type PostTrustScore = typeof postTrustScoresTable.$inferSelect;
 export type BehaviorEvent = typeof behaviorEventsTable.$inferSelect;
 export type ReputationEvent = typeof reputationEventsTable.$inferSelect;
+
+/** UTI history for anti-farm gain caps (+2/day, +5/week upward). */
+export const trustScoreHistoryTable = pgTable("trust_score_history", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => usersTable.id),
+  uti: real("uti").notNull(),
+  recordedAt: timestamp("recorded_at").defaultNow().notNull(),
+});
+
+export type TrustScoreHistory = typeof trustScoreHistoryTable.$inferSelect;

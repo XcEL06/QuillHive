@@ -1,16 +1,22 @@
 import { db } from "@workspace/db";
 import {
   postsTable,
-  commentsTable,
-  likesTable,
-  savedPostsTable,
-  postSharesTable,
-  appreciationsTable,
   userTrustScoresTable,
+  trustScoreHistoryTable,
   behaviorEventsTable,
   usersTable,
 } from "@workspace/db/schema";
-import { eq, and, gte, sql, count } from "drizzle-orm";
+import { eq, and, gte, lte, desc, sql, count } from "drizzle-orm";
+import {
+  applyGainCaps,
+  computeAvgCIS,
+  computeBCS,
+  computeCIS,
+  computeCTS,
+  computeCVS,
+  computeUTI,
+  type EngagementCounts,
+} from "./trustAntiFarm";
 import { logger } from "../../lib/logger";
 
 /**
@@ -60,43 +66,80 @@ function visibilityForTier(uti: number, tier: string): number {
   return Math.max(0.85, Math.min(1, uti / 100));
 }
 
-async function postIdsForUser(userId: number): Promise<number[]> {
-  const posts = await db
-    .select({ id: postsTable.id })
-    .from(postsTable)
-    .where(and(eq(postsTable.authorId, userId), eq(postsTable.isPublished, true)));
-  return posts.map(p => p.id);
-}
-
-function postIdsSql(postIds: number[]) {
-  return sql`ANY(ARRAY[${sql.join(postIds.map(id => sql`${id}`), sql`, `)}])`;
+/**
+ * Eligible engagement only (anti-farm patch): actors other than the author
+ * whose account is not an AI user, capped at 3 counted actions per actor
+ * per type. Self/AI engagement contributes exactly zero.
+ */
+async function eligibleEngagement(userId: number): Promise<EngagementCounts & { uniqueTypes: number }> {
+  const result: any = await db.execute(sql`
+    WITH author_posts AS (
+      SELECT id, type FROM posts
+      WHERE author_id = ${userId} AND is_published = true AND is_deleted = false
+    ),
+    like_actors AS (
+      SELECT l.user_id AS actor, COUNT(*) AS c FROM likes l
+      JOIN author_posts p ON p.id = l.post_id
+      JOIN users u ON u.id = l.user_id
+      WHERE l.user_id <> ${userId} AND u.is_ai = false GROUP BY l.user_id
+    ),
+    comment_actors AS (
+      SELECT c.author_id AS actor, COUNT(*) AS c,
+             COUNT(*) FILTER (WHERE LENGTH(c.content) > 50) AS deep
+      FROM comments c
+      JOIN author_posts p ON p.id = c.post_id
+      JOIN users u ON u.id = c.author_id
+      WHERE c.author_id <> ${userId} AND u.is_ai = false GROUP BY c.author_id
+    ),
+    save_actors AS (
+      SELECT s.user_id AS actor, COUNT(*) AS c FROM saved_posts s
+      JOIN author_posts p ON p.id = s.post_id
+      JOIN users u ON u.id = s.user_id
+      WHERE s.user_id <> ${userId} AND u.is_ai = false GROUP BY s.user_id
+    ),
+    share_actors AS (
+      SELECT s.user_id AS actor, COUNT(*) AS c FROM post_shares s
+      JOIN author_posts p ON p.id = s.post_id
+      JOIN users u ON u.id = s.user_id
+      WHERE s.user_id <> ${userId} AND u.is_ai = false GROUP BY s.user_id
+    ),
+    appreciation_actors AS (
+      SELECT a.user_id AS actor, COUNT(*) AS c FROM appreciations a
+      JOIN author_posts p ON p.id = a.post_id
+      JOIN users u ON u.id = a.user_id
+      WHERE a.user_id <> ${userId} AND u.is_ai = false GROUP BY a.user_id
+    )
+    SELECT
+      (SELECT COUNT(*) FROM author_posts) AS posts,
+      (SELECT COUNT(DISTINCT type) FROM author_posts) AS unique_types,
+      (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM like_actors) AS likes,
+      (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM comment_actors) AS comments,
+      (SELECT COALESCE(SUM(LEAST(deep, 3)), 0) FROM comment_actors) AS deep_comments,
+      (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM save_actors) AS saves,
+      (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM share_actors) AS shares,
+      (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM appreciation_actors) AS appreciations,
+      (SELECT COUNT(DISTINCT actor) FROM (
+         SELECT actor FROM appreciation_actors
+         UNION SELECT actor FROM comment_actors WHERE deep > 0
+       ) peers) AS distinct_peers
+  `);
+  const row = (result?.rows ?? result)?.[0] ?? {};
+  return {
+    posts: safeCount(row.posts),
+    uniqueTypes: safeCount(row.unique_types),
+    likes: safeCount(row.likes),
+    comments: safeCount(row.comments),
+    deepComments: safeCount(row.deep_comments),
+    saves: safeCount(row.saves),
+    shares: safeCount(row.shares),
+    appreciations: safeCount(row.appreciations),
+    distinctPeers: safeCount(row.distinct_peers),
+  };
 }
 
 export async function calculateCVS(userId: number): Promise<number> {
   try {
-    const postIds = await postIdsForUser(userId);
-    if (postIds.length === 0) return 0;
-
-    const [savedCount] = await db.select({ c: count() }).from(savedPostsTable).where(sql`${savedPostsTable.postId} = ${postIdsSql(postIds)}`);
-    const [likeCount] = await db.select({ c: count() }).from(likesTable).where(sql`${likesTable.postId} = ${postIdsSql(postIds)}`);
-    const [commentCount] = await db.select({ c: count() }).from(commentsTable).where(sql`${commentsTable.postId} = ${postIdsSql(postIds)}`);
-    const [deepCommentCount] = await db
-      .select({ c: count() })
-      .from(commentsTable)
-      .where(and(sql`${commentsTable.postId} = ${postIdsSql(postIds)}`, sql`LENGTH(${commentsTable.content}) > 50`));
-
-    const likes = safeCount(likeCount?.c);
-    const comments = safeCount(commentCount?.c);
-    const saves = safeCount(savedCount?.c);
-    const deepComments = safeCount(deepCommentCount?.c);
-    const impressions = Math.max(1, likes + comments + saves);
-
-    const saveRate = Math.min(1, safeRatio(saves, impressions));
-    const depthRate = comments > 0 ? Math.min(1, safeRatio(deepComments, comments)) : 0;
-    const retention = impressions > 1 ? 0.5 : 0;
-    const discussionRate = Math.min(1, safeRatio(comments, impressions));
-
-    return clamp((retention * 0.35 + saveRate * 0.25 + depthRate * 0.2 + discussionRate * 0.2) * 100);
+    return computeCVS(await eligibleEngagement(userId));
   } catch {
     return 0;
   }
@@ -106,12 +149,12 @@ export async function calculateBCS(userId: number): Promise<number> {
   try {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
 
     const [recentPostsRow] = await db
       .select({ c: count() })
       .from(postsTable)
       .where(and(eq(postsTable.authorId, userId), gte(postsTable.createdAt, oneHourAgo)));
-
     const postsLastHour = safeCount(recentPostsRow?.c);
     const frequencyPenalty = postsLastHour > 5 ? Math.pow(postsLastHour - 5, 2) * 2 : 0;
 
@@ -121,7 +164,14 @@ export async function calculateBCS(userId: number): Promise<number> {
       .where(and(eq(postsTable.authorId, userId), gte(postsTable.createdAt, oneDayAgo)));
 
     const [allPosts] = await db.select({ c: count() }).from(postsTable).where(eq(postsTable.authorId, userId));
-    if (safeCount(allPosts?.c) === 0) return 0;
+    const totalPosts = safeCount(allPosts?.c);
+    if (totalPosts === 0) return 0;
+
+    const activeDaysResult: any = await db.execute(sql`
+      SELECT COUNT(DISTINCT DATE_TRUNC('day', created_at)) AS days
+      FROM posts WHERE author_id = ${userId} AND created_at >= ${ninetyDaysAgo}
+    `);
+    const activeDays = safeCount(((activeDaysResult?.rows ?? activeDaysResult)?.[0] ?? {}).days);
 
     const texts = dayPosts.map(p => (p.title || p.content || "").toLowerCase().replace(/\s+/g, " ").trim()).filter(Boolean);
     let duplicateCount = 0;
@@ -134,9 +184,10 @@ export async function calculateBCS(userId: number): Promise<number> {
         if (prefixMatch && shorter / Math.max(1, longer) > 0.8) duplicateCount++;
       }
     }
-
     const repeatPenalty = safeRatio(duplicateCount, Math.max(1, texts.length)) * 100;
-    return clamp(100 - (frequencyPenalty + repeatPenalty));
+
+    // Evidence-scaled: no free 100 for a single post (anti-farm patch).
+    return computeBCS({ posts: totalPosts, activeDays, frequencyPenalty, repeatPenalty });
   } catch {
     return 0;
   }
@@ -144,24 +195,7 @@ export async function calculateBCS(userId: number): Promise<number> {
 
 export async function calculateCTS(userId: number): Promise<number> {
   try {
-    const [appreciationsRow] = await db
-      .select({ c: count() })
-      .from(appreciationsTable)
-      .where(sql`EXISTS (SELECT 1 FROM ${postsTable} WHERE ${postsTable.id} = ${appreciationsTable.postId} AND ${postsTable.authorId} = ${userId})`);
-
-    const [totalReactionsRow] = await db
-      .select({ c: count() })
-      .from(likesTable)
-      .where(sql`EXISTS (SELECT 1 FROM ${postsTable} WHERE ${postsTable.id} = ${likesTable.postId} AND ${postsTable.authorId} = ${userId})`);
-
-    const appreciationRate = safeCount(totalReactionsRow?.c) > 0 ? clamp(safeRatio(appreciationsRow?.c, totalReactionsRow?.c), 0, 1) : 0;
-
-    const posts = await db.select({ type: postsTable.type }).from(postsTable).where(eq(postsTable.authorId, userId));
-    const uniqueCategories = new Set(posts.map(p => p.type).filter(Boolean));
-    const categoryDiversity = posts.length > 0 ? Math.min(1, safeRatio(uniqueCategories.size, posts.length) * 2) : 0;
-    const peerSignal = 0;
-
-    return clamp((appreciationRate * 0.4 + categoryDiversity * 0.3 + peerSignal * 0.3) * 100);
+    return computeCTS(await eligibleEngagement(userId));
   } catch {
     return 0;
   }
@@ -171,25 +205,32 @@ export async function calculateCIS(postId: number): Promise<number> {
   try {
     const [post] = await db.select().from(postsTable).where(eq(postsTable.id, postId));
     if (!post) return 0;
-
-    const [commentCountRow] = await db.select({ c: count() }).from(commentsTable).where(eq(commentsTable.postId, postId));
-    const [deepCommentRow] = await db.select({ c: count() }).from(commentsTable).where(and(eq(commentsTable.postId, postId), sql`LENGTH(${commentsTable.content}) > 50`));
-    const [likeCountRow] = await db.select({ c: count() }).from(likesTable).where(eq(likesTable.postId, postId));
-    const [shareCountRow] = await db.select({ c: count() }).from(postSharesTable).where(eq(postSharesTable.postId, postId));
-
-    const comments = safeCount(commentCountRow?.c);
-    const deepComments = safeCount(deepCommentRow?.c);
-    const likes = safeCount(likeCountRow?.c);
-    const shares = safeCount(shareCountRow?.c);
-    const impressions = Math.max(1, likes + comments + shares);
+    const result: any = await db.execute(sql`
+      SELECT
+        (SELECT COUNT(*) FROM likes l JOIN users u ON u.id = l.user_id
+          WHERE l.post_id = ${postId} AND l.user_id <> ${post.authorId} AND u.is_ai = false) AS likes,
+        (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM (
+           SELECT COUNT(*) AS c FROM comments cm JOIN users u ON u.id = cm.author_id
+           WHERE cm.post_id = ${postId} AND cm.author_id <> ${post.authorId} AND u.is_ai = false
+           GROUP BY cm.author_id) s) AS comments,
+        (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM (
+           SELECT COUNT(*) AS c FROM comments cm JOIN users u ON u.id = cm.author_id
+           WHERE cm.post_id = ${postId} AND cm.author_id <> ${post.authorId} AND u.is_ai = false
+             AND LENGTH(cm.content) > 50
+           GROUP BY cm.author_id) s) AS deep_comments,
+        (SELECT COUNT(*) FROM post_shares s JOIN users u ON u.id = s.user_id
+          WHERE s.post_id = ${postId} AND s.user_id <> ${post.authorId} AND u.is_ai = false) AS shares
+    `);
+    const row = ((result?.rows ?? result)?.[0] ?? {}) as Record<string, unknown>;
     const ageHours = Math.max(0, (Date.now() - new Date(post.createdAt).getTime()) / (1000 * 60 * 60));
-
-    const engagementDepth = Math.min(1, safeRatio(comments * 2 + deepComments, impressions));
-    const longevity = ageHours > 24 ? Math.min(1, safeRatio(likes + comments, impressions) * 0.8) : Math.min(1, safeRatio(likes + comments, impressions));
-    const spread = Math.min(1, safeRatio(shares, impressions));
-    const discussion = Math.min(1, safeRatio(comments, impressions));
-
-    return clamp((engagementDepth * 0.25 + longevity * 0.2 + spread * 0.25 + discussion * 0.3) * 100);
+    return computeCIS({
+      likes: safeCount(row.likes),
+      comments: safeCount(row.comments),
+      deepComments: safeCount(row.deep_comments),
+      saves: 0,
+      shares: safeCount(row.shares),
+      ageHours,
+    });
   } catch {
     return 0;
   }
@@ -197,29 +238,29 @@ export async function calculateCIS(postId: number): Promise<number> {
 
 export async function calculateUTI(userId: number): Promise<{ uti: number; cvs: number; bcs: number; cts: number; avgCis: number; tier: string; creatorLevel: string; visibilityMultiplier: number }> {
   try {
-    const [[cvs, bcs, cts], [account]] = await Promise.all([
-      Promise.all([calculateCVS(userId), calculateBCS(userId), calculateCTS(userId)]),
+    const [engagement, bcs, accountRows] = await Promise.all([
+      eligibleEngagement(userId),
+      calculateBCS(userId),
       db.select({ role: usersTable.role, isOfficialAccount: usersTable.isOfficialAccount })
         .from(usersTable)
         .where(eq(usersTable.id, userId))
         .limit(1),
     ]);
+    const account = accountRows[0];
+    const cvs = computeCVS(engagement);
+    const cts = computeCTS(engagement);
+
     const userPosts = await db
       .select({ id: postsTable.id })
       .from(postsTable)
-      .where(and(eq(postsTable.authorId, userId), eq(postsTable.isPublished, true)))
+      .where(and(eq(postsTable.authorId, userId), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false)))
       .limit(20);
-
-    let avgCis = 0;
-    if (userPosts.length > 0) {
-      const cisScores = await Promise.all(userPosts.map(p => calculateCIS(p.id)));
-      avgCis = clamp(safeRatio(cisScores.reduce((sum, score) => sum + clamp(score), 0), cisScores.length));
-    }
+    const avgCis = userPosts.length > 0
+      ? computeAvgCIS(await Promise.all(userPosts.map(p => calculateCIS(p.id))))
+      : 0;
 
     const isPlatformTrusted = account?.role === "super_admin" || account?.isOfficialAccount === true;
-    const uti = isPlatformTrusted
-      ? 100
-      : clamp(cvs * 0.35 + bcs * 0.25 + cts * 0.2 + avgCis * 0.2);
+    const uti = isPlatformTrusted ? 100 : computeUTI({ cvs, bcs, cts, avgCis });
     const creatorLevel = getCreatorLevel(uti);
     const tier = legacyTierFromLevel(creatorLevel);
     const visibilityMultiplier = visibilityForTier(uti, tier);
@@ -231,9 +272,52 @@ export async function calculateUTI(userId: number): Promise<{ uti: number; cvs: 
 }
 
 export async function updateUserTrustScore(userId: number) {
-  const scores = await calculateUTI(userId);
-  const newLevel = getCreatorLevel(scores.uti);
+  const rawScores = await calculateUTI(userId);
   const existing = await db.select().from(userTrustScoresTable).where(eq(userTrustScoresTable.userId, userId)).limit(1);
+
+  // Anti-farm gain caps: upward +2/day, +5/week; drops uncapped.
+  // Platform-trusted accounts (forced 100) are exempt. Components are
+  // stored as computed; the stored UTI/level are the capped values.
+  const [account] = await db
+    .select({ role: usersTable.role, isOfficialAccount: usersTable.isOfficialAccount })
+    .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  const isPlatformTrusted = account?.role === "super_admin" || account?.isOfficialAccount === true;
+
+  let cappedUti = rawScores.uti;
+  if (!isPlatformTrusted) {
+    const baselineAt = async (windowMs: number): Promise<number | null> => {
+      const [row] = await db
+        .select({ uti: trustScoreHistoryTable.uti })
+        .from(trustScoreHistoryTable)
+        .where(and(
+          eq(trustScoreHistoryTable.userId, userId),
+          lte(trustScoreHistoryTable.recordedAt, new Date(Date.now() - windowMs)),
+        ))
+        .orderBy(desc(trustScoreHistoryTable.recordedAt))
+        .limit(1);
+      return row ? Number(row.uti) : null;
+    };
+    cappedUti = applyGainCaps({
+      rawUti: rawScores.uti,
+      currentUti: existing.length > 0 ? Number(existing[0].uti) : null,
+      baseline24h: existing.length > 0 ? await baselineAt(24 * 60 * 60 * 1000) : null,
+      baseline7d: existing.length > 0 ? await baselineAt(7 * 24 * 60 * 60 * 1000) : null,
+    });
+  }
+  const scores = {
+    ...rawScores,
+    uti: cappedUti,
+    creatorLevel: getCreatorLevel(cappedUti),
+    tier: legacyTierFromLevel(getCreatorLevel(cappedUti)),
+    visibilityMultiplier: visibilityForTier(cappedUti, legacyTierFromLevel(getCreatorLevel(cappedUti))),
+  };
+  const newLevel = scores.creatorLevel;
+
+  const recordHistory = async (uti: number) => {
+    try {
+      await db.insert(trustScoreHistoryTable).values({ userId, uti });
+    } catch { /* history is best-effort; caps fall back to current score */ }
+  };
 
   let prevLevel: string | null = null;
   if (existing.length > 0) {
@@ -276,6 +360,10 @@ export async function updateUserTrustScore(userId: number) {
       })();
     }
 
+    if (Math.abs(scores.uti - Number(existing[0].uti)) >= 0.1) {
+      await recordHistory(scores.uti);
+    }
+
     // Proximity nudge - fire after level-up check so it doesn't fire on the same update
     void sendLevelProximityNudge(userId, newLevel, scores.uti);
 
@@ -283,6 +371,7 @@ export async function updateUserTrustScore(userId: number) {
   }
 
   const [created] = await db.insert(userTrustScoresTable).values({ userId, ...scores, creatorLevel: newLevel }).returning();
+  await recordHistory(scores.uti);
   return created;
 }
 

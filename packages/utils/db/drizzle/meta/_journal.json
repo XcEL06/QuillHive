@@ -449,6 +449,13 @@
       "when": 1797690901014,
       "tag": "0063_trust_score_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797690902014,
+      "tag": "0064_trust_score_history",
+      "breakpoints": true
     }
   ]
 }

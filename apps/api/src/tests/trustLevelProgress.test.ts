@@ -9,6 +9,7 @@ vi.mock("@workspace/db/schema", () => ({
   postSharesTable: {},
   appreciationsTable: {},
   userTrustScoresTable: {},
+  trustScoreHistoryTable: {},
   behaviorEventsTable: {},
   usersTable: {},
 }));
