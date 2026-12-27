@@ -1,3 +1,9 @@
+-- Fresh-DB guard: target is created by 0054 on a from-scratch database;
+-- 0054 creates it with the final shape, so skipping here is correct.
+DO $$
+BEGIN
+  IF to_regclass('public.invite_codes') IS NOT NULL THEN
+    EXECUTE $q$
 WITH ranked_reusable_codes AS (
   SELECT
     id,
@@ -14,6 +20,9 @@ WHERE id IN (
 CREATE UNIQUE INDEX IF NOT EXISTS invite_codes_one_active_reusable_per_user
   ON invite_codes (created_by)
   WHERE expires_at IS NULL AND is_active = true;
+$q$;
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS coin_ledger (
   id serial PRIMARY KEY,

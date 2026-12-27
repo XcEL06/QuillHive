@@ -3,7 +3,9 @@ ALTER TABLE "groups" ADD COLUMN IF NOT EXISTS "require_approval_all" boolean NOT
 ALTER TABLE "groups" ADD COLUMN IF NOT EXISTS "announcement_policy" text NOT NULL DEFAULT 'admins';
 ALTER TABLE "groups" ADD COLUMN IF NOT EXISTS "is_archived" boolean NOT NULL DEFAULT false;
 ALTER TABLE "groups" ADD COLUMN IF NOT EXISTS "is_deleted" boolean NOT NULL DEFAULT false;
-ALTER TABLE "group_join_requests" ADD COLUMN IF NOT EXISTS "screening_answers" jsonb NOT NULL DEFAULT '{}'::jsonb;
+-- Fresh-DB guard: target is created by 0054 on a from-scratch database;
+-- 0054 creates it with the final shape, so skipping here is correct.
+DO $$ BEGIN IF to_regclass('public.group_join_requests') IS NOT NULL THEN ALTER TABLE "group_join_requests" ADD COLUMN IF NOT EXISTS "screening_answers" jsonb NOT NULL DEFAULT '{}'::jsonb; END IF; END $$;
 ALTER TABLE "group_post_details" ADD COLUMN IF NOT EXISTS "approval_status" text NOT NULL DEFAULT 'approved';
 
 CREATE TABLE IF NOT EXISTS "group_activity_logs" (

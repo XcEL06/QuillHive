@@ -9,6 +9,8 @@ export const supportTicketsTable = pgTable("support_tickets", {
   category: text("category").notNull().default("general"),
   severity: text("severity").notNull().default("normal"),
   status: text("status").notNull().default("open"),
+  assignedTo: integer("assigned_to").references(() => usersTable.id, { onDelete: "set null" }),
+  assignedAt: timestamp("assigned_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

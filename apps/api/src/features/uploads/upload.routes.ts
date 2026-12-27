@@ -19,6 +19,8 @@ import { isFeatureEnabled } from "../../lib/featureFlags";
 import {
   MAX_UPLOAD_SIZE,
   PRIVATE_UPLOAD_CATEGORIES,
+  canAccessPrivateUpload,
+  isPrivateUpload,
   UPLOAD_CATEGORIES,
   cloudinaryResourceType,
   extensionForMimeType,
@@ -377,7 +379,7 @@ uploadRouter.get(
     // Support/moderation uploads and files still pending review are not
     // public: ids are sequential, so an unauthenticated GET would let
     // anyone enumerate private/unreviewed attachments.
-    const isPrivateFile = PRIVATE_UPLOAD_CATEGORIES.has(file.category) || file.moderationStatus !== "approved";
+    const isPrivateFile = isPrivateUpload(file);
     if (isPrivateFile) {
       let authorized = false;
       await new Promise<void>((resolve) => {
@@ -388,13 +390,7 @@ uploadRouter.get(
       });
       if (!authorized || res.headersSent) return;
       const currentUser = (req as any).currentUser;
-      // Support attachments may contain account/financial details and are
-      // admin-only; moderators only need moderation-category files.
-      const staffRoles = file.category === "support"
-        ? ["admin", "super_admin"]
-        : ["moderator", "admin", "super_admin"];
-      const isAdmin = staffRoles.includes(currentUser?.role);
-      if (file.ownerId !== currentUser?.id && !isAdmin) {
+      if (!canAccessPrivateUpload(file, currentUser)) {
         return res.status(403).json({ error: "You do not have access to this file." });
       }
     }
@@ -402,13 +398,33 @@ uploadRouter.get(
     res.setHeader("X-Content-Type-Options", "nosniff");
 
     if (/^https:\/\//i.test(file.storagePath)) {
+      if (isPrivateFile) {
+        // Never redirect a private file: the redirect target is a public
+        // CDN URL that anyone holding it could reuse forever, bypassing
+        // the owner/staff check above. Proxy the bytes instead (support
+        // attachments are capped at 10 MB) and keep them uncacheable.
+        try {
+          const upstream = await fetch(file.storagePath, { signal: AbortSignal.timeout(30_000) });
+          if (!upstream.ok || !upstream.body) {
+            return res.status(502).json({ error: "File is temporarily unavailable." });
+          }
+          res.setHeader("Content-Type", file.mimeType);
+          res.setHeader("Cache-Control", "private, no-store");
+          res.setHeader(
+            "Content-Disposition",
+            `attachment; filename="${file.originalName.replace(/["\r\n]/g, "")}"`,
+          );
+          const { Readable } = await import("stream");
+          return Readable.fromWeb(upstream.body as any).pipe(res);
+        } catch (err) {
+          logger.error({ err, fileId: file.id }, "private_file_proxy_failed");
+          return res.status(502).json({ error: "File is temporarily unavailable." });
+        }
+      }
       // Let browsers/CDNs cache the redirect for public files so repeat
       // views go straight to the CDN instead of hitting this API (and
-      // its bandwidth) every time. Private files stay no-store.
-      res.setHeader(
-        "Cache-Control",
-        isPrivateFile ? "private, no-store" : "public, max-age=86400",
-      );
+      // its bandwidth) every time.
+      res.setHeader("Cache-Control", "public, max-age=86400");
       return res.redirect(302, file.storagePath);
     }
 
@@ -425,7 +441,10 @@ uploadRouter.get(
         await access(vp);
         const data = await readFile(vp);
         res.setHeader("Content-Type", "image/webp");
-        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        res.setHeader(
+          "Cache-Control",
+          isPrivateFile ? "private, no-store" : "public, max-age=31536000, immutable",
+        );
         return res.send(data);
       } catch {
         /* fall through to the original */

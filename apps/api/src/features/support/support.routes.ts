@@ -2,8 +2,8 @@ import { Router } from "express";
 import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { z } from "zod";
 import { db } from "@workspace/db";
-import { adminLogsTable, reportsTable, safetyPreferencesTable, supportMessagesTable, supportTicketsTable, usersTable } from "@workspace/db/schema";
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { adminLogsTable, reportsTable, safetyPreferencesTable, supportMessagesTable, supportTicketsTable, uploadedFilesTable, usersTable } from "@workspace/db/schema";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { requireAuth, requirePermission } from "../../middleware/admin";
 import { preventSpam } from "../../middleware/abuseProtection";
 import { validateBody, validateParams } from "../../middleware/validate";
@@ -13,6 +13,7 @@ import { notify } from "../notifications/notification.service";
 import { sendEmail } from "../email/email.service";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { escapeHtmlAttr, escapeHtmlText } from "../../lib/htmlEscape";
+import { canTransitionStatus, isPublicIntakeMessage, parsePublicIntakeEmail, statusAfterOwnerReply, ticketAging } from "./support.logic";
 
 export const supportRouter = Router();
 supportRouter.use(requireAuth);
@@ -56,6 +57,22 @@ async function getTicketMessages(ticket: { id: number; userId: number }) {
   }));
 }
 
+/**
+ * A support attachment must be the attacher's own upload AND in the private
+ * "support" category: a general/post upload is publicly readable by id, so
+ * attaching one would silently publish a private support file.
+ */
+async function assertSupportAttachment(userId: number, fileId: number) {
+  const ownership = await assertOwnedMediaUrls(userId, [`/api/file/${fileId}`]);
+  if (!ownership.ok) return ownership;
+  const [file] = await db.select({ category: uploadedFilesTable.category })
+    .from(uploadedFilesTable).where(eq(uploadedFilesTable.id, fileId)).limit(1);
+  if (!file || file.category !== "support") {
+    return { ok: false as const, status: 400, error: "Support attachments must be uploaded as private support files." };
+  }
+  return { ok: true as const };
+}
+
 supportRouter.get("/tickets", async (req: any, res) => {
   const tickets = await db
     .select()
@@ -74,6 +91,15 @@ supportRouter.get("/admin/tickets", requirePermission("manage_support"), async (
   if (status && !["open", "pending", "resolved", "closed"].includes(status)) {
     return res.status(400).json({ error: "Invalid status" });
   }
+  const assigned = typeof req.query.assigned === "string" ? req.query.assigned : undefined;
+  if (assigned && !["me", "unassigned"].includes(assigned)) {
+    return res.status(400).json({ error: "Invalid assigned filter" });
+  }
+  const conditions = [
+    status ? eq(supportTicketsTable.status, status) : undefined,
+    assigned === "me" ? eq(supportTicketsTable.assignedTo, req.currentUser.id) : undefined,
+    assigned === "unassigned" ? isNull(supportTicketsTable.assignedTo) : undefined,
+  ].filter(Boolean);
   const tickets = await db
     .select({
       id: supportTicketsTable.id,
@@ -82,6 +108,8 @@ supportRouter.get("/admin/tickets", requirePermission("manage_support"), async (
       category: supportTicketsTable.category,
       severity: supportTicketsTable.severity,
       status: supportTicketsTable.status,
+      assignedTo: supportTicketsTable.assignedTo,
+      assignedAt: supportTicketsTable.assignedAt,
       createdAt: supportTicketsTable.createdAt,
       updatedAt: supportTicketsTable.updatedAt,
       username: usersTable.username,
@@ -90,11 +118,18 @@ supportRouter.get("/admin/tickets", requirePermission("manage_support"), async (
     })
     .from(supportTicketsTable)
     .leftJoin(usersTable, eq(usersTable.id, supportTicketsTable.userId))
-    .where(status ? eq(supportTicketsTable.status, status) : undefined)
-    .orderBy(desc(supportTicketsTable.updatedAt))
+    .where(conditions.length ? and(...conditions) : undefined)
+    // Queue order: active tickets first, most severe first, then the one
+    // waiting longest (oldest update) — not most-recently-touched first,
+    // which buried aging tickets.
+    .orderBy(
+      sql`CASE ${supportTicketsTable.status} WHEN 'open' THEN 0 WHEN 'pending' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END`,
+      sql`CASE ${supportTicketsTable.severity} WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END`,
+      asc(supportTicketsTable.updatedAt),
+    )
     .limit(limit)
     .offset(offset);
-  return res.json({ tickets, limit, offset });
+  return res.json({ tickets: tickets.map((t) => ({ ...t, ...ticketAging(t) })), limit, offset });
 });
 
 supportRouter.get("/admin/tickets/:id/messages", requirePermission("manage_support"), validateParams(z.object({ id: z.coerce.number().int().positive() })), async (req: any, res) => {
@@ -104,14 +139,18 @@ supportRouter.get("/admin/tickets/:id/messages", requirePermission("manage_suppo
   return res.json({ ticket, messages });
 });
 
-supportRouter.post("/admin/tickets/:id/message", requirePermission("manage_support"), validateParams(z.object({ id: z.coerce.number().int().positive() })), validateBody(z.object({ message: z.string().min(1).max(5_000) })), async (req: any, res) => {
+supportRouter.post("/admin/tickets/:id/message", requirePermission("manage_support"), validateParams(z.object({ id: z.coerce.number().int().positive() })), validateBody(z.object({ message: z.string().min(1).max(5_000), fileId: z.number().int().positive().optional() })), async (req: any, res) => {
   const [ticket] = await db.select().from(supportTicketsTable).where(eq(supportTicketsTable.id, Number(req.params.id)));
   if (!ticket) return res.status(404).json({ error: "Ticket not found" });
   if (ticket.status === "closed" || ticket.status === "resolved") {
     return res.status(409).json({ error: "Reopen this ticket before replying" });
   }
+  if (req.body.fileId !== undefined) {
+    const attachment = await assertSupportAttachment(req.currentUser.id, req.body.fileId);
+    if (!attachment.ok) return res.status(attachment.status).json({ error: attachment.error });
+  }
   const message = await db.transaction(async (tx) => {
-    const [created] = await tx.insert(supportMessagesTable).values({ ticketId: ticket.id, userId: req.currentUser.id, message: req.body.message, fileId: null }).returning();
+    const [created] = await tx.insert(supportMessagesTable).values({ ticketId: ticket.id, userId: req.currentUser.id, message: req.body.message, fileId: req.body.fileId ?? null }).returning();
     await tx.update(supportTicketsTable).set({ status: "pending", updatedAt: new Date() }).where(eq(supportTicketsTable.id, ticket.id));
     await tx.insert(adminLogsTable).values({
       adminId: req.currentUser.id, action: "support_reply_sent", targetType: "support_ticket",
@@ -120,23 +159,71 @@ supportRouter.post("/admin/tickets/:id/message", requirePermission("manage_suppo
     return created;
   });
   const labeledMessage = { ...message, senderLabel: "QuillHive Support" };
-  await notify({ userId: ticket.userId, actorId: req.currentUser.id, type: "admin_action", title: "Support replied", message: req.body.message.slice(0, 160), url: "/support" }).catch(() => {});
+  // Public contact/appeal/DMCA tickets are owned by the support-owner
+  // account; the customer has no account to notify, so email the address
+  // from their submission. Registered users get in-app + push + email via
+  // the admin_action notification type (respecting their prefs).
+  const [firstMessage] = await db.select({ message: supportMessagesTable.message, userId: supportMessagesTable.userId })
+    .from(supportMessagesTable).where(eq(supportMessagesTable.ticketId, ticket.id))
+    .orderBy(asc(supportMessagesTable.createdAt)).limit(1);
+  const publicIntake = firstMessage && firstMessage.userId === ticket.userId
+    && isPublicIntakeMessage(firstMessage.message);
+  if (publicIntake) {
+    const customerEmail = parsePublicIntakeEmail(firstMessage.message);
+    if (customerEmail) {
+      await sendEmail({
+        to: customerEmail,
+        subject: `Re: ${ticket.subject} — QuillHive Support`,
+        text: `${req.body.message}\n\n— QuillHive Support\nReply to this email or use the contact form at ${getAppUrl()}/contact if you need anything else.`,
+        html: `<p>${escapeHtmlText(req.body.message).replace(/\n/g, "<br>")}</p><p>— QuillHive Support</p>`,
+      }).catch(() => {});
+    }
+  } else {
+    await notify({ userId: ticket.userId, actorId: req.currentUser.id, type: "admin_action", title: "Support replied", message: req.body.message.slice(0, 160), url: "/support" }).catch(() => {});
+    emitToUser(ticket.userId, "support:message", { ticketId: ticket.id, message: labeledMessage });
+  }
   emitToSupportTicket(ticket.id, "support:message", { ticketId: ticket.id, message: labeledMessage });
-  emitToUser(ticket.userId, "support:message", { ticketId: ticket.id, message: labeledMessage });
   return res.status(201).json(labeledMessage);
 });
 
-supportRouter.patch("/admin/tickets/:id", requirePermission("manage_support"), validateParams(z.object({ id: z.coerce.number().int().positive() })), validateBody(z.object({ status: z.enum(["open", "pending", "resolved", "closed"]) })), async (req: any, res) => {
+supportRouter.patch("/admin/tickets/:id", requirePermission("manage_support"), validateParams(z.object({ id: z.coerce.number().int().positive() })), validateBody(z.object({
+  status: z.enum(["open", "pending", "resolved", "closed"]).optional(),
+  assignedTo: z.number().int().positive().nullable().optional(),
+}).refine((b) => b.status !== undefined || b.assignedTo !== undefined, { message: "Nothing to update" })), async (req: any, res) => {
+  const [existing] = await db.select().from(supportTicketsTable).where(eq(supportTicketsTable.id, Number(req.params.id)));
+  if (!existing) return res.status(404).json({ error: "Ticket not found" });
+  if (req.body.status !== undefined && !canTransitionStatus(existing.status, req.body.status)) {
+    return res.status(409).json({ error: `Cannot move a ${existing.status} ticket to ${req.body.status}. Reopen it first.` });
+  }
+  if (req.body.assignedTo != null) {
+    // Only staff who can open the support inbox may own a ticket
+    // (manage_support = admin/super_admin; moderators have no inbox access).
+    const [assignee] = await db.select({ id: usersTable.id, role: usersTable.role })
+      .from(usersTable)
+      .where(and(eq(usersTable.id, req.body.assignedTo), eq(usersTable.isDeleted, false), eq(usersTable.isBanned, false)))
+      .limit(1);
+    if (!assignee || !["admin", "super_admin"].includes(assignee.role)) {
+      return res.status(400).json({ error: "Tickets can only be assigned to an admin." });
+    }
+  }
   const ticket = await db.transaction(async (tx) => {
-    const [updated] = await tx.update(supportTicketsTable).set({ status: req.body.status, updatedAt: new Date() }).where(eq(supportTicketsTable.id, Number(req.params.id))).returning();
-    if (!updated) return null;
+    const [updated] = await tx.update(supportTicketsTable).set({
+      ...(req.body.status !== undefined ? { status: req.body.status } : {}),
+      ...(req.body.assignedTo !== undefined
+        ? { assignedTo: req.body.assignedTo, assignedAt: req.body.assignedTo === null ? null : new Date() }
+        : {}),
+      updatedAt: new Date(),
+    }).where(eq(supportTicketsTable.id, existing.id)).returning();
     await tx.insert(adminLogsTable).values({
-      adminId: req.currentUser.id, action: "support_ticket_status_changed", targetType: "support_ticket",
-      targetId: updated.id, details: req.body.status,
+      adminId: req.currentUser.id,
+      action: req.body.assignedTo !== undefined && req.body.status === undefined
+        ? "support_ticket_assigned" : "support_ticket_status_changed",
+      targetType: "support_ticket",
+      targetId: updated.id,
+      details: JSON.stringify({ from: existing.status, status: updated.status, assignedTo: updated.assignedTo }),
     });
     return updated;
   });
-  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
   emitToSupportTicket(ticket.id, "support:updated", { ticket });
   return res.json(ticket);
 });
@@ -149,8 +236,8 @@ supportRouter.post("/tickets", preventSpam("support-tickets", { max: 5, windowMs
   fileId: z.number().int().positive().optional(),
 })), async (req: any, res) => {
   if (req.body.fileId !== undefined) {
-    const ownership = await assertOwnedMediaUrls(req.currentUser.id, [`/api/file/${req.body.fileId}`]);
-    if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
+    const attachment = await assertSupportAttachment(req.currentUser.id, req.body.fileId);
+    if (!attachment.ok) return res.status(attachment.status).json({ error: attachment.error });
   }
   const [supportOwner] = await db.select({ id: usersTable.id }).from(usersTable)
     .where(and(
@@ -227,9 +314,12 @@ supportRouter.post("/tickets/:id/message", validateParams(z.object({ id: z.coerc
 })), async (req: any, res) => {
   const [ticket] = await db.select().from(supportTicketsTable).where(and(eq(supportTicketsTable.id, Number(req.params.id)), eq(supportTicketsTable.userId, req.currentUser.id)));
   if (!ticket) return res.status(404).json({ error: "Ticket not found" });
+  if (statusAfterOwnerReply(ticket.status) === null) {
+    return res.status(409).json({ error: "This ticket is closed. Please create a new ticket if you still need help." });
+  }
   if (req.body.fileId !== undefined) {
-    const ownership = await assertOwnedMediaUrls(req.currentUser.id, [`/api/file/${req.body.fileId}`]);
-    if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
+    const attachment = await assertSupportAttachment(req.currentUser.id, req.body.fileId);
+    if (!attachment.ok) return res.status(attachment.status).json({ error: attachment.error });
   }
   const [message] = await db.insert(supportMessagesTable).values({
     ticketId: ticket.id,
@@ -242,7 +332,7 @@ supportRouter.post("/tickets/:id/message", validateParams(z.object({ id: z.coerc
     senderLabel: req.currentUser.displayName || req.currentUser.username || `User #${req.currentUser.id}`,
   };
   await db.update(supportTicketsTable)
-    .set({ status: ticket.status === "closed" ? "closed" : "open", updatedAt: new Date() })
+    .set({ status: statusAfterOwnerReply(ticket.status) ?? "open", updatedAt: new Date() })
     .where(eq(supportTicketsTable.id, ticket.id));
   const [supportOwner] = await db.select({ id: usersTable.id }).from(usersTable)
     .where(and(

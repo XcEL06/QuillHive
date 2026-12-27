@@ -23,6 +23,17 @@ async function getSupportOwnerId(): Promise<number | null> {
   return owner?.id ?? null;
 }
 
+/** Ticket + first message atomically: never a ticket with no message. */
+async function createPublicTicket(ownerId: number, ticket: { subject: string; category: string; severity: string }, message: string) {
+  return db.transaction(async (tx) => {
+    const [created] = await tx.insert(supportTicketsTable)
+      .values({ userId: ownerId, ...ticket }).returning();
+    await tx.insert(supportMessagesTable)
+      .values({ ticketId: created.id, userId: ownerId, message, fileId: null });
+    return created;
+  });
+}
+
 // Public-facing routes - banned/logged-out users must be able to submit appeals & DMCA notices.
 // Rate-limit per IP: 3 submissions / hour.
 const submissionLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 3 });
@@ -32,7 +43,7 @@ const contactSchema = z.object({
   email: z.string().email().max(200),
   subject: z.string().min(1).max(180),
   message: z.string().min(5).max(2000),
-  category: z.string().max(50).optional(),
+  category: z.enum(["bug", "abuse", "billing", "account", "upload", "general"]).optional(),
 });
 
 publicSupportRouter.post(
@@ -44,21 +55,11 @@ publicSupportRouter.post(
       const body = req.body as z.infer<typeof contactSchema>;
       const ownerId = await getSupportOwnerId();
       if (!ownerId) return res.status(503).json({ success: false, message: "Support is temporarily unavailable." });
-      const [ticket] = await db
-        .insert(supportTicketsTable)
-        .values({
-          userId: ownerId,
-          subject: body.subject ?? body.message.slice(0, 120),
-          category: body.category ?? "general",
-          severity: "normal",
-        })
-        .returning();
-      await db.insert(supportMessagesTable).values({
-        ticketId: ticket.id,
-        userId: ownerId,
-        message: `Name: ${body.name}\nEmail: ${body.email}\nCategory: ${body.category ?? "general"}\n\n${body.message}`,
-        fileId: null,
-      });
+      await createPublicTicket(ownerId, {
+        subject: body.subject ?? body.message.slice(0, 120),
+        category: body.category ?? "general",
+        severity: "normal",
+      }, `Name: ${body.name}\nEmail: ${body.email}\nCategory: ${body.category ?? "general"}\n\n${body.message}`);
       void notify({ userId: ownerId, type: "system", title: "New public contact message", message: `Contact request: ${body.subject ?? "General enquiry"}`, url: "/support" }).catch(() => {});
       logger.info({ contactEmail: body.email }, "Contact form submitted");
       return res.json({ success: true });
@@ -92,21 +93,11 @@ publicSupportRouter.post(
       const ownerId = await getSupportOwnerId();
       if (!ownerId) return res.status(503).json({ success: false, message: "Support is temporarily unavailable." });
       const supportOwnerId = ownerId;
-      const [ticket] = await db
-        .insert(supportTicketsTable)
-        .values({
-          userId: ownerId,
-          subject: `Appeal - ${body.username}`,
-          category: "account",
-          severity: "high",
-        } as any)
-        .returning();
-      await db.insert(supportMessagesTable).values({
-        ticketId: ticket.id,
-        userId: ownerId,
-        message: `APPEAL\nUsername: ${body.username}\nEmail: ${body.email}\n\n${body.explanation}`,
-        fileId: null,
-      } as any);
+      await createPublicTicket(ownerId, {
+        subject: `Appeal - ${body.username}`,
+        category: "account",
+        severity: "high",
+      }, `APPEAL\nUsername: ${body.username}\nEmail: ${body.email}\n\n${body.explanation}`);
       logger.info({ appealUsername: body.username }, "Appeal submitted");
       void notify({ userId: supportOwnerId, type: "system", title: "New account appeal", message: `Appeal submitted for ${body.username}`, url: "/support" }).catch(() => {});
       return res.json({
@@ -130,21 +121,11 @@ publicSupportRouter.post(
       const ownerId = await getSupportOwnerId();
       if (!ownerId) return res.status(503).json({ success: false, message: "Support is temporarily unavailable." });
       const supportOwnerId = ownerId;
-      const [ticket] = await db
-        .insert(supportTicketsTable)
-        .values({
-          userId: ownerId,
-          subject: `DMCA - ${body.infringingUrl}`,
-          category: "abuse",
-          severity: "high",
-        } as any)
-        .returning();
-      await db.insert(supportMessagesTable).values({
-        ticketId: ticket.id,
-        userId: ownerId,
-        message: `DMCA TAKEDOWN\nWork: ${body.copyrightedWork}\nInfringing URL: ${body.infringingUrl}\nContact: ${body.contactInfo}\nGood-faith statement: confirmed`,
-        fileId: null,
-      } as any);
+      await createPublicTicket(ownerId, {
+        subject: `DMCA - ${body.infringingUrl}`,
+        category: "abuse",
+        severity: "high",
+      }, `DMCA TAKEDOWN\nWork: ${body.copyrightedWork}\nInfringing URL: ${body.infringingUrl}\nContact: ${body.contactInfo}\nGood-faith statement: confirmed`);
       logger.info({ infringingUrl: body.infringingUrl }, "DMCA submitted");
       void notify({ userId: supportOwnerId, type: "system", title: "New DMCA notice", message: "A public DMCA notice needs review.", url: "/support" }).catch(() => {});
       return res.json({

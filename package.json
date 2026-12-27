@@ -9,7 +9,7 @@
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./apps/**\" --filter \"./scripts\" --if-present run typecheck",
     "project:snapshot": "node scripts/sql/generate-schema-sync.mjs",
-    "test": "pnpm --filter @workspace/db db:check-migrations && pnpm --filter @workspace/api-server test && pnpm --filter @workspace/quillhive test",
+    "test": "pnpm --filter @workspace/db db:check-migrations && pnpm --filter @workspace/db test && pnpm --filter @workspace/api-server test && pnpm --filter @workspace/quillhive test",
     "lint": "eslint apps packages scripts --ext .ts,.tsx,.mjs,.js"
   },
   "private": true,

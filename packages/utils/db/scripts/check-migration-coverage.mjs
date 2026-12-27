@@ -109,6 +109,37 @@ for (const [table, cols] of schema) {
   if (dropped.has(table)) problems.push(`migration drops schema table: ${table}`);
 }
 
+// ---- idempotency from 0047 onward -------------------------------------------
+// Automatic migration SQL starts at 0047 (see migrate-plan.mjs): on the
+// push-built production database those migrations execute even where they
+// were already applied by hand, so every statement from 0047 on must be
+// safe to re-run. Guarded forms only: IF NOT EXISTS / IF EXISTS, DO blocks
+// with pg_constraint/information_schema checks, INSERT ... ON CONFLICT,
+// and UPDATEs whose WHERE clause makes them converge (reviewed manually;
+// this check flags the mechanically detectable unguarded DDL).
+const UNGUARDED = [
+  [/CREATE TABLE(?! IF NOT EXISTS)/gi, "CREATE TABLE without IF NOT EXISTS"],
+  [/CREATE (?:UNIQUE )?INDEX(?! IF NOT EXISTS)/gi, "CREATE INDEX without IF NOT EXISTS"],
+  [/ADD COLUMN(?! IF NOT EXISTS)/gi, "ADD COLUMN without IF NOT EXISTS"],
+  [/DROP COLUMN(?! IF EXISTS)/gi, "DROP COLUMN without IF EXISTS"],
+  [/DROP TABLE(?! IF EXISTS)/gi, "DROP TABLE without IF EXISTS"],
+];
+for (const file of sqlFiles) {
+  if (Number(file.slice(0, 4)) < 47) continue;
+  const sql = fs
+    .readFileSync(path.join(migrationsDir, file), "utf8")
+    .replace(/--.*$/gm, "");
+  for (const [pattern, label] of UNGUARDED) {
+    if (pattern.test(sql)) problems.push(`non-idempotent migration ${file}: ${label}`);
+    pattern.lastIndex = 0;
+  }
+  for (const m of sql.matchAll(/INSERT INTO[\s\S]*?;/gi)) {
+    if (!/ON CONFLICT/i.test(m[0])) {
+      problems.push(`non-idempotent migration ${file}: INSERT without ON CONFLICT`);
+    }
+  }
+}
+
 if (problems.length) {
   console.error(`Migration coverage check FAILED (${problems.length} problem(s)):`);
   for (const p of problems) console.error(`  - ${p}`);

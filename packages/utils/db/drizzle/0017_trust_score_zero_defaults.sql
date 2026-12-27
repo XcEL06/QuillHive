@@ -6,7 +6,12 @@ ALTER TABLE "user_trust_scores" ALTER COLUMN "uti" SET DEFAULT 0;
 ALTER TABLE "user_trust_scores" ALTER COLUMN "visibility_multiplier" SET DEFAULT 0.3;
 ALTER TABLE "user_trust_scores" ALTER COLUMN "tier" SET DEFAULT 'restricted';
 
-UPDATE "user_trust_scores" AS scores
+-- Fresh-DB guard: target is created by 0054 on a from-scratch database;
+-- 0054 creates it with the final shape, so skipping here is correct.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='user_trust_scores' AND column_name='creator_level') THEN
+    EXECUTE $q$UPDATE "user_trust_scores" AS scores
 SET "cvs" = 0,
     "bcs" = 0,
     "cts" = 0,
@@ -22,4 +27,6 @@ WHERE NOT EXISTS (
   WHERE posts."author_id" = scores."user_id"
     AND posts."is_published" = true
     AND posts."is_deleted" = false
-);
+)$q$;
+  END IF;
+END $$;

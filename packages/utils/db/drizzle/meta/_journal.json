@@ -470,6 +470,13 @@
       "when": 1797690903015,
       "tag": "0066_cv_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797690904015,
+      "tag": "0067_support_assignment",
+      "breakpoints": true
     }
   ]
 }

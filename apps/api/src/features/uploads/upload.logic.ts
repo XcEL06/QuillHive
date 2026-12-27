@@ -34,6 +34,27 @@ export const PRIVATE_UPLOAD_CATEGORIES: ReadonlySet<string> = new Set([
   "moderation",
 ]);
 
+export function isPrivateUpload(file: { category: string; moderationStatus: string }): boolean {
+  return PRIVATE_UPLOAD_CATEGORIES.has(file.category) || file.moderationStatus !== "approved";
+}
+
+/**
+ * Who may read a private upload. Support attachments can contain account /
+ * financial details, so they are owner + admin/super_admin only (moderators
+ * have no support-inbox access). Moderation files also allow moderators.
+ */
+export function canAccessPrivateUpload(
+  file: { category: string; ownerId: number | null },
+  user: { id: number; role: string } | null | undefined,
+): boolean {
+  if (!user) return false;
+  if (file.ownerId === user.id) return true;
+  const staffRoles = file.category === "support"
+    ? ["admin", "super_admin"]
+    : ["moderator", "admin", "super_admin"];
+  return staffRoles.includes(user.role);
+}
+
 /**
  * Explicit allowlist. Deliberately NOT `image/*` / `video/*` / `audio/*`:
  * that admitted image/svg+xml (stored XSS when served inline) and any

@@ -26,11 +26,17 @@ pnpm --filter @workspace/db db:migrate
 
 - Fresh database: all migrations run in journal order
   (`packages/utils/db/drizzle/`, registered in `meta/_journal.json`).
-- Existing push-built database (schema present, no migration records): the
-  migrate script baselines migrations through `0053_spark_background` as
-  applied, then applies `0054+`. `0054` is an idempotent repair migration
-  that creates any table/column/index/FK push missed, so baselining cannot
-  skip needed schema.
+- Existing push-built / hand-applied database (schema present, no migration
+  records): automatic migration SQL starts from `0047` (Emmanuel,
+  2026-12-27). The migrate script baselines `0000`–`0046` as applied
+  (recorded, not executed — push already created that schema), then
+  executes `0047` onward in journal order and records each exactly once.
+  Every migration from `0047` on is idempotent (statically enforced by
+  `db:check-migrations`), so ones already applied by hand re-run as safe
+  no-ops and `0054` (the large idempotent schema-repair migration) runs
+  for the first time. No manual SQL step is needed. The script prints the
+  plan and the exact execution order before running, and an advisory lock
+  serialises concurrent deploys.
 - `drizzle-kit push` is a local-dev convenience only and is guarded:
   non-local `DATABASE_URL` is refused unless
   `DB_PUSH_CONFIRM=remote-push-i-understand`, and production always refuses.
@@ -68,6 +74,11 @@ Also journaled in this pass (previously missing from the journal, so the
 migrator never ran them): `0006`, `0018`, `0021`, `0036`. On a database
 already past them they are baselined/skipped and `0054` covers their schema
 effects; on a fresh database they run in order.
+
+Later migrations continue the same rule: `0063` trust-score visibility,
+`0064` trust-score history, `0065` trust-score redesign, `0066` CV
+profiles, `0067` support-ticket assignment — all idempotent, all executed
+automatically from `0047` onward on the next deploy, in journal order.
 
 Verify coverage any time (no database needed):
 
