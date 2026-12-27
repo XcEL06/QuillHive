@@ -22,6 +22,7 @@ const Network = lazy(() => import("@/pages/network/Network"));
 const Explore = lazy(() => import("@/pages/explore/Explore"));
 const Write = lazy(() => import("@/pages/write/Write"));
 const Profile = lazy(() => import("@/pages/profile/Profile"));
+const CvBuilder = lazy(() => import("@/pages/cv/CvBuilder"));
 const PostDetail = lazy(() => import("@/pages/post/PostDetail"));
 const Messages = lazy(() => import("@/pages/messages/Messages"));
 const Groups = lazy(() => import("@/pages/groups/Groups"));
@@ -398,6 +399,9 @@ function Router() {
 
       <Route path="/profile">
         <AuthGuard><Profile /></AuthGuard>
+      </Route>
+      <Route path="/cv">
+        <AuthGuard><CvBuilder /></AuthGuard>
       </Route>
       {/* Jobs/Opportunities/Talent standalone surfaces removed: Workspace only */}
       <Route path="/jobs/post"><Redirect to="/workspace?tab=work" /></Route>

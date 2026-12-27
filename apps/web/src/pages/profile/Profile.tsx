@@ -100,139 +100,6 @@ interface ExtendedProfileData {
   creatorProfile?: CreatorProfile | null;
 }
 
-interface CvDownloadData {
-  user: {
-    username: string;
-    email: string;
-    displayName: string;
-    headline: string | null;
-    bio: string | null;
-    location: string | null;
-    country: string | null;
-    website: string | null;
-    linkedin: string | null;
-  };
-  workHistory: NonNullable<ExtendedProfileData["workHistory"]>;
-  educationHistory: NonNullable<ExtendedProfileData["educationHistory"]>;
-  skills: string[];
-  links: Array<{ label: string; url: string }>;
-}
-
-// docx is ~100KB gz and only needed on CV download: load it on click
-// instead of shipping it in the Profile chunk for every visitor.
-async function createCvBlob(data: CvDownloadData): Promise<Blob> {
-  const { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } = await import('docx');
-  const { user } = data;
-  const fullName = user.displayName.trim();
-  const contact = [
-    user.username ? `@${user.username.trim()}` : "",
-    user.email,
-    [user.location, user.country].filter(Boolean).join(", "),
-    user.website,
-    user.linkedin,
-  ].map(value => value?.trim()).filter((value): value is string => Boolean(value));
-  const skills = [...new Map(
-    data.skills
-      .filter((skill): skill is string => typeof skill === "string")
-      .map(skill => skill.trim())
-      .filter(Boolean)
-      .map(skill => [skill.toLocaleLowerCase(), skill]),
-  ).values()];
-  const workHistory = data.workHistory.filter(entry =>
-    Boolean(entry.title?.trim() || entry.organization?.trim() || entry.description?.trim()),
-  );
-  const educationHistory = data.educationHistory.filter(entry =>
-    Boolean(entry.school?.trim() || entry.degree?.trim() || entry.field?.trim() || entry.description?.trim()),
-  );
-  const links = data.links.filter(link => Boolean(link.label?.trim() || link.url?.trim()));
-  const children: InstanceType<typeof Paragraph>[] = [
-    ...(fullName ? [new Paragraph({
-      text: fullName,
-      heading: HeadingLevel.TITLE,
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 100 },
-    })] : []),
-    ...(user.headline?.trim() ? [new Paragraph({
-      children: [new TextRun({ text: user.headline.trim(), bold: true })],
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 100 },
-    })] : []),
-    ...(contact.length ? [new Paragraph({
-      text: contact.join(" | "),
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 100 },
-    })] : []),
-    new Paragraph({
-      text: `QuillHive profile: ${window.location.origin}/profile/${encodeURIComponent(user.username)}`,
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 240 },
-    }),
-  ];
-  const addSection = (title: string, paragraphs: InstanceType<typeof Paragraph>[]) => {
-    if (paragraphs.length === 0) return;
-    children.push(new Paragraph({
-      text: title,
-      heading: HeadingLevel.HEADING_1,
-      spacing: { before: 240, after: 100 },
-    }), ...paragraphs);
-  };
-  const textParagraphs = (value: string) => value.split(/\r?\n/).map(line => new Paragraph({
-    text: line || " ",
-    spacing: { after: 80 },
-  }));
-
-  if (user.bio?.trim()) addSection("Professional Summary", textParagraphs(user.bio.trim()));
-  if (skills.length) addSection("Skills", [new Paragraph({ text: skills.join(", ") })]);
-  addSection("Professional Experience", workHistory.flatMap(entry => [
-    ...(entry.title.trim() ? [new Paragraph({
-      children: [new TextRun({ text: entry.title.trim(), bold: true })],
-      spacing: { before: 100, after: 40 },
-    })] : []),
-    ...(entry.title.trim() || entry.organization.trim() ? [new Paragraph({
-      children: [
-        ...(entry.organization.trim() ? [new TextRun({ text: entry.organization.trim(), bold: true })] : []),
-        new TextRun({ text: `${entry.organization.trim() ? " | " : ""}${entry.startYear} - ${entry.endYear ?? "Present"}` }),
-      ],
-      spacing: { after: 60 },
-    })] : []),
-    ...(entry.description?.trim() ? textParagraphs(entry.description.trim()) : []),
-  ]));
-  addSection("Education", educationHistory.flatMap(entry => {
-    const qualification = [entry.degree.trim(), entry.field?.trim()].filter(Boolean).join(", ");
-    return [
-      ...(qualification ? [new Paragraph({
-        children: [new TextRun({ text: qualification, bold: true })],
-        spacing: { before: 100, after: 40 },
-      })] : []),
-      ...(entry.school.trim() || qualification ? [new Paragraph({
-        children: [
-          ...(entry.school.trim() ? [new TextRun({ text: entry.school.trim(), bold: true })] : []),
-          new TextRun({ text: `${entry.school.trim() ? " | " : ""}${entry.startYear} - ${entry.endYear ?? "Present"}` }),
-        ],
-        spacing: { after: 60 },
-      })] : []),
-      ...(entry.description?.trim() ? textParagraphs(entry.description.trim()) : []),
-    ];
-  }));
-  addSection("Portfolio and Additional Links", links.map(link => new Paragraph({
-    children: [
-      ...(link.label.trim() ? [new TextRun({ text: `${link.label.trim()}: `, bold: true })] : []),
-      ...(link.url.trim() ? [new TextRun({ text: link.url.trim() })] : []),
-    ],
-    spacing: { after: 80 },
-  })));
-
-  return Packer.toBlob(new Document({
-    sections: [{
-      properties: {
-        page: {
-          margin: { top: 720, right: 900, bottom: 720, left: 900 },
-        },
-      },
-      children,
-    }],
-  }));
-}
 
 const AVAILABLE_FOR_OPTIONS = [
   { id: 'collaborations', label: 'Collaborations', displayLabel: 'Collaboration Ready',          icon: '🤝' },
@@ -331,32 +198,6 @@ export default function Profile() {
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return;
       toast({ title: 'Could not share profile', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
-    }
-  };
-
-  const downloadCv = async () => {
-    try {
-      const response = await apiFetch("/api/users/me/cv");
-      const data = await response.json().catch(() => null) as CvDownloadData | { error?: string } | null;
-      if (!response.ok || !data || !("user" in data)) {
-        throw new Error(data && "error" in data ? data.error ?? "Could not download CV." : "Could not download CV.");
-      }
-      const blob = await createCvBlob(data);
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `${data.user.username}-cv.docx`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-      toast({ title: "CV downloaded", description: "Your ATS-friendly profile CV is ready." });
-    } catch (error) {
-      toast({
-        title: "Could not download CV",
-        description: error instanceof Error ? error.message : "Please try again.",
-        variant: "destructive",
-      });
     }
   };
 
@@ -873,10 +714,10 @@ export default function Profile() {
               {isMe && profileCvEnabled && (
                 <DropdownMenuItem
                   disabled={profileCvPremiumOnly && !data.user.isPremium}
-                  onSelect={() => void downloadCv()}
+                  onSelect={() => navigate("/cv")}
                 >
                   <Download className="me-2 h-4 w-4" />
-                  {profileCvPremiumOnly ? "Download ATS-friendly CV (Premium)" : "Download ATS-friendly CV"}
+                  {profileCvPremiumOnly ? "Build ATS-friendly CV (Premium)" : "Build ATS-friendly CV"}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onSelect={() => void shareProfile()}><Share2 className="me-2 h-4 w-4" />{t('profile.shareProfile', 'Share profile')}</DropdownMenuItem>

@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { createHash } from "crypto";
 import { db } from "@workspace/db";
-import { usersTable, followsTable, postsTable, commentsTable, likesTable, postTopicsTable, userTrustScoresTable, workHistoryTable, educationHistoryTable, savedPostsTable, profileViewsTable, creatorAvailabilityTable, opportunityApplicationsTable, jobsTable, seriesTable, chainsTable } from "@workspace/db/schema";
+import { usersTable, followsTable, postsTable, commentsTable, likesTable, postTopicsTable, userTrustScoresTable, workHistoryTable, educationHistoryTable, savedPostsTable, profileViewsTable, creatorAvailabilityTable, opportunityApplicationsTable, jobsTable, seriesTable, chainsTable, cvProfilesTable, skillEndorsementsTable } from "@workspace/db/schema";
 import { eq, and, sql, ilike, desc, or, inArray, notInArray } from "drizzle-orm";
 import {
   hashPassword,
@@ -48,6 +48,7 @@ import { getPortfolioItems } from "../gallery/gallery.service";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { twoFactorChallengeBody, twoFactorRequired } from "../twofa/loginChallenge";
 import { getClientIp } from "../../lib/clientIp";
+import { assembleCv } from "./cv.logic";
 
 function getViewerId(req: Request): number | null {
   const auth = req.headers.authorization;
@@ -808,6 +809,8 @@ export const getMyCvData = async (req: Request, res: Response) => {
     country: usersTable.country,
     website: usersTable.website,
     linkedin: usersTable.linkedin,
+    lang: usersTable.lang,
+    showLocation: usersTable.showLocation,
     isPremium: usersTable.isPremium,
   }).from(usersTable).where(and(eq(usersTable.id, userId), eq(usersTable.isDeleted, false)));
   if (!user) return res.status(404).json({ error: "Profile not found." });
@@ -815,7 +818,7 @@ export const getMyCvData = async (req: Request, res: Response) => {
     return res.status(403).json({ error: "A premium membership is required to download a CV." });
   }
 
-  const [workHistory, educationHistory, creatorProfile] = await Promise.all([
+  const [workHistory, educationHistory, creatorProfile, portfolio, endorsements, trustRow, savedRow] = await Promise.all([
     db.select({
       title: workHistoryTable.title,
       organization: workHistoryTable.organization,
@@ -832,15 +835,32 @@ export const getMyCvData = async (req: Request, res: Response) => {
       description: educationHistoryTable.description,
     }).from(educationHistoryTable).where(eq(educationHistoryTable.userId, userId)).orderBy(desc(educationHistoryTable.startYear)),
     getCreatorProfile(userId),
+    getPortfolioItems(userId, userId),
+    db.select({ skill: skillEndorsementsTable.skill }).from(skillEndorsementsTable).where(eq(skillEndorsementsTable.toUserId, userId)),
+    db.select({ score: userTrustScoresTable.uti, level: userTrustScoresTable.creatorLevel }).from(userTrustScoresTable).where(eq(userTrustScoresTable.userId, userId)),
+    db.select().from(cvProfilesTable).where(eq(cvProfilesTable.userId, userId)),
   ]);
+  const endorsed = [...new Set(endorsements.map(e => e.skill))];
+  const auto = { user, workHistory, educationHistory, portfolio,
+    skills: [...(creatorProfile?.skills ?? []), ...endorsed],
+    trust: trustRow[0] ? { score: Math.round(trustRow[0].score), level: trustRow[0].level } : null };
+  return res.json({ user, workHistory, educationHistory,
+    skills: auto.skills, links: creatorProfile?.links ?? [],
+    cv: assembleCv(auto, savedRow[0]?.data ?? null) });
+};
 
-  return res.json({
-    user,
-    workHistory,
-    educationHistory,
-    skills: creatorProfile?.skills ?? [],
-    links: creatorProfile?.links ?? [],
-  });
+export const saveMyCv = async (req: Request, res: Response) => {
+  if (!(await isFeatureEnabled("profile_cv_enabled"))) return res.status(404).json({ error: "CV downloads are not available." });
+  const userId = (req as any).currentUser.id as number;
+  const premiumOnly = await isFeatureEnabled("profile_cv_premium_only");
+  const [user] = await db.select({ isPremium: usersTable.isPremium }).from(usersTable)
+    .where(and(eq(usersTable.id, userId), eq(usersTable.isDeleted, false)));
+  if (!user) return res.status(404).json({ error: "Profile not found." });
+  if (premiumOnly && !user.isPremium) return res.status(403).json({ error: "A premium membership is required to download a CV." });
+  const data = req.body?.cv ?? {};
+  await db.insert(cvProfilesTable).values({ userId, data, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: cvProfilesTable.userId, set: { data, updatedAt: new Date() } });
+  return res.json({ ok: true });
 };
 
 export const getProfileViewers = async (req: Request, res: Response) => {

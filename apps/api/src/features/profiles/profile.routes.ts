@@ -130,7 +130,21 @@ usersRouter.post("/me/verification", validateBody(z.object({ kind: z.enum(["phon
 usersRouter.patch("/me/creator", validateBody(creatorSchema), ProfileController.updateMyCreatorProfile);
 
 usersRouter.get("/me/profile-strength", ProfileController.getProfileStrength);
-usersRouter.get("/me/cv", requireAuth, ProfileController.getMyCvData);
+
+const cvEntrySchema = z.object({ title: z.string().max(200), organization: z.string().max(200),
+  startYear: z.number().int().min(1900).max(2100).nullable().optional(),
+  endYear: z.number().int().min(1900).max(2100).nullable().optional(),
+  bullets: z.array(z.string().max(500)).max(12) });
+const cvSchema = z.object({ cv: z.object({
+  fullName: z.string().max(120), targetTitle: z.string().max(200), summary: z.string().max(2000),
+  phone: z.string().max(40), location: z.string().max(160), website: z.string().max(500), linkedin: z.string().max(500),
+  includeEmail: z.boolean(), includePhone: z.boolean(), includeLocation: z.boolean(), includeTrust: z.boolean(),
+  skills: z.array(z.string().min(1).max(80)).max(40),
+  experience: z.array(cvEntrySchema).max(20), projects: z.array(cvEntrySchema).max(20), education: z.array(cvEntrySchema).max(10),
+  certifications: z.array(z.string().max(200)).max(20), languages: z.array(z.string().max(80)).max(20),
+}).strict() });
+usersRouter.get("/me/cv", requireAuth, rateLimit({ windowMs: 60_000, max: 30, prefix: "cv" }), ProfileController.getMyCvData);
+usersRouter.put("/me/cv", requireAuth, rateLimit({ windowMs: 60_000, max: 30, prefix: "cv-save" }), validateBody(cvSchema), ProfileController.saveMyCv);
 usersRouter.get("/me/profile-viewers", requireAuth, ProfileController.getProfileViewers);
 usersRouter.get("/me/work-history", ProfileController.getMyWorkHistory);
 usersRouter.post("/me/work-history", validateBody(workHistorySchema), ProfileController.addWorkHistory);
