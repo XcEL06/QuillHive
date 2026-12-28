@@ -40,6 +40,18 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   }
 }
 
+/**
+ * Burn the same scrypt work as a real password check. Login calls this
+ * when the account does not exist (or is deleted) so response timing
+ * does not reveal whether an email is registered.
+ */
+const DUMMY_PASSWORD_HASH =
+  "scrypt:30313233343536373839616263646566:bcd2eab71c47c4ef57943258664f93e8ecebc88ec74ae6e2b1c31224369666d7746eede1daf9a67652ac019a429f7576d2af91fca38b260265f661d7df62c388";
+
+export function verifyPasswordAgainstDummy(password: string): void {
+  verifyPassword(password, DUMMY_PASSWORD_HASH);
+}
+
 type TokenType = "access" | "refresh" | "two_factor";
 
 type TokenPayload = {

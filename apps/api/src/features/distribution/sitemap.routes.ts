@@ -27,9 +27,31 @@ sitemapRouter.get("/robots.txt", (req: Request, res: Response) => {
   const body = [
     "User-agent: *",
     "Allow: /",
+    "Allow: /library",
+    "Allow: /library/",
     "Disallow: /api/",
     "Disallow: /admin",
     "Disallow: /settings",
+    "Disallow: /messages",
+    "Disallow: /notifications",
+    "Disallow: /onboarding",
+    "Disallow: /write",
+    "Disallow: /library/new",
+    "Disallow: /saved",
+    "Disallow: /drafts",
+    "Disallow: /archive",
+    "Disallow: /workspace",
+    "Disallow: /income",
+    "Disallow: /analytics",
+    "Disallow: /ads",
+    "Disallow: /promotions",
+    "Disallow: /dashboard",
+    "Disallow: /support",
+    "Disallow: /login",
+    "Disallow: /signup",
+    "Disallow: /forgot-password",
+    "Disallow: /reset-password",
+    "Disallow: /verify-email",
     "",
     `Sitemap: ${origin}/sitemap.xml`,
     "",
@@ -71,7 +93,7 @@ sitemapRouter.get("/sitemap.xml", async (req: Request, res: Response) => {
       ))
       .limit(SITEMAP_LIMIT);
 
-    const staticPaths = ["/", "/explore", "/trending", "/topics", "/about", "/contact", "/privacy", "/terms"];
+    const staticPaths = ["/", "/explore", "/trending", "/library", "/about", "/contact", "/privacy", "/terms", "/content-policy", "/copyright", "/community-guidelines"];
 
     const urls: string[] = [];
     for (const p of staticPaths) {
@@ -97,21 +119,19 @@ sitemapRouter.get("/sitemap.xml", async (req: Request, res: Response) => {
         isFeatured: libraryEntriesTable.isFeatured,
       })
       .from(libraryEntriesTable)
-      .where(and(eq(libraryEntriesTable.isPublic, true), eq(libraryEntriesTable.isApproved, true)))
+      .innerJoin(usersTable, eq(usersTable.id, libraryEntriesTable.authorId))
+      .where(and(
+        eq(libraryEntriesTable.isPublic, true),
+        eq(libraryEntriesTable.isApproved, true),
+        eq(usersTable.isBanned, false),
+        eq(usersTable.isDeleted, false),
+      ))
       .orderBy(desc(libraryEntriesTable.publishedAt))
       .limit(SITEMAP_LIMIT);
-
-    // Static library index
-    urls.push(`<url><loc>${escapeXml(`${origin}/library`)}</loc><changefreq>daily</changefreq><priority>0.9</priority></url>`);
 
     for (const e of libraryEntries) {
       const last = e.updatedAt instanceof Date ? e.updatedAt.toISOString().split("T")[0] : new Date().toISOString().split("T")[0];
       urls.push(`<url><loc>${escapeXml(`${origin}/library/${e.slug}`)}</loc><lastmod>${last}</lastmod><changefreq>monthly</changefreq><priority>${e.isFeatured ? "0.9" : "0.7"}</priority></url>`);
-    }
-
-    // Public profiles at /u/:username
-    for (const user of users) {
-      urls.push(`<url><loc>${escapeXml(`${origin}/u/${user.username}`)}</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>`);
     }
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>`;
@@ -120,6 +140,18 @@ sitemapRouter.get("/sitemap.xml", async (req: Request, res: Response) => {
     res.set("Cache-Control", "public, max-age=1800");
     res.send(xml);
   } catch {
-    res.status(500).set("Content-Type", "application/xml").send('<?xml version="1.0"?><error/>');
+    // A crawler-facing sitemap must not 500: serve the last good copy,
+    // or at least the static public pages, so indexing never stalls.
+    const stale = sitemapCache.get(origin);
+    if (stale) {
+      res.set("Content-Type", "application/xml; charset=utf-8");
+      res.set("Cache-Control", "public, max-age=300");
+      return res.send(stale.xml);
+    }
+    const fallbackPaths = ["/", "/explore", "/library", "/about", "/privacy", "/terms", "/content-policy", "/copyright"];
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${fallbackPaths.map((path) => `<url><loc>${escapeXml(`${origin}${path}`)}</loc></url>`).join("\n")}\n</urlset>`;
+    res.set("Content-Type", "application/xml; charset=utf-8");
+    res.set("Cache-Control", "public, max-age=300");
+    return res.send(xml);
   }
 });

@@ -79,8 +79,13 @@ Later migrations continue the same rule: `0063` trust-score visibility,
 `0064` trust-score history, `0065` trust-score redesign, `0066` CV
 profiles, `0067` support-ticket assignment, `0068` messaging,
 `0069` notification aggregation (`group_actor_ids` + dedupe/cursor
-indexes) — all idempotent, all executed automatically from `0047`
-onward on the next deploy, in journal order.
+indexes), `0070` surfaces, `0071` workspace list indexes, `0072`
+settings, `0073` admin boost flag + audit indexes, `0078` post
+full-text search vector + GIN index (generated column; search reads it,
+so this migration must land with or before the API build that uses it —
+the start command's migrate-then-start order guarantees that) — all
+idempotent, all executed automatically from `0047` onward on the next
+deploy, in journal order. A second deploy runs nothing again.
 
 Verify coverage any time (no database needed):
 
@@ -115,16 +120,126 @@ pnpm --filter @workspace/db db:check-migrations
 
 Point each provider at the API origin (`API_URL`); secrets must match env:
 
-- Flutterwave → `POST ${API_URL}/api/payments/webhook` (generic payments),
-  `POST ${API_URL}/api/boost/webhook` (boosts),
-  `POST ${API_URL}/api/ads/flutterwave/webhook` (ad campaigns).
-  Secret: `FLW_WEBHOOK_SECRET`.
-- Stripe → `POST ${API_URL}/api/boost/stripe/webhook` (boosts),
-  `POST ${API_URL}/api/ads/stripe/webhook` (ad campaigns).
-  Secret: `STRIPE_WEBHOOK_SECRET` (raw-body signature verification).
-- Ad/boost payment verification also runs on buyer return; webhooks are
-  the backstop, so configure them — do not rely on the return page alone.
-  If a route moves, update this file in the same change.
+- **Flutterwave allows ONE webhook URL per account** (dashboard
+  Settings → Webhooks). Register exactly:
+  `POST ${API_URL}/api/payments/webhook`
+  It routes by tx_ref prefix to Workspace-service (`QH-SVC-`), Boost
+  (`qh-boost-`) and Create-Ad (`qh-ad-`) fulfilment. The older
+  `/api/boost/webhook` and `/api/ads/flutterwave/webhook` routes still
+  work if pointed at directly, but registering one of those instead
+  silently starves the other flows of webhooks. Secret hash in the
+  dashboard = `FLW_WEBHOOK_SECRET` (a value you invent; Flutterwave
+  sends it back verbatim as the `verif-hash` header). Enable webhook
+  retries in the dashboard.
+- **Stripe signing secrets are per endpoint and per mode.** Register
+  three endpoints, events `checkout.session.completed` (and
+  `checkout.session.async_payment_succeeded` + `payment_intent.succeeded`
+  on the Workspace one):
+  `POST ${API_URL}/api/boost/stripe/webhook` → its secret goes in
+  `STRIPE_BOOST_WEBHOOK_SECRET`;
+  `POST ${API_URL}/api/ads/stripe/webhook` → its secret goes in
+  `STRIPE_ADS_WEBHOOK_SECRET`;
+  `POST ${API_URL}/api/payments/stripe/webhook` (Workspace services) →
+  its secret goes in `STRIPE_WORKSPACE_WEBHOOK_SECRET`.
+  `STRIPE_WEBHOOK_SECRET` is only a single-endpoint fallback (e.g. the
+  secret `stripe listen` prints for local testing). Raw-body signature
+  verification is already wired; a wrong-endpoint secret fails every
+  event with HTTP 400 in the Stripe dashboard delivery log.
+- Ad/boost/service payment verification also runs on buyer return;
+  webhooks are the backstop for buyers who never return, so configure
+  them — do not rely on the return page alone. Every fulfilment path is
+  idempotent: duplicate webhook deliveries and return-page verification
+  racing each other fulfil exactly once, and a second distinct payment
+  for an already-paid item becomes a recorded refund credit owed, never
+  silently kept. If a route moves, update this file in the same change.
+
+## Payments go-live checklist (Emmanuel, dashboard steps)
+
+Do this in **test mode first**, end to end, before any live key touches
+the API host. Nothing here needs a card or real money in test mode.
+
+### Flutterwave (Boost, Create Ad, Workspace services)
+1. dashboard.flutterwave.com → toggle **Test mode** (top of dashboard).
+2. Settings → API Keys: copy the test Public Key (`FLWPUBK_TEST-…`),
+   Secret Key (`FLWSECK_TEST-…`) and Encryption Key.
+3. Settings → Webhooks: URL `${API_URL}/api/payments/webhook`, invent a
+   long random Secret Hash, tick the charge events, enable retries, save.
+4. API host env: `FLW_PUBLIC_KEY`, `FLW_SECRET_KEY`, `FLW_ENCRYPTION_KEY`
+   from step 2, `FLW_WEBHOOK_SECRET` = the secret hash from step 3.
+   Redeploy/restart the API.
+5. As admin, open `GET ${API_URL}/api/health/payments`: expect
+   `flutterwave.configured: true`, `mode: "test"`,
+   `webhook_hash_set: true`. (Booleans/mode only — never paste key
+   values into chat.)
+6. Test purchase: Boost one of your own posts, pay with Flutterwave's
+   test card (dashboard → Developers/Test cards lists current numbers),
+   and confirm: boost goes live, dashboard → Webhooks shows a 200
+   delivery, and paying again for the same boost does not double-extend
+   it. Repeat once for a Create Ad campaign (needs `ads_enabled` on).
+   Workspace service checkout additionally needs
+   `creator_income_enabled` ON — leave it OFF until earnings launch;
+   with it off, service checkout is refused server-side while Boost/Ads
+   (platform revenue) keep working. Buyers choose the provider at
+   checkout: Flutterwave for Nigeria/Africa currencies (NGN, GHS, KES,
+   ZAR, UGX, TZS, RWF) and USD/GBP/EUR; Stripe for international cards
+   on USD/GBP/EUR-priced services only. Amounts are never converted
+   between currencies. A provider whose keys/webhook are not configured
+   is disabled in the UI and refused by the API — no dead buttons.
+7. Go live: repeat steps 2–5 with **live** keys (no `_TEST` in them).
+   The webhook URL and secret hash stay the same. Re-check
+   `/api/health/payments` shows `mode: "live"` before announcing.
+
+### Stripe (Boost, Create Ad + Workspace service card payments)
+1. dashboard.stripe.com → toggle **Test mode** (or a Sandbox).
+2. Developers → API keys: copy `pk_test_…` and `sk_test_…`.
+3. Workbench → Webhooks → Add endpoint:
+   `${API_URL}/api/boost/stripe/webhook`, event
+   `checkout.session.completed`; reveal its signing secret.
+   Add a second endpoint `${API_URL}/api/ads/stripe/webhook`, same
+   event; reveal ITS secret (different value — that is expected).
+   Add a third endpoint `${API_URL}/api/payments/stripe/webhook`
+   (Workspace services), events `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded` and
+   `payment_intent.succeeded`; reveal ITS secret.
+4. API host env (names only here — values go in the host dashboard,
+   never in chat): `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`,
+   `STRIPE_BOOST_WEBHOOK_SECRET`, `STRIPE_ADS_WEBHOOK_SECRET`,
+   `STRIPE_WORKSPACE_WEBHOOK_SECRET`. Redeploy/restart.
+5. `GET ${API_URL}/api/health/payments`: expect `stripe.configured:
+   true`, `stripe.flows: {boost, ads, workspace}` all true, `mode:
+   "test"`, `per_endpoint_secrets_set: true`.
+6. Test purchases (test mode only, no real money): Boost → Pay with
+   Card → Stripe's generic test card `4242 4242 4242 4242`, any future
+   date/CVC. Confirm the boost goes live. Repeat once for a Create Ad
+   campaign, and once for a USD/GBP/EUR Workspace service (needs
+   `creator_income_enabled` ON; buy a service from a second account,
+   choose Stripe, confirm the commission becomes accepted and the
+   creator's earnings show as pending — not paid out). Confirm ALL
+   THREE webhook endpoints show successful deliveries for their own
+   events (a 400 "Invalid Stripe webhook signature" means secrets are
+   swapped or one generic secret was reused). Re-deliver one Workspace
+   event from the dashboard: it must return 200 and must not create a
+   second earnings row.
+7. Go live: switch the dashboard to live mode, repeat steps 2–5 with
+   `pk_live_`/`sk_live_` and the live endpoints' secrets (live endpoints
+   must be created separately; test secrets never verify live events).
+
+### Refunds and payouts (honest current state)
+There is no automated gateway refund call yet, for either provider.
+When a paid boost/ad cannot deliver, an admin ends one early, a paid
+Workspace commission is cancelled before completion, or a buyer pays
+twice for one service, the system records a **refund credit owed** and
+notifies the buyer. To settle: refund in the Flutterwave/Stripe
+dashboard (Payments → the transaction → Refund), then mark it paid in
+QuillHive Admin → Revenue (Boost, Ad and Workspace-service refund
+buttons), which notifies the buyer and closes the credit. Never mark
+paid before the dashboard refund actually succeeds.
+
+Creator payouts are likewise manual for BOTH providers: there is no
+Stripe Connect account onboarding and no Flutterwave payout automation.
+Released earnings sit in the creator's QuillHive balance; a withdrawal
+request reserves them, an admin pays out-of-band, then marks it paid.
+Do not promise creators automatic bank payouts.
 
 ## Email
 
@@ -148,6 +263,35 @@ they never silently succeed. Set one provider, not both.
 - Free tiers cap daily sends: notification email defaults are
   deliberately conservative, official broadcasts email only users who
   explicitly enabled it, and AI persona addresses are never emailed.
+- Deliverability (needs a domain you own — impossible on pages.dev):
+  publish SPF (`v=spf1 include:<provider> -all`), the provider's DKIM
+  CNAME/TXT records, and DMARC at `_dmarc` starting
+  `v=DMARC1; p=none; rua=mailto:<monitored mailbox>`; move to
+  `p=quarantine` then `p=reject` once reports are clean. The From
+  domain must align with SPF/DKIM or mail lands in spam.
+- `SUPPORT_REPLY_TO` (optional): monitored mailbox used as Reply-To on
+  support replies. Without it, support mail honestly directs people to
+  the /contact form instead of promising replies to a no-reply sender.
+- Unsubscribe links in digest/nurture mail point at
+  `APP_URL/api/email/unsubscribe`; the Pages Function in
+  `apps/web/functions/api/email/unsubscribe.ts` proxies them to the API
+  (set `API_URL` on the Pages project if the API host changes).
+
+## Public web / SEO (Library indexing)
+
+- Public Library entries (public + approved only), public posts and
+  public profiles are prerendered for crawlers by Cloudflare Pages
+  Functions in `apps/web/functions/` (title/meta/canonical/OG/JSON-LD +
+  readable article text, no login). Private/unapproved items render a
+  noindex shell. Set `API_URL` on the Pages project to the API origin
+  when it moves off the default host.
+- `sitemap.xml` is served by a Pages Function proxying the API sitemap
+  (posts/profiles/library topics), falling back to the static asset.
+  `robots.txt` is static in `apps/web/public/`.
+- Canonical domain: `APP_URL` (API) drives sitemap/email/canonical
+  URLs; Pages Functions derive canonicals from the request origin, so
+  a custom domain works once DNS + `APP_URL` + the static
+  `index.html`/`robots.txt`/`sitemap.xml` URLs are updated together.
 
 ## Uploads
 
@@ -188,6 +332,54 @@ setting). Without a DSN, Sentry is disabled and behavior is unchanged.
 | API | 9000 | `pnpm --filter @workspace/api-server dev` (migrates, builds, starts) |
 | Web | 5173 | `pnpm --filter @workspace/quillhive dev` |
 | Public web | 3001 | `node apps/public-web/server.mjs` |
+
+## Deploy verification checklist (every production deploy)
+
+Run in order; stop and roll back (below) at the first failure instead of
+debugging on the live host.
+
+1. **Config current**: root `render.yaml` is the only Render blueprint
+   (`apps/api/render.yaml` is a safe pointer, never `db:push`);
+   `apps/api/railway.toml` / `apps/web/railway.toml` assume Railway Root
+   Directory = repository root; web is Cloudflare Pages (build
+   `pnpm --filter @workspace/quillhive build`, output `apps/web/dist`,
+   `_redirects` SPA fallback + `_headers` cache policy ship in `dist/`).
+2. **Env vars present by name** (values only in host dashboards, never in
+   chat): API required `DATABASE_URL` (Neon pooled `-pooler` string),
+   `JWT_SECRET` (≥32 chars), `APP_URL=https://quillhive.pages.dev`;
+   uploads Cloudinary trio or `UPLOADS_DIR`; payments per the go-live
+   checklist above; email Resend or SMTP trio; optional Sentry/Upstash/
+   VAPID/AI-network per `apps/api/.env.example`. Pages build env:
+   `VITE_API_URL` = API origin (rebuild Pages after any change — Vite
+   embeds it at build time).
+3. **Migrations**: start command runs `db:migrate` before the API
+   listens; deploy logs must show the plan (baseline `0000`–`0046`
+   recorded-not-executed on the existing database, `0047` onward
+   executed once in journal order) and `Migrations up to date.` A
+   second deploy must print `Nothing to execute.` Before the first
+   deploy carrying new migrations, take a Neon branch snapshot.
+4. **Health**: `GET /api/healthz` → 200 `{"status":"ok"}` (shallow, no
+   DB). As admin: `GET /api/health` → database ok; `/api/health/cdn`,
+   `/api/health/email`, `/api/health/payments` → configured as intended
+   (payments must show the expected test/live mode).
+5. **Smoke tests** (phone-sized viewport counts): home feed loads;
+   search returns results; open a profile; open Library; sign in;
+   create a post; upload a profile picture; admin → feature flags show
+   `creator_income_enabled` OFF (earnings stay off until launch) and
+   Boost/Ads flags in their intended states; Boost modal opens and
+   shows only configured gateways. Do not complete a real-money purchase
+   as a smoke test — test mode covers that path.
+6. **Webhooks**: provider dashboards show the last delivery as 200
+   (Flutterwave: the single `/api/payments/webhook`; Stripe: both
+   endpoints). A 400 signature failure means swapped/wrong-mode secrets.
+7. **Rollback**: redeploy the previous commit on the host (Render/Railway
+   deploy history, or Pages → previous deployment → rollback).
+   Migrations are additive/idempotent and are NOT rolled back — old code
+   ignores new columns/indexes (e.g. `posts.search_vector`); never
+   hand-edit production schema or drop columns to roll back. If env vars
+   changed, restore the previous values in the same step. Re-run steps
+   4–5 after rollback. Data written by the bad deploy (posts, payments)
+   stays; payment rows are reconciled via refund credits, not deletion.
 
 ## Resilience runbook (free tier)
 
@@ -268,7 +460,7 @@ so an API-host outage is a redeploy, not a rebuild:
    Never paste values into chat/tickets. Leave `PORT` to the host;
    leave `API_URL` unset until the new public URL exists, then set it.
 3. Point Cloudflare Pages `VITE_API_URL` at the new API URL and redeploy
-   Pages. Update Flutterwave/Stripe webhook URLs to the new origin.
+   Pages. Update the Flutterwave webhook URL (the single `/api/payments/webhook`) and both Stripe endpoint URLs to the new origin; Stripe secrets change only if new endpoints are created.
 4. Verify in order: `/api/healthz` 200 → migration logs clean → login →
    create post → profile-picture upload → admin toggles (earnings OFF).
 5. Rollback: redeploy the previous commit on the host (migrations are

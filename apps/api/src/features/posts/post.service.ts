@@ -34,6 +34,7 @@ import { logger } from "../../lib/logger";
 import { SPARK_LIFETIME_MS, visiblePostExpiryCondition } from "./postExpiry";
 import { accessiblePostCondition, authorStandingCondition, postVisibilityCondition, type SparkVisibility } from "./postVisibility";
 import { applyFeedDiversity } from "./feedDiversity";
+import { recomputeSeriesPostCounts } from "../series/seriesCount";
 import {
   isReactionType,
   nextReactionAction,
@@ -586,6 +587,9 @@ export async function createPost(
       aiTextScore: score,
     })
     .returning();
+  // Keep series.post_count derived from actual assignments (creating a
+  // post directly into a series previously never incremented it).
+  if (post.seriesId) await recomputeSeriesPostCounts([post.seriesId]);
   await linkPostTopics(post.id, tags);
   // Index fingerprint best-effort
   if (post.isPublished) {
@@ -736,10 +740,11 @@ type PostDeleteExecutor = Pick<typeof db, "select" | "update" | "delete">;
 async function removePostRows(executor: PostDeleteExecutor, postIds: number[]) {
   if (postIds.length === 0) return;
 
-  await executor.select({ id: postsTable.id })
+  const doomed = await executor.select({ id: postsTable.id, seriesId: postsTable.seriesId })
     .from(postsTable)
     .where(inArray(postsTable.id, postIds))
     .for("update");
+  const affectedSeriesIds = doomed.map((row) => row.seriesId);
 
   await executor.update(postsTable).set({ quotedPostId: null })
     .where(inArray(postsTable.quotedPostId, postIds));
@@ -766,6 +771,8 @@ async function removePostRows(executor: PostDeleteExecutor, postIds: number[]) {
     .where(inArray(creatorTipsTable.postId, postIds));
   await executor.delete(notificationsTable).where(inArray(notificationsTable.postId, postIds));
   await executor.delete(postsTable).where(inArray(postsTable.id, postIds));
+  // Deleting a series part must not leave post_count counting it.
+  await recomputeSeriesPostCounts(affectedSeriesIds, executor as never);
 }
 
 export async function deletePostsPermanently(postIds: number[], executor?: PostDeleteExecutor) {

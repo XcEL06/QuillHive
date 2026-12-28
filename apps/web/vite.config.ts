@@ -17,6 +17,23 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, "dist"),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // Stable vendor chunks: app-code deploys stop busting the cache
+        // for React/Radix/icons/query, which change far less often than
+        // QuillHive code. (Total bytes are unchanged; repeat-visit and
+        // post-deploy loads are what get cheaper.)
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler|wouter)[\\/]/.test(id)) return "vendor-react";
+          if (id.includes("@tanstack")) return "vendor-query";
+          // Radix/lucide deliberately NOT chunked: forcing them into one
+          // vendor file preloads icons/primitives that only lazy pages
+          // use, which measured +18kB gzip on first load.
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     port,

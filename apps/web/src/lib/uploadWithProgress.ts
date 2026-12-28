@@ -19,7 +19,7 @@ export function uploadWithProgress(
   category: UploadCategory,
   onProgress: (pct: number) => void,
 ): Promise<UploadedFile> {
-  assertUploadableFile(file);
+  assertUploadableFile(file, category);
 
   const attempt = (token: string | null): Promise<UploadedFile> =>
     new Promise((resolve, reject) => {

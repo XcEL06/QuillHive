@@ -33,9 +33,15 @@ vi.mock("@workspace/db", () => ({
       }),
     }),
     select: () => ({
-      from: () => ({
-        where: async () => [],
-      }),
+      from: () => {
+        // Thenable so `await db.select().from(table)` (feature flags)
+        // resolves to no rows, while `.where(...)` chains still work.
+        const rows = Promise.resolve([] as unknown[]) as Promise<unknown[]> & {
+          where: () => Promise<unknown[]>;
+        };
+        rows.where = async () => [];
+        return rows;
+      },
     }),
   },
 }));

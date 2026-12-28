@@ -54,7 +54,13 @@
     "motion": "मोशन स्टूडियो",
     "series": "शृंखला",
     "carousel": "कैरोसेल",
-    "accountMenu": "खाता मेनू"
+    "accountMenu": "खाता मेनू",
+    "cvBuilder": "CV निर्माता",
+    "cvPremiumOnly": "केवल Premium सदस्य — प्लान देखें",
+    "editProfile": "प्रोफ़ाइल संपादित करें",
+    "income": "आय",
+    "premium": "Premium",
+    "trustScore": "विश्वास स्कोर"
   },
   "home": {
     "title": "होम",
@@ -167,7 +173,15 @@
       "post": "अपनी पहली पोस्ट प्रकाशित करें",
       "follow": "3 रचनाकारों को फ़ॉलो करें",
       "share": "अपनी प्रोफ़ाइल साझा करें"
-    }
+    },
+    "endOfFeed": "आप पूरी तरह अपडेट हैं।",
+    "loadMore": "और लोड करें",
+    "loadMoreFailed": "और पोस्ट लोड नहीं हो सके।",
+    "loadingMore": "और लोड हो रहा है…",
+    "newPostPillMany": "{{count}} नई पोस्ट — देखने के लिए टैप करें",
+    "newPostPillOne": "1 नई पोस्ट — देखने के लिए टैप करें",
+    "suggestedLoadError": "सुझाव लोड नहीं हो सके",
+    "suggestedLoadErrorDesc": "अपना कनेक्शन जांचें और फिर से प्रयास करें।"
   },
   "auth": {
     "welcomeBack": "वापस स्वागत है",
@@ -427,7 +441,9 @@
     "reactionSupport": "समर्थन",
     "reactionInsightful": "जानकारीपूर्ण",
     "reactionFunny": "मज़ेदार",
-    "chooseReaction": "प्रतिक्रिया चुनें"
+    "chooseReaction": "प्रतिक्रिया चुनें",
+    "removedFromSaved": "सहेजे गए से हटाया गया",
+    "saveFailed": "सहेजी गई पोस्ट अपडेट नहीं हो सकीं"
   },
   "notifications": {
     "title": "सूचनाएँ",
@@ -859,7 +875,10 @@
     "people": "लोग",
     "posts": "पोस्ट",
     "topics": "विषय",
-    "somethingWrong": "कुछ गलत हो गया"
+    "somethingWrong": "कुछ गलत हो गया",
+    "page": "पृष्ठ {{page}}",
+    "previous": "पिछला",
+    "skipToContent": "मुख्य सामग्री पर जाएं"
   },
   "trust": {
     "aiAccount": "AI खाता",
@@ -990,7 +1009,13 @@
     "shareSpark": "स्पार्क साझा करें",
     "creator": "क्रिएटर",
     "hobbyist": "शौकीन",
-    "otherIdentity": "अन्य"
+    "otherIdentity": "अन्य",
+    "achievements": "उपलब्धियाँ",
+    "dayWritingStreak": "दिन की लेखन श्रृंखला",
+    "streakCurrent": "वर्तमान",
+    "streakLongest": "सबसे लंबी",
+    "streakTotal": "कुल",
+    "writingStreak": "लेखन श्रृंखला"
   },
   "topics": {
     "browseTopics": "विषय ब्राउज़ करें",
@@ -1308,7 +1333,8 @@
   "pwa": {
     "installTitle": "QuillHive को होम स्क्रीन पर जोड़ें",
     "installDesc": "त्वरित पहुँच, ऑफलाइन काम करता है",
-    "install": "इंस्टॉल करें"
+    "install": "इंस्टॉल करें",
+    "dismiss": "इंस्टॉल संकेत बंद करें"
   },
   "levels": {
     "new_voice": "नई आवाज़",
@@ -1333,7 +1359,11 @@
     "achieve": "आप यहां क्या हासिल करना चाहते हैं?",
     "skills": "आपके कौशल क्या हैं?",
     "tellStory": "अपनी कहानी बताएं",
-    "buildNetwork": "अपना अवसर नेटवर्क बनाएं"
+    "buildNetwork": "अपना अवसर नेटवर्क बनाएं",
+    "followFailed": "उस क्रिएटर को फ़ॉलो नहीं किया जा सका",
+    "noTopicsMatch": "उस खोज से कोई विषय मेल नहीं खाता।",
+    "searchTopics": "विषय खोजें…",
+    "suggestedLoadError": "अभी सुझाव लोड नहीं हो सके।"
   },
   "streak": {
     "dayStreak": "{{count}}-दिन की स्ट्रीक",
@@ -1479,6 +1509,13 @@
       "empty": "अभी कोई सेवा नहीं है।",
       "negotiable": "Negotiable",
       "buy": "अभी खरीदें",
+      "payWith": "Pay with",
+      "notConfigured": "not configured",
+      "flutterwaveHint": "Nigeria/Africa (NGN, GHS, KES…) and international",
+      "stripeHint": "International cards · USD/GBP/EUR services",
+      "noProvider": "Payments are not configured yet, so services cannot be bought right now.",
+      "stripeCurrencyNote": "Stripe is for USD/GBP/EUR services — choose Flutterwave for this currency.",
+      "providerCurrencyNote": "This provider does not take this currency.",
       "commission": "कमीशन अनुरोध",
       "commissionTitle": "Commission title",
       "commissionBrief": "Brief (at least 20 characters)",
@@ -1507,7 +1544,8 @@
       "hoursPerWeek": "Hours / week",
       "publicAvailability": "Show publicly",
       "saveAvailability": "Save availability"
-    }
+    },
+    "safetyBody": "सुरक्षित रहें: काम के लिए आवेदन करने हेतु कभी शुल्क न दें। Workspace में भुगतान की गई सेवा खरीद लंबित रखी जाती हैं और काम पूरा करने पर क्रिएटर को जारी की जाती हैं; अन्य भुगतान व्यवस्था आपके और दूसरे पक्ष के बीच होती है। सत्यापित करें कि आप किसके साथ काम कर रहे हैं।"
   },
   "footer": {
     "taglineQuote": "\"आपकी कलम आपकी आवाज़ है। आपका छत्ता वह जगह है जहाँ वह बढ़ती है।\"",
@@ -1550,13 +1588,55 @@
   },
   "legal": {
     "contact": {
-      "sending": "भेजा जा रहा है..."
+      "sending": "भेजा जा रहा है...",
+      "email": "आपका ईमेल",
+      "emailLabel": "ईमेल",
+      "intro": "प्रश्न, प्रतिक्रिया, या बस नमस्ते कहना चाहते हैं? हमें आपसे सुनना अच्छा लगेगा।",
+      "message": "आपका संदेश...",
+      "name": "आपका नाम",
+      "responseTime": "उत्तर का समय",
+      "responseTimeValue": "आमतौर पर 48 घंटे के भीतर",
+      "send": "संदेश भेजें",
+      "sent": "धन्यवाद! हम जल्द ही आपसे संपर्क करेंगे।",
+      "subject": "विषय",
+      "title": "हमसे संपर्क करें"
     },
     "copyright": {
       "title": "कॉपीराइट नीति"
     },
     "guidelines": {
       "title": "समुदाय दिशानिर्देश"
+    },
+    "effective": "अप्रैल 2026 से प्रभावी",
+    "lastUpdated": "अंतिम अपडेट अप्रैल 2026",
+    "policy": {
+      "appeals": "अपील प्रक्रिया",
+      "dmca": "DMCA और कॉपीराइट",
+      "enforcement": "प्रवर्तन",
+      "prohibited": "निषिद्ध सामग्री",
+      "reporting": "रिपोर्ट करना",
+      "title": "सामग्री नीति",
+      "what": "QuillHive क्या है"
+    },
+    "privacy": {
+      "breach": "उल्लंघन सूचना",
+      "cookies": "कुकीज़ और ट्रैकिंग",
+      "howWeUse": "हम आपके डेटा का उपयोग कैसे करते हैं",
+      "questions": "गोपनीयता संबंधी प्रश्न? ईमेल करें",
+      "title": "गोपनीयता नीति",
+      "whatWeCollect": "हम क्या एकत्र करते हैं",
+      "whatWeDontDo": "हम क्या नहीं करते",
+      "yourControls": "आपके नियंत्रण"
+    },
+    "terms": {
+      "account": "4. खाते की ज़िम्मेदारी",
+      "changes": "6. शर्तों में परिवर्तन",
+      "community": "3. समुदाय मानक",
+      "moderation": "5. मॉडरेशन",
+      "platform": "1. हमारा प्लेटफ़ॉर्म",
+      "questions": "प्रश्न? हमारी सहायता टीम से संपर्क करें",
+      "title": "सेवा की शर्तें",
+      "yourContent": "2. आपकी सामग्री"
     }
   },
   "write": {
@@ -1838,7 +1918,34 @@
     "growth": "ग्रोथ बूस्ट",
     "spotlight": "स्पॉटलाइट",
     "success": "बूस्ट अनुरोध किया गया!",
-    "successDesc": "हमारी टीम जल्द ही आपके बूस्ट की समीक्षा कर सक्रिय करेगी।"
+    "successDesc": "हमारी टीम जल्द ही आपके बूस्ट की समीक्षा कर सक्रिय करेगी।",
+    "unavailable": "बूस्ट अभी उपलब्ध नहीं है",
+    "unavailableDesc": "नए बूस्ट रुके हुए हैं। पहले से भुगतान किया गया बूस्ट सामान्य रूप से चलता रहेगा।",
+    "amplify": "डिस्कवरी फ़ीड में 3.5× दृश्यता गुणक के साथ अपनी पोस्ट की पहुंच बढ़ाएं।",
+    "popular": "लोकप्रिय",
+    "paymentMethod": "भुगतान विधि",
+    "payFlutterwave": "Flutterwave से भुगतान करें",
+    "payStripe": "कार्ड से भुगतान करें (Stripe)",
+    "payNow": "${{price}} भुगतान करें · अभी बूस्ट करें",
+    "starting": "भुगतान शुरू हो रहा है...",
+    "secured": "{{provider}} द्वारा सुरक्षित · तत्काल सक्रियण · मेरे प्रचार में रोकें या रद्द करें",
+    "processing": "आपका भुगतान संसाधित हो रहा है…",
+    "liveTitle": "आपका बूस्ट लाइव है! 🚀",
+    "liveDesc": "आपकी पोस्ट को अब 3.5× दृश्यता बूस्ट मिल रहा है। रसीद आपके ईमेल पर भेजी गई है।",
+    "endsOn": "अभियान समाप्त: {{date}}",
+    "errorTitle": "कुछ गलत हो गया",
+    "tryAgain": "फिर से प्रयास करें",
+    "closeDialog": "बूस्ट संवाद बंद करें",
+    "durationDays": "{{days}} दिन",
+    "featVisibility": "3.5× दृश्यता बूस्ट",
+    "featFeatured": "फ़ीड में विशेष",
+    "featCampaign": "{{days}} दिन का अभियान",
+    "featAnalytics": "एनालिटिक्स ट्रैकिंग",
+    "featPriority": "उच्चतम प्लेसमेंट प्राथमिकता",
+    "featBadge": "पोस्ट पर बूस्ट बैज",
+    "paymentIncomplete": "भुगतान पूरा नहीं हुआ।",
+    "startFailed": "भुगतान शुरू नहीं हो सका। कृपया फिर से प्रयास करें।",
+    "featPriorityPlacement": "प्राथमिकता प्लेसमेंट"
   },
   "app": {
     "loading": "QuillHive लोड हो रहा है..."
@@ -1847,13 +1954,31 @@
     "title": "ट्रेंडिंग",
     "subtitle": "अभी सबसे आकर्षक पोस्ट",
     "noPostsTitle": "अभी कोई ट्रेंडिंग पोस्ट नहीं",
-    "noPostsDesc": "जुड़ाव पैदा करने वाली सामग्री बनाने वाले पहले बनें!"
+    "noPostsDesc": "जुड़ाव पैदा करने वाली सामग्री बनाने वाले पहले बनें!",
+    "loadErrorTitle": "ट्रेंडिंग लोड नहीं हो सकी"
   },
   "saved": {
     "title": "सहेजी गई पोस्ट",
     "subtitle": "आपकी बुकमार्क सामग्री",
     "noPostsTitle": "अभी कोई सहेजी पोस्ट नहीं",
-    "noPostsDesc": "किसी पोस्ट पर बुकमार्क आइकन दबाकर उसे यहाँ सहेजें।"
+    "noPostsDesc": "किसी पोस्ट पर बुकमार्क आइकन दबाकर उसे यहाँ सहेजें।",
+    "allTypes": "सभी प्रकार",
+    "clearFilters": "खोज और फ़िल्टर साफ़ करें",
+    "clearSearch": "खोज साफ़ करें",
+    "filterType": "प्रकार से फ़िल्टर करें",
+    "loadErrorDesc": "अपना कनेक्शन जांचें और फिर से प्रयास करें।",
+    "noMatchesDesc": "अलग खोज आज़माएं या प्रकार फ़िल्टर साफ़ करें।",
+    "noMatchesTitle": "कोई सहेजी गई पोस्ट मेल नहीं खाती",
+    "searchLabel": "सहेजी गई पोस्ट खोजें",
+    "searchPlaceholder": "सहेजी गई पोस्ट खोजें…",
+    "showingCount": "{{loaded}} लोड में से {{shown}} दिखा रहे हैं",
+    "sortLabel": "सहेजी गई पोस्ट क्रमबद्ध करें",
+    "sortMostCommented": "सबसे अधिक टिप्पणी वाली",
+    "sortMostLiked": "सबसे अधिक पसंद की गई",
+    "sortNewest": "नवीनतम पहले",
+    "sortOldest": "सबसे पुरानी पहले",
+    "sortRecentlySaved": "हाल ही में सहेजी गई",
+    "totalMatching": "कुल {{count}} मेल खाती हैं"
   },
   "upload": {
     "title": "अपलोड केंद्र",

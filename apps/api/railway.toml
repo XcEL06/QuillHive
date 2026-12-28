@@ -1,11 +1,13 @@
 # Alternative API host (canonical: Render, see /render.yaml + DEPLOY.md).
+# Railway service Root Directory must be the REPOSITORY ROOT (blank), or
+# the workspace-filter build and apps/api/dist start path will not resolve.
 # Migrations run at start; never drizzle-kit push in production.
 [build]
 builder = "nixpacks"
 buildCommand = "pnpm install --frozen-lockfile && pnpm --filter @workspace/api-server build"
 
 [deploy]
-startCommand = "pnpm --filter @workspace/db db:migrate && node dist/index.mjs"
+startCommand = "pnpm --filter @workspace/db db:migrate && node apps/api/dist/index.mjs"
 healthcheckPath = "/api/healthz"
 healthcheckTimeout = 30
 restartPolicyType = "on_failure"

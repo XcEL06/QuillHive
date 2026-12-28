@@ -12,7 +12,7 @@ import { amountsMatch, fromCents, toCents, withdrawableCents } from "./money.log
 
 export interface FulfilResult {
   ok: boolean;
-  status: "paid" | "already_paid" | "not_found" | "mismatch";
+  status: "paid" | "already_paid" | "not_found" | "mismatch" | "refund_owed";
   creatorId?: number;
   buyerId?: number;
   commissionRequestId?: number | null;
@@ -20,7 +20,7 @@ export interface FulfilResult {
 
 /**
  * Single idempotent fulfilment path for a paid service purchase, shared by
- * the Flutterwave webhook and the buyer-return verify endpoint. Fulfilment
+ * the Flutterwave and Stripe webhooks and the buyer-return verify endpoint. Fulfilment
  * must never depend on the buyer coming back to the site.
  *
  * Exactly once: the pending -> paid update is the claim; earnings, income
@@ -39,7 +39,18 @@ export async function fulfilServicePayment(input: {
     .from(creatorPaymentTransactionsTable)
     .where(eq(creatorPaymentTransactionsTable.txRef, input.txRef));
   if (!payment) return { ok: false, status: "not_found" };
-  if (payment.status === "paid") {
+  if (payment.status === "paid" || payment.status === "refund_owed" || payment.status === "refunded") {
+    // Idempotent re-delivery: a duplicate charge already recorded as a
+    // refund owed (or settled) must not be recorded twice.
+    if (payment.status !== "paid") {
+      return {
+        ok: true,
+        status: "refund_owed",
+        creatorId: payment.creatorId,
+        buyerId: payment.buyerId,
+        commissionRequestId: payment.commissionRequestId,
+      };
+    }
     return {
       ok: true,
       status: "already_paid",
@@ -66,9 +77,31 @@ export async function fulfilServicePayment(input: {
       .from(creatorPaymentTransactionsTable)
       .where(eq(creatorPaymentTransactionsTable.commissionRequestId, payment.commissionRequestId));
     if (siblings.some((row) => row.id !== payment.id && row.status === "paid")) {
+      // Record the duplicate charge as a refund owed to the buyer (admin
+      // settles it in Admin -> Revenue, either provider), instead of
+      // silently keeping a second payment for one purchase. The
+      // pending -> refund_owed update is the claim, so webhook retries
+      // and verify-return racing each other record it exactly once.
+      const [marked] = await db
+        .update(creatorPaymentTransactionsTable)
+        .set({ status: "refund_owed", transactionId: input.transactionId, paidAt: new Date() })
+        .where(and(
+          eq(creatorPaymentTransactionsTable.id, payment.id),
+          eq(creatorPaymentTransactionsTable.status, "pending"),
+        ))
+        .returning({ id: creatorPaymentTransactionsTable.id });
+      if (marked) {
+        await notify({
+          userId: payment.buyerId,
+          type: "system",
+          title: "Duplicate payment — refund owed",
+          message: `You paid twice for the same service (${payment.currency} ${fromCents(toCents(payment.amount)).toFixed(2)}). The duplicate is recorded as a refund owed to you; contact support if it is not settled.`,
+          url: "/workspace?tab=collaborate",
+        }).catch(() => {});
+      }
       return {
         ok: true,
-        status: "already_paid",
+        status: "refund_owed",
         creatorId: payment.creatorId,
         buyerId: payment.buyerId,
         commissionRequestId: payment.commissionRequestId,

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ContactEmail } from "@/components/legal/ContactEmail";
 import { apiFetch } from "@/lib/api";
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { contactEmail } from '@/lib/contact';
@@ -104,7 +105,7 @@ export function Contact() {
             <div className="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg">
               <h3 className="font-semibold mb-2">{t("legal.contact.emailLabel", "Email")}</h3>
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                <a href={`mailto:${email}`} className="hover:underline">{email}</a>
+                <ContactEmail email={email} className="hover:underline" />
               </p>
             </div>
             <div className="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg">

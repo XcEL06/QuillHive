@@ -29,9 +29,21 @@ function sendFile(res, filePath) {
       return;
     }
     const ext = path.extname(filePath);
+    // Only content-hashed build assets are immutable. index.html, sw.js and
+    // locale JSON keep stable URLs across deploys: caching them for a year
+    // (the previous behaviour) would strand users on stale translations
+    // and a stale service worker after every release.
+    const rel = path.relative(distDir, filePath).split(path.sep).join("/");
+    const cacheControl = rel.startsWith("assets/")
+      ? "public, max-age=31536000, immutable"
+      : rel === "index.html" || rel === "sw.js"
+        ? "no-cache"
+        : rel.startsWith("locales/")
+          ? "public, max-age=3600, stale-while-revalidate=86400"
+          : "public, max-age=86400";
     res.writeHead(200, {
       "Content-Type": contentTypes[ext] || "application/octet-stream",
-      "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=31536000, immutable",
+      "Cache-Control": cacheControl,
     });
     res.end(data);
   });

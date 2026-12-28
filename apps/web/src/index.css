@@ -84,7 +84,7 @@ img, video {
   --secondary-foreground: 263 70% 20%;
 
   --muted: 220 14% 96%;
-  --muted-foreground: 220 8% 46%;
+  --muted-foreground: 220 8% 42%;
 
   /* Accent: Warm Amber #F59E0B */
   --accent: 38 93% 51%;
@@ -272,3 +272,36 @@ button:active, [role="button"]:active {
 .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
 .pt-safe { padding-top: env(safe-area-inset-top, 0px); }
 .mb-safe { margin-bottom: env(safe-area-inset-bottom, 0px); }
+
+/* ═══ Accessibility baseline ═══════════════════════════════════════════ */
+/* Visible keyboard focus everywhere, including the many controls that set
+   outline-none for mouse aesthetics. :focus-visible only fires for
+   keyboard-style focus, so pointer users see no change. */
+:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+/* Skip link: first tab stop, jumps past nav to <main id="main-content">. */
+.skip-to-content {
+  position: absolute;
+  inset-inline-start: 1rem;
+  top: -100%;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  border-radius: 0.5rem;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.skip-to-content:focus-visible {
+  top: 0.75rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -519,6 +519,13 @@
       "when": 1797690910015,
       "tag": "0073_admin_boost_flag_audit_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1797690911015,
+      "tag": "0078_post_search_vector",
+      "breakpoints": true
     }
   ]
 }

@@ -18,6 +18,9 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
   const [adTotals, setAdTotals] = useState<any>(null);
   const [boostTotals, setBoostTotals] = useState<any>(null);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
+  const [serviceRefunds, setServiceRefunds] = useState<any[]>([]);
+  const [serviceRefundTotals, setServiceRefundTotals] = useState<Record<string, number>>({});
+  const [serviceRefundsError, setServiceRefundsError] = useState<string | null>(null);
   const [withdrawalsError, setWithdrawalsError] = useState<string | null>(null);
   const [adsError, setAdsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -34,6 +37,15 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
       } catch (err) {
         setWithdrawals([]);
         setWithdrawalsError(err instanceof Error ? err.message : "Could not load withdrawal requests");
+      }
+      try {
+        const refundData = await fetchAdmin("/api/payments/earnings/refunds/admin");
+        setServiceRefunds(Array.isArray(refundData?.refunds) ? refundData.refunds : []);
+        setServiceRefundTotals(refundData?.totalsByCurrencyCents ?? {});
+        setServiceRefundsError(null);
+      } catch (err) {
+        setServiceRefunds([]);
+        setServiceRefundsError(err instanceof Error ? err.message : "Could not load service refunds");
       }
       try {
         const adData = await fetchAdmin("/api/ads/admin");
@@ -95,6 +107,11 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
     try { await fetchAdmin(`/api/ads/${ad.id}/refund`, { method: "PATCH", body: JSON.stringify({}) }); await load(); }
     catch (err) { toast({ title: "Could not mark refund paid", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
   };
+  const markServiceRefundPaid = async (refund: any) => {
+    if (!window.confirm(`Mark the ${refund.currency} ${Number(refund.amount).toFixed(2)} service refund (${refund.provider}) as paid out? Only do this after refunding in the ${refund.provider === "stripe" ? "Stripe" : "Flutterwave"} dashboard — this closes the credit and notifies the buyer.`)) return;
+    try { await fetchAdmin(`/api/payments/earnings/refunds/${refund.kind}/${refund.id}`, { method: "PATCH", body: JSON.stringify({}) }); toast({ title: "Service refund marked paid" }); await load(); }
+    catch (err) { toast({ title: "Could not mark refund paid", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
+  };
   const actWithdraw = async (id: number, action: "approved" | "paid" | "rejected") => {
     if (!window.confirm(action === "paid"
       ? `Mark withdrawal #${id} as paid? Only do this after the money has actually been sent to the creator.`
@@ -120,11 +137,12 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
       { label: "Boost refund credits owed", value: `$${(((boostTotals?.refundOwedCents) || 0) / 100).toFixed(2)}`, detail: `$${(((boostTotals?.refundPaidCents) || 0) / 100).toFixed(2)} already paid out` },
       { label: "Ad revenue (paid campaigns)", value: `$${(((adTotals?.paidCents) || 0) / 100).toFixed(2)}`, detail: `${adTotals?.activeCount ?? 0} active · ${adTotals?.suspendedCount ?? 0} suspended` },
       { label: "Ad refund credits owed", value: `$${(((adTotals?.refundOwedCents) || 0) / 100).toFixed(2)}` },
+      { label: "Workspace service refunds owed", value: Object.keys(serviceRefundTotals).length ? Object.entries(serviceRefundTotals).map(([cur, cents]) => `${cur} ${(Number(cents) / 100).toFixed(2)}`).join(" · ") : "0", detail: `${serviceRefunds.length} owed · Flutterwave + Stripe` },
     ]} />
     <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
     <div className="flex items-center justify-between border-b border-border/70 px-5 py-4"><h2 className="text-sm font-semibold">Boost requests</h2><button onClick={() => void load()} title="Refresh" className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><RefreshCw className="h-4 w-4" /></button></div>
     {loading ? <p className="p-8 text-sm text-muted-foreground">Loading requests...</p> : boosts.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No boost requests.</p> : <div className="divide-y divide-border/60">{boosts.map((b) => <div key={b.id} className="px-5 py-4 text-sm">
-      <div className="flex items-start justify-between gap-3"><Link href={b.postId ? `/post/${b.postId}` : b.authorUsername ? `/profile/${encodeURIComponent(b.authorUsername)}` : "/admin"} target={b.postId || b.authorUsername ? "_blank" : undefined} rel={b.postId || b.authorUsername ? "noreferrer" : undefined} className="min-w-0 hover:underline"><div className="flex flex-wrap items-center gap-2"><p className="font-medium">#{b.id} · {b.plan}</p><Badge variant={b.status === "pending" ? "secondary" : "outline"} className="text-[10px] capitalize">{b.status}</Badge></div><p className="mt-1 truncate text-muted-foreground">{b.postTitle ?? "Post unavailable"} · {b.authorDisplayName ?? b.authorUsername ?? "Creator unavailable"}</p><p className="mt-1 text-xs text-muted-foreground">{b.paidAmountCents != null ? `$${(b.paidAmountCents / 100).toFixed(2)} paid` : "Payment pending"} · <Timestamp value={b.createdAt} mode="date" /></p></Link>
+      <div className="flex items-start justify-between gap-3"><Link href={b.postId ? `/post/${b.postId}` : b.authorUsername ? `/profile/${encodeURIComponent(b.authorUsername)}` : "/admin"} target={b.postId || b.authorUsername ? "_blank" : undefined} rel={b.postId || b.authorUsername ? "noreferrer" : undefined} className="min-w-0 hover:underline"><div className="flex flex-wrap items-center gap-2"><p className="font-medium">#{b.id} · {b.plan}</p><Badge variant={b.status === "pending" ? "secondary" : "outline"} className="text-[10px] capitalize">{b.status}</Badge></div><p className="mt-1 truncate text-muted-foreground">{b.postTitle ?? "Post unavailable"} · {b.authorDisplayName ?? b.authorUsername ?? "Creator unavailable"}</p><p className="mt-1 text-xs text-muted-foreground">{b.paidAmountCents != null ? `$${(b.paidAmountCents / 100).toFixed(2)} paid${b.provider ? ` via ${b.provider}` : ""}` : "Payment pending"} · <Timestamp value={b.createdAt} mode="date" /></p></Link>
       <div className="flex shrink-0 items-center gap-1">
         {b.postId && <button type="button" onClick={() => void openPostPreview(b.postId)} title="Preview post" aria-label={`Preview post ${b.postId}`} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><Eye className="h-4 w-4" /></button>}
         {b.status === "pending" && <><button onClick={() => void act(b.id, "approve")} title="Approve" className="rounded-lg p-2 text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400"><Check className="h-4 w-4" /></button><button onClick={() => void act(b.id, "reject")} title="Reject" className="rounded-lg p-2 text-destructive hover:bg-destructive/10"><X className="h-4 w-4" /></button></>}
@@ -160,6 +178,16 @@ export default function AdminRevenue({ token, toast }: AdminProps) {
             {ad.refundStatus === "credit_owed" && ad.refundCreditCents > 0 && <button onClick={() => void markAdRefundPaid(ad)} className="text-xs text-emerald-600 hover:underline dark:text-emerald-400">Mark refund paid</button>}
           </div>
         </div>
+      </div>)}</div>}
+    </section>
+    <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
+      <div className="border-b border-border/70 px-5 py-4"><h2 className="text-sm font-semibold">Workspace service refunds owed</h2><p className="text-xs text-muted-foreground">Cancelled paid commissions and duplicate payments, Flutterwave and Stripe. Refund in the provider dashboard first, then mark paid — there is no automated gateway refund.</p></div>
+      {serviceRefundsError ? <p className="p-8 text-center text-sm text-destructive">Could not load service refunds: {serviceRefundsError}</p> : serviceRefunds.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No service refunds owed.</p> : <div className="divide-y divide-border/60">{serviceRefunds.map((r) => <div key={`${r.kind}-${r.id}`} className="flex flex-wrap items-center gap-3 px-5 py-4 text-sm">
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">{r.currency} {Number(r.amount).toFixed(2)} · {r.provider} · {r.reason === "duplicate_payment" ? "duplicate payment" : "cancelled paid commission"}</p>
+          <p className="truncate text-xs text-muted-foreground">Buyer #{r.buyerId ?? "?"} · Creator #{r.creatorId} · {r.txRef ?? "no tx ref"} · <Timestamp value={r.createdAt} mode="date" /></p>
+        </div>
+        <Button size="sm" variant="outline" onClick={() => void markServiceRefundPaid(r)}>Mark refund paid</Button>
       </div>)}</div>}
     </section>
     <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">

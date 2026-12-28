@@ -6,6 +6,8 @@ import { eq, and, gt, isNull, or, count } from "drizzle-orm";
 import { requireAuth } from "../../middleware/admin";
 import { isFeatureEnabled } from "../../lib/featureFlags";
 import { getOrCreateReferralCode } from "../rewards/rewards.service";
+import { rateLimit } from "../../middleware/rateLimit";
+import { parsePagination } from "../../lib/pagination";
 
 interface AuthedReq extends Request {
   currentUser: { id: number };
@@ -13,7 +15,7 @@ interface AuthedReq extends Request {
 
 export const invitesRouter: IRouter = Router();
 
-invitesRouter.post("/generate", requireAuth, async (req: Request, res: Response) => {
+invitesRouter.post("/generate", requireAuth, rateLimit({ windowMs: 60 * 60_000, max: 20, prefix: "invite-generate" }), async (req: Request, res: Response) => {
   const userId = (req as AuthedReq).currentUser.id;
   if (!(await isFeatureEnabled("referral_program_enabled"))) {
     res.status(404).json({ error: "Referral program is not enabled" });
@@ -32,23 +34,26 @@ invitesRouter.get("/mine", requireAuth, async (req: Request, res: Response) => {
     return;
   }
   const userId = (req as AuthedReq).currentUser.id;
+  const { limit, offset, page } = parsePagination(req.query as Record<string, unknown>, { defaultLimit: 50, maxLimit: 100 });
   const codes = await db
     .select()
     .from(inviteCodesTable)
     .where(eq(inviteCodesTable.createdBy, userId))
-    .orderBy(inviteCodesTable.createdAt);
+    .orderBy(inviteCodesTable.createdAt)
+    .limit(limit)
+    .offset(offset);
   const [{ totalInvited }] = await db
     .select({ totalInvited: count() })
     .from(usersTable)
     .where(eq(usersTable.referredBy, userId));
-  res.json({ codes, totalInvited });
+  res.json({ codes, totalInvited, page, limit });
 });
 
-invitesRouter.get("/validate/:code", async (req: Request, res: Response) => {
+invitesRouter.get("/validate/:code", rateLimit({ windowMs: 15 * 60_000, max: 30, prefix: "invite-validate" }), async (req: Request, res: Response) => {
   if (!(await isFeatureEnabled("referral_program_enabled"))) {
     return res.json({ valid: false });
   }
-  const code = String(req.params["code"] || "").toUpperCase();
+  const code = String(req.params["code"] || "").slice(0, 64).toUpperCase();
   const [invite] = await db
     .select()
     .from(inviteCodesTable)

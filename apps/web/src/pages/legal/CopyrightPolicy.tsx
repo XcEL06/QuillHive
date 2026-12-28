@@ -1,6 +1,7 @@
 import { brandName, legalEmail } from "@/lib/contact";
 import { useT } from "@/lib/i18n";
 import { Link } from "wouter";
+import { ContactEmail } from "@/components/legal/ContactEmail";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { BackButton } from "@/components/ui/BackButton";
 
@@ -15,7 +16,7 @@ export function CopyrightPolicy() {
         <BackButton />
         <div className="mb-10">
           <h1 className="text-4xl font-bold text-foreground mb-2">{t("legal.copyright.title", "Copyright Policy")}</h1>
-          <p className="text-muted-foreground text-sm">Effective May 2026 · Platform: {brand}</p>
+          <p className="text-muted-foreground text-sm">Last updated 28 December 2026 · Version 1.1 · Platform: {brand}</p>
         </div>
 
         <div className="space-y-10 text-foreground/90">
@@ -52,10 +53,10 @@ export function CopyrightPolicy() {
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">4. DMCA Takedown Process</h2>
             <p className="mb-3 leading-relaxed">
-              If you believe your copyrighted work has been published on {brand} without authorisation, you may submit a DMCA takedown notice to:
+              If you believe your copyrighted work has been published on {brand} without authorisation, you may submit a DMCA takedown notice via:
             </p>
             <p className="mb-4 font-medium">
-              <a href={`mailto:${email}`} className="text-primary hover:underline">{email}</a>
+              <ContactEmail email={email} className="text-primary hover:underline" />
             </p>
             <p className="mb-3 leading-relaxed">Your notice must include:</p>
             <ul className="list-disc ps-6 space-y-2 leading-relaxed">
@@ -71,7 +72,7 @@ export function CopyrightPolicy() {
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">5. Counter-Notice</h2>
             <p className="leading-relaxed">
-              If you believe your content was removed in error, you may submit a counter-notice to the same address. Counter-notices must include your name, address, a statement under penalty of perjury that you have a good-faith belief the content was removed in error, and your consent to the jurisdiction of a federal court in the applicable district.
+              If you believe your content was removed in error, you may submit a counter-notice the same way. Counter-notices must include your name, address, a statement under penalty of perjury that you have a good-faith belief the content was removed in error, and your consent to the jurisdiction of a federal court in the applicable district.
             </p>
           </section>
 
@@ -85,7 +86,7 @@ export function CopyrightPolicy() {
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">7. Contact</h2>
             <p className="leading-relaxed">
-              Copyright enquiries: <a href={`mailto:${email}`} className="text-primary hover:underline">{email}</a>
+              Copyright enquiries: <ContactEmail email={email} className="text-primary hover:underline" />
             </p>
           </section>
         </div>

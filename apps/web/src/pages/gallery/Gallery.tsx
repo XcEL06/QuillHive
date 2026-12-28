@@ -14,9 +14,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { ImageUploadField } from '@/components/media/ImageUploadField';
 import { Timestamp } from '@/lib/postTimestamp';
-import { mediaThumb } from '@/lib/api';
+import { apiFetch, mediaThumb } from '@/lib/api';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
+import { ReportDialog } from '@/components/report/ReportDialog';
 import {
-  Upload, Heart, ExternalLink, Image as ImageIcon, X, Loader2, ImageOff, Filter
+  Upload, Heart, ExternalLink, Image as ImageIcon, Trash2, X, Loader2, ImageOff, Filter
 } from 'lucide-react';
 import type { Post } from '@workspace/api-client-react';
 
@@ -30,6 +32,23 @@ export default function Gallery() {
   const [viewPost, setViewPost] = useState<Post | null>(null);
 
   const [form, setForm] = useState({ title: '', description: '', imageUrl: '', externalLink: '' });
+  const [deleting, setDeleting] = useState(false);
+
+  const deleteGalleryPost = async (postId: number) => {
+    if (deleting || !window.confirm('Delete this gallery post permanently? This cannot be undone.')) return;
+    setDeleting(true);
+    try {
+      const response = await apiFetch(`/api/posts/${postId}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error('Could not delete gallery post');
+      toast({ title: 'Gallery post deleted' });
+      setViewPost(null);
+      void queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
+    } catch {
+      toast({ title: 'Could not delete gallery post', variant: 'destructive' });
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const { data, isLoading } = useGetPosts({ type: typeFilter as any, limit: 50 });
 
@@ -138,7 +157,7 @@ export default function Gallery() {
                         <AvatarImage src={post.author.avatarUrl || ''} />
                         <AvatarFallback className="text-[8px]">{post.author.displayName[0]}</AvatarFallback>
                       </Avatar>
-                      <span className="text-white/80 text-xs">{post.author.displayName}</span>
+                      <span className="flex items-center gap-1 text-white/80 text-xs">{post.author.displayName}<AiBadge isAi={resolveIsAi(post as never, post.author as never)} /></span>
                       <span className="ms-auto text-white/80 text-xs flex items-center gap-1">
                         <Heart className="w-3 h-3" />{post.likesCount}
                       </span>
@@ -204,7 +223,7 @@ export default function Gallery() {
                       <AvatarFallback>{viewPost.author.displayName[0]}</AvatarFallback>
                     </Avatar>
                     <div>
-                      <p className="font-semibold text-sm">{viewPost.author.displayName}</p>
+                      <p className="flex items-center gap-1.5 font-semibold text-sm">{viewPost.author.displayName}<AiBadge isAi={resolveIsAi(viewPost as never, viewPost.author as never)} /></p>
                       <p className="text-xs text-muted-foreground"><Timestamp value={viewPost.createdAt} /></p>
                     </div>
                   </div>
@@ -231,6 +250,13 @@ export default function Gallery() {
                     <Heart className={`w-5 h-5 ${viewPost.isLiked ? 'fill-current' : ''}`} />
                     {viewPost.likesCount}
                   </button>
+                  {user?.id === (viewPost as { authorId?: number }).authorId || user?.id === viewPost.author.id ? (
+                    <Button type="button" variant="ghost" size="sm" disabled={deleting} onClick={() => void deleteGalleryPost(viewPost.id)} className="gap-1.5 text-destructive hover:text-destructive" data-testid={`gallery-delete-${viewPost.id}`}>
+                      <Trash2 className="h-4 w-4" /> Delete
+                    </Button>
+                  ) : user ? (
+                    <ReportDialog targetType="post" targetId={viewPost.id} label="Report" className="h-8 rounded-lg px-2 text-xs" />
+                  ) : null}
                   {viewPost.externalUrl && (
                     <a href={viewPost.externalUrl} target="_blank" rel="noopener noreferrer" className="ms-auto flex items-center gap-1.5 text-sm text-primary hover:underline">
                       <ExternalLink className="w-4 h-4" /> View Project

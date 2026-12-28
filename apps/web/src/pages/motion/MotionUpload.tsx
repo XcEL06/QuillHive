@@ -47,7 +47,7 @@ export default function MotionUpload() {
     setUploadProgress(0);
     setUploadedUrl('');
     try {
-      const uploaded = await uploadWithProgress(f, 'post', setUploadProgress);
+      const uploaded = await uploadWithProgress(f, 'motion', setUploadProgress);
       setUploadedUrl(uploaded.url);
       setUploadProgress(100);
     } catch (error) {

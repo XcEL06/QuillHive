@@ -6,6 +6,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { sortSparkGroups } from "./sparksOrdering";
 import { sparkBackgroundFor } from "./sparkBackgrounds";
 import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
+import { useFeature } from "@/lib/features";
 
 interface StoryGroup {
   authorId: number;
@@ -14,23 +15,28 @@ interface StoryGroup {
   authorAvatarUrl?: string | null;
   authorIsAi?: boolean;
   isAi?: boolean;
-  sparks: Array<{ id: number; content: string; sparkBackground?: string | null; mediaUrl?: string | null; createdAt?: string; viewCount?: number; viewed?: boolean }>;
+  sparks: Array<{ id: number; content: string; sparkBackground?: string | null; mediaUrl?: string | null; attachments?: Array<{ url: string; mimeType: string; filename?: string }>; createdAt?: string; viewCount?: number; viewed?: boolean }>;
   hasUnviewed: boolean;
 }
 
 export function StoriesRow({
   onOpenViewer,
   watchedAuthorIds,
+  deletedSparkIds,
 }: {
   /** Receives the tapped group plus the full ordered line for auto-advance. */
   onOpenViewer: (group: StoryGroup, orderedGroups: StoryGroup[]) => void;
   /** Authors fully watched this session; moved to the end immediately. */
   watchedAuthorIds?: ReadonlySet<number>;
+  /** Sparks deleted this session; hidden immediately, before refetch. */
+  deletedSparkIds?: ReadonlySet<number>;
 }) {
   const [groups, setGroups] = useState<StoryGroup[]>([]);
   const [, navigate] = useLocation();
+  const quickPostsEnabled = useFeature("quick_posts_enabled");
 
   useEffect(() => {
+    if (!quickPostsEnabled) { setGroups([]); return; }
     let active = true;
     let loadedOnce = false;
     const token = getStoredToken();
@@ -55,9 +61,15 @@ export function StoriesRow({
       active = false;
       window.clearInterval(refreshInterval);
     };
-  }, []);
+  }, [quickPostsEnabled]);
 
-  const orderedGroups = sortSparkGroups(groups, watchedAuthorIds);
+  const visibleGroups = deletedSparkIds?.size
+    ? groups
+        .map((group) => ({ ...group, sparks: group.sparks.filter((spark) => !deletedSparkIds.has(spark.id)) }))
+        .filter((group) => group.sparks.length > 0)
+    : groups;
+  const orderedGroups = sortSparkGroups(visibleGroups, watchedAuthorIds);
+  if (!quickPostsEnabled) return null;
 
   return (
     <div className="flex gap-3 overflow-x-auto px-1 pb-2 scrollbar-hide" aria-label="Stories">

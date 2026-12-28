@@ -1,4 +1,5 @@
 import { PublicLayout } from "@/components/layout/PublicLayout";
+import { ContactEmail } from "@/components/legal/ContactEmail";
 import { dmcaEmail as dmcaEmailGetter, appealsEmail as appealsEmailGetter } from "@/lib/contact";
 import { useT } from "@/lib/i18n";
 import { BackButton } from "@/components/ui/BackButton";
@@ -13,7 +14,7 @@ export function ContentPolicy() {
       <div className="max-w-3xl mx-auto px-4 py-12">
         <BackButton />
         <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">{t("legal.policy.title", "Content Policy")}</h1>
-        <p className="text-gray-500 dark:text-gray-400 mb-8">{t("legal.effective", "Effective April 2026")}</p>
+        <p className="text-gray-500 dark:text-gray-400 mb-8">{t("legal.effective", "Last updated 28 December 2026 · Version 1.1")}</p>
 
         <div className="space-y-8">
           <section>
@@ -71,8 +72,8 @@ export function ContentPolicy() {
               consent, you can ask us to take it down.
             </p>
             <p className="text-gray-700 dark:text-gray-300 mb-3">
-              QuillHive responds to valid DMCA takedown notices. To submit a request, email{' '}
-              <a href={`mailto:${dmcaEmail}`} className="text-primary underline">{dmcaEmail}</a> with:
+              QuillHive responds to valid DMCA takedown notices. To submit a request, use{' '}
+              <ContactEmail email={dmcaEmail} className="text-primary underline" /> with:
             </p>
             <ol className="list-decimal ps-6 text-gray-700 dark:text-gray-300 space-y-1">
               <li>Identification of the copyrighted work that has been infringed.</li>
@@ -90,8 +91,8 @@ export function ContentPolicy() {
             <h2 className="text-xl font-semibold mb-3">{t("legal.policy.appeals", "Appeals Process")}</h2>
             <p className="text-gray-700 dark:text-gray-300 mb-3">
               If you believe your content was removed or your account was banned in error, you can submit
-              an appeal by emailing{' '}
-              <a href={`mailto:${appealsEmail}`} className="text-primary underline">{appealsEmail}</a>{' '}
+              an appeal via{' '}
+              <ContactEmail email={appealsEmail} className="text-primary underline" />{' '}
               within 30 days of the action. Include your username and a clear explanation of why you
               believe the decision was incorrect.
             </p>

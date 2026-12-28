@@ -7,8 +7,16 @@ import {
   verifyTransaction,
   verifyWebhookSignature,
   isConfigured,
+  isCheckoutConfigured,
   type Currency,
 } from "./flutterwave.service";
+import {
+  constructStripeEvent,
+  createServiceCheckoutSession,
+  isStripeConfigured,
+  retrieveCheckoutSession,
+  retrievePaymentIntent,
+} from "../boost/stripe.service";
 import { logger } from "../../lib/logger";
 import { db } from "@workspace/db";
 import {
@@ -16,6 +24,7 @@ import {
   usersTable,
   serviceListingsTable,
   commissionRequestsTable,
+  creatorEarningsTable,
   creatorPaymentTransactionsTable,
   creatorWithdrawRequestsTable,
 } from "@workspace/db/schema";
@@ -23,11 +32,20 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { requireCreatorIncomeEnabled } from "../../middleware/creatorIncome";
 import {
   canTransitionWithdraw,
+  flutterwaveWebhookTarget,
   fromCents,
   generateTxRef,
   isAllowedRedirectUrl,
+  majorFromStripeMinor,
+  servicePaymentProvider,
+  serviceProviderOptions,
+  FLUTTERWAVE_SERVICE_CURRENCIES,
+  STRIPE_SERVICE_CURRENCIES,
   toCents,
+  type PaymentProvider,
 } from "./money.logic";
+import { handleBoostFlutterwaveWebhook } from "../boost/boost.routes";
+import { handleAdsFlutterwaveWebhook } from "../ads/ad.routes";
 import { fulfilServicePayment, getCreatorBalances } from "./serviceFulfilment";
 import { notify } from "../notifications/notification.service";
 import { isFeatureEnabled } from "../../lib/featureFlags";
@@ -38,21 +56,54 @@ interface AuthedReq extends Request {
 
 export const paymentRouter = Router();
 
+/**
+ * Provider availability for Workspace service checkout. Both providers
+ * are reported honestly: a provider is only "configured" when checkout,
+ * verification AND its webhook can all work (Flutterwave keys + webhook
+ * hash; Stripe keys + workspace webhook secret). `configured`/`gateway`
+ * are kept for older clients: gateway names the provider a checkout
+ * with no explicit choice would use, or null when neither can take one.
+ */
 paymentRouter.get("/status", (_req, res) => {
-  return res.json({ configured: isConfigured(), gateway: "flutterwave" });
+  const flutterwave = isCheckoutConfigured();
+  const stripe = isStripeConfigured("workspace");
+  return res.json({
+    configured: flutterwave || stripe,
+    gateway: flutterwave ? "flutterwave" : stripe ? "stripe" : null,
+    providers: {
+      flutterwave: {
+        configured: flutterwave,
+        currencies: FLUTTERWAVE_SERVICE_CURRENCIES,
+        region: "Nigeria/Africa and international",
+      },
+      stripe: {
+        configured: stripe,
+        currencies: STRIPE_SERVICE_CURRENCIES,
+        region: "International cards (USD/GBP/EUR service prices)",
+      },
+    },
+    // Creator payout is manual admin processing for BOTH providers:
+    // there is no Stripe Connect / Flutterwave payout automation, and
+    // earnings are never auto-credited to a bank account.
+    automatedPayouts: false,
+    payoutMethod: "manual_admin_processing",
+  });
 });
 
 const serviceCheckoutSchema = z.object({
   serviceListingId: z.number().int().positive(),
   redirectUrl: z.string().url(),
+  // Buyer-chosen provider. Optional for older clients: with no choice,
+  // Flutterwave is used when it can take the payment (the historical
+  // behaviour), otherwise Stripe — never a dead checkout.
+  provider: z.enum(["flutterwave", "stripe"]).optional(),
 });
-const SUPPORTED_SERVICE_CURRENCIES = ["USD", "NGN", "GHS", "KES", "ZAR", "UGX", "TZS", "RWF", "GBP", "EUR"] as const;
+const SUPPORTED_SERVICE_CURRENCIES = FLUTTERWAVE_SERVICE_CURRENCIES;
 
 paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled, requireAuth, validateBody(serviceCheckoutSchema), async (req: Request, res: Response) => {
-  if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured" });
-
   const buyerId = (req as AuthedReq).currentUser.id;
-  const { serviceListingId, redirectUrl } = req.body as z.infer<typeof serviceCheckoutSchema>;
+  const { serviceListingId, redirectUrl, provider: requestedProvider } =
+    req.body as z.infer<typeof serviceCheckoutSchema>;
   if (!isAllowedRedirectUrl(redirectUrl)) {
     return res.status(400).json({ error: "redirect_url_not_allowed" });
   }
@@ -65,6 +116,39 @@ paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled, requireAuth
   if (listing.creatorId === buyerId) return res.status(400).json({ error: "cannot_buy_own_service" });
   if (!listing.priceFrom || listing.priceFrom <= 0) return res.status(400).json({ error: "service_price_not_set" });
   if (!(SUPPORTED_SERVICE_CURRENCIES as readonly string[]).includes(listing.currency)) return res.status(400).json({ error: "service_currency_not_supported" });
+
+  // Resolve the provider honestly BEFORE creating any payable reference:
+  // an explicitly chosen provider that is unconfigured or does not take
+  // this listing's currency is refused (no silent switch, no silent
+  // currency conversion); with no choice, fall back to whichever
+  // configured provider supports the currency.
+  const options = serviceProviderOptions({
+    flutterwaveConfigured: isCheckoutConfigured(),
+    stripeConfigured: isStripeConfigured("workspace"),
+    currency: listing.currency,
+  });
+  let provider: PaymentProvider;
+  if (requestedProvider) {
+    const option = options.find((o) => o.provider === requestedProvider)!;
+    if (!option.available) {
+      return res.status(option.reason === "not_configured" ? 503 : 400).json({
+        error: option.reason === "not_configured"
+          ? "payment_provider_not_configured"
+          : "payment_provider_currency_not_supported",
+        provider: requestedProvider,
+        currency: listing.currency,
+        supportedCurrencies: option.currencies,
+        providers: options,
+      });
+    }
+    provider = requestedProvider;
+  } else {
+    const fallback = options.find((o) => o.available);
+    if (!fallback) {
+      return res.status(503).json({ error: "payment_gateway_not_configured", providers: options });
+    }
+    provider = fallback.provider;
+  }
 
   const [buyer] = await db.select({ email: usersTable.email, displayName: usersTable.displayName }).from(usersTable).where(eq(usersTable.id, buyerId));
   if (!buyer) return res.status(404).json({ error: "user_not_found" });
@@ -95,7 +179,9 @@ paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled, requireAuth
     status: "payment_pending",
   }).returning({ id: commissionRequestsTable.id }))[0].id;
 
-  const txRef = generateTxRef(`QH-SVC-${buyerId}`);
+  // Stripe refs carry their provider in the prefix (see
+  // servicePaymentProvider); Flutterwave refs keep the historical form.
+  const txRef = generateTxRef(provider === "stripe" ? `QH-SVC-STRIPE-${buyerId}` : `QH-SVC-${buyerId}`);
   await db.insert(creatorPaymentTransactionsTable).values({
     buyerId,
     creatorId: listing.creatorId,
@@ -107,6 +193,25 @@ paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled, requireAuth
   });
 
   try {
+    if (provider === "stripe") {
+      const sep = redirectUrl.includes("?") ? "&" : "?";
+      const session = await createServiceCheckoutSession({
+        amountMajor: amount,
+        currency: listing.currency,
+        txRef,
+        buyerId,
+        creatorId: listing.creatorId,
+        serviceListingId: listing.id,
+        commissionRequestId: commissionId,
+        title: listing.title,
+        customerEmail: buyer.email,
+        // Literal placeholder: Stripe substitutes the session id.
+        successUrl: `${redirectUrl}${sep}stripe_session_id={CHECKOUT_SESSION_ID}&tx_ref=${encodeURIComponent(txRef)}`,
+        cancelUrl: `${redirectUrl}${sep}payment_cancelled=1&tx_ref=${encodeURIComponent(txRef)}`,
+      });
+      if (!session.url) throw new Error("stripe_no_checkout_url");
+      return res.json({ ok: true, link: session.url, txRef, provider });
+    }
     const result = await initiatePayment({
       amount,
       currency: listing.currency as Currency,
@@ -118,11 +223,11 @@ paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled, requireAuth
       description: `Purchase: ${listing.title}`,
       meta: { service_listing_id: listing.id, creator_id: listing.creatorId },
     });
-    return res.json({ ok: true, link: result.link, txRef: result.txRef });
+    return res.json({ ok: true, link: result.link, txRef: result.txRef, provider });
   } catch (err) {
     // Only this attempt failed; the commission stays payable via a retry.
     await db.update(creatorPaymentTransactionsTable).set({ status: "failed" }).where(eq(creatorPaymentTransactionsTable.txRef, txRef));
-    logger.error({ err, buyerId, serviceListingId }, "service_payment_initiate_failed");
+    logger.error({ err, buyerId, serviceListingId, provider }, "service_payment_initiate_failed");
     return res.status(502).json({ error: "payment_initiate_failed" });
   }
 });
@@ -136,26 +241,41 @@ paymentRouter.post("/initiate", requireAuth, async (_req: Request, res: Response
 const verifyParams = z.object({ transactionId: z.string().min(1) });
 
 /**
- * Verify a transaction the caller owns. Previously any signed-in user could
- * read any Flutterwave transaction (amount, customer email/name) by id.
+ * Verify a transaction the caller owns (either provider). Previously any
+ * signed-in user could read any Flutterwave transaction by id.
  */
 paymentRouter.get(
   "/verify/:transactionId",
   requireAuth,
   validateParams(verifyParams),
   async (req: Request, res: Response) => {
-    if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured" });
     const userId = (req as AuthedReq).currentUser.id;
     const transactionId = req.params.transactionId as string;
     const [owned] = await db
-      .select({ id: creatorPaymentTransactionsTable.id })
+      .select({ id: creatorPaymentTransactionsTable.id, txRef: creatorPaymentTransactionsTable.txRef })
       .from(creatorPaymentTransactionsTable)
       .where(and(
         eq(creatorPaymentTransactionsTable.buyerId, userId),
         eq(creatorPaymentTransactionsTable.transactionId, transactionId),
       ));
     if (!owned) return res.status(404).json({ error: "payment_not_found" });
+    const provider = servicePaymentProvider(owned.txRef, transactionId);
     try {
+      if (provider === "stripe") {
+        if (!isStripeConfigured("workspace")) {
+          return res.status(503).json({ error: "payment_gateway_not_configured" });
+        }
+        const intent = await retrievePaymentIntent(transactionId);
+        return res.json({
+          success: intent.status === "succeeded",
+          amount: majorFromStripeMinor(intent.amount_received, intent.currency),
+          currency: intent.currency.toUpperCase(),
+          status: intent.status,
+          txRef: intent.metadata?.txRef ?? owned.txRef,
+          provider,
+        });
+      }
+      if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured" });
       const result = await verifyTransaction(transactionId);
       return res.json({
         success: result.success,
@@ -163,6 +283,7 @@ paymentRouter.get(
         currency: result.currency,
         status: result.status,
         txRef: result.txRef,
+        provider,
       });
     } catch (err) {
       logger.error({ err, userId }, "payment_verify_failed");
@@ -171,46 +292,104 @@ paymentRouter.get(
   },
 );
 
-const serviceVerifySchema = z.object({ transactionId: z.string().min(1), txRef: z.string().min(1) });
+const serviceVerifySchema = z.object({
+  transactionId: z.string().min(1).optional(),
+  txRef: z.string().min(1),
+  stripeSessionId: z.string().min(1).optional(),
+});
 
 // Not gated by creator_income_enabled: checkout initiation is blocked
 // while earnings are off, so a verifiable transaction here was already
-// paid for. Completing its fulfilment (like the webhook below) holds the
-// earnings pending instead of stranding a buyer who has already paid.
+// paid for. Completing its fulfilment (like the webhooks below) holds
+// the earnings pending instead of stranding a buyer who has already
+// paid. Works for both providers; activation only after the gateway
+// itself confirms amount + currency for exactly this tx_ref.
 paymentRouter.get("/service/verify", requireAuth, async (req: Request, res: Response) => {
-  if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured" });
   const parsed = serviceVerifySchema.safeParse(req.query);
-  if (!parsed.success) return res.status(400).json({ error: "transactionId and txRef are required" });
+  if (!parsed.success) return res.status(400).json({ error: "txRef and transactionId (Flutterwave) or stripeSessionId (Stripe) are required" });
   const buyerId = (req as AuthedReq).currentUser.id;
   const [payment] = await db.select().from(creatorPaymentTransactionsTable).where(and(
     eq(creatorPaymentTransactionsTable.txRef, parsed.data.txRef),
     eq(creatorPaymentTransactionsTable.buyerId, buyerId),
   ));
   if (!payment) return res.status(404).json({ error: "payment_not_found" });
-  if (payment.status === "paid") return res.json({ ok: true, status: "paid", creatorId: payment.creatorId });
+  const provider = servicePaymentProvider(payment.txRef, payment.transactionId);
+  if (payment.status === "paid") {
+    return res.json({ ok: true, status: "paid", creatorId: payment.creatorId, provider });
+  }
+  if (payment.status === "refund_owed" || payment.status === "refunded") {
+    return res.json({ ok: true, status: "refund_owed", creatorId: payment.creatorId, provider });
+  }
 
   try {
-    const result = await verifyTransaction(parsed.data.transactionId);
-    if (!result.success) return res.status(400).json({ error: "payment_verification_failed" });
-    const fulfilled = await fulfilServicePayment({
-      txRef: payment.txRef,
-      transactionId: parsed.data.transactionId,
-      amount: result.amount,
-      currency: result.currency,
-    });
-    if (!fulfilled.ok || result.txRef !== payment.txRef) {
+    let fulfilled;
+    if (provider === "stripe" || parsed.data.stripeSessionId) {
+      if (!parsed.data.stripeSessionId) {
+        return res.status(400).json({ error: "stripeSessionId is required for Stripe payments" });
+      }
+      if (!isStripeConfigured("workspace")) {
+        return res.status(503).json({ error: "payment_gateway_not_configured" });
+      }
+      const session = await retrieveCheckoutSession(parsed.data.stripeSessionId);
+      // The session must name exactly this purchase and buyer; a paid
+      // session for something else must never fulfil this row.
+      if (
+        session.metadata?.kind !== "service_purchase" ||
+        session.metadata?.txRef !== payment.txRef ||
+        session.metadata?.buyerId !== String(buyerId)
+      ) {
+        return res.status(400).json({ error: "payment_verification_failed" });
+      }
+      if (session.payment_status !== "paid") {
+        return res.status(402).json({ error: "payment_not_complete" });
+      }
+      const reference = typeof session.payment_intent === "string"
+        ? session.payment_intent
+        : session.payment_intent?.id ?? session.id;
+      fulfilled = await fulfilServicePayment({
+        txRef: payment.txRef,
+        transactionId: reference,
+        amount: majorFromStripeMinor(session.amount_total ?? NaN, session.currency ?? ""),
+        currency: (session.currency ?? "").toUpperCase(),
+      });
+    } else {
+      if (!parsed.data.transactionId) {
+        return res.status(400).json({ error: "transactionId is required for Flutterwave payments" });
+      }
+      if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured" });
+      const result = await verifyTransaction(parsed.data.transactionId);
+      if (!result.success || result.txRef !== payment.txRef) {
+        return res.status(400).json({ error: "payment_verification_failed" });
+      }
+      fulfilled = await fulfilServicePayment({
+        txRef: payment.txRef,
+        transactionId: parsed.data.transactionId,
+        amount: result.amount,
+        currency: result.currency,
+      });
+    }
+    if (!fulfilled.ok) {
       return res.status(400).json({ error: "payment_verification_failed" });
     }
-    return res.json({ ok: true, status: "paid", creatorId: payment.creatorId });
+    return res.json({
+      ok: true,
+      status: fulfilled.status === "refund_owed" ? "refund_owed" : "paid",
+      creatorId: payment.creatorId,
+      provider,
+    });
   } catch (err) {
-    logger.error({ err, buyerId, txRef: payment.txRef }, "service_payment_verify_failed");
+    logger.error({ err, buyerId, txRef: payment.txRef, provider }, "service_payment_verify_failed");
     return res.status(502).json({ error: "payment_verify_failed" });
   }
 });
 
 /**
- * Flutterwave webhook: the authoritative fulfilment path. A purchase is
- * fulfilled here even if the buyer never returns to the site.
+ * Flutterwave webhook: THE one dashboard webhook URL for the whole account
+ * (Flutterwave allows a single URL per account). Authoritative fulfilment
+ * path even if the buyer never returns; routed by tx_ref prefix to the
+ * Workspace-service, Boost or Create-Ad handler (each re-verifies the
+ * verif-hash and re-checks the charge with Flutterwave before fulfilling,
+ * and each fulfilment is idempotent under webhook retries).
  */
 paymentRouter.post("/webhook", async (req: Request, res: Response) => {
   const sig = req.headers["verif-hash"] as string | undefined;
@@ -226,8 +405,10 @@ paymentRouter.post("/webhook", async (req: Request, res: Response) => {
   if (event.event !== "charge.completed" || event.data?.status !== "successful" || !event.data.tx_ref) {
     return res.json({ received: true });
   }
-  // Boost/ad charges have their own webhook endpoints.
-  if (!event.data.tx_ref.startsWith("QH-SVC-")) return res.json({ received: true, ignored: true });
+  const target = flutterwaveWebhookTarget(event.data.tx_ref);
+  if (target === "boost") return handleBoostFlutterwaveWebhook(req, res);
+  if (target === "ads") return handleAdsFlutterwaveWebhook(req, res);
+  if (target !== "service") return res.json({ received: true, ignored: true });
 
   try {
     // Re-verify with the gateway rather than trusting the payload amounts.
@@ -262,6 +443,85 @@ paymentRouter.post("/webhook", async (req: Request, res: Response) => {
   }
 });
 
+
+/**
+ * Stripe webhook for Workspace service purchases: its OWN endpoint with
+ * its OWN signing secret (STRIPE_WORKSPACE_WEBHOOK_SECRET), separate
+ * from the Boost and Ads endpoints — Stripe secrets are per endpoint.
+ * Signature is verified over the raw body; metadata must name a
+ * service_purchase tx_ref, and amount/currency are re-checked against
+ * the transaction row inside fulfilServicePayment before anything
+ * activates. Idempotent: checkout-session, async-payment and
+ * payment-intent events for one payment, plus webhook retries and the
+ * buyer-return verify racing them, fulfil exactly once; a second
+ * distinct payment for the same commission is recorded refund_owed.
+ */
+paymentRouter.post("/stripe/webhook", async (req: Request, res: Response) => {
+  const signature = req.headers["stripe-signature"] as string | undefined;
+  const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+  if (!signature || !rawBody || !isStripeConfigured("workspace")) {
+    return res.status(503).json({ error: "Stripe webhook is not configured" });
+  }
+  let event;
+  try {
+    event = constructStripeEvent(rawBody, signature, "workspace");
+  } catch {
+    return res.status(400).json({ error: "Invalid Stripe webhook signature" });
+  }
+
+  const fulfilFromMetadata = async (
+    metadata: Record<string, string> | null | undefined,
+    amountMinor: number | null | undefined,
+    currency: string | null | undefined,
+    reference: string,
+  ) => {
+    if (metadata?.kind !== "service_purchase" || !metadata.txRef) {
+      logger.warn({ eventType: event.type }, "stripe workspace webhook without service metadata; ignoring");
+      return "ignored" as const;
+    }
+    const fulfilled = await fulfilServicePayment({
+      txRef: metadata.txRef,
+      transactionId: reference,
+      amount: majorFromStripeMinor(amountMinor ?? NaN, currency ?? ""),
+      currency: (currency ?? "").toUpperCase(),
+    });
+    if (!fulfilled.ok) {
+      // Permanent mismatch (amount/currency/unknown ref): retrying the
+      // same event can never fix it, so acknowledge and log loudly
+      // instead of making Stripe retry for days. No activation happened.
+      logger.warn(
+        { txRef: metadata.txRef, status: fulfilled.status },
+        "stripe workspace webhook payment does not match transaction row; not fulfilling",
+      );
+    }
+    return fulfilled.status;
+  };
+
+  try {
+    let status: string = "ignored";
+    if (
+      event.type === "checkout.session.completed" ||
+      event.type === "checkout.session.async_payment_succeeded"
+    ) {
+      const session = event.data.object as import("stripe").default.Checkout.Session;
+      if (session.payment_status === "paid") {
+        const reference = typeof session.payment_intent === "string"
+          ? session.payment_intent
+          : session.payment_intent?.id ?? session.id;
+        status = await fulfilFromMetadata(session.metadata, session.amount_total, session.currency, reference);
+      }
+    } else if (event.type === "payment_intent.succeeded") {
+      const intent = event.data.object as import("stripe").default.PaymentIntent;
+      status = await fulfilFromMetadata(intent.metadata, intent.amount_received, intent.currency, intent.id);
+    }
+    return res.json({ received: true, status });
+  } catch (err) {
+    logger.error({ err, eventType: event.type }, "stripe_workspace_webhook_failed");
+    // 502 so Stripe retries instead of dropping the fulfilment.
+    return res.status(502).json({ error: "webhook_processing_failed" });
+  }
+});
+
 // ── Creator balance & withdrawals ───────────────────────────────────────────
 // No automated payout provider is configured yet. Released earnings sit in
 // the creator's QuillHive balance; a withdrawal request reserves funds and
@@ -285,6 +545,7 @@ paymentRouter.get("/earnings/balance", requireAuth, async (req: Request, res: Re
     balances,
     withdrawRequests: requests.map((r) => ({ ...r, payoutDetails: undefined })),
     payoutMethod: "manual_admin_processing",
+    automatedPayouts: false,
     earningsEnabled: await isFeatureEnabled("creator_income_enabled"),
   });
 });
@@ -436,5 +697,172 @@ paymentRouter.patch(
       url: "/workspace?tab=services",
     }).catch(() => {});
     return res.json({ ok: true, request: updated });
+  },
+);
+
+// ── Admin: Workspace service refunds owed (both providers) ──────────────────
+// Two kinds, one list: (1) earnings rows flipped to refund_owed when a
+// paid commission is cancelled before completion; (2) duplicate-payment
+// transactions recorded refund_owed by fulfilServicePayment. Either
+// provider: the provider is derived from the transaction reference.
+// There is NO automated gateway refund call (same honest state as Boost/
+// Ad refund credits): admin refunds in the Flutterwave/Stripe dashboard,
+// then marks it paid here, which notifies the buyer and closes the row.
+// Deliberately NOT gated by creator_income_enabled — turning earnings
+// off must not strand refunds already owed.
+paymentRouter.get("/earnings/refunds/admin", requirePermission("manage_payments"), async (_req: Request, res: Response) => {
+  const [earningRows, transactionRows] = await Promise.all([
+    db.select({
+      id: creatorEarningsTable.id,
+      creatorId: creatorEarningsTable.creatorId,
+      amount: creatorEarningsTable.grossAmount,
+      currency: creatorEarningsTable.currency,
+      status: creatorEarningsTable.status,
+      paymentTransactionId: creatorEarningsTable.paymentTransactionId,
+      commissionRequestId: creatorEarningsTable.commissionRequestId,
+      createdAt: creatorEarningsTable.createdAt,
+      buyerId: creatorPaymentTransactionsTable.buyerId,
+      txRef: creatorPaymentTransactionsTable.txRef,
+      transactionId: creatorPaymentTransactionsTable.transactionId,
+    }).from(creatorEarningsTable)
+      .leftJoin(
+        creatorPaymentTransactionsTable,
+        eq(creatorPaymentTransactionsTable.id, creatorEarningsTable.paymentTransactionId),
+      )
+      .where(eq(creatorEarningsTable.status, "refund_owed"))
+      .orderBy(desc(creatorEarningsTable.createdAt))
+      .limit(200),
+    db.select().from(creatorPaymentTransactionsTable)
+      .where(eq(creatorPaymentTransactionsTable.status, "refund_owed"))
+      .orderBy(desc(creatorPaymentTransactionsTable.createdAt))
+      .limit(200),
+  ]);
+  const refunds = [
+    ...earningRows.map((row) => ({
+      kind: "earning" as const,
+      id: row.id,
+      buyerId: row.buyerId,
+      creatorId: row.creatorId,
+      amount: row.amount,
+      currency: row.currency,
+      provider: servicePaymentProvider(row.txRef, row.transactionId),
+      txRef: row.txRef,
+      transactionId: row.transactionId,
+      reason: "paid_commission_cancelled",
+      createdAt: row.createdAt,
+    })),
+    ...transactionRows.map((row) => ({
+      kind: "transaction" as const,
+      id: row.id,
+      buyerId: row.buyerId,
+      creatorId: row.creatorId,
+      amount: row.amount,
+      currency: row.currency,
+      provider: servicePaymentProvider(row.txRef, row.transactionId),
+      txRef: row.txRef,
+      transactionId: row.transactionId,
+      reason: "duplicate_payment",
+      createdAt: row.createdAt,
+    })),
+  ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  // Totals per currency — never summed across currencies.
+  const totalsByCurrency: Record<string, number> = {};
+  for (const refund of refunds) {
+    const cur = refund.currency.toUpperCase();
+    totalsByCurrency[cur] = (totalsByCurrency[cur] ?? 0) + toCents(refund.amount);
+  }
+  return res.json({ refunds, totalsByCurrencyCents: totalsByCurrency });
+});
+
+const refundActionSchema = z.object({ adminNote: z.string().max(500).optional() });
+
+paymentRouter.patch(
+  "/earnings/refunds/:kind/:id",
+  requirePermission("manage_payments"),
+  validateParams(z.object({
+    kind: z.enum(["earning", "transaction"]),
+    id: z.coerce.number().int().positive(),
+  })),
+  validateBody(refundActionSchema),
+  async (req: Request, res: Response) => {
+    const adminId = (req as AuthedReq).currentUser.id;
+    const kind = req.params.kind as "earning" | "transaction";
+    const id = Number(req.params.id);
+    const { adminNote } = req.body as z.infer<typeof refundActionSchema>;
+
+    // Resolve buyer/amount/provider first for the log + notification.
+    let buyerId: number | null = null;
+    let amount = 0;
+    let currency = "USD";
+    let provider: string = "unknown";
+    if (kind === "earning") {
+      const [row] = await db.select({
+        amount: creatorEarningsTable.grossAmount,
+        currency: creatorEarningsTable.currency,
+        status: creatorEarningsTable.status,
+        buyerId: creatorPaymentTransactionsTable.buyerId,
+        txRef: creatorPaymentTransactionsTable.txRef,
+        transactionId: creatorPaymentTransactionsTable.transactionId,
+      }).from(creatorEarningsTable)
+        .leftJoin(
+          creatorPaymentTransactionsTable,
+          eq(creatorPaymentTransactionsTable.id, creatorEarningsTable.paymentTransactionId),
+        )
+        .where(eq(creatorEarningsTable.id, id));
+      if (!row) return res.status(404).json({ error: "refund_not_found" });
+      if (row.status !== "refund_owed") return res.status(409).json({ error: "refund_not_owed" });
+      buyerId = row.buyerId;
+      amount = row.amount;
+      currency = row.currency;
+      provider = servicePaymentProvider(row.txRef, row.transactionId);
+    } else {
+      const [row] = await db.select().from(creatorPaymentTransactionsTable)
+        .where(eq(creatorPaymentTransactionsTable.id, id));
+      if (!row) return res.status(404).json({ error: "refund_not_found" });
+      if (row.status !== "refund_owed") return res.status(409).json({ error: "refund_not_owed" });
+      buyerId = row.buyerId;
+      amount = row.amount;
+      currency = row.currency;
+      provider = servicePaymentProvider(row.txRef, row.transactionId);
+    }
+
+    const updated = await db.transaction(async (tx) => {
+      const rows = kind === "earning"
+        ? await tx.update(creatorEarningsTable)
+            .set({ status: "refunded" })
+            .where(and(
+              eq(creatorEarningsTable.id, id),
+              eq(creatorEarningsTable.status, "refund_owed"),
+            ))
+            .returning({ id: creatorEarningsTable.id })
+        : await tx.update(creatorPaymentTransactionsTable)
+            .set({ status: "refunded" })
+            .where(and(
+              eq(creatorPaymentTransactionsTable.id, id),
+              eq(creatorPaymentTransactionsTable.status, "refund_owed"),
+            ))
+            .returning({ id: creatorPaymentTransactionsTable.id });
+      if (rows.length === 0) return false;
+      await tx.insert(adminLogsTable).values({
+        adminId,
+        action: "service_refund_paid",
+        targetType: kind === "earning" ? "creator_earning" : "creator_payment_transaction",
+        targetId: id,
+        details: JSON.stringify({ buyerId, amount, currency, provider, adminNote: adminNote ?? null }),
+      });
+      return true;
+    });
+    if (!updated) return res.status(409).json({ error: "refund_already_processed" });
+
+    if (buyerId) {
+      await notify({
+        userId: buyerId,
+        type: "system",
+        title: "Service refund paid",
+        message: `Your refund of ${currency} ${fromCents(toCents(amount)).toFixed(2)} for a Workspace service has been paid.`,
+        url: "/workspace?tab=collaborate",
+      }).catch(() => {});
+    }
+    return res.json({ ok: true, kind, id, status: "refunded", provider });
   },
 );

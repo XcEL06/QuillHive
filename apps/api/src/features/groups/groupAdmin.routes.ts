@@ -16,10 +16,20 @@ import {
   usersTable,
   reportsTable,
 } from "@workspace/db/schema";
-import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { optionalAuth, requireAuth, requireSuperAdmin } from "../../middleware/admin";
-import { enrichPost } from "../profiles/profile.service";
-import { deletePostsPermanently } from "../posts/post.service";
+import { enrichPosts } from "../profiles/profile.service";
+import { softRemoveGroupPosts } from "./groupPostRemoval";
+import {
+  canTransitionMemberStatus,
+  groupInviteCodeCandidates,
+  hashGroupInviteCode,
+  isGroupVisibilityLoosening,
+  isModerationActivity,
+} from "./groupGuards";
+import { parsePagination } from "../../lib/pagination";
+import { rateLimit } from "../../middleware/rateLimit";
+import { isBlockedBetween } from "../safety/blocks.service";
 import { loadCurrentUser } from "../../lib/auth-types";
 import {
   canManageGroupSettings,
@@ -53,11 +63,27 @@ async function getActorRole(groupId: number, userId: number): Promise<GroupRole 
 }
 
 async function checkGroupReadAccess(groupId: number, viewerId: number | null, isSuperAdmin = false): Promise<"missing" | "forbidden" | null> {
-  const [group] = await db.select({ privacy: groupsTable.privacy }).from(groupsTable).where(eq(groupsTable.id, groupId));
-  if (!group) return "missing";
-  if (group.privacy === "private" && !isSuperAdmin && (!viewerId || !(await getActorRole(groupId, viewerId)))) return "forbidden";
+  const [group] = await db.select({
+    privacy: groupsTable.privacy,
+    type: groupsTable.type,
+    isArchived: groupsTable.isArchived,
+    isDeleted: groupsTable.isDeleted,
+    creatorId: groupsTable.creatorId,
+  }).from(groupsTable).where(eq(groupsTable.id, groupId));
+  if (!group || group.isDeleted) return "missing";
+  if (isSuperAdmin || group.creatorId === viewerId) return null;
+  const restricted = group.privacy === "private" || group.type === "secret" || group.isArchived;
+  if (restricted) {
+    if (!viewerId) return "forbidden";
+    const [membership] = await db.select({ status: groupMembersTable.status }).from(groupMembersTable)
+      .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, viewerId)));
+    if (!membership || !["active", "muted"].includes(membership.status)) return "forbidden";
+  }
   return null;
 }
+
+const groupInviteLimit = rateLimit({ windowMs: 60 * 60_000, max: 30, prefix: "group-invite" });
+const groupInviteAcceptLimit = rateLimit({ windowMs: 15 * 60_000, max: 20, prefix: "group-invite-accept" });
 
 function canModerate(role: GroupRole | null): boolean {
   return role === "owner" || role === "admin" || role === "moderator";
@@ -89,10 +115,11 @@ groupAdminRouter.get("/:id/pinned", optionalAuth, async (req, res: Response) => 
       .where(and(eq(groupMembersTable.groupId, groupId), inArray(groupMembersTable.userId, authorIds), inArray(groupMembersTable.status, ["active", "muted"])))
     : [];
   const authorRoles = new Map(authorMemberships.map(member => [member.userId, member.role]));
-  const enriched = await Promise.all(pinned.map(async ({ post }) => ({
-    ...(await enrichPost(post, viewerId)),
+  const enrichedPinned = await enrichPosts(pinned.map(({ post }) => post), viewerId);
+  const enriched = pinned.map(({ post }, index) => ({
+    ...enrichedPinned[index],
     authorGroupRole: authorRoles.get(post.authorId) ?? null,
-  })));
+  }));
   return res.json({ pinned: enriched });
 });
 
@@ -103,7 +130,8 @@ groupAdminRouter.post("/:id/posts/:postId/pin", requireAuth, async (req, res: Re
   if (!Number.isFinite(groupId) || !Number.isFinite(postId)) return res.status(400).json({ error: "Invalid id" });
   const role = await getActorRole(groupId, userId);
   if (!canModerate(role)) return res.status(403).json({ error: "Forbidden" });
-  const [post] = await db.select({ id: postsTable.id }).from(postsTable).where(and(eq(postsTable.id, postId), eq(postsTable.groupId, groupId)));
+  const [post] = await db.select({ id: postsTable.id }).from(postsTable)
+    .where(and(eq(postsTable.id, postId), eq(postsTable.groupId, groupId), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false)));
   if (!post) return res.status(404).json({ error: "Post not in this group" });
   await db
     .insert(groupPinnedPostsTable)
@@ -139,6 +167,17 @@ groupAdminRouter.get("/:id/members", optionalAuth, async (req, res: Response) =>
   const access = await checkGroupReadAccess(groupId, viewerId, viewer?.role === "super_admin");
   if (access === "missing") return res.status(404).json({ error: "Group not found" });
   if (access === "forbidden") return res.status(403).json({ error: "Forbidden" });
+  const { limit, offset, page } = parsePagination(req.query as Record<string, unknown>, { defaultLimit: 50, maxLimit: 100 });
+  const viewerRole = viewerId ? await getActorRole(groupId, viewerId) : null;
+  const canSeeModeration = canModerate(viewerRole) || viewer?.role === "super_admin";
+  // Public/non-moderator view: current members only, with no
+  // moderation state (pending/banned/muted-until) exposed. AI members
+  // are identified as AI.
+  const statusCondition = canSeeModeration
+    ? inArray(groupMembersTable.status, ["active", "muted", "pending", "banned", "invited"])
+    : inArray(groupMembersTable.status, ["active", "muted"]);
+  const [totalRow] = await db.select({ total: sql<number>`count(*)::int` }).from(groupMembersTable)
+    .where(and(eq(groupMembersTable.groupId, groupId), statusCondition));
   const members = await db
     .select({
       id: groupMembersTable.id,
@@ -146,6 +185,7 @@ groupAdminRouter.get("/:id/members", optionalAuth, async (req, res: Response) =>
       username: usersTable.username,
       displayName: usersTable.displayName,
       avatarUrl: usersTable.avatarUrl,
+      isAi: usersTable.isAi,
       role: groupMembersTable.role,
       joinedAt: groupMembersTable.joinedAt,
       status: groupMembersTable.status,
@@ -156,9 +196,10 @@ groupAdminRouter.get("/:id/members", optionalAuth, async (req, res: Response) =>
     .from(groupMembersTable)
     .innerJoin(usersTable, eq(usersTable.id, groupMembersTable.userId))
     .leftJoin(userTrustScoresTable, eq(userTrustScoresTable.userId, groupMembersTable.userId))
-    .where(eq(groupMembersTable.groupId, groupId))
+    .where(and(eq(groupMembersTable.groupId, groupId), statusCondition))
     .orderBy(desc(groupMembersTable.joinedAt))
-    .limit(200);
+    .limit(limit)
+    .offset(offset);
   const badges = await resolveTrustBadges(viewerId, members.map((m) => m.userId));
   return res.json({
     members: members.map((m) => {
@@ -170,43 +211,108 @@ groupAdminRouter.get("/:id/members", optionalAuth, async (req, res: Response) =>
         trustScore: badge?.uti ?? null,
         trustScoreAtJoin: badge?.uti != null ? m.trustScoreAtJoin : null,
         trustBadge: badge,
+        ...(canSeeModeration ? {} : { status: "active", mutedUntil: null }),
       };
     }),
+    total: totalRow?.total ?? 0,
+    page,
+    limit,
   });
 });
 
-groupAdminRouter.post("/:id/invite", requireAuth, async (req, res: Response) => {
+groupAdminRouter.post("/:id/invite", requireAuth, groupInviteLimit, async (req, res: Response) => {
   const groupId = Number(req.params.id);
   const targetUserId = Number(req.body?.userId);
   const inviterId = (req as AuthedRequest).currentUser.id;
   if (!Number.isInteger(groupId) || groupId <= 0 || !Number.isInteger(targetUserId) || targetUserId <= 0) {
     return res.status(400).json({ error: "Invalid group or user id" });
   }
-  if (!(await getActorRole(groupId, inviterId))) return res.status(403).json({ error: "Join this group before inviting someone" });
-  const [group] = await db.select({ privacy: groupsTable.privacy }).from(groupsTable).where(eq(groupsTable.id, groupId));
-  if (!group) return res.status(404).json({ error: "Group not found" });
+  if (targetUserId === inviterId) return res.status(400).json({ error: "You cannot invite yourself" });
+  const inviterRole = await getActorRole(groupId, inviterId);
+  if (!inviterRole) return res.status(403).json({ error: "Join this group before inviting someone" });
+  const [group] = await db.select({
+    privacy: groupsTable.privacy,
+    name: groupsTable.name,
+    isArchived: groupsTable.isArchived,
+    isDeleted: groupsTable.isDeleted,
+  }).from(groupsTable).where(eq(groupsTable.id, groupId));
+  if (!group || group.isDeleted) return res.status(404).json({ error: "Group not found" });
+  if (group.isArchived) return res.status(403).json({ error: "This group is archived and no longer accepts members" });
   if (group.privacy === "private") return res.status(400).json({ error: "Private groups require an invite link that the recipient accepts" });
+  const [target] = await db.select({ id: usersTable.id, isDeleted: usersTable.isDeleted, isBanned: usersTable.isBanned })
+    .from(usersTable).where(eq(usersTable.id, targetUserId));
+  if (!target || target.isDeleted) return res.status(404).json({ error: "User not found" });
+  if (target.isBanned) return res.status(409).json({ error: "This user cannot join groups right now" });
   const [ban] = await db.select({ id: groupBansTable.id }).from(groupBansTable)
     .where(and(eq(groupBansTable.groupId, groupId), eq(groupBansTable.userId, targetUserId)));
   if (ban) return res.status(403).json({ error: "This user is banned from the group" });
+  if (await isBlockedBetween(inviterId, targetUserId)) {
+    return res.status(403).json({ error: "You cannot invite this user" });
+  }
   const [existing] = await db.select({ status: groupMembersTable.status }).from(groupMembersTable)
     .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, targetUserId)));
   if (existing && ["active", "muted"].includes(existing.status)) return res.status(409).json({ error: "This user is already a member" });
+  if (existing?.status === "invited") return res.status(409).json({ error: "This user already has a pending invitation" });
+  if (existing?.status === "banned") return res.status(403).json({ error: "This user is banned from the group" });
+  if (existing?.status === "pending" && inviterRole !== "owner" && inviterRole !== "admin") {
+    return res.status(409).json({ error: "This user already asked to join; a group admin can approve the request" });
+  }
 
+  // Consent: an invite never force-adds anyone. The target gets an
+  // "invited" membership they accept (POST /:id/invite/accept or the
+  // join toggle) or decline. The one exception is a target who
+  // already asked to join (pending request = their consent) being
+  // approved here by an owner/admin.
+  const approvingRequest = existing?.status === "pending";
   const [trust] = await db.select({ uti: userTrustScoresTable.uti }).from(userTrustScoresTable)
     .where(eq(userTrustScoresTable.userId, targetUserId));
-  await db.insert(groupMembersTable).values({
-    groupId,
-    userId: targetUserId,
-    role: "member",
-    status: "active",
-    trustScoreAtJoin: trust?.uti ?? null,
-  }).onConflictDoUpdate({
-    target: [groupMembersTable.groupId, groupMembersTable.userId],
-    set: { status: "active", mutedUntil: null, role: "member", trustScoreAtJoin: trust?.uti ?? null },
+  await db.transaction(async (tx) => {
+    await tx.insert(groupMembersTable).values({
+      groupId,
+      userId: targetUserId,
+      role: "member",
+      status: approvingRequest ? "active" : "invited",
+      trustScoreAtJoin: trust?.uti ?? null,
+    }).onConflictDoUpdate({
+      target: [groupMembersTable.groupId, groupMembersTable.userId],
+      set: { status: approvingRequest ? "active" : "invited", mutedUntil: null, role: "member", trustScoreAtJoin: trust?.uti ?? null },
+      setWhere: sql`${groupMembersTable.status} IN ('left', 'pending')`,
+    });
+    if (approvingRequest) {
+      await tx.update(groupJoinRequestsTable).set({ status: "approved", reviewedBy: inviterId, reviewedAt: new Date() })
+        .where(and(eq(groupJoinRequestsTable.groupId, groupId), eq(groupJoinRequestsTable.userId, targetUserId), eq(groupJoinRequestsTable.status, "pending")));
+    }
+    await tx.insert(groupActivityLogsTable).values({
+      groupId, actorId: inviterId,
+      action: approvingRequest ? "join_request_approved" : "member_invited",
+      details: { userId: targetUserId },
+    });
   });
-  await db.delete(groupJoinRequestsTable).where(and(eq(groupJoinRequestsTable.groupId, groupId), eq(groupJoinRequestsTable.userId, targetUserId)));
-  return res.status(201).json({ ok: true });
+  const { notify } = await import("../notifications/notification.service");
+  await notify({
+    userId: targetUserId,
+    actorId: inviterId,
+    type: "group_invite",
+    title: approvingRequest ? "Join request approved" : "Group invitation",
+    message: approvingRequest
+      ? `Your request to join ${group.name} was approved.`
+      : `invited you to join ${group.name}. Accept the invitation to become a member.`,
+    url: `/g/${groupId}`,
+    groupId,
+  });
+  return res.status(201).json({ ok: true, status: approvingRequest ? "active" : "invited" });
+});
+
+groupAdminRouter.post("/:id/invite/decline", requireAuth, async (req, res: Response) => {
+  const groupId = Number(req.params.id);
+  const userId = (req as AuthedRequest).currentUser.id;
+  if (!Number.isInteger(groupId) || groupId <= 0) return res.status(400).json({ error: "Invalid group id" });
+  const [declined] = await db.update(groupMembersTable).set({ status: "left", mutedUntil: null })
+    .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, userId), eq(groupMembersTable.status, "invited")))
+    .returning({ id: groupMembersTable.id });
+  if (!declined) return res.status(404).json({ error: "No pending invitation for this group" });
+  await db.insert(groupActivityLogsTable).values({ groupId, actorId: userId, action: "invite_declined", details: {} });
+  return res.json({ ok: true, status: "declined" });
 });
 
 groupAdminRouter.patch("/:id/members/:userId", requireAuth, async (req, res: Response) => {
@@ -243,13 +349,15 @@ groupAdminRouter.patch("/:id/settings", requireAuth, async (req, res: Response) 
   const groupId = Number(req.params.id);
   if (!Number.isFinite(groupId)) return res.status(400).json({ error: "Invalid id" });
   const actorRole = await getActorRole(groupId, actorId);
-  if (!canManageGroupSettings(actorRole)) return res.status(403).json({ error: "Only group admins can update settings" });
+  const settingsViewer = await loadCurrentUser(req);
+  const isSuperAdmin = settingsViewer?.role === "super_admin";
+  if (!canManageGroupSettings(actorRole) && !isSuperAdmin) return res.status(403).json({ error: "Only group admins can update settings" });
   const {
     name, description, privacy, type, rules, coverUrl, coverImage, avatarUrl, iconImage, iconUrl,
     category, tags, isAnnouncementOnly, requireApprovalFirstThree, requireApprovalAll,
     announcementPolicy, minJoinReputation, minPostReputation, minReviewBypassReputation,
   } = req.body ?? {};
-  if (actorRole !== "owner" && (privacy !== undefined || type !== undefined || announcementPolicy !== undefined)) {
+  if (actorRole !== "owner" && !isSuperAdmin && (privacy !== undefined || type !== undefined || announcementPolicy !== undefined)) {
     return res.status(403).json({ error: "Only the group owner can change privacy, group type, or announcement authority" });
   }
   const normalizedPrivacy = privacy ?? (type === undefined ? undefined : type === "public" ? "open" : type === "private" ? "public" : "private");
@@ -257,11 +365,17 @@ groupAdminRouter.patch("/:id/settings", requireAuth, async (req, res: Response) 
   if (!validPrivacy) return res.status(400).json({ error: "Privacy must be open, public, or private" });
   if (type !== undefined && !["public", "private", "secret"].includes(type)) return res.status(400).json({ error: "Invalid group type" });
   const normalizedType = type === "secret" ? "private" : type;
-  const [currentGroup] = await db.select({ type: groupsTable.type }).from(groupsTable).where(eq(groupsTable.id, groupId));
-  if (!currentGroup) return res.status(404).json({ error: "Group not found" });
-  if (normalizedType === "public" && currentGroup.type !== "public") {
-    const viewer = await loadCurrentUser(req);
-    if (viewer?.role !== "super_admin") return res.status(403).json({ error: "Only a super admin can make a private group public" });
+  const [currentGroup] = await db.select({ type: groupsTable.type, privacy: groupsTable.privacy, isDeleted: groupsTable.isDeleted })
+    .from(groupsTable).where(eq(groupsTable.id, groupId));
+  if (!currentGroup || currentGroup.isDeleted) return res.status(404).json({ error: "Group not found" });
+  // Any loosening of visibility — via privacy OR type, in any
+  // combination — requires a super admin. Guarding only the type
+  // field let an owner flip privacy private->open and expose a
+  // private group while type stayed private.
+  if (isGroupVisibilityLoosening(currentGroup, { privacy: normalizedPrivacy, type: normalizedType })) {
+    if (!isSuperAdmin) {
+      return res.status(403).json({ error: "Only a super admin can make a private group more public" });
+    }
   }
   if (typeof name === "string" && (!name.trim() || name.trim().length > 80)) return res.status(400).json({ error: "Group name must be 1 to 80 characters" });
   if (typeof description === "string" && description.trim().length > 280) return res.status(400).json({ error: "Description must be 280 characters or fewer" });
@@ -353,6 +467,9 @@ groupAdminRouter.post("/:id/transfer-ownership", requireAuth, async (req, res: R
       .from(groupMembersTable)
       .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, targetUserId), eq(groupMembersTable.status, "active")));
     if (!target) return "target_not_active" as const;
+    const [targetBan] = await tx.select({ id: groupBansTable.id }).from(groupBansTable)
+      .where(and(eq(groupBansTable.groupId, groupId), eq(groupBansTable.userId, targetUserId)));
+    if (targetBan) return "target_not_active" as const;
     const [updated] = await tx.update(groupsTable).set({ creatorId: targetUserId })
       .where(and(eq(groupsTable.id, groupId), eq(groupsTable.creatorId, actorId)))
       .returning({ id: groupsTable.id });
@@ -412,6 +529,9 @@ groupAdminRouter.get("/:id/join-requests", requireAuth, async (req, res: Respons
   const groupId = Number(req.params.id);
   const actorRole = await getActorRole(groupId, actorId);
   if (actorRole !== "owner" && actorRole !== "admin") return res.status(403).json({ error: "Only group admins can view join requests" });
+  const { limit, offset, page } = parsePagination(req.query as Record<string, unknown>, { defaultLimit: 50, maxLimit: 100 });
+  const [totalRow] = await db.select({ total: sql<number>`count(*)::int` }).from(groupJoinRequestsTable)
+    .where(and(eq(groupJoinRequestsTable.groupId, groupId), eq(groupJoinRequestsTable.status, "pending")));
   const requests = await db.select({
     id: groupJoinRequestsTable.id,
     userId: groupJoinRequestsTable.userId,
@@ -427,103 +547,161 @@ groupAdminRouter.get("/:id/join-requests", requireAuth, async (req, res: Respons
     .innerJoin(usersTable, eq(usersTable.id, groupJoinRequestsTable.userId))
     .leftJoin(userTrustScoresTable, eq(userTrustScoresTable.userId, groupJoinRequestsTable.userId))
     .where(and(eq(groupJoinRequestsTable.groupId, groupId), eq(groupJoinRequestsTable.status, "pending")))
-    .orderBy(desc(groupJoinRequestsTable.createdAt));
+    .orderBy(desc(groupJoinRequestsTable.createdAt))
+    .limit(limit)
+    .offset(offset);
   const badges = await resolveTrustBadges(actorId, requests.map((r) => r.userId));
   return res.json({
     requests: requests.map((r) => {
       const badge = badges.get(r.userId) ?? null;
       return { ...r, trustScore: badge?.uti ?? null, trustBadge: badge };
     }),
+    total: totalRow?.total ?? 0,
+    page,
+    limit,
   });
 });
 
-groupAdminRouter.post("/:id/join-requests/:requestId/approve", requireAuth, async (req, res: Response) => {
+type JoinReviewDecision = "approve" | "deny" | "block";
+
+/**
+ * The single join-request review path. Both route shapes
+ * (POST .../approve|deny and PATCH ... with a decision) delegate
+ * here so ban/block/archived checks, status naming, dedupe and
+ * notifications can never drift apart again.
+ */
+async function reviewJoinRequest(req: Request, res: Response, decision: JoinReviewDecision) {
   const actorId = (req as AuthedRequest).currentUser.id;
   const groupId = Number(req.params.id);
   const requestId = Number(req.params.requestId);
-  if (!Number.isInteger(groupId) || groupId <= 0 || !Number.isInteger(requestId) || requestId <= 0) return res.status(400).json({ error: "Invalid group or request id" });
+  if (!Number.isInteger(groupId) || groupId <= 0 || !Number.isInteger(requestId) || requestId <= 0) {
+    return res.status(400).json({ error: "Invalid group or request id" });
+  }
   const actorRole = await getActorRole(groupId, actorId);
-  if (actorRole !== "owner" && actorRole !== "admin") return res.status(403).json({ error: "Only group admins can review join requests" });
-  const [group] = await db.select({ name: groupsTable.name, privacy: groupsTable.privacy }).from(groupsTable).where(eq(groupsTable.id, groupId));
-  if (!group) return res.status(404).json({ error: "Group not found" });
-  if (group.privacy !== "public") return res.status(409).json({ error: "This group no longer accepts join requests" });
+  if (actorRole !== "owner" && actorRole !== "admin") {
+    return res.status(403).json({ error: "Only group admins can review join requests" });
+  }
+  const [group] = await db.select({
+    name: groupsTable.name,
+    creatorId: groupsTable.creatorId,
+    isArchived: groupsTable.isArchived,
+    isDeleted: groupsTable.isDeleted,
+  }).from(groupsTable).where(eq(groupsTable.id, groupId));
+  if (!group || group.isDeleted) return res.status(404).json({ error: "Group not found" });
+  if (decision === "approve" && group.isArchived) {
+    return res.status(409).json({ error: "This group is archived and no longer accepts members" });
+  }
   const [request] = await db.select({ id: groupJoinRequestsTable.id, userId: groupJoinRequestsTable.userId })
     .from(groupJoinRequestsTable)
     .where(and(eq(groupJoinRequestsTable.id, requestId), eq(groupJoinRequestsTable.groupId, groupId), eq(groupJoinRequestsTable.status, "pending")));
   if (!request) return res.status(404).json({ error: "Pending join request not found" });
-  const [ban] = await db.select({ id: groupBansTable.id }).from(groupBansTable)
-    .where(and(eq(groupBansTable.groupId, groupId), eq(groupBansTable.userId, request.userId)));
-  if (ban) return res.status(409).json({ error: "This requester is banned from the group" });
 
+  if (decision === "approve") {
+    const [ban] = await db.select({ id: groupBansTable.id }).from(groupBansTable)
+      .where(and(eq(groupBansTable.groupId, groupId), eq(groupBansTable.userId, request.userId)));
+    if (ban) return res.status(409).json({ error: "This requester is banned from the group" });
+    const [requester] = await db.select({ isDeleted: usersTable.isDeleted, isBanned: usersTable.isBanned })
+      .from(usersTable).where(eq(usersTable.id, request.userId));
+    if (!requester || requester.isDeleted || requester.isBanned) {
+      return res.status(409).json({ error: "This requester cannot join groups right now" });
+    }
+    if (await isBlockedBetween(group.creatorId, request.userId)) {
+      return res.status(409).json({ error: "This requester is blocked by the group owner" });
+    }
+  }
+
+  const finalStatus = decision === "approve" ? "approved" : "denied";
+  // Atomic claim: exactly one concurrent review wins; the membership
+  // change happens in the same transaction.
   const reviewed = await db.transaction(async (tx) => {
     const [updated] = await tx.update(groupJoinRequestsTable)
-      .set({ status: "approved", reviewedBy: actorId, reviewedAt: new Date() })
+      .set({ status: finalStatus, reviewedBy: actorId, reviewedAt: new Date() })
       .where(and(eq(groupJoinRequestsTable.id, requestId), eq(groupJoinRequestsTable.groupId, groupId), eq(groupJoinRequestsTable.status, "pending")))
       .returning({ id: groupJoinRequestsTable.id });
     if (!updated) return false;
-    const [trust] = await tx.select({ uti: userTrustScoresTable.uti }).from(userTrustScoresTable).where(eq(userTrustScoresTable.userId, request.userId));
-    await tx.insert(groupMembersTable).values({ groupId, userId: request.userId, role: "member", status: "active", trustScoreAtJoin: trust?.uti ?? null })
-      .onConflictDoUpdate({ target: [groupMembersTable.groupId, groupMembersTable.userId], set: { status: "active", mutedUntil: null } });
+    if (decision === "approve") {
+      const [trust] = await tx.select({ uti: userTrustScoresTable.uti }).from(userTrustScoresTable)
+        .where(eq(userTrustScoresTable.userId, request.userId));
+      await tx.insert(groupMembersTable).values({ groupId, userId: request.userId, role: "member", status: "active", trustScoreAtJoin: trust?.uti ?? null })
+        .onConflictDoUpdate({
+          target: [groupMembersTable.groupId, groupMembersTable.userId],
+          set: { status: "active", mutedUntil: null },
+          setWhere: sql`${groupMembersTable.status} IN ('pending', 'invited', 'left')`,
+        });
+    } else if (decision === "block") {
+      await tx.insert(groupBansTable).values({ groupId, userId: request.userId, bannedBy: actorId, reason: "Blocked from join request" })
+        .onConflictDoNothing();
+      await tx.insert(groupMembersTable).values({ groupId, userId: request.userId, role: "member", status: "banned" })
+        .onConflictDoUpdate({ target: [groupMembersTable.groupId, groupMembersTable.userId], set: { status: "banned", mutedUntil: null } });
+    } else {
+      await tx.update(groupMembersTable).set({ status: "left", mutedUntil: null })
+        .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, request.userId), eq(groupMembersTable.status, "pending")));
+    }
+    await tx.insert(groupActivityLogsTable).values({
+      groupId, actorId,
+      action: decision === "approve" ? "join_request_approved" : decision === "block" ? "join_request_block" : "join_request_denied",
+      details: { requestId, userId: request.userId },
+    });
     return true;
   });
   if (!reviewed) return res.status(409).json({ error: "This join request has already been reviewed" });
-  await db.insert(groupActivityLogsTable).values({ groupId, actorId, action: "join_request_approved", details: { requestId, userId: request.userId } });
   const { notify } = await import("../notifications/notification.service");
-  await notify({ userId: request.userId, actorId, type: "system", title: "Join request approved", message: `Your request to join ${group.name} was approved.`, url: `/g/${groupId}`, groupId });
-  return res.json({ ok: true, status: "approved" });
-});
+  await notify({
+    userId: request.userId,
+    actorId,
+    type: "system",
+    title: decision === "approve" ? "Join request approved" : "Join request declined",
+    message: decision === "approve"
+      ? `Your request to join ${group.name} was approved.`
+      : `Your request to join ${group.name} was declined.`,
+    url: `/g/${groupId}`,
+    groupId,
+  });
+  return res.json({ ok: true, status: finalStatus });
+}
 
-groupAdminRouter.post("/:id/join-requests/:requestId/deny", requireAuth, async (req, res: Response) => {
-  const actorId = (req as AuthedRequest).currentUser.id;
-  const groupId = Number(req.params.id);
-  const requestId = Number(req.params.requestId);
-  if (!Number.isInteger(groupId) || groupId <= 0 || !Number.isInteger(requestId) || requestId <= 0) return res.status(400).json({ error: "Invalid group or request id" });
-  const actorRole = await getActorRole(groupId, actorId);
-  if (actorRole !== "owner" && actorRole !== "admin") return res.status(403).json({ error: "Only group admins can review join requests" });
-  const [request] = await db.select({ id: groupJoinRequestsTable.id, userId: groupJoinRequestsTable.userId })
-    .from(groupJoinRequestsTable)
-    .where(and(eq(groupJoinRequestsTable.id, requestId), eq(groupJoinRequestsTable.groupId, groupId), eq(groupJoinRequestsTable.status, "pending")));
-  if (!request) return res.status(404).json({ error: "Pending join request not found" });
-  const [reviewed] = await db.update(groupJoinRequestsTable)
-    .set({ status: "denied", reviewedBy: actorId, reviewedAt: new Date() })
-    .where(and(eq(groupJoinRequestsTable.id, requestId), eq(groupJoinRequestsTable.groupId, groupId), eq(groupJoinRequestsTable.status, "pending")))
-    .returning({ id: groupJoinRequestsTable.id, userId: groupJoinRequestsTable.userId });
-  if (!reviewed) return res.status(409).json({ error: "This join request has already been reviewed" });
-  await db.delete(groupMembersTable).where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, request.userId), eq(groupMembersTable.status, "pending")));
-  await db.insert(groupActivityLogsTable).values({ groupId, actorId, action: "join_request_denied", details: { requestId, userId: request.userId } });
-  const [group] = await db.select({ name: groupsTable.name }).from(groupsTable).where(eq(groupsTable.id, groupId));
-  const { notify } = await import("../notifications/notification.service");
-  await notify({ userId: request.userId, actorId, type: "system", title: "Join request declined", message: `Your request to join ${group?.name ?? "the group"} was declined.`, url: `/g/${groupId}`, groupId });
-  return res.json({ ok: true, status: "denied" });
-});
+groupAdminRouter.post("/:id/join-requests/:requestId/approve", requireAuth, (req, res: Response) => reviewJoinRequest(req, res, "approve"));
+groupAdminRouter.post("/:id/join-requests/:requestId/deny", requireAuth, (req, res: Response) => reviewJoinRequest(req, res, "deny"));
 
-groupAdminRouter.post("/:id/invites", requireAuth, async (req, res: Response) => {
+groupAdminRouter.post("/:id/invites", requireAuth, groupInviteLimit, async (req, res: Response) => {
   const actorId = (req as AuthedRequest).currentUser.id;
   const groupId = Number(req.params.id);
   if (!Number.isInteger(groupId) || groupId <= 0) return res.status(400).json({ error: "Invalid group id" });
   if (!(await getActorRole(groupId, actorId))) return res.status(403).json({ error: "Join this group before creating an invite" });
-  const [group] = await db.select({ privacy: groupsTable.privacy }).from(groupsTable).where(eq(groupsTable.id, groupId));
-  if (!group) return res.status(404).json({ error: "Group not found" });
+  const [group] = await db.select({ privacy: groupsTable.privacy, isArchived: groupsTable.isArchived, isDeleted: groupsTable.isDeleted })
+    .from(groupsTable).where(eq(groupsTable.id, groupId));
+  if (!group || group.isDeleted) return res.status(404).json({ error: "Group not found" });
+  if (group.isArchived) return res.status(403).json({ error: "This group is archived and no longer accepts members" });
   if (group.privacy !== "private") return res.status(400).json({ error: "Invite links are only used for private groups" });
   const expiresInDays = req.body?.expiresInDays ?? 7;
   if (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 30) return res.status(400).json({ error: "expiresInDays must be between 1 and 30" });
+  // Bound live bearer links per group so they cannot be minted
+  // without limit.
+  const [activeRow] = await db.select({ total: sql<number>`count(*)::int` }).from(groupInvitesTable)
+    .where(and(eq(groupInvitesTable.groupId, groupId), eq(groupInvitesTable.status, "pending"), gt(groupInvitesTable.expiresAt, new Date())));
+  if ((activeRow?.total ?? 0) >= 20) {
+    return res.status(429).json({ error: "This group already has 20 active invite links. Wait for some to expire or be used." });
+  }
   const inviteCode = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000);
-  await db.insert(groupInvitesTable).values({ groupId, invitedByUserId: actorId, inviteCode, expiresAt });
+  // Only the hash is stored; the raw code is returned once, here.
+  await db.insert(groupInvitesTable).values({ groupId, invitedByUserId: actorId, inviteCode: hashGroupInviteCode(inviteCode), expiresAt });
   await db.insert(groupActivityLogsTable).values({ groupId, actorId, action: "invite_link_created", details: { expiresAt: expiresAt.toISOString() } });
   return res.status(201).json({ inviteCode, expiresAt });
 });
 
-groupAdminRouter.post("/invites/:code/accept", requireAuth, async (req, res: Response) => {
+groupAdminRouter.post("/invites/:code/accept", requireAuth, groupInviteAcceptLimit, async (req, res: Response) => {
   const userId = (req as AuthedRequest).currentUser.id;
   const code = String(req.params.code);
   const now = new Date();
+  if (!code || code.length > 128) return res.status(404).json({ error: "Invite is invalid, expired, or already used" });
   const [invite] = await db.select().from(groupInvitesTable)
-    .where(and(eq(groupInvitesTable.inviteCode, code), eq(groupInvitesTable.status, "pending"), gt(groupInvitesTable.expiresAt, now)));
+    .where(and(inArray(groupInvitesTable.inviteCode, groupInviteCodeCandidates(code)), eq(groupInvitesTable.status, "pending"), gt(groupInvitesTable.expiresAt, now)));
   if (!invite) return res.status(404).json({ error: "Invite is invalid, expired, or already used" });
   const [group] = await db.select({
     id: groupsTable.id,
     privacy: groupsTable.privacy,
+    creatorId: groupsTable.creatorId,
     minJoinReputation: groupsTable.minJoinReputation,
   }).from(groupsTable)
     .where(and(eq(groupsTable.id, invite.groupId), eq(groupsTable.isDeleted, false), eq(groupsTable.isArchived, false)));
@@ -531,6 +709,16 @@ groupAdminRouter.post("/invites/:code/accept", requireAuth, async (req, res: Res
   const [ban] = await db.select({ id: groupBansTable.id }).from(groupBansTable)
     .where(and(eq(groupBansTable.groupId, group.id), eq(groupBansTable.userId, userId)));
   if (ban) return res.status(403).json({ error: "You are banned from this group" });
+  if (await isBlockedBetween(userId, group.creatorId)) {
+    return res.status(403).json({ error: "You cannot join this group" });
+  }
+  const [existingMembership] = await db.select({ status: groupMembersTable.status }).from(groupMembersTable)
+    .where(and(eq(groupMembersTable.groupId, group.id), eq(groupMembersTable.userId, userId)));
+  if (existingMembership && ["active", "muted"].includes(existingMembership.status)) {
+    // Already in: do not burn the single-use invite.
+    return res.json({ ok: true, groupId: group.id, isMember: true, hasPendingJoinRequest: false, reviewReason: null });
+  }
+  if (existingMembership?.status === "banned") return res.status(403).json({ error: "You are banned from this group" });
 
   const reputation = await assessGroupReputation(userId, group.minJoinReputation);
   const requiresReview = requiresManualJoinReview(group.minJoinReputation, reputation.status, reputation.score);
@@ -559,12 +747,17 @@ groupAdminRouter.post("/invites/:code/accept", requireAuth, async (req, res: Res
       }).onConflictDoUpdate({
         target: [groupMembersTable.groupId, groupMembersTable.userId],
         set: { status: "pending", mutedUntil: null },
+        setWhere: sql`${groupMembersTable.status} IN ('pending', 'invited', 'left')`,
       });
     } else {
       const [trust] = await tx.select({ uti: userTrustScoresTable.uti }).from(userTrustScoresTable)
         .where(eq(userTrustScoresTable.userId, userId));
       await tx.insert(groupMembersTable).values({ groupId: group.id, userId, role: "member", status: "active", trustScoreAtJoin: trust?.uti ?? null })
-        .onConflictDoUpdate({ target: [groupMembersTable.groupId, groupMembersTable.userId], set: { status: "active", mutedUntil: null } });
+        .onConflictDoUpdate({
+          target: [groupMembersTable.groupId, groupMembersTable.userId],
+          set: { status: "active", mutedUntil: null },
+          setWhere: sql`${groupMembersTable.status} IN ('pending', 'invited', 'left')`,
+        });
     }
     if (!requiresReview) {
       await tx.update(groupJoinRequestsTable).set({ status: "cancelled" })
@@ -592,16 +785,23 @@ groupAdminRouter.get("/:id/pending-posts", requireAuth, async (req, res: Respons
   const actorId = (req as AuthedRequest).currentUser.id;
   const groupId = Number(req.params.id);
   if (!canModerate(await getActorRole(groupId, actorId))) return res.status(403).json({ error: "Only group moderators can review posts" });
+  const { limit, offset, page } = parsePagination(req.query as Record<string, unknown>, { defaultLimit: 20, maxLimit: 50 });
+  const [totalRow] = await db.select({ total: sql<number>`count(*)::int` }).from(groupPostDetailsTable)
+    .innerJoin(postsTable, eq(postsTable.id, groupPostDetailsTable.postId))
+    .where(and(eq(groupPostDetailsTable.groupId, groupId), eq(groupPostDetailsTable.approvalStatus, "pending"), eq(postsTable.isDeleted, false)));
   const pending = await db.select({ post: postsTable, details: groupPostDetailsTable })
     .from(groupPostDetailsTable)
     .innerJoin(postsTable, eq(postsTable.id, groupPostDetailsTable.postId))
     .where(and(eq(groupPostDetailsTable.groupId, groupId), eq(groupPostDetailsTable.approvalStatus, "pending"), eq(postsTable.isDeleted, false)))
-    .orderBy(desc(groupPostDetailsTable.createdAt));
-  const posts = await Promise.all(pending.map(async ({ post, details }) => ({
-    ...(await enrichPost(post, actorId)),
+    .orderBy(desc(groupPostDetailsTable.createdAt))
+    .limit(limit)
+    .offset(offset);
+  const enrichedPending = await enrichPosts(pending.map(({ post }) => post), actorId);
+  const posts = pending.map(({ details }, index) => ({
+    ...enrichedPending[index],
     groupDetails: details,
-  })));
-  return res.json({ posts });
+  }));
+  return res.json({ posts, total: totalRow?.total ?? 0, page, limit });
 });
 
 groupAdminRouter.get("/:id/archived-posts", requireAuth, async (req, res: Response) => {
@@ -612,20 +812,31 @@ groupAdminRouter.get("/:id/archived-posts", requireAuth, async (req, res: Respon
   if (!canModerate(role) && actor?.role !== "super_admin") {
     return res.status(403).json({ error: "Only group moderators can view archived posts" });
   }
+  const { limit, offset, page } = parsePagination(req.query as Record<string, unknown>, { defaultLimit: 20, maxLimit: 50 });
+  const archivedCondition = and(
+    eq(postsTable.groupId, groupId),
+    eq(postsTable.isArchived, true),
+    eq(postsTable.archiveType, "moderation"),
+    eq(postsTable.isDeleted, false),
+  );
+  const [totalRow] = await db.select({ total: sql<number>`count(*)::int` }).from(postsTable).where(archivedCondition);
   const posts = await db.select({ post: postsTable, details: groupPostDetailsTable })
     .from(postsTable)
     .leftJoin(groupPostDetailsTable, eq(groupPostDetailsTable.postId, postsTable.id))
-    .where(and(
-      eq(postsTable.groupId, groupId),
-      eq(postsTable.isArchived, true),
-      eq(postsTable.archiveType, "moderation"),
-      eq(postsTable.isDeleted, false),
-    ))
-    .orderBy(desc(postsTable.updatedAt));
-  return res.json({ posts: await Promise.all(posts.map(async ({ post, details }) => ({
-    ...(await enrichPost(post, actorId)),
-    groupDetails: details,
-  }))) });
+    .where(archivedCondition)
+    .orderBy(desc(postsTable.updatedAt))
+    .limit(limit)
+    .offset(offset);
+  const enrichedArchived = await enrichPosts(posts.map(({ post }) => post), actorId);
+  return res.json({
+    posts: posts.map(({ details }, index) => ({
+      ...enrichedArchived[index],
+      groupDetails: details,
+    })),
+    total: totalRow?.total ?? 0,
+    page,
+    limit,
+  });
 });
 
 groupAdminRouter.patch("/:id/posts/:postId/approval", requireAuth, async (req, res: Response) => {
@@ -635,17 +846,43 @@ groupAdminRouter.patch("/:id/posts/:postId/approval", requireAuth, async (req, r
   const decision = req.body?.decision;
   if (decision !== "approve" && decision !== "reject") return res.status(400).json({ error: "Decision must be approve or reject" });
   if (!canModerate(await getActorRole(groupId, actorId))) return res.status(403).json({ error: "Only group moderators can review posts" });
-  const [details] = await db.select().from(groupPostDetailsTable)
-    .where(and(eq(groupPostDetailsTable.groupId, groupId), eq(groupPostDetailsTable.postId, postId), eq(groupPostDetailsTable.approvalStatus, "pending")));
-  if (!details) return res.status(404).json({ error: "Pending post not found" });
+  const [group] = await db.select({ name: groupsTable.name, isArchived: groupsTable.isArchived, isDeleted: groupsTable.isDeleted })
+    .from(groupsTable).where(eq(groupsTable.id, groupId));
+  if (!group || group.isDeleted) return res.status(404).json({ error: "Group not found" });
+  if (decision === "approve" && group.isArchived) {
+    return res.status(409).json({ error: "This group is archived; pending posts cannot be published" });
+  }
+  const [groupPost] = await db.select({ authorId: postsTable.authorId, title: postsTable.title, content: postsTable.content })
+    .from(postsTable).where(and(eq(postsTable.id, postId), eq(postsTable.groupId, groupId), eq(postsTable.isDeleted, false)));
+  if (!groupPost) return res.status(404).json({ error: "Pending post not found" });
   const approved = decision === "approve";
-  const [groupPost] = await db.select({ authorId: postsTable.authorId, title: postsTable.title })
-    .from(postsTable).where(and(eq(postsTable.id, postId), eq(postsTable.groupId, groupId)));
-  await db.update(groupPostDetailsTable).set({ approvalStatus: approved ? "approved" : "rejected" })
-    .where(eq(groupPostDetailsTable.id, details.id));
-  await db.update(postsTable).set(approved ? { isPublished: true } : { isDeleted: true, deletedAt: new Date() })
-    .where(and(eq(postsTable.id, postId), eq(postsTable.groupId, groupId)));
-  if (groupPost && groupPost.authorId !== actorId) {
+  // Atomic claim: exactly one concurrent decision wins. Previously a
+  // reject racing an approve could soft-delete a just-published post
+  // (or publish a rejected one) and both moderators notified.
+  const claimed = await db.transaction(async (tx) => {
+    const [details] = await tx.update(groupPostDetailsTable)
+      .set({ approvalStatus: approved ? "approved" : "rejected" })
+      .where(and(
+        eq(groupPostDetailsTable.groupId, groupId),
+        eq(groupPostDetailsTable.postId, postId),
+        eq(groupPostDetailsTable.approvalStatus, "pending"),
+      ))
+      .returning({ id: groupPostDetailsTable.id, isAnnouncement: groupPostDetailsTable.isAnnouncement });
+    if (!details) return null;
+    await tx.update(postsTable)
+      .set(approved ? { isPublished: true } : { isDeleted: true, deletedAt: new Date(), isPublished: false })
+      .where(and(eq(postsTable.id, postId), eq(postsTable.groupId, groupId)));
+    await tx.insert(groupActivityLogsTable).values({ groupId, actorId, action: approved ? "post_approved" : "post_rejected", details: { postId } });
+    return details;
+  });
+  if (!claimed) return res.status(409).json({ error: "This post has already been reviewed" });
+  if (approved) {
+    // Mentions are processed only now that the post is published.
+    import("../mentions/mentions.routes")
+      .then((module) => module.processMentions(postId, groupPost.content, groupPost.authorId))
+      .catch(() => {});
+  }
+  if (groupPost.authorId !== actorId) {
     const { notify } = await import("../notifications/notification.service");
     await notify({
       userId: groupPost.authorId,
@@ -660,34 +897,36 @@ groupAdminRouter.patch("/:id/posts/:postId/approval", requireAuth, async (req, r
       groupId,
     });
   }
-  if (approved && details.isAnnouncement) {
+  if (approved && claimed.isAnnouncement) {
     await db.insert(groupPinnedPostsTable).values({ groupId, postId, pinnedBy: actorId }).onConflictDoNothing();
-    const [group] = await db.select({ name: groupsTable.name }).from(groupsTable).where(eq(groupsTable.id, groupId));
     const recipients = await db.select({ userId: groupMembersTable.userId }).from(groupMembersTable)
       .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.status, "active")));
     const { notifyMany } = await import("../notifications/notification.service");
     await notifyMany({
       userIds: recipients.map(({ userId }) => userId),
       // The announcement's author, not the approving moderator.
-      actorId: groupPost?.authorId ?? actorId,
+      actorId: groupPost.authorId,
       type: "group_announcement", title: "New group announcement",
-      message: `A new announcement was posted in ${group?.name ?? "your group"}.`,
+      message: `A new announcement was posted in ${group.name ?? "your group"}.`,
       url: `/g/${groupId}`, postId, groupId,
       dedupeKey: `group_announcement:${postId}`,
       dedupeWindowMs: 0,
     });
   }
-  await db.insert(groupActivityLogsTable).values({ groupId, actorId, action: approved ? "post_approved" : "post_rejected", details: { postId } });
   return res.json({ ok: true, status: approved ? "approved" : "rejected" });
 });
 
 groupAdminRouter.get("/:id/activity", optionalAuth, async (req, res: Response) => {
   const groupId = Number(req.params.id);
+  if (!Number.isInteger(groupId) || groupId <= 0) return res.status(400).json({ error: "Invalid id" });
   const viewer = await loadCurrentUser(req);
   const access = await checkGroupReadAccess(groupId, viewer?.id ?? null, viewer?.role === "super_admin");
   if (access === "missing") return res.status(404).json({ error: "Group not found" });
   if (access === "forbidden") return res.status(403).json({ error: "Forbidden" });
-  const activity = await db.select({
+  const viewerRole = viewer?.id ? await getActorRole(groupId, viewer.id) : null;
+  const canSeeModeration = canModerate(viewerRole) || viewer?.role === "super_admin";
+  const { limit, offset, page } = parsePagination(req.query as Record<string, unknown>, { defaultLimit: 50, maxLimit: 50 });
+  const activityRows = await db.select({
     id: groupActivityLogsTable.id,
     actorId: groupActivityLogsTable.actorId,
     actorName: usersTable.displayName,
@@ -699,26 +938,51 @@ groupAdminRouter.get("/:id/activity", optionalAuth, async (req, res: Response) =
     .leftJoin(usersTable, eq(usersTable.id, groupActivityLogsTable.actorId))
     .where(eq(groupActivityLogsTable.groupId, groupId))
     .orderBy(desc(groupActivityLogsTable.createdAt))
-    .limit(50);
+    // Over-fetch bounded rows so filtering moderation entries for
+    // non-moderators still yields a full page.
+    .limit(canSeeModeration ? limit : 200)
+    .offset(canSeeModeration ? offset : 0);
+  // Moderation/enforcement activity (bans, mutes, reports, join
+  // reviews) is not public: non-moderators only see community
+  // activity, without internal details.
+  const activity = (canSeeModeration ? activityRows : activityRows
+    .filter((row) => !isModerationActivity(row.action))
+    .slice(offset, offset + limit))
+    .map((row) => canSeeModeration ? row : { ...row, details: {} });
   const endedPolls = await db.select({ postId: groupPostDetailsTable.postId, poll: groupPostDetailsTable.poll })
     .from(groupPostDetailsTable)
-    .where(and(eq(groupPostDetailsTable.groupId, groupId), eq(groupPostDetailsTable.type, "poll")));
+    .where(and(
+      eq(groupPostDetailsTable.groupId, groupId),
+      eq(groupPostDetailsTable.type, "poll"),
+      sql`${groupPostDetailsTable.poll}->>'endsAt' IS NOT NULL AND ${groupPostDetailsTable.poll}->>'endsAt' <= ${new Date().toISOString()}`,
+    ))
+    .orderBy(desc(groupPostDetailsTable.createdAt))
+    .limit(50);
   const pollEvents = endedPolls.flatMap(({ postId, poll }) => {
     if (!poll?.endsAt || Date.parse(poll.endsAt) > Date.now()) return [];
     return [{ id: -postId, actorId: null, actorName: null, actorUsername: null, action: "poll_ended", details: { postId }, createdAt: new Date(poll.endsAt) }];
   });
   const timeline = [...activity, ...pollEvents]
     .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())
-    .slice(0, 50);
-  return res.json({ activity: timeline });
+    .slice(0, limit);
+  return res.json({ activity: timeline, page, limit });
 });
 
 groupAdminRouter.get("/:id/reports", requireAuth, async (req, res: Response) => {
   const actorId = (req as AuthedRequest).currentUser.id;
   const groupId = Number(req.params.id);
   if (!canModerate(await getActorRole(groupId, actorId))) return res.status(403).json({ error: "Only group moderators can review reports" });
-  const posts = await db.select({ id: postsTable.id }).from(postsTable).where(eq(postsTable.groupId, groupId));
-  if (posts.length === 0) return res.json({ reports: [] });
+  const { limit, offset, page } = parsePagination(req.query as Record<string, unknown>, { defaultLimit: 50, maxLimit: 100 });
+  // Join straight to the group's posts instead of loading every post
+  // id in the group into memory for an IN list.
+  const reportCondition = and(
+    eq(reportsTable.targetType, "group_post"),
+    eq(postsTable.groupId, groupId),
+    eq(reportsTable.status, "group_review"),
+  );
+  const [totalRow] = await db.select({ total: sql<number>`count(*)::int` }).from(reportsTable)
+    .innerJoin(postsTable, eq(postsTable.id, reportsTable.targetId))
+    .where(reportCondition);
   const reports = await db.select({
     id: reportsTable.id,
     targetId: reportsTable.targetId,
@@ -731,9 +995,11 @@ groupAdminRouter.get("/:id/reports", requireAuth, async (req, res: Response) => 
   }).from(reportsTable)
     .innerJoin(usersTable, eq(usersTable.id, reportsTable.reporterId))
     .innerJoin(postsTable, eq(postsTable.id, reportsTable.targetId))
-    .where(and(eq(reportsTable.targetType, "group_post"), inArray(reportsTable.targetId, posts.map(post => post.id)), eq(reportsTable.status, "group_review")))
-    .orderBy(desc(reportsTable.createdAt));
-  return res.json({ reports });
+    .where(reportCondition)
+    .orderBy(desc(reportsTable.createdAt))
+    .limit(limit)
+    .offset(offset);
+  return res.json({ reports, total: totalRow?.total ?? 0, page, limit });
 });
 
 groupAdminRouter.patch("/:id/reports/:reportId", requireAuth, async (req, res: Response) => {
@@ -749,12 +1015,15 @@ groupAdminRouter.patch("/:id/reports/:reportId", requireAuth, async (req, res: R
   const [post] = await db.select({ id: postsTable.id }).from(postsTable)
     .where(and(eq(postsTable.id, report.targetId), eq(postsTable.groupId, groupId)));
   if (!post) return res.status(404).json({ error: "Reported post not found in this group" });
-  if (decision === "remove_post") await deletePostsPermanently([post.id]);
-  await db.update(reportsTable).set({
+  // Atomic claim so two moderators cannot both act on one report.
+  const [claimed] = await db.update(reportsTable).set({
     status: decision === "escalate" ? "pending" : "resolved",
     resolvedBy: decision === "escalate" ? null : actorId,
     resolvedAt: decision === "escalate" ? null : new Date(),
-  }).where(eq(reportsTable.id, reportId));
+  }).where(and(eq(reportsTable.id, reportId), eq(reportsTable.status, "group_review")))
+    .returning({ id: reportsTable.id });
+  if (!claimed) return res.status(409).json({ error: "This report has already been reviewed" });
+  if (decision === "remove_post") await softRemoveGroupPosts([post.id]);
   await db.insert(groupActivityLogsTable).values({ groupId, actorId, action: `report_${decision}`, details: { postId: post.id, reportId } });
   return res.json({ ok: true });
 });
@@ -770,35 +1039,11 @@ groupAdminRouter.post("/:id/archive", requireAuth, async (req, res: Response) =>
 });
 
 groupAdminRouter.patch("/:id/join-requests/:requestId", requireAuth, async (req, res: Response) => {
-  const actorId = (req as AuthedRequest).currentUser.id;
-  const groupId = Number(req.params.id);
-  const requestId = Number(req.params.requestId);
-  const actorRole = await getActorRole(groupId, actorId);
-  if (actorRole !== "owner" && actorRole !== "admin") return res.status(403).json({ error: "Only group admins can review join requests" });
   const decision = req.body?.decision as string;
-  if (!["approve", "reject", "block"].includes(decision)) return res.status(400).json({ error: "Decision must be approve, reject, or block" });
-  const [request] = await db.select().from(groupJoinRequestsTable)
-    .where(and(eq(groupJoinRequestsTable.id, requestId), eq(groupJoinRequestsTable.groupId, groupId), eq(groupJoinRequestsTable.status, "pending")));
-  if (!request) return res.status(404).json({ error: "Join request not found" });
-  const status = decision === "approve" ? "approved" : "rejected";
-  await db.update(groupJoinRequestsTable).set({ status, reviewedBy: actorId, reviewedAt: new Date() }).where(eq(groupJoinRequestsTable.id, requestId));
-  if (decision === "approve") {
-    const [membership] = await db.update(groupMembersTable).set({ status: "active", mutedUntil: null })
-      .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, request.userId)))
-      .returning({ id: groupMembersTable.id });
-    if (!membership) {
-      const [trust] = await db.select({ uti: userTrustScoresTable.uti }).from(userTrustScoresTable).where(eq(userTrustScoresTable.userId, request.userId));
-      await db.insert(groupMembersTable).values({ groupId, userId: request.userId, role: "member", trustScoreAtJoin: trust?.uti ?? null }).onConflictDoNothing();
-    }
-  } else {
-    await db.delete(groupMembersTable).where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, request.userId), eq(groupMembersTable.status, "pending")));
-    if (decision === "block") {
-      await db.insert(groupBansTable).values({ groupId, userId: request.userId, bannedBy: actorId, reason: "Blocked from join request" }).onConflictDoNothing();
-      await db.update(groupMembersTable).set({ status: "banned" }).where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, request.userId)));
-    }
+  if (!["approve", "reject", "block"].includes(decision)) {
+    return res.status(400).json({ error: "Decision must be approve, reject, or block" });
   }
-  await db.insert(groupActivityLogsTable).values({ groupId, actorId, action: `join_request_${decision}`, details: { userId: request.userId } });
-  return res.json({ ok: true, status });
+  return reviewJoinRequest(req, res, decision === "reject" ? "deny" : decision as JoinReviewDecision);
 });
 
 groupAdminRouter.delete("/:id/members/:userId", requireAuth, async (req, res: Response) => {
@@ -814,11 +1059,16 @@ groupAdminRouter.delete("/:id/members/:userId", requireAuth, async (req, res: Re
   if (!canRestrictGroupMember(actorRole, target.role as GroupRole)) return res.status(403).json({ error: "You cannot remove this member" });
   if (req.body?.deletePosts === true) {
     const posts = await db.select({ id: postsTable.id }).from(postsTable)
-      .where(and(eq(postsTable.groupId, groupId), eq(postsTable.authorId, targetUserId)));
-    await deletePostsPermanently(posts.map(({ id }) => id));
+      .where(and(eq(postsTable.groupId, groupId), eq(postsTable.authorId, targetUserId), eq(postsTable.isDeleted, false)));
+    await softRemoveGroupPosts(posts.map(({ id }) => id));
   }
-  await db.delete(groupMembersTable).where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, targetUserId)));
-  await db.insert(groupActivityLogsTable).values({ groupId, actorId, action: "member_removed", details: { userId: targetUserId } });
+  await db.transaction(async (tx) => {
+    await tx.update(groupMembersTable).set({ status: "left", mutedUntil: null })
+      .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, targetUserId)));
+    await tx.update(groupJoinRequestsTable).set({ status: "cancelled" })
+      .where(and(eq(groupJoinRequestsTable.groupId, groupId), eq(groupJoinRequestsTable.userId, targetUserId), eq(groupJoinRequestsTable.status, "pending")));
+    await tx.insert(groupActivityLogsTable).values({ groupId, actorId, action: "member_removed", details: { userId: targetUserId } });
+  });
   return res.json({ ok: true });
 });
 
@@ -836,13 +1086,18 @@ groupAdminRouter.post("/:id/bans", requireAuth, async (req, res: Response) => {
   if (!target && !canManageGroupSettings(actorRole)) return res.status(403).json({ error: "Only group admins can ban non-members" });
   if (req.body?.deletePosts === true) {
     const posts = await db.select({ id: postsTable.id }).from(postsTable)
-      .where(and(eq(postsTable.groupId, groupId), eq(postsTable.authorId, targetUserId)));
-    await deletePostsPermanently(posts.map(({ id }) => id));
+      .where(and(eq(postsTable.groupId, groupId), eq(postsTable.authorId, targetUserId), eq(postsTable.isDeleted, false)));
+    await softRemoveGroupPosts(posts.map(({ id }) => id));
   }
-  await db.insert(groupBansTable).values({ groupId, userId: targetUserId, bannedBy: actorId, reason: req.body?.reason || null }).onConflictDoNothing();
-  await db.update(groupMembersTable).set({ status: "banned" })
-    .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, targetUserId)));
-  await db.insert(groupActivityLogsTable).values({ groupId, actorId, action: "member_banned", details: { userId: targetUserId } });
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 500) || null : null;
+  await db.transaction(async (tx) => {
+    await tx.insert(groupBansTable).values({ groupId, userId: targetUserId, bannedBy: actorId, reason }).onConflictDoNothing();
+    await tx.insert(groupMembersTable).values({ groupId, userId: targetUserId, role: "member", status: "banned" })
+      .onConflictDoUpdate({ target: [groupMembersTable.groupId, groupMembersTable.userId], set: { status: "banned", mutedUntil: null } });
+    await tx.update(groupJoinRequestsTable).set({ status: "denied", reviewedBy: actorId, reviewedAt: new Date() })
+      .where(and(eq(groupJoinRequestsTable.groupId, groupId), eq(groupJoinRequestsTable.userId, targetUserId), eq(groupJoinRequestsTable.status, "pending")));
+    await tx.insert(groupActivityLogsTable).values({ groupId, actorId, action: "member_banned", details: { userId: targetUserId } });
+  });
   return res.json({ ok: true });
 });
 
@@ -856,9 +1111,16 @@ groupAdminRouter.delete("/:id/bans/:userId", requireAuth, async (req, res: Respo
     .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, targetUserId)));
   if (target && !canRestrictGroupMember(actorRole, target.role as GroupRole)) return res.status(403).json({ error: "You cannot unban this member" });
   if (!target && !canManageGroupSettings(actorRole)) return res.status(403).json({ error: "Only group admins can unban non-members" });
-  await db.delete(groupBansTable).where(and(eq(groupBansTable.groupId, groupId), eq(groupBansTable.userId, targetUserId)));
-  await db.update(groupMembersTable).set({ status: "active" }).where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, targetUserId), eq(groupMembersTable.status, "banned")));
-  return res.json({ ok: true });
+  // Unbanning never reactivates membership directly: the person may
+  // have been pending/invited when banned, so they rejoin through the
+  // normal consent/review path.
+  await db.transaction(async (tx) => {
+    await tx.delete(groupBansTable).where(and(eq(groupBansTable.groupId, groupId), eq(groupBansTable.userId, targetUserId)));
+    await tx.update(groupMembersTable).set({ status: "left", mutedUntil: null })
+      .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, targetUserId), eq(groupMembersTable.status, "banned")));
+    await tx.insert(groupActivityLogsTable).values({ groupId, actorId, action: "member_unbanned", details: { userId: targetUserId } });
+  });
+  return res.json({ ok: true, status: "left" });
 });
 
 groupAdminRouter.patch("/:id/members/:userId/status", requireAuth, async (req, res: Response) => {
@@ -873,12 +1135,17 @@ groupAdminRouter.patch("/:id/members/:userId/status", requireAuth, async (req, r
   const [banned] = await db.select({ id: groupBansTable.id }).from(groupBansTable)
     .where(and(eq(groupBansTable.groupId, groupId), eq(groupBansTable.userId, targetUserId)));
   if (banned) return res.status(409).json({ error: "Unban this member before reactivating them" });
-  const [target] = await db.select({ role: groupMembersTable.role }).from(groupMembersTable)
+  const [target] = await db.select({ role: groupMembersTable.role, status: groupMembersTable.status }).from(groupMembersTable)
     .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, targetUserId)));
   if (!target) return res.status(404).json({ error: "Member not found" });
   if (!canRestrictGroupMember(actorRole, target.role as GroupRole)) return res.status(403).json({ error: "You cannot restrict this member" });
+  // Mute/unmute only: this endpoint must never activate a pending
+  // join request or an unaccepted invitation.
+  if (!canTransitionMemberStatus(target.status, req.body.status)) {
+    return res.status(409).json({ error: "Only active or muted members can be muted or unmuted" });
+  }
   const [updated] = await db.update(groupMembersTable).set({ status: req.body.status, mutedUntil })
-    .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, targetUserId), ne(groupMembersTable.status, "banned")))
+    .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, targetUserId), inArray(groupMembersTable.status, ["active", "muted"])))
     .returning({ userId: groupMembersTable.userId, status: groupMembersTable.status, mutedUntil: groupMembersTable.mutedUntil });
   if (updated) await db.insert(groupActivityLogsTable).values({ groupId, actorId, action: req.body.status === "muted" ? "member_muted" : "member_unmuted", details: { userId: targetUserId, mutedUntil } });
   return updated ? res.json({ member: updated }) : res.status(404).json({ error: "Active member not found" });
@@ -891,7 +1158,8 @@ groupAdminRouter.delete("/:id/posts/:postId", requireAuth, async (req, res: Resp
   const [post] = await db.select({ id: postsTable.id }).from(postsTable)
     .where(and(eq(postsTable.id, Number(req.params.postId)), eq(postsTable.groupId, groupId)));
   if (!post) return res.status(404).json({ error: "Post not found" });
-  await deletePostsPermanently([post.id]);
+  await softRemoveGroupPosts([post.id]);
+  await db.insert(groupActivityLogsTable).values({ groupId, actorId: (req as AuthedRequest).currentUser.id, action: "post_removed", details: { postId: post.id } });
   return res.json({ ok: true });
 });
 
@@ -902,6 +1170,3 @@ groupAdminRouter.get("/:id/my-role", requireAuth, async (req, res: Response) => 
   const role = await getActorRole(groupId, userId);
   return res.json({ role });
 });
-
-// ensure sql import retained for future use
-void sql;

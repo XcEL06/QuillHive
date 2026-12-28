@@ -3,12 +3,14 @@ import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { logger } from "../../lib/logger";
 import { fetchWithTimeout, withProviderCooldown } from "../../lib/resilience";
 
-// Support both naming conventions - FLW_ (short) and FLUTTERWAVE_ (full)
-const FLW_SECRET =
+// Support both naming conventions - FLW_ (short) and FLUTTERWAVE_ (full).
+// Read env dynamically (not at module load) so configuration state is
+// always current and testable, matching the Stripe service.
+const flwSecret = () =>
   process.env["FLUTTERWAVE_SECRET_KEY"] ?? process.env["FLW_SECRET_KEY"];
-const FLW_PUBLIC =
+const flwPublic = () =>
   process.env["FLUTTERWAVE_PUBLIC_KEY"] ?? process.env["FLW_PUBLIC_KEY"];
-const FLW_ENC =
+const flwEnc = () =>
   process.env["FLUTTERWAVE_ENCRYPTION_KEY"] ??
   process.env["FLW_ENCRYPTION_KEY"];
 
@@ -44,12 +46,21 @@ export interface VerifyResult {
 function headers() {
   return {
     "Content-Type": "application/json",
-    Authorization: `Bearer ${FLW_SECRET}`,
+    Authorization: `Bearer ${flwSecret()}`,
   };
 }
 
 export function isConfigured(): boolean {
-  return !!(FLW_SECRET && FLW_PUBLIC && FLW_ENC);
+  return !!(flwSecret() && flwPublic() && flwEnc());
+}
+
+/**
+ * Checkout may only be offered when fulfilment can complete without the
+ * buyer returning: keys AND the webhook secret hash. (Verification of an
+ * already-paid transaction only needs isConfigured().)
+ */
+export function isCheckoutConfigured(): boolean {
+  return isConfigured() && Boolean(flutterwaveWebhookHashFromEnv());
 }
 
 export async function initiatePayment(opts: InitiatePaymentOpts): Promise<{ link: string; txRef: string }> {

@@ -10,7 +10,9 @@ export type UploadCategory =
   | 'library'
   | 'group'
   | 'ad'
-  | 'message';
+  | 'message'
+  | 'spark'
+  | 'motion';
 
 export interface UploadedFile extends Record<string, unknown> {
   id: number;
@@ -42,8 +44,14 @@ export function parseUploadedFile(data: unknown): UploadedFile {
   return { ...record, id, url: mediaUrl(rawUrl) };
 }
 
-export function assertUploadableFile(file: File): void {
+export const SPARK_VIDEO_MAX_SIZE = 25 * 1024 * 1024;
+
+export function assertUploadableFile(file: File, category: UploadCategory = 'general'): void {
   if (file.size <= 0) throw new Error('That file is empty. Please choose another file.');
+  // Spark video has its own 25MB cap, separate from Motion's 50MB.
+  if (category === 'spark' && file.type.startsWith('video/') && file.size > SPARK_VIDEO_MAX_SIZE) {
+    throw new Error('Spark video exceeds the 25 MB limit.');
+  }
   if (file.size > MAX_UPLOAD_SIZE) throw new Error('File exceeds the 50 MB limit.');
   if (!file.type) throw new Error('Could not determine the file type. Please choose another file.');
 }
@@ -56,7 +64,7 @@ export function assertUploadableFile(file: File): void {
  * Auth + 401 refresh-and-retry are handled by apiFetch.
  */
 export async function uploadFile(file: File, category: UploadCategory = 'general'): Promise<UploadedFile> {
-  assertUploadableFile(file);
+  assertUploadableFile(file, category);
 
   const formData = new FormData();
   formData.append('file', file, file.name);

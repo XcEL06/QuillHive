@@ -22,6 +22,9 @@ export const registerSchema = z.object({
   displayName: z.string().min(1).max(120),
   inviteCode: z.string().trim().max(32).optional(),
   ref: z.string().trim().max(80).optional(),
+  // Must survive validation: the controller enforces it when Turnstile
+  // is configured (previously stripped here, so it never arrived).
+  turnstileToken: z.string().max(2048).optional(),
 });
 
 const loginSchema = z.object({
@@ -34,7 +37,7 @@ const refreshSchema = z.object({
 });
 
 const verifyEmailSchema = z.object({
-  token: z.string().min(20),
+  token: z.string().min(20).max(256),
 });
 
 const profileSchema = z.object({
@@ -87,7 +90,7 @@ authRouter.post("/change-password", requireAuth, authStrictLimit, validateBody(z
 })), Recovery.changePassword);
 authRouter.post("/logout", authStrictLimit, ProfileController.logout);
 authRouter.post("/refresh", rateLimit({ windowMs: 15 * 60_000, max: 120, prefix: "auth-refresh" }), validateBody(refreshSchema), ProfileController.refresh);
-authRouter.post("/verify-email", validateBody(verifyEmailSchema), ProfileController.verifyEmail);
+authRouter.post("/verify-email", authStrictLimit, preventSpam("verify-email", { max: 10, windowMs: 15 * 60_000, contentField: "token" }), validateBody(verifyEmailSchema), ProfileController.verifyEmail);
 authRouter.post("/resend-verification", authStrictLimit, validateBody(z.object({ email: z.string().email().max(254) })), Recovery.resendVerification);
 authRouter.post("/forgot-password", authStrictLimit, validateBody(z.object({ email: z.string().email().max(254) })), Recovery.forgotPassword);
 authRouter.post("/reset-password", authStrictLimit, validateBody(z.object({ token: z.string().min(20), password: z.string().min(8).max(128) })), Recovery.resetPassword);

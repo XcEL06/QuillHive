@@ -54,7 +54,13 @@
     "motion": "Studio Motion",
     "series": "Séries",
     "carousel": "Carrousel",
-    "accountMenu": "Menu du compte"
+    "accountMenu": "Menu du compte",
+    "cvBuilder": "Créateur de CV",
+    "cvPremiumOnly": "Membres Premium uniquement — voir les formules",
+    "editProfile": "Modifier le profil",
+    "income": "Revenus",
+    "premium": "Premium",
+    "trustScore": "Score de confiance"
   },
   "home": {
     "title": "Accueil",
@@ -167,7 +173,15 @@
       "post": "Publiez votre première publication",
       "follow": "Suivez 3 créateurs",
       "share": "Partagez votre profil"
-    }
+    },
+    "endOfFeed": "Vous êtes à jour.",
+    "loadMore": "Charger plus",
+    "loadMoreFailed": "Impossible de charger plus de publications.",
+    "loadingMore": "Chargement…",
+    "newPostPillMany": "{{count}} nouvelles publications — touchez pour voir",
+    "newPostPillOne": "1 nouvelle publication — touchez pour voir",
+    "suggestedLoadError": "Impossible de charger les suggestions",
+    "suggestedLoadErrorDesc": "Vérifiez votre connexion et réessayez."
   },
   "auth": {
     "welcomeBack": "Bienvenue !",
@@ -427,7 +441,9 @@
     "reactionSupport": "Soutien",
     "reactionInsightful": "Pertinent",
     "reactionFunny": "Drôle",
-    "chooseReaction": "Choisir une réaction"
+    "chooseReaction": "Choisir une réaction",
+    "removedFromSaved": "Retiré des enregistrements",
+    "saveFailed": "Échec de la mise à jour des publications enregistrées"
   },
   "notifications": {
     "title": "Notifications",
@@ -859,7 +875,10 @@
     "people": "Personnes",
     "posts": "Publications",
     "topics": "Sujets",
-    "somethingWrong": "Une erreur s'est produite"
+    "somethingWrong": "Une erreur s'est produite",
+    "page": "Page {{page}}",
+    "previous": "Précédent",
+    "skipToContent": "Aller au contenu principal"
   },
   "trust": {
     "aiAccount": "Compte IA",
@@ -990,7 +1009,13 @@
     "shareSpark": "Partager un Spark",
     "creator": "Créateur",
     "hobbyist": "Passionné",
-    "otherIdentity": "Autre"
+    "otherIdentity": "Autre",
+    "achievements": "Réalisations",
+    "dayWritingStreak": "jours de série d'écriture",
+    "streakCurrent": "Actuelle",
+    "streakLongest": "Plus longue",
+    "streakTotal": "Total",
+    "writingStreak": "Série d'écriture"
   },
   "topics": {
     "browseTopics": "Parcourir les sujets",
@@ -1308,7 +1333,8 @@
   "pwa": {
     "installTitle": "Ajouter QuillHive à votre écran d'accueil",
     "installDesc": "Accès rapide, fonctionne hors ligne",
-    "install": "Installer"
+    "install": "Installer",
+    "dismiss": "Ignorer l'invite d'installation"
   },
   "levels": {
     "new_voice": "Nouvelle Voix",
@@ -1333,7 +1359,11 @@
     "achieve": "Que voulez-vous accomplir ici ?",
     "skills": "Quelles sont vos compétences ?",
     "tellStory": "Racontez votre histoire",
-    "buildNetwork": "Construisez votre réseau d'opportunités"
+    "buildNetwork": "Construisez votre réseau d'opportunités",
+    "followFailed": "Impossible de suivre ce créateur",
+    "noTopicsMatch": "Aucun sujet ne correspond à cette recherche.",
+    "searchTopics": "Rechercher des sujets…",
+    "suggestedLoadError": "Impossible de charger les suggestions pour le moment."
   },
   "streak": {
     "dayStreak": "Série de {{count}} jours",
@@ -1479,6 +1509,13 @@
       "empty": "Aucun service pour le moment.",
       "negotiable": "Negotiable",
       "buy": "Acheter",
+      "payWith": "Pay with",
+      "notConfigured": "not configured",
+      "flutterwaveHint": "Nigeria/Africa (NGN, GHS, KES…) and international",
+      "stripeHint": "International cards · USD/GBP/EUR services",
+      "noProvider": "Payments are not configured yet, so services cannot be bought right now.",
+      "stripeCurrencyNote": "Stripe is for USD/GBP/EUR services — choose Flutterwave for this currency.",
+      "providerCurrencyNote": "This provider does not take this currency.",
       "commission": "Demander une commande",
       "commissionTitle": "Commission title",
       "commissionBrief": "Brief (at least 20 characters)",
@@ -1507,7 +1544,8 @@
       "hoursPerWeek": "Hours / week",
       "publicAvailability": "Show publicly",
       "saveAvailability": "Save availability"
-    }
+    },
+    "safetyBody": "Restez en sécurité : ne payez jamais de frais pour postuler à un travail. Les achats de services payants dans Workspace sont conservés en attente et libérés au créateur lorsque vous terminez le travail ; les autres arrangements de paiement sont entre vous et l'autre partie. Vérifiez avec qui vous travaillez."
   },
   "footer": {
     "taglineQuote": "« Votre plume est votre voix. Votre ruche est là où elle grandit. »",
@@ -1550,13 +1588,55 @@
   },
   "legal": {
     "contact": {
-      "sending": "Envoi..."
+      "sending": "Envoi...",
+      "email": "Votre e-mail",
+      "emailLabel": "E-mail",
+      "intro": "Des questions, des retours, ou simplement envie de dire bonjour ? Nous serions ravis de vous lire.",
+      "message": "Votre message...",
+      "name": "Votre nom",
+      "responseTime": "Délai de réponse",
+      "responseTimeValue": "Généralement sous 48 heures",
+      "send": "Envoyer le message",
+      "sent": "Merci ! Nous vous répondrons bientôt.",
+      "subject": "Objet",
+      "title": "Contactez-nous"
     },
     "copyright": {
       "title": "Politique de droits d'auteur"
     },
     "guidelines": {
       "title": "Règles de la communauté"
+    },
+    "effective": "En vigueur depuis avril 2026",
+    "lastUpdated": "Dernière mise à jour : avril 2026",
+    "policy": {
+      "appeals": "Processus d'appel",
+      "dmca": "DMCA et droits d'auteur",
+      "enforcement": "Application",
+      "prohibited": "Contenu interdit",
+      "reporting": "Signalement",
+      "title": "Politique de contenu",
+      "what": "Ce qu'est QuillHive"
+    },
+    "privacy": {
+      "breach": "Notification de violation",
+      "cookies": "Cookies et suivi",
+      "howWeUse": "Comment nous utilisons vos données",
+      "questions": "Des questions sur la confidentialité ? Écrivez à",
+      "title": "Politique de confidentialité",
+      "whatWeCollect": "Ce que nous collectons",
+      "whatWeDontDo": "Ce que nous ne faisons pas",
+      "yourControls": "Vos contrôles"
+    },
+    "terms": {
+      "account": "4. Responsabilité du compte",
+      "changes": "6. Modifications des conditions",
+      "community": "3. Règles de la communauté",
+      "moderation": "5. Modération",
+      "platform": "1. Notre plateforme",
+      "questions": "Des questions ? Contactez notre équipe d'assistance à",
+      "title": "Conditions d'utilisation",
+      "yourContent": "2. Votre contenu"
     }
   },
   "write": {
@@ -1838,7 +1918,34 @@
     "growth": "Boost de croissance",
     "spotlight": "À la une",
     "success": "Boost demandé !",
-    "successDesc": "Notre équipe examinera et activera votre boost bientôt."
+    "successDesc": "Notre équipe examinera et activera votre boost bientôt.",
+    "unavailable": "Le boost est actuellement indisponible",
+    "unavailableDesc": "Les nouveaux boosts sont en pause. Tout boost déjà payé continue normalement.",
+    "amplify": "Amplifiez la portée de votre publication avec un multiplicateur de visibilité de 3,5× dans le fil Découvrir.",
+    "popular": "POPULAIRE",
+    "paymentMethod": "Moyen de paiement",
+    "payFlutterwave": "Payer avec Flutterwave",
+    "payStripe": "Payer par carte (Stripe)",
+    "payNow": "Payer ${{price}} · Booster maintenant",
+    "starting": "Démarrage du paiement...",
+    "secured": "Sécurisé par {{provider}} · Activation instantanée · Pause ou annulation dans Mes promotions",
+    "processing": "Traitement de votre paiement…",
+    "liveTitle": "Votre boost est en ligne ! 🚀",
+    "liveDesc": "Votre publication reçoit maintenant un boost de visibilité de 3,5×. Un reçu a été envoyé à votre e-mail.",
+    "endsOn": "Fin de la campagne : {{date}}",
+    "errorTitle": "Une erreur s'est produite",
+    "tryAgain": "Réessayer",
+    "closeDialog": "Fermer la fenêtre de boost",
+    "durationDays": "{{days}} jours",
+    "featVisibility": "Boost de visibilité 3,5×",
+    "featFeatured": "Mis en avant dans le fil",
+    "featCampaign": "Campagne de {{days}} jours",
+    "featAnalytics": "Suivi analytique",
+    "featPriority": "Priorité de placement maximale",
+    "featBadge": "Badge boosté sur la publication",
+    "paymentIncomplete": "Le paiement n'a pas été terminé.",
+    "startFailed": "Échec du démarrage du paiement. Veuillez réessayer.",
+    "featPriorityPlacement": "Placement prioritaire"
   },
   "app": {
     "loading": "Chargement de QuillHive..."
@@ -1847,13 +1954,31 @@
     "title": "Tendances",
     "subtitle": "Les publications les plus engageantes en ce moment",
     "noPostsTitle": "Aucune publication tendance pour le moment",
-    "noPostsDesc": "Soyez le premier à créer du contenu qui suscite l'engagement !"
+    "noPostsDesc": "Soyez le premier à créer du contenu qui suscite l'engagement !",
+    "loadErrorTitle": "Impossible de charger les tendances"
   },
   "saved": {
     "title": "Publications enregistrées",
     "subtitle": "Votre contenu en signet",
     "noPostsTitle": "Aucune publication enregistrée pour le moment",
-    "noPostsDesc": "Touchez l'icône de signet sur une publication pour l'enregistrer ici."
+    "noPostsDesc": "Touchez l'icône de signet sur une publication pour l'enregistrer ici.",
+    "allTypes": "Tous les types",
+    "clearFilters": "Effacer la recherche et les filtres",
+    "clearSearch": "Effacer la recherche",
+    "filterType": "Filtrer par type",
+    "loadErrorDesc": "Vérifiez votre connexion et réessayez.",
+    "noMatchesDesc": "Essayez une autre recherche ou effacez le filtre de type.",
+    "noMatchesTitle": "Aucune publication enregistrée ne correspond",
+    "searchLabel": "Rechercher dans les publications enregistrées",
+    "searchPlaceholder": "Rechercher dans les publications enregistrées…",
+    "showingCount": "Affichage de {{shown}} sur {{loaded}} chargées",
+    "sortLabel": "Trier les publications enregistrées",
+    "sortMostCommented": "Plus commentées",
+    "sortMostLiked": "Plus aimées",
+    "sortNewest": "Plus récentes d'abord",
+    "sortOldest": "Plus anciennes d'abord",
+    "sortRecentlySaved": "Enregistrées récemment",
+    "totalMatching": "{{count}} correspondances au total"
   },
   "upload": {
     "title": "Centre de téléversement",

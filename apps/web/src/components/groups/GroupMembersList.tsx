@@ -151,7 +151,9 @@ export function GroupMembersList({ groupId }: GroupMembersListProps) {
   const unban = async (member: Member) => {
     const response = await apiFetch(`/api/groups/${groupId}/bans/${member.userId}`, { method: "DELETE" });
     if (!response.ok) return toast({ title: "Could not unban member", variant: "destructive" });
-    setMembers(current => current.map(item => item.userId === member.userId ? { ...item, status: "active" } : item));
+    // Unbanning does not restore membership; they rejoin through the
+    // normal join/invite path, so they leave the member list.
+    setMembers(current => current.filter(item => item.userId !== member.userId));
   };
 
   const transferOwnership = async (member: Member) => {

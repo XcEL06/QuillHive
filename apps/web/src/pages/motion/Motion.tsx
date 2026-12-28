@@ -16,6 +16,7 @@ import {
   Sparkles,
   Tag,
   Upload,
+  Trash2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -23,6 +24,8 @@ import { useAuthStore } from '@/store/auth';
 import { useToast } from '@/hooks/use-toast';
 import { useT } from '@/lib/i18n';
 import { Timestamp } from '@/lib/postTimestamp';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
+import { ReportDialog } from '@/components/report/ReportDialog';
 
 type MotionFeed = 'fresh' | 'trending' | 'following';
 
@@ -53,8 +56,11 @@ interface MotionPost {
     displayName: string;
     avatarUrl: string | null;
     isVerified?: boolean;
+    isAi?: boolean;
     bio?: string | null;
   };
+  authorIsAi?: boolean;
+  isAi?: boolean;
 }
 
 function parseAttachments(post: MotionPost): Attachment[] {
@@ -94,10 +100,30 @@ function formatBytes(bytes?: number): string | null {
 function MotionShowcaseCard({
   post,
   onLike,
+  onDelete,
 }: {
   post: MotionPost;
   onLike: (id: number) => void;
+  onDelete: (id: number) => void;
 }) {
+  const { user } = useAuthStore();
+  const { toast } = useToast();
+  const [deleting, setDeleting] = useState(false);
+  const isOwner = user?.id === post.author.id;
+  const deleteMotion = async () => {
+    if (deleting || !window.confirm('Delete this Motion permanently? This cannot be undone.')) return;
+    setDeleting(true);
+    try {
+      const response = await apiFetch(`/api/posts/${post.id}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error('Could not delete Motion');
+      toast({ title: 'Motion deleted' });
+      onDelete(post.id);
+    } catch {
+      toast({ title: 'Could not delete Motion', variant: 'destructive' });
+    } finally {
+      setDeleting(false);
+    }
+  };
   const video = pickVideoAttachment(post);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -228,12 +254,15 @@ function MotionShowcaseCard({
             </Avatar>
           </Link>
           <div className="min-w-0 flex-1">
-            <Link
-              href={`/profile/${post.author.username}`}
-              className="block truncate text-sm font-semibold hover:underline"
-            >
-              {post.author.displayName}
-            </Link>
+            <span className="flex items-center gap-1.5">
+              <Link
+                href={`/profile/${post.author.username}`}
+                className="block truncate text-sm font-semibold hover:underline"
+              >
+                {post.author.displayName}
+              </Link>
+              <AiBadge isAi={resolveIsAi(post, post.author)} />
+            </span>
             <span className="text-xs text-muted-foreground">
               @{post.author.username} · <Timestamp value={post.createdAt} />
             </span>
@@ -276,6 +305,21 @@ function MotionShowcaseCard({
               <MessageCircle className="h-4 w-4" />
               <span className="tabular-nums text-xs">{post.commentCount}</span>
             </Link></Button>
+          {isOwner ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-1.5 rounded-lg text-destructive hover:text-destructive"
+              onClick={() => void deleteMotion()}
+              disabled={deleting}
+              data-testid={`motion-delete-${post.id}`}
+            >
+              <Trash2 className="h-4 w-4" />
+              <span className="text-xs">Delete</span>
+            </Button>
+          ) : user ? (
+            <ReportDialog targetType="post" targetId={post.id} label="Report" className="h-8 rounded-lg border-0 px-2 text-xs" />
+          ) : null}
           <Button
             variant="ghost"
             size="sm"
@@ -486,7 +530,7 @@ export default function Motion() {
                     <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       {t('motion.spotlight', 'Spotlight')}
                     </h2>
-                    <MotionShowcaseCard post={featured} onLike={handleLike} />
+                    <MotionShowcaseCard post={featured} onLike={handleLike} onDelete={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))} />
                   </div>
                 )}
 
@@ -497,7 +541,7 @@ export default function Motion() {
                     </h2>
                     <div className="grid gap-6 sm:grid-cols-2">
                       {grid.map((p) => (
-                        <MotionShowcaseCard key={p.id} post={p} onLike={handleLike} />
+                        <MotionShowcaseCard key={p.id} post={p} onLike={handleLike} onDelete={(id) => setPosts((prev) => prev.filter((post) => post.id !== id))} />
                       ))}
                     </div>
                   </div>
@@ -532,7 +576,7 @@ export default function Motion() {
                           </AvatarFallback>
                         </Avatar>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium">{author.displayName}</p>
+                          <p className="flex items-center gap-1.5 truncate text-sm font-medium">{author.displayName}<AiBadge isAi={resolveIsAi(author)} /></p>
                           <p className="truncate text-xs text-muted-foreground">
                             @{author.username}
                           </p>

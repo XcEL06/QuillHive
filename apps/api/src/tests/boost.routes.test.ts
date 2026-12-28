@@ -173,7 +173,11 @@ describe("boost payment chain (mocked gateways)", () => {
       status: "successful", amount: 5, currency: "USD",
       txRef: "qh-boost-test", transactionId: 123, flwRef: "FLW-REF-1", meta: {},
     };
+    // Full Flutterwave config: checkout is only offered when public +
+    // secret + webhook hash are all set (honest availability).
     process.env.FLW_PUBLIC_KEY = "FLWPUBK-test";
+    process.env.FLW_SECRET_KEY = "FLWSECK-test";
+    process.env.FLW_WEBHOOK_SECRET = "test-webhook-hash";
     const app = express();
     app.use(express.json({
       verify: (req, _res, buf) => {

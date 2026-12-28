@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useRoute, Link } from 'wouter';
-import { useGetPost, useGetPostComments, useCreateComment, useLikePost } from '@workspace/api-client-react';
+import { useGetPost, useGetPostComments, useCreateComment } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -40,6 +40,25 @@ import { PollComposer, type DraftPoll } from '@/components/post/PollComposer';
 import { LiveReadCounter } from '@/components/post/LiveReadCounter';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { useSavePost } from '@/hooks/useSavePost';
+import { AttachmentList } from '@/components/post/AttachmentList';
+import { ReactionPicker } from '@/components/post/ReactionPicker';
+import { isReactionType, optimisticReaction, reactionEmoji, topReactionEmojis, type ReactionType } from '@/components/post/reactions';
+import { ReportDialog } from '@/components/report/ReportDialog';
+import { appendPage } from '@/lib/composerValidation';
+import { Flag } from 'lucide-react';
+
+const COMMENTS_PAGE = 20;
+
+function parseAttachments(raw: unknown): Array<{ url: string; mimeType: string; filename?: string; sizeBytes?: number }> {
+  if (Array.isArray(raw)) return raw.filter((a: any) => a && typeof a.url === 'string');
+  if (typeof raw === 'string' && raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((a: any) => a && typeof a.url === 'string') : [];
+    } catch { return []; }
+  }
+  return [];
+}
 
 const MAX_DEPTH = 3;
 
@@ -112,7 +131,7 @@ function CuratingExperts({ postId }: { postId: number }) {
 type CommentWithReplies = {
   id: number;
   content: string;
-  author: { id: number; username: string; displayName: string; avatarUrl?: string | null; trustTier?: string };
+  author: { id: number; username: string; displayName: string; avatarUrl?: string | null; trustTier?: string; isAi?: boolean };
   createdAt: string;
   depth?: number;
   likeCount?: number;
@@ -260,7 +279,7 @@ function CommentNode({
         <Link href={`/u/${encodeURIComponent(comment.author.username)}`}>
           <Avatar className="h-8 w-8 shrink-0">
             <AvatarImage src={comment.author.avatarUrl || ''} />
-            <AvatarFallback className="text-xs">{comment.author.displayName.substring(0, 2)}</AvatarFallback>
+            <AvatarFallback className="text-xs">{(comment.author?.displayName || comment.author?.username || '?').substring(0, 2)}</AvatarFallback>
           </Avatar>
         </Link>
         <div className="flex-1">
@@ -268,8 +287,9 @@ function CommentNode({
             <div className="flex items-baseline justify-between mb-1">
               <span className="flex items-center gap-1">
                 <Link href={`/u/${encodeURIComponent(comment.author.username)}`} className="font-semibold text-xs hover:underline">
-                  {comment.author.displayName}
+                  {comment.author.displayName || comment.author.username}
                 </Link>
+                <AiBadge isAi={resolveIsAi(comment.author)} />
                 {(comment.trustTier === 'trusted' || comment.author?.trustTier === 'trusted') && (
                   <ShieldCheck className="w-3 h-3 text-emerald-500" />
                 )}
@@ -313,6 +333,10 @@ function CommentNode({
                 <ChevronRight className="w-3.5 h-3.5" />
                 {loadingReplies ? 'Loading...' : `${comment.replyCount ?? replies.length} repl${(comment.replyCount ?? replies.length) === 1 ? 'y' : 'ies'}`}
               </button>
+            )}
+
+            {user && user.id !== comment.author.id && (
+              <ReportDialog targetType="comment" targetId={comment.id} label="Report" className="text-xs" />
             )}
 
             {showReplies && replies.length > 0 && (
@@ -379,9 +403,22 @@ export default function PostDetail() {
   const [showLibraryDialog, setShowLibraryDialog] = useState(false);
   const [showBoostModal, setShowBoostModal] = useState(false);
   const [cwAcknowledged, setCwAcknowledged] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [viewerReaction, setViewerReaction] = useState<ReactionType | null>(null);
+  const [reactionCount, setReactionCount] = useState(0);
+  const [reactionCounts, setReactionCounts] = useState<Partial<Record<ReactionType, number>> | null>(null);
+  const [isReacting, setIsReacting] = useState(false);
+  const [reportPostOpen, setReportPostOpen] = useState(false);
   const { user } = useAuthStore();
 
-  const { data: post, isLoading: isLoadingPost } = useGetPost(postId);
+  const { data: post, isLoading: isLoadingPost, isError: postError, refetch: refetchPost } = useGetPost(postId);
+  useEffect(() => {
+    if (!post) return;
+    const raw = post as typeof post & { viewerReaction?: string | null; reactionCounts?: Partial<Record<ReactionType, number>> | null };
+    setViewerReaction(isReactionType(raw.viewerReaction) ? raw.viewerReaction : post.isLiked ? 'like' : null);
+    setReactionCount(Number(post.likesCount ?? 0));
+    setReactionCounts(raw.reactionCounts ?? null);
+  }, [post?.id, post?.isLiked, post?.likesCount]); // eslint-disable-line react-hooks/exhaustive-deps
   const translation = useInlineTranslation('post', postId, post?.content ?? '');
   const translated = translation.showTranslated ? translation.translatedText : null;
   const interactionPost = post as (typeof post & {
@@ -400,11 +437,48 @@ export default function PostDetail() {
     (post as { isSaved?: boolean } | undefined)?.isSaved,
   );
   useRecordRead(post ? postId : null, !!user && !!post);
-  const { data: comments, isLoading: isLoadingComments } = useGetPostComments(postId);
+  const { data: firstComments, isLoading: isLoadingComments, isError: commentsError, refetch: refetchComments } = useGetPostComments(postId);
+  const [extraComments, setExtraComments] = useState<CommentWithReplies[]>([]);
+  const [commentsPage, setCommentsPage] = useState(1);
+  const [commentsHasMore, setCommentsHasMore] = useState(false);
+  const [loadingMoreComments, setLoadingMoreComments] = useState(false);
+  const [loadMoreCommentsError, setLoadMoreCommentsError] = useState(false);
+  useEffect(() => {
+    // First page comes from the generated hook (server caps at 50);
+    // hasMore is inferred against the total the post itself reports.
+    setExtraComments([]);
+    setCommentsPage(1);
+    const loaded = Array.isArray(firstComments) ? firstComments.length : 0;
+    setCommentsHasMore(loaded > 0 && loaded >= COMMENTS_PAGE);
+  }, [postId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const comments = appendPage(
+    (Array.isArray(firstComments) ? firstComments as CommentWithReplies[] : []).slice(0, COMMENTS_PAGE),
+    extraComments,
+  ).rows;
+  const loadMoreComments = async () => {
+    if (loadingMoreComments) return;
+    const nextPage = commentsPage + 1;
+    setLoadingMoreComments(true);
+    setLoadMoreCommentsError(false);
+    try {
+      const token = getStoredToken();
+      const res = await apiFetch(`/api/posts/${postId}/comments?page=${nextPage}&limit=${COMMENTS_PAGE}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = await res.json();
+      const pageRows = Array.isArray(rows) ? rows as CommentWithReplies[] : [];
+      setExtraComments(current => appendPage(current, pageRows).rows);
+      setCommentsPage(nextPage);
+      setCommentsHasMore(res.headers.get('X-Has-More') === 'true' || pageRows.length === COMMENTS_PAGE);
+    } catch {
+      setLoadMoreCommentsError(true);
+    } finally { setLoadingMoreComments(false); }
+  };
   const commentTarget = /^#comment-(\d+)$/.exec(window.location.hash);
   const targetCommentId = commentTarget ? Number(commentTarget[1]) : null;
   const targetAncestors = useMemo(() => {
-    const allComments = Array.isArray(comments) ? comments as CommentWithReplies[] : [];
+    const allComments = comments;
     const ancestors = new Set<number>();
     let current = allComments.find(comment => comment.id === targetCommentId);
     while (current?.parentCommentId) {
@@ -433,16 +507,45 @@ export default function PostDetail() {
     window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
   }, [postId, queryClient, toast, user]);
 
-  const { mutate: toggleLike } = useLikePost({
-    mutation: {
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: [`/api/posts/${postId}`] }),
-      onError: (error) => toast({
-        title: 'Could not like post',
+  const handleReact = async (requested?: ReactionType) => {
+    if (!user) {
+      toast({ title: 'Sign in to react to posts', variant: 'destructive' });
+      return;
+    }
+    if (isReacting || !post) return;
+    const previousReaction = viewerReaction;
+    const previousCount = reactionCount;
+    const previousCounts = reactionCounts;
+    const next = optimisticReaction(previousReaction, previousCount, requested);
+    setViewerReaction(next.reaction);
+    setReactionCount(next.count);
+    setIsReacting(true);
+    try {
+      const res = await apiFetch(`/api/posts/${post.id}/like`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requested ? { reactionType: requested } : {}),
+      });
+      const result = await res.json().catch(() => null) as {
+        liked?: boolean; likesCount?: number; reactionType?: string | null;
+        reactionCounts?: Partial<Record<ReactionType, number>>; error?: string;
+      } | null;
+      if (!res.ok || !result) throw new Error(result?.error || `Request failed (HTTP ${res.status})`);
+      setViewerReaction(isReactionType(result.reactionType) ? result.reactionType : null);
+      setReactionCount(Number(result.likesCount ?? next.count));
+      if (result.reactionCounts) setReactionCounts(result.reactionCounts);
+      queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
+    } catch (error) {
+      setViewerReaction(previousReaction);
+      setReactionCount(previousCount);
+      setReactionCounts(previousCounts);
+      toast({
+        title: 'Could not react to post',
         description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
-      }),
-    }
-  });
+      });
+    } finally { setIsReacting(false); }
+  };
 
   const { mutate: submitComment, isPending: isCommenting } = useCreateComment({
     mutation: {
@@ -477,7 +580,20 @@ export default function PostDetail() {
     );
   }
 
-  if (!post) return <AppLayout><div className="text-center py-20 text-muted-foreground">Post not found</div></AppLayout>;
+  if (!post) {
+    return (
+      <AppLayout>
+        <div className="py-20 text-center" role={postError ? 'alert' : undefined}>
+          <p className="text-muted-foreground">
+            {postError ? 'This post could not be loaded. It may still exist.' : 'Post not found'}
+          </p>
+          {postError && (
+            <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void refetchPost()}>Retry</Button>
+          )}
+        </div>
+      </AppLayout>
+    );
+  }
 
   const isOwner = user?.id === post.author.id;
   const isPollPost = Boolean((post as typeof post & { hasPoll?: boolean }).hasPoll);
@@ -615,15 +731,45 @@ export default function PostDetail() {
                   </Button>
                 </>
               )}
-              {likesEnabled && <Button size="icon" variant="ghost" onClick={() => {
-                if (!user) {
-                  toast({ title: 'Sign in to like posts', variant: 'destructive' });
-                  return;
-                }
-                toggleLike({ id: post.id });
-              }} className={post.isLiked ? 'text-rose-500 hover:text-rose-600' : 'text-muted-foreground'}>
-                <Heart className={`w-5 h-5 ${post.isLiked ? 'fill-current' : ''}`} />
-              </Button>}
+              {likesEnabled && (
+                <div className="relative">
+                  {pickerOpen && (
+                    <ReactionPicker
+                      current={viewerReaction}
+                      onPick={(type) => { setPickerOpen(false); void handleReact(type); }}
+                      onClose={() => setPickerOpen(false)}
+                    />
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={isReacting}
+                    aria-pressed={viewerReaction !== null}
+                    aria-haspopup="true"
+                    aria-expanded={pickerOpen}
+                    aria-label={viewerReaction ? 'Change your reaction' : 'React to this post'}
+                    title="React — right-click or long-press for more reactions"
+                    onClick={() => void handleReact()}
+                    onContextMenu={(event) => { event.preventDefault(); setPickerOpen(true); }}
+                    className={viewerReaction ? 'text-rose-500 hover:text-rose-600' : 'text-muted-foreground'}
+                  >
+                    {viewerReaction && viewerReaction !== 'like'
+                      ? <span aria-hidden="true" className="text-base leading-none">{reactionEmoji(viewerReaction)}</span>
+                      : <Heart className={`w-5 h-5 ${viewerReaction ? 'fill-current' : ''}`} />}
+                    {reactionCount > 0 && (
+                      <span className="ms-1.5 text-sm tabular-nums">
+                        {topReactionEmojis(reactionCounts).join('')} {reactionCount}
+                      </span>
+                    )}
+                  </Button>
+                </div>
+              )}
+              {user && !isOwner && (
+                <Button size="icon" variant="ghost" className="text-muted-foreground hover:text-destructive"
+                  aria-label="Report this post" title="Report this post" onClick={() => setReportPostOpen(true)}>
+                  <Flag className="w-5 h-5" />
+                </Button>
+              )}
               <Button
                 size="icon"
                 variant="ghost"
@@ -712,6 +858,11 @@ export default function PostDetail() {
               </p>
             )}
 
+            {parseAttachments((post as any).attachments).length > 0 && (
+              <div className="mb-8">
+                <AttachmentList attachments={parseAttachments((post as any).attachments)} />
+              </div>
+            )}
             <PollBlock postId={post.id} postTitle={post.title} postContent={post.content} />
             <SeriesNavigation postId={post.id} />
             <MoreLikeThis postId={post.id} />
@@ -747,7 +898,13 @@ export default function PostDetail() {
             Comments ({post.commentsCount})
           </h3>
 
-          {commentsEnabled && <div className="bg-card border border-border/50 rounded-2xl p-4 mb-10 shadow-sm focus-within:border-primary/50 focus-within:shadow-md transition-all">
+          {commentsEnabled && !user && (
+            <div className="mb-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm">
+              <span className="text-muted-foreground">Sign in to join the conversation.</span>
+              <Button asChild size="sm" className="rounded-lg"><Link href="/login">Sign in</Link></Button>
+            </div>
+          )}
+          {commentsEnabled && user && <div className="bg-card border border-border/50 rounded-2xl p-4 mb-10 shadow-sm focus-within:border-primary/50 focus-within:shadow-md transition-all">
             <MentionInput
               placeholder="Share your thoughts on this piece... (@mention someone)"
               className="min-h-[100px] border-0 focus-visible:ring-0 bg-transparent p-2 text-base"
@@ -769,10 +926,15 @@ export default function PostDetail() {
           <div className="space-y-6">
             {isLoadingComments ? (
               <Skeleton className="h-24 w-full rounded-2xl" />
-            ) : (comments as any[])?.length === 0 ? (
+            ) : commentsError && comments.length === 0 ? (
+              <div className="py-10 text-center" role="alert">
+                <p className="text-muted-foreground">Comments could not be loaded.</p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void refetchComments()}>Retry</Button>
+              </div>
+            ) : comments.length === 0 ? (
               <p className="text-center text-muted-foreground py-8">Be the first to comment!</p>
             ) : (
-              (Array.isArray(comments) ? comments as CommentWithReplies[] : []).map(comment => (
+              comments.map(comment => (
                 <CommentNode
                   key={comment.id}
                   comment={comment}
@@ -787,6 +949,17 @@ export default function PostDetail() {
               ))
             )}
           </div>
+          {commentsHasMore && comments.length > 0 && (
+            <div className="mt-8 text-center">
+              <Button variant="outline" size="sm" className="rounded-lg" disabled={loadingMoreComments}
+                onClick={() => void loadMoreComments()}>
+                {loadingMoreComments ? 'Loading…' : 'Load more comments'}
+              </Button>
+              {loadMoreCommentsError && (
+                <p className="mt-2 text-xs text-destructive" role="alert">That page failed to load — try again.</p>
+              )}
+            </div>
+          )}
         </section>
 
       </div>
@@ -805,6 +978,9 @@ export default function PostDetail() {
       </Dialog>
 
       <EditHistoryModal postId={post.id} open={historyOpen} onOpenChange={setHistoryOpen} />
+      {user && !isOwner && (
+        <ReportDialog targetType="post" targetId={post.id} hideTrigger open={reportPostOpen} onOpenChange={setReportPostOpen} />
+      )}
       {showBoostModal && (
         <BoostModal
           postId={post.id}

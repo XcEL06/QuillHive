@@ -26,6 +26,7 @@ import {
   extensionForMimeType,
   normalizeCategory,
   resolveStorageConfig,
+  uploadGate,
   validateUpload,
   type UploadCategory,
 } from "./upload.logic";
@@ -154,6 +155,7 @@ async function processUpload({
   buffer,
   category,
   userId,
+  role,
   res,
 }: {
   fileName: string;
@@ -161,6 +163,7 @@ async function processUpload({
   buffer: Buffer;
   category: UploadCategory;
   userId: number;
+  role?: string | null;
   res: Response;
 }) {
   const validation = validateUpload({
@@ -174,10 +177,19 @@ async function processUpload({
   }
   const mimeType = validation.mimeType;
 
-  // Motion (video) uploads are feature-flagged server-side, not just
-  // hidden in the UI.
-  if (mimeType.startsWith("video/") && !(await isFeatureEnabled("motion_enabled"))) {
-    return res.status(403).json({ error: "feature_disabled", feature: "motion_enabled" });
+  // Feature/role gates are enforced server-side, not just hidden in the
+  // UI: Spark media follows quick_posts_enabled (25MB video cap, separate
+  // from Motion), Motion/public video requires motion_enabled + admin
+  // (matching the admin-only Studio UI), Gallery uploads require
+  // gallery_enabled. See uploadGate for the full matrix.
+  const [motionEnabled, quickPostsEnabled, galleryEnabled] = await Promise.all([
+    isFeatureEnabled("motion_enabled"),
+    isFeatureEnabled("quick_posts_enabled"),
+    isFeatureEnabled("gallery_enabled"),
+  ]);
+  const gate = uploadGate({ category, mimeType, role, motionEnabled, quickPostsEnabled, galleryEnabled });
+  if (!gate.ok) {
+    return res.status(gate.status).json({ error: gate.error, ...(gate.feature ? { feature: gate.feature } : {}) });
   }
 
   // Per-user daily quota (files + bytes) so one account cannot exhaust
@@ -327,6 +339,7 @@ uploadRouter.post("/", requireAuth, rateLimit({ windowMs: 60_000, max: 60, prefi
           buffer: file.buffer,
           category: normalizeCategory(req.body?.category),
           userId: req.currentUser.id,
+          role: req.currentUser.role,
           res,
         });
       } catch (err) {
@@ -352,6 +365,7 @@ uploadRouter.post("/", requireAuth, rateLimit({ windowMs: 60_000, max: 60, prefi
         buffer,
         category: normalizeCategory(category),
         userId: req.currentUser.id,
+        role: req.currentUser.role,
         res,
       });
     } catch (err) {

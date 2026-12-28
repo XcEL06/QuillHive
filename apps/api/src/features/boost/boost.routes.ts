@@ -18,7 +18,7 @@ import { notify } from "../notifications/notification.service";
 import { sendEmail } from "../email/email.service";
 import { deleteCachePattern } from "../../lib/cache";
 import { memDeletePattern } from "../../lib/memCache";
-import { refundCreditCents, toCents } from "../payments/money.logic";
+import { flutterwaveCheckoutConfigured, refundCreditCents, toCents } from "../payments/money.logic";
 import {
   BOOST_PLANS,
   boostIneligibilityReason,
@@ -285,15 +285,17 @@ async function activateBoost(
 boostRouter.get("/payment-methods", async (_req: Request, res: Response) => {
   return res.json({
     boostEnabled: await isFeatureEnabled("boost_enabled"),
-    flutterwave: Boolean(process.env.FLW_PUBLIC_KEY ?? process.env.FLUTTERWAVE_PUBLIC_KEY),
-    stripe: isStripeConfigured(),
+    // Honest availability: Flutterwave needs public + secret + webhook
+    // hash for checkout to verify and fulfil, not just a public key.
+    flutterwave: flutterwaveCheckoutConfigured(),
+    stripe: isStripeConfigured("boost"),
     stripePublishableKey: getStripePublishableKey(),
   });
 });
 
 // ── Initialize Stripe Checkout for a boost ───────────────────────────────────
 boostRouter.post("/stripe/init-payment", requireBoostEnabled, requireAuth, async (req: Request, res: Response) => {
-  if (!isStripeConfigured()) return res.status(503).json({ error: "Stripe payment processing is not configured" });
+  if (!isStripeConfigured("boost")) return res.status(503).json({ error: "Stripe payment processing is not configured" });
 
   const userId = (req as AuthedReq).currentUser.id;
   const { postId, plan, targeting } = req.body as { postId?: number; plan?: string; targeting?: Record<string, unknown> };
@@ -353,7 +355,7 @@ boostRouter.post("/stripe/init-payment", requireBoostEnabled, requireAuth, async
 });
 
 boostRouter.get("/stripe/session/:sessionId", requireAuth, async (req: Request, res: Response) => {
-  if (!isStripeConfigured()) return res.status(503).json({ error: "Stripe payment processing is not configured" });
+  if (!isStripeConfigured("boost")) return res.status(503).json({ error: "Stripe payment processing is not configured" });
   const userId = (req as AuthedReq).currentUser.id;
   try {
     const sessionId = Array.isArray(req.params.sessionId) ? req.params.sessionId[0] : req.params.sessionId;
@@ -402,11 +404,11 @@ boostRouter.get("/stripe/session/:sessionId", requireAuth, async (req: Request, 
 boostRouter.post("/stripe/webhook", async (req: Request, res: Response) => {
   const signature = req.headers["stripe-signature"] as string | undefined;
   const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
-  if (!signature || !rawBody || !isStripeConfigured()) return res.status(503).json({ error: "Stripe webhook is not configured" });
+  if (!signature || !rawBody || !isStripeConfigured("boost")) return res.status(503).json({ error: "Stripe webhook is not configured" });
 
   let event;
   try {
-    event = constructStripeEvent(rawBody, signature);
+    event = constructStripeEvent(rawBody, signature, "boost");
   } catch {
     return res.status(400).json({ error: "Invalid Stripe webhook signature" });
   }
@@ -452,7 +454,9 @@ boostRouter.post("/stripe/webhook", async (req: Request, res: Response) => {
 // ── Initialize Flutterwave payment ───────────────────────────────────────────
 boostRouter.post("/init-payment", requireBoostEnabled, requireAuth, async (req: Request, res: Response) => {
   const flwPublicKey = process.env.FLW_PUBLIC_KEY ?? process.env.FLUTTERWAVE_PUBLIC_KEY;
-  if (!flwPublicKey) return res.status(503).json({ error: "Payment processing is not configured" });
+  if (!flwPublicKey || !flutterwaveCheckoutConfigured()) {
+    return res.status(503).json({ error: "Flutterwave payment processing is not configured" });
+  }
 
   const userId = (req as AuthedReq).currentUser.id;
   const user = (req as AuthedReq).currentUser;
@@ -592,7 +596,11 @@ boostRouter.get("/verify-payment", requireAuth, async (req: Request, res: Respon
 });
 
 // ── Flutterwave Webhook ───────────────────────────────────────────────────────
-boostRouter.post("/webhook", async (req: Request, res: Response) => {
+// Exported for the unified dispatcher at POST /api/payments/webhook
+// (Flutterwave allows one dashboard webhook URL per account). This route
+// stays mounted for direct/legacy pointing, but the dashboard must use
+// the unified endpoint or Workspace/Ad webhooks never arrive.
+export async function handleBoostFlutterwaveWebhook(req: Request, res: Response) {
   const signature = req.headers["verif-hash"] as string | undefined;
 
   if (!signature || !verifyWebhookSignature(JSON.stringify(req.body), signature)) {
@@ -639,7 +647,8 @@ boostRouter.post("/webhook", async (req: Request, res: Response) => {
   }
 
   return res.json({ received: true });
-});
+}
+boostRouter.post("/webhook", handleBoostFlutterwaveWebhook);
 
 // ── Plans info (public) ────────────────────────────────────────────────────
 boostRouter.get("/plans", (_req: Request, res: Response) => {
@@ -690,6 +699,9 @@ boostRouter.get("/admin", requireManageBoosts, async (req: Request, res: Respons
       paidAmountCents: boostRequestsTable.paidAmountCents,
       refundCreditCents: boostRequestsTable.refundCreditCents,
       refundStatus: boostRequestsTable.refundStatus,
+      stripeSessionId: boostRequestsTable.stripeSessionId,
+      flwTxRef: boostRequestsTable.flwTxRef,
+      grantedByAdminId: boostRequestsTable.grantedByAdminId,
       postId: postsTable.id,
       postTitle: postsTable.title,
       authorUsername: usersTable.username,
@@ -713,7 +725,14 @@ boostRouter.get("/admin", requireManageBoosts, async (req: Request, res: Respons
     totalCount: sql<number>`count(*)::int`,
   }).from(boostRequestsTable);
   return res.json({
-    requests: rows, limit, offset,
+    // Provider derived from the gateway reference recorded, same as /my;
+    // a row paid through both providers (reused pending row) shows the
+    // Stripe reference first, matching the user-facing history.
+    requests: rows.map(({ stripeSessionId, flwTxRef, grantedByAdminId, ...row }) => ({
+      ...row,
+      provider: stripeSessionId ? "Stripe" : flwTxRef ? "Flutterwave" : grantedByAdminId ? "Granted by QuillHive" : null,
+    })),
+    limit, offset,
     totals: totals ?? { paidCents: 0, refundOwedCents: 0, refundPaidCents: 0, activeCount: 0, pendingCount: 0, totalCount: 0 },
   });
 });

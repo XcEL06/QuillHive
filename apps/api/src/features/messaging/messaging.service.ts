@@ -22,6 +22,7 @@ import { postVisibilityCondition } from "../posts/postVisibility";
 import { getPortfolioItems } from "../gallery/gallery.service";
 import { canViewProfile } from "../profiles/profileAccess.service";
 import { resolveNotificationPrefs } from "../notifications/notificationPrefs";
+import { isFeatureEnabled } from "../../lib/featureFlags";
 import {
   canTransitionPaymentProposal,
   clampPageLimit,
@@ -47,8 +48,21 @@ async function hasBlockedConversationParticipant(viewerId: number, conversationI
   return other ? isBlockedBetween(viewerId, other.userId) : false;
 }
 
+/** Feature flag governing each DM context-card type, if any. */
+export const CONTEXT_FEATURE_FLAGS: Record<ConversationContext["type"], string | null> = {
+  post: null,
+  series: "series_enabled",
+  chain: "chains_enabled",
+  project: "gallery_enabled",
+};
+
 async function getVisibleContext(context: ConversationContext | null, viewerId: number, otherUserId: number) {
   if (!context) return null;
+  // Flag-off leak: a series/chain/project context card must not show its
+  // title in DM previews (or be attachable to a new thread) while the
+  // feature is off, even for threads created while it was on.
+  const flag = CONTEXT_FEATURE_FLAGS[context.type];
+  if (flag && !(await isFeatureEnabled(flag))) return null;
   if (await isBlockedBetween(viewerId, otherUserId)) return null;
   if (context.type === "post") {
     const [post] = await db.select({ id: postsTable.id, title: postsTable.title })
@@ -173,20 +187,25 @@ export async function getConversations(viewerId: number) {
     const others = participants.filter((p) => p.userId !== viewerId);
     if (!conv.isGroup && others.some((p) => blockedSet.has(p.userId))) continue;
     const last = lastByConv.get(conv.id);
+    const contextCard = participants.length === 2 && others[0]
+      ? await getVisibleContext(
+        conv.contextType && conv.contextId ? { type: conv.contextType as ConversationContext["type"], id: conv.contextId } : null,
+        viewerId,
+        others[0].userId,
+      )
+      : null;
     result.push({
       ...conv,
+      // Do not ship the raw context type/id when the card itself is
+      // hidden (flag off / not visible to both participants).
+      contextType: contextCard?.type ?? null,
+      contextId: contextCard?.id ?? null,
       participants: others
         .map((p) => userById.get(p.userId))
         .filter((u): u is NonNullable<typeof u> => Boolean(u) && !u!.isDeleted),
       lastMessage: last ? { ...last, sender: userById.get(Number(last.senderId)) ?? null } : null,
       unreadCount,
-      contextCard: participants.length === 2 && others[0]
-        ? await getVisibleContext(
-          conv.contextType && conv.contextId ? { type: conv.contextType as ConversationContext["type"], id: conv.contextId } : null,
-          viewerId,
-          others[0].userId,
-        )
-        : null,
+      contextCard,
     });
   }
   return result;

@@ -54,7 +54,13 @@
     "motion": "Motion 스튜디오",
     "series": "시리즈",
     "carousel": "캐러셀",
-    "accountMenu": "계정 메뉴"
+    "accountMenu": "계정 메뉴",
+    "cvBuilder": "CV 작성기",
+    "cvPremiumOnly": "Premium 회원 전용 — 요금제 보기",
+    "editProfile": "프로필 편집",
+    "income": "수익",
+    "premium": "Premium",
+    "trustScore": "신뢰 점수"
   },
   "home": {
     "title": "홈",
@@ -167,7 +173,15 @@
       "post": "첫 게시물 게시",
       "follow": "크리에이터 3명 팔로우",
       "share": "프로필 공유"
-    }
+    },
+    "endOfFeed": "모두 확인했습니다.",
+    "loadMore": "더 불러오기",
+    "loadMoreFailed": "게시물을 더 불러올 수 없습니다.",
+    "loadingMore": "더 불러오는 중…",
+    "newPostPillMany": "새 게시물 {{count}}개 — 눌러서 보기",
+    "newPostPillOne": "새 게시물 1개 — 눌러서 보기",
+    "suggestedLoadError": "추천을 불러올 수 없습니다",
+    "suggestedLoadErrorDesc": "연결을 확인하고 다시 시도하세요."
   },
   "auth": {
     "welcomeBack": "다시 오신 것을 환영합니다",
@@ -427,7 +441,9 @@
     "reactionSupport": "응원해요",
     "reactionInsightful": "유익해요",
     "reactionFunny": "재미있어요",
-    "chooseReaction": "반응 선택"
+    "chooseReaction": "반응 선택",
+    "removedFromSaved": "저장 목록에서 제거됨",
+    "saveFailed": "저장된 게시물 업데이트 실패"
   },
   "notifications": {
     "title": "알림",
@@ -859,7 +875,10 @@
     "people": "사용자",
     "posts": "게시물",
     "topics": "주제",
-    "somethingWrong": "문제가 발생했습니다"
+    "somethingWrong": "문제가 발생했습니다",
+    "page": "{{page}}페이지",
+    "previous": "이전",
+    "skipToContent": "본문으로 건너뛰기"
   },
   "trust": {
     "aiAccount": "AI 계정",
@@ -990,7 +1009,13 @@
     "shareSpark": "Spark 공유",
     "creator": "크리에이터",
     "hobbyist": "취미 활동가",
-    "otherIdentity": "기타"
+    "otherIdentity": "기타",
+    "achievements": "업적",
+    "dayWritingStreak": "일 연속 글쓰기",
+    "streakCurrent": "현재",
+    "streakLongest": "최장",
+    "streakTotal": "총합",
+    "writingStreak": "글쓰기 연속 기록"
   },
   "topics": {
     "browseTopics": "주제 탐색",
@@ -1308,7 +1333,8 @@
   "pwa": {
     "installTitle": "QuillHive를 홈 화면에 추가",
     "installDesc": "빠른 접근, 오프라인 지원",
-    "install": "설치"
+    "install": "설치",
+    "dismiss": "설치 안내 닫기"
   },
   "levels": {
     "new_voice": "새로운 목소리",
@@ -1333,7 +1359,11 @@
     "achieve": "여기서 무엇을 이루고 싶나요?",
     "skills": "당신의 기술은 무엇인가요?",
     "tellStory": "당신의 이야기를 들려주세요",
-    "buildNetwork": "기회 네트워크를 만드세요"
+    "buildNetwork": "기회 네트워크를 만드세요",
+    "followFailed": "해당 크리에이터를 팔로우할 수 없습니다",
+    "noTopicsMatch": "검색과 일치하는 주제가 없습니다.",
+    "searchTopics": "주제 검색…",
+    "suggestedLoadError": "지금은 추천을 불러올 수 없습니다."
   },
   "streak": {
     "dayStreak": "{{count}}일 연속",
@@ -1479,6 +1509,13 @@
       "empty": "아직 서비스가 없습니다.",
       "negotiable": "Negotiable",
       "buy": "지금 구매",
+      "payWith": "Pay with",
+      "notConfigured": "not configured",
+      "flutterwaveHint": "Nigeria/Africa (NGN, GHS, KES…) and international",
+      "stripeHint": "International cards · USD/GBP/EUR services",
+      "noProvider": "Payments are not configured yet, so services cannot be bought right now.",
+      "stripeCurrencyNote": "Stripe is for USD/GBP/EUR services — choose Flutterwave for this currency.",
+      "providerCurrencyNote": "This provider does not take this currency.",
       "commission": "의뢰 요청",
       "commissionTitle": "Commission title",
       "commissionBrief": "Brief (at least 20 characters)",
@@ -1507,7 +1544,8 @@
       "hoursPerWeek": "Hours / week",
       "publicAvailability": "Show publicly",
       "saveAvailability": "Save availability"
-    }
+    },
+    "safetyBody": "안전을 위해 일자리에 지원할 때 수수료를 내지 마세요. Workspace의 유료 서비스 구매는 보류 상태로 유지되며 작업을 완료하면 크리에이터에게 지급됩니다. 그 외 결제 방식은 귀하와 상대방 사이의 문제입니다. 상대방을 확인하세요."
   },
   "footer": {
     "taglineQuote": "\"당신의 깃펜은 당신의 목소리입니다. 당신의 벌집은 그것이 자라는 곳입니다.\"",
@@ -1550,13 +1588,55 @@
   },
   "legal": {
     "contact": {
-      "sending": "보내는 중..."
+      "sending": "보내는 중...",
+      "email": "이메일 주소",
+      "emailLabel": "이메일",
+      "intro": "질문, 의견 또는 간단한 인사도 환영합니다.",
+      "message": "메시지...",
+      "name": "이름",
+      "responseTime": "응답 시간",
+      "responseTimeValue": "보통 48시간 이내",
+      "send": "메시지 보내기",
+      "sent": "감사합니다! 곧 답변드리겠습니다.",
+      "subject": "제목",
+      "title": "문의하기"
     },
     "copyright": {
       "title": "저작권 정책"
     },
     "guidelines": {
       "title": "커뮤니티 가이드라인"
+    },
+    "effective": "2026년 4월부터 시행",
+    "lastUpdated": "최종 업데이트 2026년 4월",
+    "policy": {
+      "appeals": "이의 제기 절차",
+      "dmca": "DMCA 및 저작권",
+      "enforcement": "집행",
+      "prohibited": "금지 콘텐츠",
+      "reporting": "신고",
+      "title": "콘텐츠 정책",
+      "what": "QuillHive란"
+    },
+    "privacy": {
+      "breach": "침해 알림",
+      "cookies": "쿠키 및 추적",
+      "howWeUse": "데이터 사용 방법",
+      "questions": "개인정보 관련 질문은 이메일로",
+      "title": "개인정보 처리방침",
+      "whatWeCollect": "수집하는 정보",
+      "whatWeDontDo": "하지 않는 것",
+      "yourControls": "사용자 제어"
+    },
+    "terms": {
+      "account": "4. 계정 책임",
+      "changes": "6. 약관 변경",
+      "community": "3. 커뮤니티 기준",
+      "moderation": "5. 운영",
+      "platform": "1. 플랫폼",
+      "questions": "질문은 지원팀에 문의하세요",
+      "title": "서비스 약관",
+      "yourContent": "2. 귀하의 콘텐츠"
     }
   },
   "write": {
@@ -1838,7 +1918,34 @@
     "growth": "성장 부스트",
     "spotlight": "스포트라이트",
     "success": "부스트가 요청됨!",
-    "successDesc": "팀이 검토 후 곧 부스트를 활성화합니다."
+    "successDesc": "팀이 검토 후 곧 부스트를 활성화합니다.",
+    "unavailable": "현재 부스트를 사용할 수 없습니다",
+    "unavailableDesc": "새 부스트가 일시 중지되었습니다. 이미 결제한 부스트는 정상적으로 계속됩니다.",
+    "amplify": "탐색 피드에서 3.5배 노출 배율로 게시물 도달 범위를 넓히세요.",
+    "popular": "인기",
+    "paymentMethod": "결제 수단",
+    "payFlutterwave": "Flutterwave로 결제",
+    "payStripe": "카드로 결제 (Stripe)",
+    "payNow": "${{price}} 결제 · 지금 부스트",
+    "starting": "결제 시작 중...",
+    "secured": "{{provider}} 보안 · 즉시 활성화 · 내 프로모션에서 일시 중지 또는 취소",
+    "processing": "결제를 처리 중입니다…",
+    "liveTitle": "부스트가 시작되었습니다! 🚀",
+    "liveDesc": "게시물이 3.5배 노출 부스트를 받고 있습니다. 영수증을 이메일로 보냈습니다.",
+    "endsOn": "캠페인 종료: {{date}}",
+    "errorTitle": "문제가 발생했습니다",
+    "tryAgain": "다시 시도",
+    "closeDialog": "부스트 대화상자 닫기",
+    "durationDays": "{{days}}일",
+    "featVisibility": "3.5배 노출 부스트",
+    "featFeatured": "피드에 추천",
+    "featCampaign": "{{days}}일 캠페인",
+    "featAnalytics": "분석 추적",
+    "featPriority": "최고 배치 우선순위",
+    "featBadge": "게시물에 부스트 배지",
+    "paymentIncomplete": "결제가 완료되지 않았습니다.",
+    "startFailed": "결제를 시작할 수 없습니다. 다시 시도하세요.",
+    "featPriorityPlacement": "우선 배치"
   },
   "app": {
     "loading": "QuillHive를 불러오는 중..."
@@ -1847,13 +1954,31 @@
     "title": "인기",
     "subtitle": "지금 가장 인기 있는 게시물",
     "noPostsTitle": "아직 인기 게시물이 없습니다",
-    "noPostsDesc": "참여를 이끄는 콘텐츠를 가장 먼저 만드세요!"
+    "noPostsDesc": "참여를 이끄는 콘텐츠를 가장 먼저 만드세요!",
+    "loadErrorTitle": "인기 항목을 불러올 수 없습니다"
   },
   "saved": {
     "title": "저장한 게시물",
     "subtitle": "북마크한 콘텐츠",
     "noPostsTitle": "아직 저장한 게시물이 없습니다",
-    "noPostsDesc": "게시물의 북마크 아이콘을 눌러 여기에 저장하세요."
+    "noPostsDesc": "게시물의 북마크 아이콘을 눌러 여기에 저장하세요.",
+    "allTypes": "모든 유형",
+    "clearFilters": "검색 및 필터 지우기",
+    "clearSearch": "검색 지우기",
+    "filterType": "유형별 필터",
+    "loadErrorDesc": "연결을 확인하고 다시 시도하세요.",
+    "noMatchesDesc": "다른 검색을 시도하거나 유형 필터를 지우세요.",
+    "noMatchesTitle": "일치하는 저장 게시물이 없습니다",
+    "searchLabel": "저장된 게시물 검색",
+    "searchPlaceholder": "저장된 게시물 검색…",
+    "showingCount": "불러온 {{loaded}}개 중 {{shown}}개 표시",
+    "sortLabel": "저장된 게시물 정렬",
+    "sortMostCommented": "댓글 많은 순",
+    "sortMostLiked": "좋아요 많은 순",
+    "sortNewest": "최신순",
+    "sortOldest": "오래된 순",
+    "sortRecentlySaved": "최근 저장순",
+    "totalMatching": "총 {{count}}개 일치"
   },
   "upload": {
     "title": "업로드 센터",

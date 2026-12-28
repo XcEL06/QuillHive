@@ -22,7 +22,7 @@ import { useToast } from '@/hooks/use-toast';
 import {
   MapPin, Link as LinkIcon, Calendar, UserPlus, UserCheck, Plus, Loader2, Handshake,
   Pencil, X, ExternalLink, Sparkles, Globe, Facebook, Linkedin, Twitter, Instagram,
-  MessageCircle, Zap, Camera, Share2, MoreHorizontal, Download,
+  MessageCircle, Zap, Camera, Share2, MoreHorizontal, Download, Ban, VolumeX, ShieldCheck,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { apiFetch, apiUrl, getStoredToken, mediaUrl } from '@/lib/api';
@@ -33,7 +33,7 @@ import { ReportDialog } from '@/components/report/ReportDialog';
 import { TrustBadge, type TrustBadgeData } from '@/components/trust/TrustBadge';
 import { TrustProfilePanel } from '@/components/trust/TrustProfilePanel';
 import { useFeature } from '@/lib/features';
-import { resolveIsAi } from '@/components/trust/AiBadge';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { ProfileAchievements } from '@/components/profile/ProfileAchievements';
 import WritingStreakWidget from '@/components/profile/WritingStreakWidget';
 
@@ -215,7 +215,7 @@ export default function Profile() {
   const [profileContentPage, setProfileContentPage] = useState(1);
   const [profileTab, setProfileTab] = useState(() => {
     const tab = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('tab');
-    return tab === 'sparks' ? 'sparks' : 'posts';
+    return ['sparks', 'about', 'media'].includes(tab ?? '') ? tab as string : 'posts';
   });
   const [profileContentHasMore, setProfileContentHasMore] = useState(false);
   const [profileContentLoadingMore, setProfileContentLoadingMore] = useState(false);
@@ -234,6 +234,65 @@ export default function Profile() {
   const [collaborateMsg, setCollaborateMsg] = useState('');
   const [isSendingCollab, setIsSendingCollab] = useState(false);
   const [isOpeningMessage, setIsOpeningMessage] = useState(false);
+  const [isBlocked, setIsBlocked] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [safetyPending, setSafetyPending] = useState(false);
+
+  useEffect(() => {
+    if (!currentUser || isMe || !data?.user?.id) return;
+    let cancelled = false;
+    Promise.all([
+      apiFetch('/api/blocks').then(r => r.ok ? r.json() : null).catch(() => null),
+      apiFetch('/api/blocks/muted').then(r => r.ok ? r.json() : null).catch(() => null),
+    ]).then(([blockedData, mutedData]) => {
+      if (cancelled) return;
+      const blockedIds: number[] = Array.isArray(blockedData)
+        ? blockedData.map((row: any) => row?.id ?? row?.blockedId).filter(Boolean)
+        : Array.isArray(blockedData?.blocked)
+          ? blockedData.blocked.map((row: any) => row?.id ?? row?.blockedId).filter(Boolean)
+          : Array.isArray(blockedData?.blockedUserIds) ? blockedData.blockedUserIds : [];
+      const mutedIds: number[] = Array.isArray(mutedData?.mutedUserIds)
+        ? mutedData.mutedUserIds
+        : Array.isArray(mutedData?.muted)
+          ? mutedData.muted.map((row: any) => row?.id).filter(Boolean)
+          : [];
+      setIsBlocked(blockedIds.includes(data.user.id));
+      setIsMuted(mutedIds.includes(data.user.id));
+    });
+    return () => { cancelled = true; };
+  }, [currentUser, isMe, data?.user?.id]);
+
+  const toggleSafety = async (kind: 'block' | 'mute') => {
+    if (!data?.user?.id || safetyPending) return;
+    if (!currentUser) {
+      toast({ title: 'Sign in to use block and mute', variant: 'destructive' });
+      return;
+    }
+    const active = kind === 'block' ? isBlocked : isMuted;
+    if (kind === 'block' && !active &&
+        !window.confirm(`Block ${data.user.displayName}? They will not be able to interact with you, and you will stop seeing their posts.`)) {
+      return;
+    }
+    setSafetyPending(true);
+    const url = kind === 'block' ? `/api/blocks/${data.user.id}` : `/api/blocks/mute/${data.user.id}`;
+    try {
+      const res = await apiFetch(url, { method: active ? 'DELETE' : 'POST' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (kind === 'block') {
+        setIsBlocked(!active);
+        if (!active) {
+          window.dispatchEvent(new CustomEvent('quillhive:author-blocked', { detail: { authorId: data.user.id } }));
+        }
+        toast({ title: active ? 'Unblocked' : 'Blocked', description: active ? undefined : 'Their posts are hidden from your feeds.' });
+        void refetch();
+      } else {
+        setIsMuted(!active);
+        toast({ title: active ? 'Unmuted' : 'Muted', description: active ? undefined : 'Their posts are hidden from your feeds. They are not notified.' });
+      }
+    } catch {
+      toast({ title: `Could not ${active ? 'undo' : kind}`, description: 'Nothing was changed.', variant: 'destructive' });
+    } finally { setSafetyPending(false); }
+  };
 
   useEffect(() => {
     if (data?.user && window.location.hash === '#trust') {
@@ -712,9 +771,15 @@ export default function Profile() {
             <Button asChild variant="outline" className="min-w-0 flex-1 min-h-10 w-full rounded-lg border-border/80 px-3 text-sm"><Link href="/settings"><Pencil className="h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Link></Button>
           ) : (
             <>
+              {!currentUser ? (
+                <Button asChild className="min-h-10 min-w-0 flex-1 rounded-lg px-3 text-sm">
+                  <Link href="/login"><UserPlus className="me-2 h-4 w-4" />Sign in to follow</Link>
+                </Button>
+              ) : (
               <Button onClick={() => toggleFollow({ username })} disabled={isFollowing} aria-label={user.isFollowing ? t('profile.following', 'Following') : t('profile.follow', 'Follow')} className={`min-h-10 min-w-0 flex-1 rounded-lg px-3 text-sm ${user.isFollowing ? 'bg-secondary text-secondary-foreground hover:bg-destructive hover:text-destructive-foreground' : 'bg-primary text-primary-foreground'}`}>
                 {user.isFollowing ? <><UserCheck className="me-2 h-4 w-4" />{t('profile.following', 'Following')}</> : <><UserPlus className="me-2 h-4 w-4" />{t('profile.follow', 'Follow')}</>}
               </Button>
+              )}
               {currentUser && <Button onClick={() => void openDirectMessage()} disabled={isOpeningMessage} variant="outline" className="min-h-10 min-w-0 flex-1 rounded-lg px-3 text-sm">
                 <MessageCircle className="h-4 w-4 shrink-0" /><span className="truncate">{isOpeningMessage ? 'Opening…' : t('profile.message', 'Message')}</span>
               </Button>}
@@ -728,7 +793,7 @@ export default function Profile() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {!isMe && creatorProfile.isAvailableForHire && <DropdownMenuItem onSelect={handleHireMe}><Zap className="me-2 h-4 w-4" />{t('profile.inviteToCollaborate', 'Message about a project')}</DropdownMenuItem>}
-              {!isMe && <DropdownMenuItem onSelect={() => setIsCollaborateOpen(true)}><Handshake className="me-2 h-4 w-4" />{t('profile.collaborate', 'Request collaboration')}</DropdownMenuItem>}
+              {!isMe && currentUser && <DropdownMenuItem onSelect={() => setIsCollaborateOpen(true)}><Handshake className="me-2 h-4 w-4" />{t('profile.collaborate', 'Request collaboration')}</DropdownMenuItem>}
               {isMe && <DropdownMenuItem onSelect={openEditCreator}><Sparkles className="me-2 h-4 w-4" />{t('profile.creatorProfile', 'Creator Profile')}</DropdownMenuItem>}
               {isMe && <DropdownMenuItem asChild><Link href="/inbox"><Handshake className="me-2 h-4 w-4" />{t('profile.collabInbox', 'Collab Inbox')}</Link></DropdownMenuItem>}
               {isMe && profileCvEnabled && (
@@ -741,6 +806,17 @@ export default function Profile() {
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onSelect={() => void shareProfile()}><Share2 className="me-2 h-4 w-4" />{t('profile.shareProfile', 'Share profile')}</DropdownMenuItem>
+              {!isMe && currentUser && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem disabled={safetyPending} onSelect={() => void toggleSafety('mute')}>
+                    <VolumeX className="me-2 h-4 w-4" />{isMuted ? 'Unmute' : 'Mute'} @{user.username}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={safetyPending} onSelect={() => void toggleSafety('block')} className="text-destructive focus:text-destructive">
+                    <Ban className="me-2 h-4 w-4" />{isBlocked ? 'Unblock' : 'Block'} @{user.username}
+                  </DropdownMenuItem>
+                </>
+              )}
               {!isMe && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setIsReportOpen(true)} className="text-destructive focus:text-destructive">{t('profile.report', 'Report')}</DropdownMenuItem></>}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -751,6 +827,28 @@ export default function Profile() {
           <div id="trust" className="scroll-mt-24">
             <TrustProfilePanel />
           </div>
+        )}
+        {!isMe && isBlocked && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm" role="status">
+            <span>You blocked @{user.username}. Their posts are hidden from your feeds.</span>
+            <Button variant="outline" size="sm" className="rounded-lg" disabled={safetyPending} onClick={() => void toggleSafety('block')}>Unblock</Button>
+          </div>
+        )}
+        {!isMe && isMuted && !isBlocked && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-muted/30 px-4 py-3 text-sm" role="status">
+            <span>You muted @{user.username}. Their posts are hidden from your feeds.</span>
+            <Button variant="outline" size="sm" className="rounded-lg" disabled={safetyPending} onClick={() => void toggleSafety('mute')}>Unmute</Button>
+          </div>
+        )}
+        {!isMe && user.trustBadge && (
+          <section aria-label="Trust" className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3">
+            <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+            <span className="text-sm font-semibold">Trust</span>
+            <TrustBadge badge={user.trustBadge} isAi={resolveIsAi(user)} size="md" showNewVoice />
+            <span className="text-xs text-muted-foreground">
+              Shown because {user.displayName} allows this level of Trust Score visibility.
+            </span>
+          </section>
         )}
 
         <div className="mb-4 grid gap-3 md:grid-cols-2">
@@ -769,6 +867,8 @@ export default function Profile() {
             {[
               { value: 'posts', label: t('profile.recentPosts', 'Recent Posts') },
               { value: 'sparks', label: 'Sparks' },
+              { value: 'media', label: 'Media' },
+              { value: 'about', label: 'About' },
             ].map(tab => (
               <TabsTrigger key={tab.value} value={tab.value} className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-2.5 pt-2 text-sm data-[state=active]:text-foreground text-muted-foreground font-medium whitespace-nowrap">
                 {tab.label}
@@ -827,6 +927,91 @@ export default function Profile() {
               </div>
             )}
             {profileContentHasMore && <div className="text-center"><Button variant="outline" size="sm" className="rounded-lg" onClick={() => void loadMoreProfilePosts()} disabled={profileContentLoadingMore}>{profileContentLoadingMore ? <><Loader2 className="me-2 h-4 w-4 animate-spin" />Loading…</> : 'Load more Sparks'}</Button></div>}
+          </TabsContent>
+
+          <TabsContent value="media" className="space-y-4 focus-visible:outline-none">
+            {(() => {
+              // Media comes only from posts this viewer may already see.
+              const mediaPosts = profileContentPosts.filter(post => post.imageUrl);
+              if (profileContentError) return (
+                <div className="rounded-xl border border-border/60 bg-card px-4 py-8 text-center">
+                  <p className="text-sm text-muted-foreground">Media could not be loaded.</p>
+                  <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setProfileContentRetryCount(c => c + 1)}>Try again</Button>
+                </div>
+              );
+              if (profileContentLoading && profileContentPosts.length === 0) return <Skeleton className="h-48 rounded-2xl" />;
+              if (mediaPosts.length === 0) return (
+                <p className="rounded-2xl border border-dashed border-border bg-muted/20 px-5 py-10 text-center text-sm text-muted-foreground">
+                  {profileContentHasMore ? 'No media on this page yet — load more to keep looking.' : 'No media shared yet.'}
+                </p>
+              );
+              return (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {mediaPosts.map(post => (
+                    <Link key={post.id} href={`/post/${post.id}`} className="group overflow-hidden rounded-xl border border-border/60">
+                      <img src={mediaUrl(post.imageUrl)} alt={post.title || 'Post media'} loading="lazy"
+                        className="aspect-square w-full object-cover transition-transform group-hover:scale-[1.03]" />
+                    </Link>
+                  ))}
+                </div>
+              );
+            })()}
+            {profileContentHasMore && (
+              <div className="text-center">
+                <Button variant="outline" size="sm" className="rounded-lg" onClick={() => void loadMoreProfilePosts()} disabled={profileContentLoadingMore}>
+                  {profileContentLoadingMore ? 'Loading…' : 'Load more media'}
+                </Button>
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="about" className="space-y-4 focus-visible:outline-none">
+            <div className="rounded-2xl border border-border/60 bg-card p-5 space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-semibold">{user.displayName}</h2>
+                <AiBadge isAi={resolveIsAi(user)} />
+                <span className="text-sm text-muted-foreground">@{user.username}</span>
+              </div>
+              {user.bio && <p className="text-sm leading-relaxed text-foreground/90">{user.bio}</p>}
+              {user.headline && <p className="text-sm font-medium text-primary/90">{user.headline}</p>}
+              <dl className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+                {(user.location || user.country) && (
+                  <div><dt className="font-medium text-foreground">Location</dt><dd>{[user.location, user.country].filter(Boolean).join(', ')}</dd></div>
+                )}
+                {user.website && (
+                  <div><dt className="font-medium text-foreground">Website</dt>
+                    <dd><a className="text-primary hover:underline" href={user.website} target="_blank" rel="noreferrer">{user.website.replace(/^https?:\/\//, '')}</a></dd></div>
+                )}
+                <div><dt className="font-medium text-foreground">Joined</dt>
+                  <dd>{user.createdAt ? format(new Date(user.createdAt), 'MMMM yyyy') : '—'}</dd></div>
+                <div><dt className="font-medium text-foreground">Posts</dt><dd>{user.postsCount ?? profileContentPosts.length}</dd></div>
+              </dl>
+              {creatorProfile.skills.length > 0 && (
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold">Skills</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {creatorProfile.skills.map(skill => <Badge key={skill} variant="secondary" className="rounded-full">{skill}</Badge>)}
+                  </div>
+                </div>
+              )}
+              {(data.workHistory?.length || data.educationHistory?.length) ? (
+                <div className="space-y-3">
+                  {data.workHistory?.map((job, i) => (
+                    <p key={`work-${i}`} className="text-sm"><span className="font-medium">{job.title}</span> · {job.organization}
+                      <span className="text-muted-foreground"> ({job.startYear}–{job.endYear ?? 'present'})</span></p>
+                  ))}
+                  {data.educationHistory?.map((edu, i) => (
+                    <p key={`edu-${i}`} className="text-sm"><span className="font-medium">{edu.degree}</span> · {edu.school}
+                      <span className="text-muted-foreground"> ({edu.startYear}–{edu.endYear ?? 'present'})</span></p>
+                  ))}
+                </div>
+              ) : null}
+              {!user.bio && !user.headline && creatorProfile.skills.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  {isMe ? 'Add a bio and skills so people know what you do.' : 'This creator has not added more about themselves yet.'}
+                </p>
+              )}
+            </div>
           </TabsContent>
 
 

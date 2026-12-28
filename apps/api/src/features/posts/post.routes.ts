@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import * as PostController from "./post.controller";
 import { preventSpam } from "../../middleware/abuseProtection";
 import { validateBody, validateParams, validateQuery } from "../../middleware/validate";
-import { optionalAuth, requireAuth } from "../../middleware/admin";
+import { optionalAuth, requireAdmin, requireAuth } from "../../middleware/admin";
 import { requireFeatureFlag } from "../../middleware/featureFlag";
 import { rateLimit } from "../../middleware/rateLimit";
 import { db } from "@workspace/db";
@@ -71,6 +71,7 @@ const feedQuerySchema = z.object({
 });
 const trendingQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(50).optional(),
+  page: z.coerce.number().int().positive().max(20).optional(),
 });
 const VALID_POST_TYPES = ["post", "article", "story", "poem", "novel", "artwork", "spark"] as const;
 export const postBodySchema = z.object({
@@ -90,7 +91,12 @@ export const postBodySchema = z.object({
   groupId: z.number().int().positive().nullable().optional(),
   seriesId: z.number().int().positive().optional(),
   quotedPostId: z.number().int().positive().optional(),
-  scheduledAt: z.string().optional(),
+  // Scheduling must be in the future (UTC instant); a past time would
+  // publish immediately on the next scheduler sweep, surprising the author.
+  scheduledAt: z.string().datetime().refine(
+    (value) => new Date(value).getTime() > Date.now(),
+    { message: "Scheduled time must be in the future" },
+  ).optional(),
   attachments: attachmentsSchema.optional(),
 });
 const updatePostBodySchema = postBodySchema.omit({ groupId: true }).partial().refine(value => Object.keys(value).length > 0, { message: "At least one field is required" });
@@ -168,4 +174,6 @@ const motionQuerySchema = z.object({
 export const feedRouter = Router();
 feedRouter.get("/feed", validateQuery(feedQuerySchema), PostController.getFeed);
 feedRouter.get("/feed/trending", validateQuery(trendingQuerySchema), PostController.getTrending);
-feedRouter.get("/feed/motion", requireFeatureFlag("motion_enabled"), validateQuery(motionQuerySchema), PostController.getMotion);
+// Motion Studio is admin-only in the UI (StudioRoute: motion_enabled +
+// admin/super_admin); the API enforces the same gate, not just the flag.
+feedRouter.get("/feed/motion", requireFeatureFlag("motion_enabled"), requireAdmin, validateQuery(motionQuerySchema), PostController.getMotion);

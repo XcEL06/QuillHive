@@ -19,6 +19,11 @@ export const UPLOAD_CATEGORIES = [
   "group",
   "ad",
   "message",
+  // Ephemeral Spark media and Motion Studio media are distinct upload
+  // intents: Spark video must not depend on the Motion flag, and Motion
+  // uploads are admin-only while the Studio UI is admin-only.
+  "spark",
+  "motion",
 ] as const;
 export type UploadCategory = (typeof UPLOAD_CATEGORIES)[number];
 
@@ -212,7 +217,11 @@ const MB = 1024 * 1024;
 /** Per-type/category size caps (free-tier storage protection). Video
  * keeps the full 50MB; images/documents/profile media are far smaller
  * in practice and variants are served anyway. */
+export const SPARK_VIDEO_MAX_BYTES = 25 * 1024 * 1024;
+export const SPARK_MAX_ATTACHMENTS = 4;
+
 export function maxUploadBytes(mimeType: string, category?: string): number {
+  if (category === "spark" && mimeType.startsWith("video/")) return SPARK_VIDEO_MAX_BYTES;
   if (category === "profile" || category === "group") return 5 * MB;
   if (category === "support" || category === "ad") return 10 * MB;
   if (mimeType.startsWith("image/")) return 15 * MB;
@@ -250,6 +259,113 @@ export function validateUpload(input: {
     };
   }
   return { ok: true, mimeType };
+}
+
+
+export type UploadGateResult =
+  | { ok: true }
+  | { ok: false; status: number; error: string; feature?: string };
+
+/**
+ * Server-side feature/role gate for an upload, matching the UI surfaces:
+ * - category "spark": governed by quick_posts_enabled (Sparks), never by
+ *   motion_enabled; video is capped at 25MB by maxUploadBytes. Any member
+ *   may upload Spark media while Sparks are on.
+ * - category "motion" and every other public-posting category's video:
+ *   Motion Studio is admin-only in the UI, so video requires
+ *   motion_enabled AND admin/super_admin on the server too. A regular
+ *   member cannot bypass the Studio gate via category "post".
+ * - category "message" video: a DM attachment is not Motion Studio; it
+ *   keeps the previous motion_enabled gate for any member (private,
+ *   pending-review storage) and is not admin-gated.
+ * - category "support" video: private evidence for a support ticket,
+ *   capped at 10MB, exempt from Motion so users can report abuse.
+ * - category "gallery": governed by gallery_enabled for every file type,
+ *   so turning Gallery off also stops new gallery uploads.
+ */
+export function uploadGate(input: {
+  category: string;
+  mimeType: string;
+  role?: string | null;
+  motionEnabled: boolean;
+  quickPostsEnabled: boolean;
+  galleryEnabled: boolean;
+}): UploadGateResult {
+  const isAdmin = input.role === "admin" || input.role === "super_admin";
+  if (input.category === "spark") {
+    return input.quickPostsEnabled
+      ? { ok: true }
+      : { ok: false, status: 403, error: "feature_disabled", feature: "quick_posts_enabled" };
+  }
+  if (input.category === "gallery" && !input.galleryEnabled) {
+    return { ok: false, status: 403, error: "feature_disabled", feature: "gallery_enabled" };
+  }
+  if (!input.mimeType.startsWith("video/")) {
+    if (input.category === "motion") {
+      if (!input.motionEnabled) return { ok: false, status: 403, error: "feature_disabled", feature: "motion_enabled" };
+      if (!isAdmin) return { ok: false, status: 403, error: "Motion Studio is admin-only while it is in testing." };
+    }
+    return { ok: true };
+  }
+  if (input.category === "support") return { ok: true };
+  if (!input.motionEnabled) {
+    return { ok: false, status: 403, error: "feature_disabled", feature: "motion_enabled" };
+  }
+  if (input.category === "message") return { ok: true };
+  if (!isAdmin) {
+    return { ok: false, status: 403, error: "Motion Studio is admin-only while it is in testing." };
+  }
+  return { ok: true };
+}
+
+export interface SparkAttachment {
+  url: string;
+  mimeType: string;
+  filename?: string;
+  sizeBytes?: number;
+}
+
+/** Parse the posts.attachments JSON column defensively (legacy rows vary). */
+export function parsePostAttachments(value: unknown): SparkAttachment[] {
+  let raw: unknown = value;
+  if (typeof value === "string") {
+    try { raw = JSON.parse(value); } catch { return []; }
+  }
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((a): a is Record<string, unknown> => !!a && typeof a === "object")
+    .map((a) => ({
+      url: typeof a.url === "string" ? a.url : "",
+      mimeType: typeof a.mimeType === "string" ? a.mimeType : "application/octet-stream",
+      filename: typeof a.filename === "string" ? a.filename : undefined,
+      sizeBytes: typeof a.sizeBytes === "number" ? a.sizeBytes : undefined,
+    }))
+    .filter((a) => a.url.length > 0)
+    .slice(0, 20);
+}
+
+/**
+ * The displayable media for a Spark: its cover image if set, otherwise the
+ * first image/video attachment. SparksNew stores media only in
+ * attachments, so reading imageUrl alone showed text-only Sparks.
+ */
+export function sparkMediaUrl(imageUrl: string | null | undefined, attachments: SparkAttachment[]): string | null {
+  if (imageUrl) return imageUrl;
+  const media = attachments.find((a) => a.mimeType.startsWith("image/") || a.mimeType.startsWith("video/"));
+  return media?.url ?? null;
+}
+
+/** Validate Spark attachment count / video size at post creation. */
+export function validateSparkAttachments(attachments: SparkAttachment[]): UploadGateResult {
+  if (attachments.length > SPARK_MAX_ATTACHMENTS) {
+    return { ok: false, status: 400, error: `A Spark can have at most ${SPARK_MAX_ATTACHMENTS} attachments.` };
+  }
+  for (const a of attachments) {
+    if (a.mimeType.startsWith("video/") && typeof a.sizeBytes === "number" && a.sizeBytes > SPARK_VIDEO_MAX_BYTES) {
+      return { ok: false, status: 413, error: "Spark video exceeds the 25MB limit." };
+    }
+  }
+  return { ok: true };
 }
 
 // ─── Storage configuration ────────────────────────────────────────────────────

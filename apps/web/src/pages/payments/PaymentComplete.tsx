@@ -15,22 +15,35 @@ export default function PaymentComplete() {
 
   useEffect(() => {
     const params = new URLSearchParams(search);
+    // Flutterwave returns transaction_id + tx_ref; Stripe returns
+    // stripe_session_id + tx_ref (and payment_cancelled=1 on cancel).
     const transactionId = params.get('transaction_id');
+    const stripeSessionId = params.get('stripe_session_id');
     const txRef = params.get('tx_ref');
-    if (!transactionId || !txRef) {
+    if (params.get('payment_cancelled')) {
+      setState('error');
+      setMessage('Payment cancelled — you were not charged. You can buy the service again from Workspace whenever you are ready.');
+      return;
+    }
+    if (!txRef || (!transactionId && !stripeSessionId)) {
       setState('error');
       setMessage('The payment reference is missing. If you were charged, contact support with your receipt.');
       return;
     }
+    const verifyQuery = stripeSessionId
+      ? `stripeSessionId=${encodeURIComponent(stripeSessionId)}&txRef=${encodeURIComponent(txRef)}`
+      : `transactionId=${encodeURIComponent(transactionId!)}&txRef=${encodeURIComponent(txRef)}`;
 
-    apiFetch(`/api/payments/service/verify?transactionId=${encodeURIComponent(transactionId)}&txRef=${encodeURIComponent(txRef)}`, {
+    apiFetch(`/api/payments/service/verify?${verifyQuery}`, {
       headers: getStoredToken() ? { Authorization: `Bearer ${getStoredToken()}` } : {},
     })
       .then(async response => {
-        const data = await response.json() as { error?: string };
+        const data = await response.json() as { error?: string; status?: string };
         if (!response.ok) throw new Error(data.error ?? 'Payment verification failed');
         setState('success');
-        setMessage('Payment confirmed. The creator can begin your service. Their earnings are held pending and released when you complete the work in Workspace.');
+        setMessage(data.status === 'refund_owed'
+          ? 'This purchase was already paid, so this duplicate payment is recorded as a refund owed to you. Contact support if it is not settled.'
+          : 'Payment confirmed. The creator can begin your service. Their earnings are held pending and released when you complete the work in Workspace.');
       })
       .catch(error => {
         setState('error');

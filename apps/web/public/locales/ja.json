@@ -54,7 +54,13 @@
     "motion": "Motion スタジオ",
     "series": "シリーズ",
     "carousel": "カルーセル",
-    "accountMenu": "アカウントメニュー"
+    "accountMenu": "アカウントメニュー",
+    "cvBuilder": "CV作成",
+    "cvPremiumOnly": "Premium会員のみ — プランを見る",
+    "editProfile": "プロフィールを編集",
+    "income": "収入",
+    "premium": "Premium",
+    "trustScore": "信頼スコア"
   },
   "home": {
     "title": "ホーム",
@@ -167,7 +173,15 @@
       "post": "最初の投稿を公開",
       "follow": "クリエイターを3人フォロー",
       "share": "プロフィールを共有"
-    }
+    },
+    "endOfFeed": "すべて確認済みです。",
+    "loadMore": "さらに読み込む",
+    "loadMoreFailed": "投稿をさらに読み込めませんでした。",
+    "loadingMore": "読み込み中…",
+    "newPostPillMany": "新しい投稿が{{count}}件 — タップして表示",
+    "newPostPillOne": "新しい投稿が1件 — タップして表示",
+    "suggestedLoadError": "おすすめを読み込めませんでした",
+    "suggestedLoadErrorDesc": "接続を確認して再試行してください。"
   },
   "auth": {
     "welcomeBack": "おかえりなさい",
@@ -427,7 +441,9 @@
     "reactionSupport": "応援",
     "reactionInsightful": "参考になる",
     "reactionFunny": "面白い",
-    "chooseReaction": "リアクションを選ぶ"
+    "chooseReaction": "リアクションを選ぶ",
+    "removedFromSaved": "保存済みから削除しました",
+    "saveFailed": "保存済み投稿の更新に失敗しました"
   },
   "notifications": {
     "title": "通知",
@@ -859,7 +875,10 @@
     "people": "ユーザー",
     "posts": "投稿",
     "topics": "トピック",
-    "somethingWrong": "エラーが発生しました"
+    "somethingWrong": "エラーが発生しました",
+    "page": "{{page}}ページ",
+    "previous": "前へ",
+    "skipToContent": "メインコンテンツへスキップ"
   },
   "trust": {
     "aiAccount": "AIアカウント",
@@ -990,7 +1009,13 @@
     "shareSpark": "Sparkを共有",
     "creator": "クリエイター",
     "hobbyist": "趣味で参加",
-    "otherIdentity": "その他"
+    "otherIdentity": "その他",
+    "achievements": "実績",
+    "dayWritingStreak": "日連続執筆",
+    "streakCurrent": "現在",
+    "streakLongest": "最長",
+    "streakTotal": "合計",
+    "writingStreak": "執筆ストリーク"
   },
   "topics": {
     "browseTopics": "トピックを見る",
@@ -1308,7 +1333,8 @@
   "pwa": {
     "installTitle": "QuillHive をホーム画面に追加",
     "installDesc": "すばやくアクセス、オフラインでも使用可",
-    "install": "インストール"
+    "install": "インストール",
+    "dismiss": "インストール案内を閉じる"
   },
   "levels": {
     "new_voice": "新しい声",
@@ -1333,7 +1359,11 @@
     "achieve": "ここで何を達成したいですか？",
     "skills": "あなたのスキルは？",
     "tellStory": "あなたの物語を聞かせてください",
-    "buildNetwork": "機会のネットワークを作りましょう"
+    "buildNetwork": "機会のネットワークを作りましょう",
+    "followFailed": "そのクリエイターをフォローできませんでした",
+    "noTopicsMatch": "その検索に一致するトピックはありません。",
+    "searchTopics": "トピックを検索…",
+    "suggestedLoadError": "現在おすすめを読み込めませんでした。"
   },
   "streak": {
     "dayStreak": "{{count}}日間連続",
@@ -1479,6 +1509,13 @@
       "empty": "まだサービスがありません。",
       "negotiable": "Negotiable",
       "buy": "今すぐ購入",
+      "payWith": "Pay with",
+      "notConfigured": "not configured",
+      "flutterwaveHint": "Nigeria/Africa (NGN, GHS, KES…) and international",
+      "stripeHint": "International cards · USD/GBP/EUR services",
+      "noProvider": "Payments are not configured yet, so services cannot be bought right now.",
+      "stripeCurrencyNote": "Stripe is for USD/GBP/EUR services — choose Flutterwave for this currency.",
+      "providerCurrencyNote": "This provider does not take this currency.",
       "commission": "依頼する",
       "commissionTitle": "Commission title",
       "commissionBrief": "Brief (at least 20 characters)",
@@ -1507,7 +1544,8 @@
       "hoursPerWeek": "Hours / week",
       "publicAvailability": "Show publicly",
       "saveAvailability": "Save availability"
-    }
+    },
+    "safetyBody": "安全のため、仕事に応募するために料金を支払わないでください。Workspaceの有料サービス購入は保留され、仕事が完了したときにクリエイターへ支払われます。その他の支払い取り決めはあなたと相手方との間のものです。相手を確認してください。"
   },
   "footer": {
     "taglineQuote": "「あなたの羽ペンはあなたの声。あなたの巣はそれが育つ場所。」",
@@ -1550,13 +1588,55 @@
   },
   "legal": {
     "contact": {
-      "sending": "送信中..."
+      "sending": "送信中...",
+      "email": "あなたのメールアドレス",
+      "emailLabel": "メールアドレス",
+      "intro": "質問、フィードバック、またはただ挨拶したいだけでも大歓迎です。",
+      "message": "メッセージ...",
+      "name": "あなたの名前",
+      "responseTime": "返信時間",
+      "responseTimeValue": "通常48時間以内",
+      "send": "メッセージを送信",
+      "sent": "ありがとうございます！近日中にご連絡します。",
+      "subject": "件名",
+      "title": "お問い合わせ"
     },
     "copyright": {
       "title": "著作権ポリシー"
     },
     "guidelines": {
       "title": "コミュニティガイドライン"
+    },
+    "effective": "2026年4月発効",
+    "lastUpdated": "最終更新：2026年4月",
+    "policy": {
+      "appeals": "異議申し立て手続き",
+      "dmca": "DMCAと著作権",
+      "enforcement": "執行",
+      "prohibited": "禁止コンテンツ",
+      "reporting": "報告",
+      "title": "コンテンツポリシー",
+      "what": "QuillHiveとは"
+    },
+    "privacy": {
+      "breach": "侵害の通知",
+      "cookies": "Cookieとトラッキング",
+      "howWeUse": "データの利用方法",
+      "questions": "プライバシーに関する質問はメールで",
+      "title": "プライバシーポリシー",
+      "whatWeCollect": "収集する情報",
+      "whatWeDontDo": "行わないこと",
+      "yourControls": "あなたの管理機能"
+    },
+    "terms": {
+      "account": "4. アカウントの責任",
+      "changes": "6. 規約の変更",
+      "community": "3. コミュニティ基準",
+      "moderation": "5. モデレーション",
+      "platform": "1. 当プラットフォーム",
+      "questions": "質問はサポートチームまで",
+      "title": "利用規約",
+      "yourContent": "2. あなたのコンテンツ"
     }
   },
   "write": {
@@ -1838,7 +1918,34 @@
     "growth": "成長ブースト",
     "spotlight": "スポットライト",
     "success": "ブーストをリクエストしました！",
-    "successDesc": "チームが確認し、まもなくブーストを有効化します。"
+    "successDesc": "チームが確認し、まもなくブーストを有効化します。",
+    "unavailable": "ブーストは現在利用できません",
+    "unavailableDesc": "新規ブーストは一時停止中です。支払い済みのブーストは通常どおり継続します。",
+    "amplify": "発見フィードで3.5倍の表示倍率により投稿のリーチを拡大します。",
+    "popular": "人気",
+    "paymentMethod": "支払い方法",
+    "payFlutterwave": "Flutterwaveで支払う",
+    "payStripe": "カードで支払う (Stripe)",
+    "payNow": "${{price}}を支払う · 今すぐブースト",
+    "starting": "支払いを開始しています...",
+    "secured": "{{provider}}による保護 · 即時有効化 · マイプロモーションで一時停止またはキャンセル",
+    "processing": "支払いを処理しています…",
+    "liveTitle": "ブーストが開始されました！🚀",
+    "liveDesc": "投稿は3.5倍の表示ブーストを受けています。領収書をメールに送信しました。",
+    "endsOn": "キャンペーン終了：{{date}}",
+    "errorTitle": "問題が発生しました",
+    "tryAgain": "再試行",
+    "closeDialog": "ブーストダイアログを閉じる",
+    "durationDays": "{{days}}日間",
+    "featVisibility": "3.5倍の表示ブースト",
+    "featFeatured": "フィードで特集",
+    "featCampaign": "{{days}}日間キャンペーン",
+    "featAnalytics": "分析トラッキング",
+    "featPriority": "最高の配置優先度",
+    "featBadge": "投稿にブーストバッジ",
+    "paymentIncomplete": "支払いが完了しませんでした。",
+    "startFailed": "支払いを開始できませんでした。再試行してください。",
+    "featPriorityPlacement": "優先配置"
   },
   "app": {
     "loading": "QuillHive を読み込み中..."
@@ -1847,13 +1954,31 @@
     "title": "トレンド",
     "subtitle": "今最も盛り上がっている投稿",
     "noPostsTitle": "トレンド投稿はまだありません",
-    "noPostsDesc": "エンゲージメントを生むコンテンツを最初に作ろう！"
+    "noPostsDesc": "エンゲージメントを生むコンテンツを最初に作ろう！",
+    "loadErrorTitle": "トレンドを読み込めませんでした"
   },
   "saved": {
     "title": "保存した投稿",
     "subtitle": "ブックマークしたコンテンツ",
     "noPostsTitle": "保存した投稿はまだありません",
-    "noPostsDesc": "投稿のブックマークアイコンをタップしてここに保存しよう。"
+    "noPostsDesc": "投稿のブックマークアイコンをタップしてここに保存しよう。",
+    "allTypes": "すべてのタイプ",
+    "clearFilters": "検索とフィルターをクリア",
+    "clearSearch": "検索をクリア",
+    "filterType": "タイプでフィルター",
+    "loadErrorDesc": "接続を確認して再試行してください。",
+    "noMatchesDesc": "別の検索を試すか、タイプフィルターをクリアしてください。",
+    "noMatchesTitle": "一致する保存済み投稿はありません",
+    "searchLabel": "保存済み投稿を検索",
+    "searchPlaceholder": "保存済み投稿を検索…",
+    "showingCount": "読み込み済み{{loaded}}件中{{shown}}件を表示",
+    "sortLabel": "保存済み投稿を並べ替え",
+    "sortMostCommented": "コメントが多い順",
+    "sortMostLiked": "いいねが多い順",
+    "sortNewest": "新しい順",
+    "sortOldest": "古い順",
+    "sortRecentlySaved": "最近保存した順",
+    "totalMatching": "合計{{count}}件が一致"
   },
   "upload": {
     "title": "アップロードセンター",

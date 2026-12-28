@@ -7,6 +7,25 @@ import { requireAuth } from "../../middleware/admin";
 import { getViewerId } from "../../lib/auth-types";
 import { accessiblePostCondition, postVisibilityCondition, publicPostCondition } from "../posts/postVisibility";
 import { rateLimit } from "../../middleware/rateLimit";
+import { preventSpam } from "../../middleware/abuseProtection";
+import { canAddChainLink, canInviteToChain, canViewChain, CHAIN_INVITE_LIMIT } from "./chains.logic";
+import { isBlockedBetween } from "../safety/blocks.service";
+
+/**
+ * entryCount must count only entries whose post is visible to the
+ * viewer. Counting every chain_entries row leaked how many
+ * draft/private/followers-only/deleted posts a chain contains.
+ */
+function visibleEntryCountSql(viewerId: number | null) {
+  const viewer = viewerId ?? -1;
+  return sql<number>`(select count(*)::int from chain_entries ce
+    join posts p on p.id = ce.post_id
+    where ce.chain_id = ${chainsTable.id}
+      and p.is_published = true and p.is_deleted = false and p.is_archived = false
+      and (p.visibility = 'public' or p.author_id = ${viewer}
+        or (p.visibility = 'followers' and exists (
+          select 1 from follows f where f.follower_id = ${viewer} and f.following_id = p.author_id))))`;
+}
 
 export const chainsRouter = Router();
 
@@ -77,6 +96,7 @@ async function getChainWithEntries(chainId: number, viewerId: number | null) {
 
 // E5: GET /api/chains - discover chains
 chainsRouter.get("/", async (req, res) => {
+  const viewerId = getViewerId(req);
   const limit = Math.min(Number(req.query.limit ?? 20), 50);
   const category = req.query.category as string | undefined;
   const tab = z.enum(["recent", "active", "complete"]).catch("recent").parse(req.query.tab);
@@ -98,7 +118,7 @@ chainsRouter.get("/", async (req, res) => {
       totalViews: chainsTable.totalViews,
       createdAt: chainsTable.createdAt,
       creatorId: chainsTable.creatorId,
-      entryCount: sql<number>`(select count(*)::int from chain_entries where chain_id = ${chainsTable.id})`,
+      entryCount: visibleEntryCountSql(viewerId),
       creatorName: usersTable.displayName,
       creatorUsername: usersTable.username,
       creatorAvatar: usersTable.avatarUrl,
@@ -125,7 +145,7 @@ chainsRouter.get("/mine", requireAuth, async (req, res) => {
       isComplete: chainsTable.isComplete,
       totalViews: chainsTable.totalViews,
       createdAt: chainsTable.createdAt,
-      entryCount: sql<number>`(select count(*)::int from chain_entries where chain_id = ${chainsTable.id})`,
+      entryCount: visibleEntryCountSql(viewerId),
     })
     .from(chainsTable)
     .where(eq(chainsTable.creatorId, viewerId))
@@ -140,7 +160,7 @@ chainsRouter.get("/mine", requireAuth, async (req, res) => {
       isComplete: chainsTable.isComplete,
       totalViews: chainsTable.totalViews,
       createdAt: chainsTable.createdAt,
-      entryCount: sql<number>`(select count(*)::int from chain_entries where chain_id = ${chainsTable.id})`,
+      entryCount: visibleEntryCountSql(viewerId),
     })
     .from(chainsTable)
     .innerJoin(
@@ -161,7 +181,7 @@ chainsRouter.get("/:id", rateLimit({ windowMs: 60_000, max: 60, prefix: "chain-v
   const viewerId = getViewerId(req);
   const chain = await getChainWithEntries(chainId, viewerId);
   if (!chain) return res.status(404).json({ error: "Chain not found" });
-  if (!chain.isPublic && chain.creatorId !== viewerId) return res.status(403).json({ error: "Private chain" });
+  if (!canViewChain(chain, viewerId)) return res.status(404).json({ error: "Chain not found" });
 
   if (chain.creatorId !== viewerId) {
     await db
@@ -287,6 +307,10 @@ chainsRouter.post("/:id/entries", requireAuth, async (req, res) => {
 
   const [chain] = await db.select().from(chainsTable).where(eq(chainsTable.id, chainId));
   if (!chain) return res.status(404).json({ error: "Chain not found" });
+  // Private chains are creator-only (no invitee ACL exists): a non-creator
+  // who knows/guesses the id must not be able to add a link, and the 404
+  // does not confirm the private chain exists.
+  if (!canAddChainLink(chain, viewerId)) return res.status(404).json({ error: "Chain not found" });
   if (chain.isComplete) return res.status(409).json({ error: "Chain is already complete" });
 
   const existingEntries = await db
@@ -311,6 +335,9 @@ chainsRouter.post("/:id/entries", requireAuth, async (req, res) => {
   if (!post) return res.status(404).json({ error: "Post not found" });
   if (post.authorId !== viewerId) return res.status(403).json({ error: "You can only add your own posts to a chain" });
 
+  if (chain.maxEntries !== null && existingEntries.length >= chain.maxEntries) {
+    return res.status(409).json({ error: "Chain is already complete" });
+  }
   const position = existingEntries.length + 1;
   const [entry] = await db
     .insert(chainEntriesTable)
@@ -326,7 +353,14 @@ chainsRouter.post("/:id/entries", requireAuth, async (req, res) => {
 });
 
 // INVITE: POST /api/chains/:id/invites - invite a user by username
-chainsRouter.post("/:id/invites", requireAuth, async (req, res) => {
+chainsRouter.post("/:id/invites", requireAuth, preventSpam("chain-invites", {
+  max: CHAIN_INVITE_LIMIT.max,
+  windowMs: CHAIN_INVITE_LIMIT.windowMs,
+  contentField: "username",
+  duplicateWindowMs: CHAIN_INVITE_LIMIT.duplicateWindowMs,
+  duplicateThreshold: CHAIN_INVITE_LIMIT.duplicateThreshold,
+  ipMax: 30,
+}), async (req, res) => {
   const chainId = parseInt(req.params.id, 10);
   if (isNaN(chainId)) return res.status(400).json({ error: "Invalid chain ID" });
   const viewerId = getViewerId(req)!;
@@ -337,13 +371,23 @@ chainsRouter.post("/:id/invites", requireAuth, async (req, res) => {
   const [chain] = await db.select({ id: chainsTable.id, title: chainsTable.title, creatorId: chainsTable.creatorId, isComplete: chainsTable.isComplete, isPublic: chainsTable.isPublic })
     .from(chainsTable).where(eq(chainsTable.id, chainId));
   if (!chain) return res.status(404).json({ error: "Chain not found" });
-  if (!chain.isPublic && chain.creatorId !== viewerId) return res.status(403).json({ error: "Private chain" });
+  // Creator-only, matching the share-sheet UI; previously any member
+  // could invite anyone to any chain (notification spam vector).
+  if (!canInviteToChain(chain, viewerId)) {
+    return canViewChain(chain, viewerId)
+      ? res.status(403).json({ error: "Only the chain creator can invite people" })
+      : res.status(404).json({ error: "Chain not found" });
+  }
   if (chain.isComplete) return res.status(409).json({ error: "Chain is already complete" });
 
-  const [target] = await db.select({ id: usersTable.id, displayName: usersTable.displayName })
+  const [target] = await db.select({ id: usersTable.id, displayName: usersTable.displayName, isDeleted: usersTable.isDeleted, isBanned: usersTable.isBanned })
     .from(usersTable).where(eq(usersTable.username, username.trim().replace(/^@/, "")));
-  if (!target) return res.status(404).json({ error: "User not found" });
+  if (!target || target.isDeleted || target.isBanned) return res.status(404).json({ error: "User not found" });
   if (target.id === viewerId) return res.status(400).json({ error: "You cannot invite yourself" });
+  if (await isBlockedBetween(viewerId, target.id)) return res.status(403).json({ error: "You cannot invite this user" });
+  const [alreadyIn] = await db.select({ id: chainEntriesTable.id }).from(chainEntriesTable)
+    .where(and(eq(chainEntriesTable.chainId, chainId), eq(chainEntriesTable.authorId, target.id))).limit(1);
+  if (alreadyIn) return res.status(409).json({ error: "That user has already added a link to this chain" });
 
   const { notify } = await import("../notifications/notification.service");
   const [actor] = await db.select({ displayName: usersTable.displayName, username: usersTable.username })

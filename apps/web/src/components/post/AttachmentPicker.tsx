@@ -71,6 +71,10 @@ export function AttachmentPicker({ attachments, onChange, max = MAX_ATTACHMENTS,
           toast({ title: 'Unsupported file', description: `${file.name} (${file.type || 'unknown type'}) is not allowed.`, variant: 'destructive' });
           continue;
         }
+        if (category === 'spark' && file.type.startsWith('video/') && file.size > 25 * 1024 * 1024) {
+          toast({ title: 'File too large', description: `${file.name} exceeds the 25MB Spark video limit.`, variant: 'destructive' });
+          continue;
+        }
         if (file.size > MAX_SIZE) {
           toast({ title: 'File too large', description: `${file.name} exceeds 50MB.`, variant: 'destructive' });
           continue;

@@ -44,7 +44,7 @@ import {
   recordAdRefundCredit,
   REJECTABLE_AD_STATUSES,
 } from "./ad.lifecycle";
-import { orderAdsForDelivery, resumedAdEndsAt } from "../payments/money.logic";
+import { flutterwaveCheckoutConfigured, orderAdsForDelivery, resumedAdEndsAt } from "../payments/money.logic";
 import { requireFeatureFlag } from "../../middleware/featureFlag";
 import { isFeatureEnabled } from "../../lib/featureFlags";
 import { getMutualBlockSet, isBlockedBetween } from "../safety/blocks.service";
@@ -232,8 +232,8 @@ async function activateCampaign(
 adsRouter.get("/payment-methods", async (_req: Request, res: Response) => {
   return res.json({
     adsEnabled: await isFeatureEnabled("ads_enabled"),
-    flutterwave: Boolean(process.env.FLW_PUBLIC_KEY ?? process.env.FLUTTERWAVE_PUBLIC_KEY),
-    stripe: isStripeConfigured(),
+    flutterwave: flutterwaveCheckoutConfigured(),
+    stripe: isStripeConfigured("ads"),
     stripePublishableKey: getStripePublishableKey(),
     pricing: {
       minBudgetUsd: AD_MIN_BUDGET_USD,
@@ -567,7 +567,9 @@ adsRouter.patch("/:id", requireAuth, async (req: Request, res: Response) => {
 // ── Flutterwave payment ──────────────────────────────────────────────────────
 adsRouter.post("/:id/flutterwave/init-payment", requireAdsEnabled, requireAuth, async (req: Request, res: Response) => {
   const flwPublicKey = process.env.FLW_PUBLIC_KEY ?? process.env.FLUTTERWAVE_PUBLIC_KEY;
-  if (!flwPublicKey) return res.status(503).json({ error: "Flutterwave payment processing is not configured" });
+  if (!flwPublicKey || !flutterwaveCheckoutConfigured()) {
+    return res.status(503).json({ error: "Flutterwave payment processing is not configured" });
+  }
   const id = campaignId(req);
   if (!id) return res.status(400).json({ error: "Invalid ad id" });
   const userId = (req as AuthedReq).currentUser.id;
@@ -635,7 +637,9 @@ adsRouter.get("/:id/flutterwave/verify", requireAuth, async (req: Request, res: 
   return res.json({ ok: true, outcome, campaign: updated });
 });
 
-adsRouter.post("/flutterwave/webhook", async (req: Request, res: Response) => {
+// Exported for the unified dispatcher at POST /api/payments/webhook
+// (Flutterwave allows one dashboard webhook URL per account).
+export async function handleAdsFlutterwaveWebhook(req: Request, res: Response) {
   const signature = req.headers["verif-hash"] as string | undefined;
   if (!signature || !verifyWebhookSignature(JSON.stringify(req.body), signature)) {
     return res.status(400).json({ error: "Invalid webhook signature" });
@@ -660,7 +664,8 @@ adsRouter.post("/flutterwave/webhook", async (req: Request, res: Response) => {
     }
   }
   return res.json({ received: true });
-});
+}
+adsRouter.post("/flutterwave/webhook", handleAdsFlutterwaveWebhook);
 
 // ── Stripe payment ───────────────────────────────────────────────────────────
 type StripeSession = import("stripe").default.Checkout.Session;
@@ -685,7 +690,7 @@ async function activateFromStripeSession(
 }
 
 adsRouter.post("/:id/stripe/init-payment", requireAdsEnabled, requireAuth, async (req: Request, res: Response) => {
-  if (!isStripeConfigured()) return res.status(503).json({ error: "Stripe payment processing is not configured" });
+  if (!isStripeConfigured("ads")) return res.status(503).json({ error: "Stripe payment processing is not configured" });
   const id = campaignId(req);
   if (!id) return res.status(400).json({ error: "Invalid ad id" });
   const userId = (req as AuthedReq).currentUser.id;
@@ -738,7 +743,7 @@ adsRouter.post("/:id/stripe/init-payment", requireAdsEnabled, requireAuth, async
 });
 
 adsRouter.get("/:id/stripe/session/:sessionId", requireAuth, async (req: Request, res: Response) => {
-  if (!isStripeConfigured()) return res.status(503).json({ error: "Stripe payment processing is not configured" });
+  if (!isStripeConfigured("ads")) return res.status(503).json({ error: "Stripe payment processing is not configured" });
   const id = campaignId(req);
   if (!id) return res.status(400).json({ error: "Invalid ad id" });
   const userId = (req as AuthedReq).currentUser.id;
@@ -759,12 +764,12 @@ adsRouter.get("/:id/stripe/session/:sessionId", requireAuth, async (req: Request
 adsRouter.post("/stripe/webhook", async (req: Request, res: Response) => {
   const signature = req.headers["stripe-signature"] as string | undefined;
   const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
-  if (!signature || !rawBody || !isStripeConfigured()) {
+  if (!signature || !rawBody || !isStripeConfigured("ads")) {
     return res.status(503).json({ error: "Stripe webhook is not configured" });
   }
   let event;
   try {
-    event = constructStripeEvent(rawBody, signature);
+    event = constructStripeEvent(rawBody, signature, "ads");
   } catch {
     return res.status(400).json({ error: "Invalid Stripe webhook signature" });
   }

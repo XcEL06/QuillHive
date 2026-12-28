@@ -54,7 +54,13 @@
     "motion": "Motion Studio",
     "series": "Serien",
     "carousel": "Karussell",
-    "accountMenu": "Kontomenü"
+    "accountMenu": "Kontomenü",
+    "cvBuilder": "Lebenslauf-Generator",
+    "cvPremiumOnly": "Nur für Premium-Mitglieder — Pläne ansehen",
+    "editProfile": "Profil bearbeiten",
+    "income": "Einkommen",
+    "premium": "Premium",
+    "trustScore": "Vertrauenswert"
   },
   "home": {
     "title": "Startseite",
@@ -167,7 +173,15 @@
       "post": "Ersten Beitrag veröffentlichen",
       "follow": "3 Creatorn folgen",
       "share": "Profil teilen"
-    }
+    },
+    "endOfFeed": "Du bist auf dem neuesten Stand.",
+    "loadMore": "Mehr laden",
+    "loadMoreFailed": "Weitere Beiträge konnten nicht geladen werden.",
+    "loadingMore": "Mehr wird geladen…",
+    "newPostPillMany": "{{count}} neue Beiträge — zum Ansehen tippen",
+    "newPostPillOne": "1 neuer Beitrag — zum Ansehen tippen",
+    "suggestedLoadError": "Vorschläge konnten nicht geladen werden",
+    "suggestedLoadErrorDesc": "Prüfe deine Verbindung und versuche es erneut."
   },
   "auth": {
     "welcomeBack": "Willkommen zurück",
@@ -427,7 +441,9 @@
     "reactionSupport": "Unterstützung",
     "reactionInsightful": "Aufschlussreich",
     "reactionFunny": "Lustig",
-    "chooseReaction": "Reaktion wählen"
+    "chooseReaction": "Reaktion wählen",
+    "removedFromSaved": "Aus Gespeichert entfernt",
+    "saveFailed": "Gespeicherte Beiträge konnten nicht aktualisiert werden"
   },
   "notifications": {
     "title": "Benachrichtigungen",
@@ -859,7 +875,10 @@
     "people": "Personen",
     "posts": "Beiträge",
     "topics": "Themen",
-    "somethingWrong": "Etwas ist schiefgelaufen"
+    "somethingWrong": "Etwas ist schiefgelaufen",
+    "page": "Seite {{page}}",
+    "previous": "Zurück",
+    "skipToContent": "Zum Hauptinhalt springen"
   },
   "trust": {
     "aiAccount": "KI-Konto",
@@ -990,7 +1009,13 @@
     "shareSpark": "Spark teilen",
     "creator": "Creator",
     "hobbyist": "Hobbyist",
-    "otherIdentity": "Andere"
+    "otherIdentity": "Andere",
+    "achievements": "Erfolge",
+    "dayWritingStreak": "Tage Schreibserie",
+    "streakCurrent": "Aktuell",
+    "streakLongest": "Längste",
+    "streakTotal": "Gesamt",
+    "writingStreak": "Schreibserie"
   },
   "topics": {
     "browseTopics": "Themen durchsuchen",
@@ -1308,7 +1333,8 @@
   "pwa": {
     "installTitle": "QuillHive zum Startbildschirm hinzufügen",
     "installDesc": "Schneller Zugriff, offline nutzbar",
-    "install": "Installieren"
+    "install": "Installieren",
+    "dismiss": "Installationshinweis schließen"
   },
   "levels": {
     "new_voice": "Neue Stimme",
@@ -1333,7 +1359,11 @@
     "achieve": "Was möchtest du hier erreichen?",
     "skills": "Was sind deine Fähigkeiten?",
     "tellStory": "Erzähle deine Geschichte",
-    "buildNetwork": "Baue dein Chancen-Netzwerk auf"
+    "buildNetwork": "Baue dein Chancen-Netzwerk auf",
+    "followFailed": "Dieser Creator konnte nicht gefolgt werden",
+    "noTopicsMatch": "Keine Themen entsprechen dieser Suche.",
+    "searchTopics": "Themen suchen…",
+    "suggestedLoadError": "Vorschläge konnten gerade nicht geladen werden."
   },
   "streak": {
     "dayStreak": "{{count}}-Tage-Serie",
@@ -1479,6 +1509,13 @@
       "empty": "Noch keine Dienstleistungen.",
       "negotiable": "Negotiable",
       "buy": "Jetzt kaufen",
+      "payWith": "Pay with",
+      "notConfigured": "not configured",
+      "flutterwaveHint": "Nigeria/Africa (NGN, GHS, KES…) and international",
+      "stripeHint": "International cards · USD/GBP/EUR services",
+      "noProvider": "Payments are not configured yet, so services cannot be bought right now.",
+      "stripeCurrencyNote": "Stripe is for USD/GBP/EUR services — choose Flutterwave for this currency.",
+      "providerCurrencyNote": "This provider does not take this currency.",
       "commission": "Auftrag anfragen",
       "commissionTitle": "Commission title",
       "commissionBrief": "Brief (at least 20 characters)",
@@ -1507,7 +1544,8 @@
       "hoursPerWeek": "Hours / week",
       "publicAvailability": "Show publicly",
       "saveAvailability": "Save availability"
-    }
+    },
+    "safetyBody": "Bleib sicher: Zahle niemals eine Gebühr, um dich für Arbeit zu bewerben. Bezahlte Dienstleistungskäufe im Workspace werden ausstehend gehalten und an den Creator freigegeben, wenn du die Arbeit abschließt; andere Zahlungsvereinbarungen liegen zwischen dir und der anderen Partei. Prüfe, mit wem du arbeitest."
   },
   "footer": {
     "taglineQuote": "„Deine Feder ist deine Stimme. Dein Bienenstock ist, wo sie wächst.“",
@@ -1550,13 +1588,55 @@
   },
   "legal": {
     "contact": {
-      "sending": "Wird gesendet..."
+      "sending": "Wird gesendet...",
+      "email": "Deine E-Mail",
+      "emailLabel": "E-Mail",
+      "intro": "Fragen, Feedback oder einfach nur Hallo sagen? Wir freuen uns, von dir zu hören.",
+      "message": "Deine Nachricht...",
+      "name": "Dein Name",
+      "responseTime": "Antwortzeit",
+      "responseTimeValue": "Normalerweise innerhalb von 48 Stunden",
+      "send": "Nachricht senden",
+      "sent": "Danke! Wir melden uns bald bei dir.",
+      "subject": "Betreff",
+      "title": "Kontakt"
     },
     "copyright": {
       "title": "Urheberrechtsrichtlinie"
     },
     "guidelines": {
       "title": "Community-Richtlinien"
+    },
+    "effective": "Gültig ab April 2026",
+    "lastUpdated": "Zuletzt aktualisiert April 2026",
+    "policy": {
+      "appeals": "Einspruchsverfahren",
+      "dmca": "DMCA & Urheberrecht",
+      "enforcement": "Durchsetzung",
+      "prohibited": "Verbotene Inhalte",
+      "reporting": "Melden",
+      "title": "Inhaltsrichtlinie",
+      "what": "Was QuillHive ist"
+    },
+    "privacy": {
+      "breach": "Benachrichtigung bei Datenpannen",
+      "cookies": "Cookies & Tracking",
+      "howWeUse": "Wie wir deine Daten verwenden",
+      "questions": "Fragen zum Datenschutz? Schreib an",
+      "title": "Datenschutzerklärung",
+      "whatWeCollect": "Was wir erfassen",
+      "whatWeDontDo": "Was wir nicht tun",
+      "yourControls": "Deine Kontrollmöglichkeiten"
+    },
+    "terms": {
+      "account": "4. Verantwortung für das Konto",
+      "changes": "6. Änderungen der Bedingungen",
+      "community": "3. Community-Standards",
+      "moderation": "5. Moderation",
+      "platform": "1. Unsere Plattform",
+      "questions": "Fragen? Kontaktiere unser Support-Team unter",
+      "title": "Nutzungsbedingungen",
+      "yourContent": "2. Deine Inhalte"
     }
   },
   "write": {
@@ -1838,7 +1918,34 @@
     "growth": "Wachstums-Boost",
     "spotlight": "Spotlight",
     "success": "Boost angefordert!",
-    "successDesc": "Unser Team prüft und aktiviert deinen Boost bald."
+    "successDesc": "Unser Team prüft und aktiviert deinen Boost bald.",
+    "unavailable": "Boost ist derzeit nicht verfügbar",
+    "unavailableDesc": "Neue Boosts sind pausiert. Bereits bezahlte Boosts laufen normal weiter.",
+    "amplify": "Vergrößere die Reichweite deines Beitrags mit einem 3,5× Sichtbarkeitsmultiplikator im Entdecken-Feed.",
+    "popular": "BELIEBT",
+    "paymentMethod": "Zahlungsmethode",
+    "payFlutterwave": "Mit Flutterwave zahlen",
+    "payStripe": "Mit Karte zahlen (Stripe)",
+    "payNow": "${{price}} zahlen · Jetzt boosten",
+    "starting": "Zahlung wird gestartet...",
+    "secured": "Gesichert durch {{provider}} · Sofortige Aktivierung · In Meine Aktionen pausieren oder abbrechen",
+    "processing": "Deine Zahlung wird verarbeitet…",
+    "liveTitle": "Dein Boost ist live! 🚀",
+    "liveDesc": "Dein Beitrag erhält jetzt einen 3,5× Sichtbarkeits-Boost. Eine Quittung wurde an deine E-Mail gesendet.",
+    "endsOn": "Kampagne endet: {{date}}",
+    "errorTitle": "Etwas ist schiefgelaufen",
+    "tryAgain": "Erneut versuchen",
+    "closeDialog": "Boost-Dialog schließen",
+    "durationDays": "{{days}} Tage",
+    "featVisibility": "3,5× Sichtbarkeits-Boost",
+    "featFeatured": "Im Feed hervorgehoben",
+    "featCampaign": "{{days}}-Tage-Kampagne",
+    "featAnalytics": "Analytics-Tracking",
+    "featPriority": "Höchste Platzierungspriorität",
+    "featBadge": "Boost-Abzeichen am Beitrag",
+    "paymentIncomplete": "Die Zahlung wurde nicht abgeschlossen.",
+    "startFailed": "Zahlung konnte nicht gestartet werden. Bitte erneut versuchen.",
+    "featPriorityPlacement": "Priorisierte Platzierung"
   },
   "app": {
     "loading": "QuillHive wird geladen..."
@@ -1847,13 +1954,31 @@
     "title": "Im Trend",
     "subtitle": "Die spannendsten Beiträge gerade",
     "noPostsTitle": "Noch keine Trend-Beiträge",
-    "noPostsDesc": "Sei der Erste, der Inhalte erstellt, die Engagement auslösen!"
+    "noPostsDesc": "Sei der Erste, der Inhalte erstellt, die Engagement auslösen!",
+    "loadErrorTitle": "Trends konnten nicht geladen werden"
   },
   "saved": {
     "title": "Gespeicherte Beiträge",
     "subtitle": "Deine markierten Inhalte",
     "noPostsTitle": "Noch keine gespeicherten Beiträge",
-    "noPostsDesc": "Tippe auf das Lesezeichen-Symbol eines Beitrags, um ihn hier zu speichern."
+    "noPostsDesc": "Tippe auf das Lesezeichen-Symbol eines Beitrags, um ihn hier zu speichern.",
+    "allTypes": "Alle Typen",
+    "clearFilters": "Suche und Filter löschen",
+    "clearSearch": "Suche löschen",
+    "filterType": "Nach Typ filtern",
+    "loadErrorDesc": "Prüfe deine Verbindung und versuche es erneut.",
+    "noMatchesDesc": "Versuche eine andere Suche oder lösche den Typfilter.",
+    "noMatchesTitle": "Keine gespeicherten Beiträge entsprechen",
+    "searchLabel": "Gespeicherte Beiträge durchsuchen",
+    "searchPlaceholder": "Gespeicherte Beiträge durchsuchen…",
+    "showingCount": "{{shown}} von {{loaded}} geladenen werden angezeigt",
+    "sortLabel": "Gespeicherte Beiträge sortieren",
+    "sortMostCommented": "Meistkommentiert",
+    "sortMostLiked": "Meistgelikt",
+    "sortNewest": "Neueste zuerst",
+    "sortOldest": "Älteste zuerst",
+    "sortRecentlySaved": "Zuletzt gespeichert",
+    "totalMatching": "{{count}} Treffer insgesamt"
   },
   "upload": {
     "title": "Upload-Center",

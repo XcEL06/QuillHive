@@ -67,6 +67,26 @@ export function flutterwaveWebhookHashFromEnv(
 }
 
 /**
+ * Flutterwave allows ONE webhook URL per account (dashboard Settings >
+ * Webhooks), so every charge event lands on the single canonical endpoint
+ * POST /api/payments/webhook and is routed by tx_ref prefix to the owning
+ * flow. Registering the boost/ads endpoints in the dashboard instead would
+ * silently starve the other flows of webhooks (buyer-return verification
+ * would still work, which is exactly why that misconfiguration hides).
+ * Prefixes are minted at checkout: QH-SVC- (Workspace service),
+ * qh-boost- (Boost), qh-ad- (Create Ad).
+ */
+export type FlutterwaveWebhookTarget = "service" | "boost" | "ads" | "unknown";
+
+export function flutterwaveWebhookTarget(txRef: string | undefined): FlutterwaveWebhookTarget {
+  if (!txRef) return "unknown";
+  if (txRef.startsWith("QH-SVC-")) return "service";
+  if (txRef.startsWith("qh-boost-")) return "boost";
+  if (txRef.startsWith("qh-ad-")) return "ads";
+  return "unknown";
+}
+
+/**
  * Redirect targets after payment must stay on QuillHive origins.
  * Allowed: PUBLIC_APP_URL / APP_URL origins, the production Pages origin
  * and its preview subdomains, and localhost for development.
@@ -319,4 +339,130 @@ export function orderAdsForDelivery<
 export function isJobDue(lastRunAt: Date | null | undefined, intervalMs: number, now = new Date()): boolean {
   if (!lastRunAt) return true;
   return now.getTime() - lastRunAt.getTime() >= intervalMs;
+}
+
+// ── Payment providers (Flutterwave + Stripe parity) ─────────────────────────
+export type PaymentProvider = "flutterwave" | "stripe";
+
+/**
+ * Workspace service currencies per provider. Flutterwave is the
+ * Nigeria/Africa route (NGN and the other African currencies, plus
+ * USD/GBP/EUR); Stripe is the international-card route and is only
+ * offered for USD/GBP/EUR service prices. A listing priced in e.g. NGN
+ * therefore honestly has no Stripe option instead of a checkout that
+ * would fail or silently convert currency — amounts are never converted
+ * between currencies anywhere in the payment paths.
+ */
+export const FLUTTERWAVE_SERVICE_CURRENCIES = [
+  "USD", "NGN", "GHS", "KES", "ZAR", "UGX", "TZS", "RWF", "GBP", "EUR",
+] as const;
+export const STRIPE_SERVICE_CURRENCIES = ["USD", "GBP", "EUR"] as const;
+
+export function providerSupportsServiceCurrency(
+  provider: PaymentProvider,
+  currency: string,
+): boolean {
+  const cur = currency.toUpperCase();
+  return provider === "stripe"
+    ? (STRIPE_SERVICE_CURRENCIES as readonly string[]).includes(cur)
+    : (FLUTTERWAVE_SERVICE_CURRENCIES as readonly string[]).includes(cur);
+}
+
+export interface ServiceProviderOption {
+  provider: PaymentProvider;
+  available: boolean;
+  /** Why not, when unavailable: not configured on the server, or the
+   * listing currency is not one this provider is offered for. */
+  reason: "not_configured" | "currency_not_supported" | null;
+  currencies: readonly string[];
+}
+
+/** Provider options for one service checkout, for honest UI disabling. */
+export function serviceProviderOptions(input: {
+  flutterwaveConfigured: boolean;
+  stripeConfigured: boolean;
+  currency: string;
+}): ServiceProviderOption[] {
+  const make = (
+    provider: PaymentProvider,
+    configured: boolean,
+    currencies: readonly string[],
+  ): ServiceProviderOption => ({
+    provider,
+    currencies,
+    available: configured && providerSupportsServiceCurrency(provider, input.currency),
+    reason: !configured
+      ? "not_configured"
+      : !providerSupportsServiceCurrency(provider, input.currency)
+        ? "currency_not_supported"
+        : null,
+  });
+  return [
+    make("flutterwave", input.flutterwaveConfigured, FLUTTERWAVE_SERVICE_CURRENCIES),
+    make("stripe", input.stripeConfigured, STRIPE_SERVICE_CURRENCIES),
+  ];
+}
+
+/**
+ * Which provider a Workspace service transaction belongs to. No provider
+ * column exists on creator_payment_transactions (and none is added here,
+ * to avoid a migration-number collision with sibling slices): Stripe
+ * checkouts mint tx_refs with a QH-SVC-STRIPE- prefix and record the
+ * Stripe payment-intent/session id as transaction_id, Flutterwave
+ * checkouts mint QH-SVC- refs and record numeric transaction ids.
+ * Legacy rows (QH-SVC-, numeric id) are Flutterwave.
+ */
+export function servicePaymentProvider(
+  txRef: string | null | undefined,
+  transactionId?: string | null,
+): PaymentProvider | "unknown" {
+  if (txRef?.startsWith("QH-SVC-STRIPE-")) return "stripe";
+  if (transactionId?.startsWith("pi_") || transactionId?.startsWith("cs_")) return "stripe";
+  if (txRef?.startsWith("QH-SVC-")) return "flutterwave";
+  return "unknown";
+}
+
+/**
+ * Stripe minor units: amount_total / unit_amount are in the currency's
+ * smallest unit — cents for USD/GBP/EUR, but whole units for zero-decimal
+ * currencies (UGX, RWF, JPY, …). Flutterwave amounts are always major
+ * units. Internal storage is major units (float) with cent-rounding via
+ * toCents(); these helpers are the only Stripe conversion point so a
+ * zero-decimal currency can never be charged 100× by mistake if the
+ * Stripe currency list above ever grows.
+ */
+export const STRIPE_ZERO_DECIMAL_CURRENCIES = new Set([
+  "BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF",
+  "UGX", "VND", "VUV", "XAF", "XOF", "XPF",
+]);
+
+export function stripeMinorUnits(amountMajor: number, currency: string): number {
+  if (!Number.isFinite(amountMajor)) return NaN;
+  return STRIPE_ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase())
+    ? Math.round(amountMajor)
+    : toCents(amountMajor);
+}
+
+export function majorFromStripeMinor(minor: number, currency: string): number {
+  if (!Number.isFinite(minor)) return NaN;
+  return STRIPE_ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase())
+    ? minor
+    : fromCents(minor);
+}
+
+/**
+ * Flutterwave is only honestly "configured" for a checkout when the whole
+ * path works: public key (checkout), secret key (server verification)
+ * and the webhook secret hash (fulfilment when the buyer never returns).
+ * Offering checkout with only a public key takes money that can neither
+ * verify nor fulfil. Alias-aware (FLW_* / FLUTTERWAVE_*).
+ */
+export function flutterwaveCheckoutConfigured(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return Boolean(
+    (env.FLW_PUBLIC_KEY ?? env.FLUTTERWAVE_PUBLIC_KEY) &&
+    (env.FLW_SECRET_KEY ?? env.FLUTTERWAVE_SECRET_KEY) &&
+    flutterwaveWebhookHashFromEnv(env),
+  );
 }

@@ -33,6 +33,15 @@ import { apiUrl, apiFetch } from '@/lib/api';
 import { reportCaughtError } from '@/lib/reportCaughtError';
 import { useFeature } from '@/lib/features';
 import { PollComposer, type DraftPoll } from '@/components/post/PollComposer';
+import { validateComposer, localDateTimeValue, scheduleSummary, parseScheduledLocal } from '@/lib/composerValidation';
+import { AtSign, Eye } from 'lucide-react';
+
+type PostVisibility = 'public' | 'followers' | 'private';
+const VISIBILITY_OPTIONS: Array<{ value: PostVisibility; label: string; hint: string }> = [
+  { value: 'public', label: 'Public', hint: 'Anyone can see this post.' },
+  { value: 'followers', label: 'Followers', hint: 'Only people who follow you can see it.' },
+  { value: 'private', label: 'Private', hint: 'Only you can see it.' },
+];
 
 type AiPanel = 'assist' | 'caption' | 'improve' | 'ideas' | 'titles' | 'hashtags' | null;
 
@@ -93,6 +102,7 @@ export default function Write() {
   const t = useT();
   const { user, token } = useAuthStore();
   const aiToolsAvailable = useFeature('ai_tools_enabled') && (user?.role === 'admin' || user?.role === 'super_admin');
+  const seriesEnabled = useFeature('series_enabled');
   const queryClient = useQueryClient();
   const quoteId = (() => {
     const search = typeof window !== 'undefined' ? window.location.search : '';
@@ -122,6 +132,14 @@ export default function Write() {
   const [editingPollId, setEditingPollId] = useState<number | null>(null);
   const [pollOptionsLocked, setPollOptionsLocked] = useState(false);
   const [pollDraft, setPollDraft] = useState<DraftPoll | null>(null);
+  const [visibility, setVisibility] = useState<PostVisibility>('public');
+  const [mentionQuery, setMentionQuery] = useState('');
+  const [mentionResults, setMentionResults] = useState<Array<{ id: number; username: string; displayName?: string; isAi?: boolean }>>([]);
+  const [mentionOpen, setMentionOpen] = useState(false);
+  const pendingPollRef = useRef<DraftPoll | null>(null);
+  const lastDraftHashRef = useRef('');
+  const lastDraftSaveAtRef = useRef(0);
+  const draftFailureToastedRef = useRef(false);
 
   useEffect(() => {
     if (!quoteId || !token) return;
@@ -139,7 +157,31 @@ export default function Write() {
 
   const { mutate: createPost, isPending: isCreating } = useCreatePost({
     mutation: {
-      onSuccess: (post) => {
+      onSuccess: async (post) => {
+        const pollToCreate = pendingPollRef.current;
+        pendingPollRef.current = null;
+        if (pollToCreate) {
+          try {
+            const res = await apiFetch('/api/polls', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+              body: JSON.stringify({
+                postId: post.id,
+                question: pollToCreate.question.trim(),
+                options: pollToCreate.options.map((o) => o.trim()).filter(Boolean),
+                allowMultiple: pollToCreate.allowMultiple,
+              }),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            queryClient.invalidateQueries({ queryKey: ['/api/polls/post', post.id] });
+          } catch {
+            toast({
+              title: 'Post saved, but the poll was not added',
+              description: 'Open the post and add the poll from there.',
+              variant: 'destructive',
+            });
+          }
+        }
         try { localStorage.removeItem(`qh_draft_${user?.id || 'anon'}`); } catch { }
         setServerDraftId(null);
         serverDraftIdRef.current = null;
@@ -196,12 +238,13 @@ export default function Write() {
   const [mySeries, setMySeries] = useState<{ id: number; title: string }[]>([]);
 
   useEffect(() => {
-    if (!token) return;
+    // No series fetch at all while series_enabled is off.
+    if (!token || !seriesEnabled) { setMySeries([]); setSeriesId(''); return; }
     apiFetch('/api/series', { headers: { Authorization: `Bearer ${token}` } })
       .then(r => r.ok ? r.json() : [])
       .then((data: unknown) => { if (Array.isArray(data)) setMySeries(data as { id: number; title: string }[]); })
       .catch(() => {});
-  }, [token]);
+  }, [token, seriesEnabled]);
 
   const [aiPanel, setAiPanel] = useState<AiPanel>(null);
   const [aiMode, setAiMode] = useState('continue');
@@ -266,6 +309,7 @@ export default function Write() {
 
         setPendingEditPost(post);
         setTitle(post.title ?? '');
+        if (['public', 'followers', 'private'].includes(post.visibility)) setVisibility(post.visibility);
         setType(normalizePostType(post.type));
         setTagsStr(Array.isArray(post.tags)
           ? post.tags.join(', ')
@@ -360,6 +404,25 @@ export default function Write() {
 
   const [showAdvancedTypes, setShowAdvancedTypes] = useState(false);
 
+  useEffect(() => {
+    const q = mentionQuery.trim().replace(/^@/, '');
+    if (!mentionOpen || q.length < 1 || !token) { setMentionResults([]); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await apiFetch(`/api/mentions/search?q=${encodeURIComponent(q)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rows = await res.json();
+        if (!cancelled) setMentionResults(Array.isArray(rows) ? rows.slice(0, 8) : []);
+      } catch {
+        if (!cancelled) setMentionResults([]);
+      }
+    }, 300);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [mentionQuery, mentionOpen, token]);
+
   // ─── Draft autosave ───────────────────────────────────────────
   const DRAFT_KEY = `qh_draft_${user?.id || 'anon'}`;
   const [hasDraft, setHasDraft] = useState(false);
@@ -389,6 +452,7 @@ export default function Write() {
           try { setTagsStr(JSON.parse(d.tags).join(', ')); } catch { setTagsStr(d.tags); }
         }
         if (d.imageUrl) setImageUrl(d.imageUrl);
+        if (['public', 'followers', 'private'].includes(d.visibility)) setVisibility(d.visibility);
         let attachments = d.attachments;
         if (typeof attachments === 'string') {
           try { attachments = JSON.parse(attachments); } catch { attachments = []; }
@@ -420,6 +484,8 @@ export default function Write() {
       if (d.type) setType(normalizePostType(d.type));
       if (d.tagsStr) setTagsStr(d.tagsStr);
       if (d.imageUrl) setImageUrl(d.imageUrl);
+      if (['public', 'followers', 'private'].includes(d.visibility)) setVisibility(d.visibility);
+      if (d.pollDraft?.question) setPollDraft(d.pollDraft);
       if (Array.isArray(d.postAttachments)) setPostAttachments(d.postAttachments);
       if (d.content && editor) editor.commands.setContent(d.content);
       setDraftRestored(true);
@@ -443,7 +509,7 @@ export default function Write() {
       if (!content || content === '<p></p>') return;
       try {
         const draft = JSON.stringify({
-          title, type, tagsStr,
+          title, type, tagsStr, visibility, pollDraft,
           imageUrl: imageUrl?.startsWith('data:') ? '' : imageUrl,
           postAttachments,
           content, savedAt: Date.now(),
@@ -454,7 +520,7 @@ export default function Write() {
       } catch { }
     }, 30_000);
     return () => window.clearInterval(interval);
-  }, [editor, title, type, tagsStr, imageUrl, postAttachments, DRAFT_KEY]);
+  }, [editor, title, type, tagsStr, imageUrl, postAttachments, visibility, pollDraft, DRAFT_KEY]);
 
   const saveDraftSilently = async (): Promise<boolean> => {
     if (!editor?.isInitialized || !token || editPostId) return false;
@@ -467,10 +533,13 @@ export default function Write() {
     const draftContent = editor.getHTML();
     if (!draftContent || editor.isEmpty || (!title.trim() && !editor.getText().trim())) return false;
 
+    const hash = `${title}|${type}|${visibility}|${tagsStr}|${imageUrl}|${JSON.stringify(postAttachments)}|${draftContent}`;
+    if (hash === lastDraftHashRef.current) return true; // unchanged: no burn
     const body: Record<string, unknown> = {
       title: title || undefined,
       content: draftContent,
       type: type as any,
+      visibility,
       tags: tagsStr.split(',').map((tag) => tag.trim()).filter(Boolean),
       imageUrl: imageUrl || undefined,
       attachments: postAttachments,
@@ -495,6 +564,9 @@ export default function Write() {
           serverDraftIdRef.current = data.draftId;
           setServerDraftId(data.draftId);
         }
+        lastDraftHashRef.current = hash;
+        lastDraftSaveAtRef.current = Date.now();
+        draftFailureToastedRef.current = false;
         setLastSavedAt(Date.now());
         setShowSaved(true);
         window.setTimeout(() => setShowSaved(false), 1800);
@@ -503,11 +575,14 @@ export default function Write() {
         console.error('[write] draft autosave failed', error);
         reportCaughtError(error, { action: 'autosave_draft' });
         setShowSaved(false);
-        toast({
-          title: 'Draft could not be saved',
-          description: error instanceof Error ? error.message : 'Please try again.',
-          variant: 'destructive',
-        });
+        if (!draftFailureToastedRef.current) {
+          draftFailureToastedRef.current = true;
+          toast({
+            title: 'Draft could not be saved',
+            description: 'Your local draft is still kept in this browser. We will keep retrying quietly.',
+            variant: 'destructive',
+          });
+        }
         return false;
       }
     })();
@@ -521,11 +596,14 @@ export default function Write() {
 
   useEffect(() => {
     if (!editor?.isInitialized || !token || editPostId || (!title.trim() && !editor.getText().trim())) return;
+    // Debounced, and never more than one server draft save per 15s.
+    const sinceLast = Date.now() - lastDraftSaveAtRef.current;
+    const delay = Math.max(5_000, 15_000 - sinceLast);
     const timer = window.setTimeout(() => {
       void saveDraftSilently();
-    }, 3_000);
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [editor, title, content, tagsStr, type, imageUrl, postAttachments, token, serverDraftId]);
+  }, [editor, title, content, tagsStr, type, imageUrl, postAttachments, visibility, token, serverDraftId]);
 
   const checkOriginality = async (content: string): Promise<{ ok: boolean; warning: string | null }> => {
     if (!token || content.replace(/<[^>]+>/g, '').trim().length < 100) return { ok: true, warning: null };
@@ -568,8 +646,21 @@ export default function Write() {
       return;
     }
     const content = editor.getHTML();
-    if (content.length > 50_000) {
-      toast({ title: 'Content is too long', description: 'Keep content under 50,000 characters.', variant: 'destructive' });
+    const validationError = validateComposer({
+      title: enableAB ? undefined : title,
+      titleA: enableAB ? titleA : undefined,
+      titleB: enableAB ? titleB : undefined,
+      contentHtml: content,
+      tags: tagsStr.split(',').map((tag) => tag.trim()).filter(Boolean),
+      poll: !editPostId || editingPollId ? pollDraft : null,
+      scheduledLocal: !editPostId && enableSchedule ? scheduledAt : null,
+    });
+    if (validationError) {
+      toast({ title: 'Check your post', description: validationError, variant: 'destructive' });
+      return;
+    }
+    if (!editPostId && enableSchedule && !scheduledAt) {
+      toast({ title: 'Choose a scheduled time', variant: 'destructive' });
       return;
     }
     if (!isPublished) {
@@ -633,10 +724,6 @@ export default function Write() {
     }
     if (editPostId) {
       const tags = tagsStr.split(',').map(tag => tag.trim()).filter(Boolean);
-      if (title.length > 180 || tags.length > 12 || tags.some(tag => tag.length > 40)) {
-        toast({ title: 'Check your post details', description: 'Titles can be up to 180 characters and posts can have up to 12 tags of 40 characters each.', variant: 'destructive' });
-        return;
-      }
 
       setIsSavingEdit(true);
       try {
@@ -649,6 +736,7 @@ export default function Write() {
             excerpt: editor.getText().trim().slice(0, 500),
             ...(imageUrl !== originalImageUrl && imageUrl ? { imageUrl } : {}),
             attachments: postAttachments,
+            visibility,
             tags,
           }),
         });
@@ -683,11 +771,13 @@ export default function Write() {
       imageUrl: imageUrl || undefined,
       attachments: postAttachments,
       tags: tagsStr.split(',').map(t => t.trim()).filter(Boolean),
+      visibility,
       isPublished: enableSchedule ? false : isPublished,
-      scheduledAt: enableSchedule && scheduledAt ? new Date(scheduledAt).toISOString() : undefined,
-      seriesId: seriesId ? Number(seriesId) : undefined,
+      scheduledAt: enableSchedule && scheduledAt ? parseScheduledLocal(scheduledAt)?.toISOString() : undefined,
+      seriesId: seriesEnabled && seriesId ? Number(seriesId) : undefined,
       quotedPostId: quoteTargetId || undefined,
     };
+    pendingPollRef.current = pollDraft;
     createPost({ data: payload });
     if (!isPublished) {
       toast({ title: t('write.savedAsDraft'), description: t('write.savedAsDraftDesc') });
@@ -1025,7 +1115,7 @@ export default function Write() {
             </div>
 
             {/* Series */}
-            {!editPostId && mySeries.length > 0 && (
+            {!editPostId && seriesEnabled && mySeries.length > 0 && (
               <div className="min-w-0 space-y-2">
                 <Label className="flex items-center gap-2">
                   <BookOpen className="w-4 h-4" /> Add to Series
@@ -1066,6 +1156,44 @@ export default function Write() {
               />
               <p className="text-xs text-muted-foreground">{t('write.attachFilesHint')}</p>
             </div>
+            {/* Visibility */}
+            <div className="min-w-0 space-y-2">
+              <Label className="flex items-center gap-2"><Eye className="w-4 h-4" /> Who can see this?</Label>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Post visibility">
+                {VISIBILITY_OPTIONS.map(option => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={visibility === option.value}
+                    onClick={() => setVisibility(option.value)}
+                    className={`rounded-lg border px-3 py-1.5 text-sm transition-colors ${
+                      visibility === option.value
+                        ? 'bg-primary/10 border-primary text-primary font-semibold'
+                        : 'bg-background border-border/60 text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {VISIBILITY_OPTIONS.find(o => o.value === visibility)?.hint}
+              </p>
+            </div>
+
+            {/* Poll (new posts; editing an existing poll has its own screen) */}
+            {!editPostId && (
+              <div className="col-span-1 min-w-0 md:col-span-2">
+                <PollComposer value={pollDraft} onChange={setPollDraft} />
+                {pollDraft && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    The poll is attached when the post is created{enableSchedule ? ' and travels with the scheduled post' : ''}.
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* Scheduling */}
             {!editPostId && <div className="space-y-2 col-span-1 md:col-span-2">
               <div className="flex items-center justify-between">
@@ -1078,10 +1206,17 @@ export default function Write() {
                     type="datetime-local"
                     value={scheduledAt}
                     onChange={e => setScheduledAt(e.target.value)}
-                    min={new Date(Date.now() + 5 * 60_000).toISOString().slice(0, 16)}
+                    min={localDateTimeValue(new Date(Date.now() + 5 * 60_000))}
                     className="rounded-lg bg-background"
                   />
-                  <p className="text-xs text-muted-foreground mt-1">{t('write.scheduleHint')}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {scheduledAt && scheduleSummary(scheduledAt)
+                      ? scheduleSummary(scheduledAt)
+                      : `Times are in your timezone (${Intl.DateTimeFormat().resolvedOptions().timeZone}). ${t('write.scheduleHint')}`}
+                  </p>
+                  {scheduledAt && parseScheduledLocal(scheduledAt) && parseScheduledLocal(scheduledAt)!.getTime() <= Date.now() && (
+                    <p className="text-xs text-destructive mt-1" role="alert">That time is in the past — choose a future time.</p>
+                  )}
                 </div>
               )}
             </div>}
@@ -1147,6 +1282,49 @@ export default function Write() {
                 <Lightbulb className="w-3.5 h-3.5" /> {t('write.aiIdeas')}
               </Button>
             </div>}
+          </div>
+
+          {/* Mentions */}
+          <div className="border-b border-border/60 bg-card px-4 py-2 sm:px-6">
+            <button
+              type="button"
+              onClick={() => setMentionOpen(open => !open)}
+              aria-expanded={mentionOpen}
+              className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
+            >
+              <AtSign className="w-3.5 h-3.5" /> Mention someone
+            </button>
+            {mentionOpen && (
+              <div className="mt-2 max-w-sm space-y-1">
+                <Input
+                  value={mentionQuery}
+                  onChange={e => setMentionQuery(e.target.value)}
+                  placeholder="Search by name or @username"
+                  className="h-9 rounded-lg bg-background text-sm"
+                  aria-label="Search people to mention"
+                />
+                {mentionResults.map(person => (
+                  <button
+                    key={person.id}
+                    type="button"
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-sm hover:bg-muted/50"
+                    onClick={() => {
+                      editor.chain().focus().insertContent(`@${person.username} `).run();
+                      setMentionQuery('');
+                      setMentionResults([]);
+                      setMentionOpen(false);
+                    }}
+                  >
+                    <span className="font-medium">{person.displayName || person.username}</span>
+                    <span className="text-muted-foreground">@{person.username}</span>
+                    {person.isAi && <Badge variant="outline" className="text-[10px]">AI</Badge>}
+                  </button>
+                ))}
+                {mentionQuery.trim() && mentionResults.length === 0 && (
+                  <p className="px-2 py-1 text-xs text-muted-foreground">No matches yet — keep typing.</p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Editor */}

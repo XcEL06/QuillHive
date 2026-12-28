@@ -2,19 +2,22 @@ import { Router } from "express";
 import { z } from "zod";
 import { db } from "@workspace/db";
 import { seriesTable, postsTable, seriesFollowsTable, usersTable, readingProgressTable } from "@workspace/db/schema";
-import { eq, and, desc, asc, count, gte, lt } from "drizzle-orm";
+import { eq, and, desc, asc, count, gte, lt, inArray } from "drizzle-orm";
 import { requireAuth } from "../../middleware/admin";
 import { validateBody, validateParams, validateQuery } from "../../middleware/validate";
 import { getViewerId } from "../../lib/auth-types";
 import { postVisibilityCondition } from "../posts/postVisibility";
 import { canViewProfile } from "../profiles/profileAccess.service";
+import { seriesCoverImageSchema } from "./series.logic";
+import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
+import { recomputeSeriesPostCount, recomputeSeriesPostCounts } from "./seriesCount";
 
 export const seriesRouter = Router();
 
 const createSeriesSchema = z.object({
   title: z.string().min(1).max(200),
-  description: z.string().max(1000).optional(),
-  coverImage: z.string().optional(),
+  description: z.string().max(1000).nullable().optional(),
+  coverImage: seriesCoverImageSchema,
   slug: z.string().min(1).max(100).regex(/^[a-z0-9-]+$/).optional(),
 });
 
@@ -28,7 +31,15 @@ seriesRouter.get("/", requireAuth, async (req: any, res) => {
     .from(seriesTable)
     .where(eq(seriesTable.userId, req.currentUser.id))
     .orderBy(desc(seriesTable.createdAt));
-  return res.json(rows);
+  // postCount is derived from actual assignments on read, so any legacy
+  // drift in the cached column is never shown to the owner.
+  const counts = rows.length
+    ? await db.select({ seriesId: postsTable.seriesId, total: count() }).from(postsTable)
+        .where(and(eq(postsTable.isDeleted, false), inArray(postsTable.seriesId, rows.map((r) => r.id))))
+        .groupBy(postsTable.seriesId)
+    : [];
+  const bySeries = new Map(counts.map((r) => [r.seriesId, Number(r.total)]));
+  return res.json(rows.map((row) => ({ ...row, postCount: bySeries.get(row.id) ?? 0 })));
 });
 
 seriesRouter.get("/user/:username", async (req, res) => {
@@ -38,10 +49,12 @@ seriesRouter.get("/user/:username", async (req, res) => {
   if (!(await canViewProfile(user, viewerId))) return res.status(404).json({ error: "User not found" });
   const allRows = await db.select().from(seriesTable).where(eq(seriesTable.userId, user.id)).orderBy(desc(seriesTable.createdAt));
   const rows = await Promise.all(allRows.map(async (series) => {
-    const [visible] = await db.select({ id: postsTable.id }).from(postsTable)
-      .where(and(eq(postsTable.seriesId, series.id), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false), postVisibilityCondition(viewerId)))
-      .limit(1);
-    return visible || viewerId === user.id ? series : null;
+    const visibleRows = await db.select({ id: postsTable.id }).from(postsTable)
+      .where(and(eq(postsTable.seriesId, series.id), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false), postVisibilityCondition(viewerId)));
+    if (!visibleRows.length && viewerId !== user.id) return null;
+    // Non-owners see only the count of parts visible to them; the cached
+    // total would leak how many draft/private parts exist.
+    return viewerId === user.id ? series : { ...series, postCount: visibleRows.length };
   }));
   return res.json(rows.filter(Boolean));
 });
@@ -80,7 +93,14 @@ seriesRouter.get("/:id", validateParams(idParams), async (req, res) => {
       .orderBy(desc(readingProgressTable.lastReadAt))
       .limit(1)
     : [];
-  return res.json({ ...series, posts, resumePost: resumePost ?? null, isFollowing: Boolean(follow), followerCount: followers?.total ?? 0 });
+  return res.json({
+    ...series,
+    // Owner: derived total. Everyone else: visible parts only.
+    postCount: viewerId === series.userId
+      ? await recomputeSeriesPostCount(series.id)
+      : posts.length,
+    posts, resumePost: resumePost ?? null, isFollowing: Boolean(follow), followerCount: followers?.total ?? 0,
+  });
 });
 
 seriesRouter.post("/:id/follow", requireAuth, validateParams(idParams), async (req: any, res) => {
@@ -106,6 +126,10 @@ seriesRouter.delete("/:id/follow", requireAuth, validateParams(idParams), async 
 });
 
 seriesRouter.post("/", requireAuth, validateBody(createSeriesSchema), async (req: any, res) => {
+  if (req.body.coverImage) {
+    const ownership = await assertOwnedMediaUrls(req.currentUser.id, [req.body.coverImage]);
+    if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
+  }
   const baseSlug = req.body.slug ?? (req.body.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "series");
   let slug = baseSlug.slice(0, 100);
   for (let suffix = 2; ; suffix++) {
@@ -117,7 +141,7 @@ seriesRouter.post("/", requireAuth, validateBody(createSeriesSchema), async (req
   }
   const [series] = await db
     .insert(seriesTable)
-    .values({ userId: req.currentUser.id, ...req.body, slug })
+    .values({ userId: req.currentUser.id, ...req.body, coverImage: req.body.coverImage ?? null, slug, postCount: 0 })
     .returning();
   return res.status(201).json(series);
 });
@@ -126,6 +150,10 @@ seriesRouter.patch("/:id", requireAuth, validateParams(idParams), validateBody(u
   const [series] = await db.select().from(seriesTable).where(eq(seriesTable.id, Number(req.params.id)));
   if (!series) return res.status(404).json({ error: "Not found" });
   if (series.userId !== req.currentUser.id) return res.status(403).json({ error: "Forbidden" });
+  if (req.body.coverImage) {
+    const ownership = await assertOwnedMediaUrls(req.currentUser.id, [req.body.coverImage]);
+    if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
+  }
   const [updated] = await db.update(seriesTable).set({ ...req.body, updatedAt: new Date() }).where(eq(seriesTable.id, series.id)).returning();
   return res.json(updated);
 });
@@ -146,17 +174,26 @@ seriesRouter.post("/:id/posts/:postId", requireAuth, validateParams(z.object({ i
   const [post] = await db.select().from(postsTable).where(and(eq(postsTable.id, Number(req.params.postId)), eq(postsTable.authorId, req.currentUser.id)));
   if (!post) return res.status(404).json({ error: "Post not found" });
   const order = req.body.order ?? 0;
+  const previousSeriesId = post.seriesId;
   await db.update(postsTable).set({ seriesId: series.id, seriesOrder: order }).where(eq(postsTable.id, post.id));
-  await db.update(seriesTable).set({ postCount: series.postCount + 1, updatedAt: new Date() }).where(eq(seriesTable.id, series.id));
-  return res.json({ ok: true });
+  // Recompute (never +1): re-adding a member is idempotent and moving a
+  // post decrements its previous series.
+  const postCount = await recomputeSeriesPostCount(series.id);
+  if (previousSeriesId && previousSeriesId !== series.id) {
+    await recomputeSeriesPostCounts([previousSeriesId]);
+  }
+  return res.json({ ok: true, postCount });
 });
 
 seriesRouter.delete("/:id/posts/:postId", requireAuth, validateParams(z.object({ id: z.coerce.number().int().positive(), postId: z.coerce.number().int().positive() })), async (req: any, res) => {
   const [series] = await db.select().from(seriesTable).where(eq(seriesTable.id, Number(req.params.id)));
   if (!series) return res.status(404).json({ error: "Series not found" });
   if (series.userId !== req.currentUser.id) return res.status(403).json({ error: "Forbidden" });
-  await db.update(postsTable).set({ seriesId: null, seriesOrder: null }).where(and(eq(postsTable.id, Number(req.params.postId)), eq(postsTable.seriesId, series.id)));
-  const newCount = Math.max(0, series.postCount - 1);
-  await db.update(seriesTable).set({ postCount: newCount, updatedAt: new Date() }).where(eq(seriesTable.id, series.id));
-  return res.json({ ok: true });
+  const removed = await db.update(postsTable).set({ seriesId: null, seriesOrder: null })
+    .where(and(eq(postsTable.id, Number(req.params.postId)), eq(postsTable.seriesId, series.id)))
+    .returning({ id: postsTable.id });
+  // Removing a non-member changes nothing; the count is recomputed from
+  // actual assignments either way.
+  const postCount = await recomputeSeriesPostCount(series.id);
+  return res.json({ ok: true, removed: removed.length > 0, postCount });
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ChevronLeft, ChevronRight, Library } from "lucide-react";
 import { getStoredToken, apiFetch } from "@/lib/api";
+import { useFeature } from "@/lib/features";
 
 interface SeriesNavData {
   series: { id: number; title: string } | null;
@@ -17,8 +18,11 @@ interface SeriesNavigationProps {
 
 export function SeriesNavigation({ postId }: SeriesNavigationProps) {
   const [data, setData] = useState<SeriesNavData | null>(null);
+  const seriesEnabled = useFeature("series_enabled");
 
   useEffect(() => {
+    // No series-nav fetch (and no series title) while the flag is off.
+    if (!seriesEnabled) { setData(null); return; }
     let aborted = false;
     (async () => {
       try {
@@ -30,9 +34,9 @@ export function SeriesNavigation({ postId }: SeriesNavigationProps) {
       } catch { /* ignore */ }
     })();
     return () => { aborted = true; };
-  }, [postId]);
+  }, [postId, seriesEnabled]);
 
-  if (!data || !data.series) return null;
+  if (!seriesEnabled || !data || !data.series) return null;
 
   return (
     <div className="my-6 border border-border rounded-2xl p-4 bg-muted/30" data-testid="series-navigation">

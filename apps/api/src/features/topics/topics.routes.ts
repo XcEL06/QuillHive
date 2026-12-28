@@ -28,7 +28,11 @@ function getViewerId(req: any): number | null {
 
 topicsRouter.get("/", async (req, res) => {
   const viewerId = getViewerId(req);
-  const topics = await db.select().from(topicsTable).orderBy(desc(topicsTable.followerCount));
+  const limit = parseLimit(req.query.limit, { defaultLimit: 60, maxLimit: 100 });
+  const offset = Math.min(1000, Math.max(0, parseInt(req.query.offset as string) || 0));
+  const topics = await db.select().from(topicsTable)
+    .orderBy(desc(topicsTable.followerCount), desc(topicsTable.id))
+    .limit(limit).offset(offset);
 
   if (!viewerId) return res.json(topics.map(t => ({ ...t, isFollowing: false })));
 

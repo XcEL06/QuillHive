@@ -1,6 +1,7 @@
 import { brandName, legalEmail } from "@/lib/contact";
 import { useT } from "@/lib/i18n";
 import { Link } from "wouter";
+import { ContactEmail } from "@/components/legal/ContactEmail";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { BackButton } from "@/components/ui/BackButton";
 
@@ -100,7 +101,7 @@ export function CommunityGuidelines() {
             <h2 className="text-xl font-semibold mb-4 text-foreground">8. Report Violations</h2>
             <p className="leading-relaxed">
               Use the report feature on any post, comment, or profile to flag potential violations. For urgent or serious concerns, contact us at{" "}
-              <a href={`mailto:${email}`} className="text-primary hover:underline">{email}</a>.
+              <ContactEmail email={email} className="text-primary hover:underline" />.
             </p>
           </section>
         </div>

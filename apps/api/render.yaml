@@ -1,0 +1,14 @@
+# NOT the deploy blueprint. Render only reads render.yaml from the
+# repository root (see /render.yaml + DEPLOY.md); this file exists only so
+# nobody resurrects the old copy that ran `db:push` in production
+# (push diffs/drops live objects with no migration record — never again).
+# If a service is ever pointed at this directory, the commands below are
+# the safe equivalents, run from the repository root.
+services:
+  - type: web
+    name: quillhive-api
+    runtime: node
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @workspace/api-server build
+    startCommand: pnpm --filter @workspace/db db:migrate && node apps/api/dist/index.mjs
+    healthCheckPath: /api/healthz

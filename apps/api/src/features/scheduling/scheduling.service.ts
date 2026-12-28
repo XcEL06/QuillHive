@@ -257,20 +257,36 @@ export async function expireOpportunities(): Promise<void> {
   }
 }
 
+/**
+ * Expired-Spark cleanup is PROPOSAL ONLY (see
+ * docs/spark-expiry-cleanup-proposal.md): no deletion is enabled.
+ * Expired Sparks are already invisible everywhere via
+ * visiblePostExpiryCondition/activeSparkCondition, so retention is a
+ * storage decision, not a correctness one. This job therefore only
+ * counts how many expired Sparks exist (dry run) and logs the number;
+ * it must not delete or soft-delete rows until Emmanuel signs off per
+ * table on the proposal. Previously it soft-deleted hourly, which also
+ * missed legacy Sparks with no expiresAt.
+ */
 export async function expireOldSparks(): Promise<void> {
   try {
-    const { postsTable } = await import("@workspace/db/schema");
-    const { and, eq, lt } = await import("drizzle-orm");
     const now = new Date();
-    const result = await db
-      .update(postsTable)
-      .set({ isDeleted: true, deletedAt: now })
+    const legacyCutoff = new Date(now.getTime() - SPARK_LIFETIME_MS);
+    const [row] = await db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(postsTable)
       .where(and(
         eq(postsTable.type, "spark"),
         eq(postsTable.isDeleted, false),
-        lt(postsTable.expiresAt, now),
+        or(
+          and(isNotNull(postsTable.expiresAt), lt(postsTable.expiresAt, now)),
+          and(isNull(postsTable.expiresAt), lt(postsTable.createdAt, legacyCutoff)),
+        ),
       ));
-    logger.info({ count: result.rowCount ?? 0 }, "Expired sparks soft-deleted");
+    logger.info(
+      { expiredSparks: Number(row?.total ?? 0), dryRun: true },
+      "Expired sparks counted (cleanup proposal only, nothing deleted)",
+    );
   } catch (err) {
     logger.warn({ err }, "expireOldSparks attempt failed");
     throw err;
@@ -728,6 +744,7 @@ async function sendNurtureEmails(): Promise<void> {
           to: u.email,
           subject: "Your first week on QuillHive: a day 3 check-in",
           html: day3NurtureHtml({ displayName: u.displayName, username: u.username, appUrl, unsubscribeUrl }),
+          headers: { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
           text: `Hi ${u.displayName},\n\nIt's been 3 days since you joined QuillHive. Sharing your first post is a great way to start building connections.\n\nWrite a post: ${appUrl}/write\nManage email settings: ${appUrl}/settings\nUnsubscribe: ${unsubscribeUrl}\n\nKeep sharing your voice,\nThe QuillHive team`,
         });
         if (!result.ok) throw new Error(result.error || "Day 3 nurture email delivery failed.");
@@ -767,6 +784,7 @@ async function sendNurtureEmails(): Promise<void> {
             appUrl,
             unsubscribeUrl,
           }),
+          headers: { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
           text: `Your first week on QuillHive\n\nYou've published ${u.post_count} posts and earned ${u.follower_count} followers. Keep building your momentum: ${appUrl}/dashboard\n\nManage email settings: ${appUrl}/settings\nUnsubscribe: ${unsubscribeUrl}\n\nKeep sharing your voice,\nThe QuillHive team`,
         });
         if (!result.ok) throw new Error(result.error || "Day 7 nurture email delivery failed.");
@@ -1206,7 +1224,7 @@ export function startScheduling(): void {
     scheduleJob("publishDuePosts", publishDuePosts);
     scheduleJob("expireBoostCampaigns", expireBoostCampaigns);
     scheduleJob("expireOpportunities", expireOpportunities);
-    // Spark expiry was previously only timestamped, never run.
+    // Expired-Spark cleanup is proposal-only: count, never delete.
     void runIfDue("expireOldSparks", HOUR, expireOldSparks);
     void runIfDue("cleanupStaleMoneyAndWorkspace", HOUR, () => cleanupStaleMoneyAndWorkspace());
     void runIfDue("sendDraftReminders", 12 * HOUR, sendDraftReminders);

@@ -551,6 +551,7 @@ function AuthenticatedHome() {
   const [blockedAuthorIds, setBlockedAuthorIds] = useState<ReadonlySet<number>>(new Set());
   const [storyViewer, setStoryViewer] = useState<{ groups: any[]; startIndex: number } | null>(null);
   const [watchedSparkAuthorIds, setWatchedSparkAuthorIds] = useState<ReadonlySet<number>>(new Set());
+  const [deletedSparkIds, setDeletedSparkIds] = useState<ReadonlySet<number>>(new Set());
   const [sponsoredAds, setSponsoredAds] = useState<SponsoredAd[]>([]);
   const [latestSeenTimestamp, setLatestSeenTimestamp] = useState<string | null>(null);
   const [newPostsAvailable, setNewPostsAvailable] = useState(0);
@@ -761,6 +762,7 @@ function AuthenticatedHome() {
           <div className="sticky top-16 z-50 -mx-4 sm:-mx-6 border-b border-border/50 bg-background/95 px-4 sm:px-6 backdrop-blur">
             <StoriesRow
               watchedAuthorIds={watchedSparkAuthorIds}
+              deletedSparkIds={deletedSparkIds}
               onOpenViewer={(group, orderedGroups) => setStoryViewer({
                 groups: orderedGroups,
                 startIndex: Math.max(0, orderedGroups.findIndex((g) => g.authorId === group.authorId)),
@@ -882,6 +884,7 @@ function AuthenticatedHome() {
         groups={storyViewer.groups}
         startIndex={storyViewer.startIndex}
         onClose={() => setStoryViewer(null)}
+        onSparkDeleted={(sparkId) => setDeletedSparkIds((current) => new Set(current).add(sparkId))}
         onGroupFullyWatched={(authorId) => setWatchedSparkAuthorIds((current) => {
           if (current.has(authorId)) return current;
           const next = new Set(current);

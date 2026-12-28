@@ -358,7 +358,7 @@ async function deliverChannels(args: {
       to: args.recipientEmail,
       subject: heading,
       text: `${body}\n\nOpen QuillHive: ${link}\n\nManage notification emails: ${appUrl}/settings`,
-      html: `<p>${escapeHtml(body)}</p><p><a href="${escapeHtml(link)}">Open QuillHive</a></p><p style="color:#666;font-size:12px">Manage notification emails in <a href="${escapeHtml(appUrl)}/settings">Settings</a>.</p>`,
+      html: `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:560px;margin:0 auto;padding:24px"><p style="font-size:18px;font-weight:800;margin:0 0 16px">QuillHive</p><h1 style="font-size:20px;margin:0 0 12px">${escapeHtml(heading)}</h1><p style="line-height:1.6">${escapeHtml(body)}</p><p><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 24px;background:#7c3aed;color:#fff;font-weight:700;text-decoration:none;border-radius:10px">Open QuillHive</a></p><p style="color:#666;font-size:12px">You are receiving this because notification emails are on for your account. Manage them in <a href="${escapeHtml(appUrl)}/settings">Settings</a>.</p></div>`,
     }).then((result) => {
       emailSent = result.ok;
       if (!result.ok) {

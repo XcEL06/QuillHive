@@ -18,6 +18,7 @@ interface SearchOptions {
   q: string;
   type?: "post" | "user" | "topic" | "all";
   limit?: number;
+  offset?: number;
   viewerId?: number | null;
 }
 
@@ -29,6 +30,7 @@ export async function search(opts: SearchOptions) {
   const q = opts.q.trim();
   if (q.length < 2) return { posts: [], users: [], topics: [] };
   const limit = Math.min(50, Math.max(1, opts.limit ?? 20));
+  const offset = Math.min(500, Math.max(0, opts.offset ?? 0));
   const wantAll = !opts.type || opts.type === "all";
   const viewerId = opts.viewerId ?? null;
   const [blocked, muted] = viewerId
@@ -38,12 +40,10 @@ export async function search(opts: SearchOptions) {
 
   const tsQuery = sql<string>`plainto_tsquery('english', ${q})`;
 
-  const rankSql = sql<number>`ts_rank(
-    setweight(to_tsvector('english', coalesce(${postsTable.title},'')), 'A') ||
-    setweight(to_tsvector('english', coalesce(${postsTable.excerpt},'')), 'B') ||
-    setweight(to_tsvector('english', coalesce(${postsTable.content},'')), 'C'),
-    ${tsQuery}
-  )`;
+  // Weighted tsvector maintained by Postgres (migration 0078:
+  // posts.search_vector, GIN-indexed). Computing to_tsvector over full
+  // content here, per row per query, made search ~400x slower than feed.
+  const rankSql = sql<number>`ts_rank(posts.search_vector, ${tsQuery})`;
   const postsP = wantAll || opts.type === "post"
     ? db
         .select({
@@ -72,12 +72,12 @@ export async function search(opts: SearchOptions) {
           or(isNull(postsTable.scheduledAt), lte(postsTable.scheduledAt, new Date())),
           ...(hiddenAuthorIds.length > 0 ? [notInArray(postsTable.authorId, hiddenAuthorIds)] : []),
           or(
-            sql`to_tsvector('english', coalesce(${postsTable.title},'') || ' ' || coalesce(${postsTable.excerpt},'') || ' ' || coalesce(${postsTable.content},'')) @@ ${tsQuery}`,
+            sql`posts.search_vector @@ ${tsQuery}`,
             ilike(postsTable.title, `%${q}%`),
           )!,
         ))
         .orderBy(desc(rankSql), desc(postsTable.createdAt))
-        .limit(limit * 5)
+        .limit((limit + offset) * 5)
     : Promise.resolve([] as any[]);
 
   const followerCountSql = sql<number>`(SELECT COUNT(*)::int FROM ${followsTable} WHERE ${followsTable.followingId} = ${usersTable.id})`.as("follower_count");
@@ -98,7 +98,7 @@ export async function search(opts: SearchOptions) {
           ),
         )
         .orderBy(desc(followerCountSql))
-        .limit(limit)
+        .limit(limit + 1).offset(offset)
     : Promise.resolve([] as any[]);
 
   const topicsP = wantAll || opts.type === "topic"
@@ -107,7 +107,7 @@ export async function search(opts: SearchOptions) {
         .from(topicsTable)
         .where(or(ilike(topicsTable.name, `%${q}%`), ilike(topicsTable.slug, `%${q}%`)))
         .orderBy(desc(topicsTable.postCount))
-        .limit(limit)
+        .limit(limit + 1).offset(offset)
     : Promise.resolve([] as any[]);
 
   const [postsRes, rawUsers, topics] = await Promise.all([postsP, usersP, topicsP]);
@@ -184,7 +184,18 @@ export async function search(opts: SearchOptions) {
       };
     })
     .sort((a: any, b: any) => b.score - a.score)
-    .slice(0, limit);
+    .slice(offset, offset + limit + 1);
 
-  return { posts, users: await attachTrustBadges(users as any[], opts.viewerId ?? null), topics };
+  return {
+    posts: posts.slice(0, limit),
+    users: await attachTrustBadges((users as any[]).slice(0, limit), opts.viewerId ?? null),
+    topics: (topics as any[]).slice(0, limit),
+    hasMore: {
+      posts: posts.length > limit,
+      users: (users as any[]).length > limit,
+      topics: (topics as any[]).length > limit,
+    },
+    offset,
+    limit,
+  };
 }

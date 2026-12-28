@@ -1,6 +1,7 @@
 import { brandName, legalEmail } from "@/lib/contact";
 import { useT } from "@/lib/i18n";
 import { Link } from "wouter";
+import { ContactEmail } from "@/components/legal/ContactEmail";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { BackButton } from "@/components/ui/BackButton";
 
@@ -15,7 +16,7 @@ export function Terms() {
         <BackButton />
         <div className="mb-10">
           <h1 className="text-4xl font-bold text-foreground mb-2">{t("legal.terms.title", "Terms of Service")}</h1>
-          <p className="text-muted-foreground text-sm">Effective May 2026 · Platform: {brand}</p>
+          <p className="text-muted-foreground text-sm">Last updated 28 December 2026 · Version 1.1 · Platform: {brand}</p>
         </div>
 
         <div className="space-y-10 text-foreground/90">
@@ -32,6 +33,7 @@ export function Terms() {
           <section>
             <h2 className="text-xl font-semibold mb-4 text-foreground">2. Eligibility</h2>
             <ul className="list-disc ps-6 space-y-2 leading-relaxed">
+              <li>You must be at least 16 years old to use {brand}.</li>
               <li>You must provide accurate registration information.</li>
               <li>You are responsible for maintaining the security of your account credentials.</li>
               <li>You may not create accounts on behalf of others without explicit authorisation.</li>
@@ -80,7 +82,7 @@ export function Terms() {
             <h2 className="text-xl font-semibold mb-4 text-foreground">6. Paid Services & Payments</h2>
             <ul className="list-disc ps-6 space-y-2 leading-relaxed">
               <li>Boost, Spotlight, and Featured Placement purchases are non-refundable once activated.</li>
-              <li>Payments are processed securely via Flutterwave. We do not store full payment card details.</li>
+              <li>Payments are processed securely via Flutterwave or Stripe, depending on the provider you choose at checkout. We do not store full payment card details.</li>
               <li>Boost activations are contingent on successful payment verification. Failed payments will not activate any boost.</li>
               <li>Duplicate payments are prevented. You may not game boost systems through repeated purchases.</li>
               <li>Promotional results (impressions, reach, recruiter views) are estimates and not guaranteed outcomes.</li>
@@ -134,7 +136,7 @@ export function Terms() {
             <h2 className="text-xl font-semibold mb-4 text-foreground">12. Contact</h2>
             <p className="leading-relaxed">
               For legal enquiries or terms-related questions, contact us at:{" "}
-              <a href={`mailto:${email}`} className="text-primary hover:underline">{email}</a>
+              <ContactEmail email={email} className="text-primary hover:underline" />
             </p>
           </section>
         </div>

@@ -15,6 +15,11 @@ import { getStoredToken, apiFetch } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { BackButton } from '@/components/ui/BackButton';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
+import { appendPage } from '@/lib/composerValidation';
+
+const PAGE = 20;
+const TABS = ['posts', 'people', 'groups', 'topics'] as const;
+type SearchTab = (typeof TABS)[number];
 
 const COUNTRIES = ['United States', 'United Kingdom', 'Canada', 'Australia', 'Germany', 'France', 'India', 'Brazil', 'Japan', 'Nigeria'];
 const CATEGORIES = ['developer', 'designer', 'writer', 'photographer', 'artist', 'musician', 'marketer', 'filmmaker'];
@@ -22,7 +27,10 @@ const CATEGORIES = ['developer', 'designer', 'writer', 'photographer', 'artist',
 export default function Search() {
   usePageTitle('Search');
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
-  const [tab, setTab] = useState('posts');
+  const [tab, setTab] = useState<SearchTab>(() => {
+    const value = new URLSearchParams(window.location.search).get('tab');
+    return (TABS as readonly string[]).includes(value ?? '') ? value as SearchTab : 'posts';
+  });
   const [showFilters, setShowFilters] = useState(false);
   const [skillFilter, setSkillFilter] = useState('');
   const [countryFilter, setCountryFilter] = useState('');
@@ -31,35 +39,99 @@ export default function Search() {
   const [searching, setSearching] = useState(false);
   const [serverPosts, setServerPosts] = useState<any[] | null>(null);
   const [serverPostsLoading, setServerPostsLoading] = useState(false);
+  const [postsError, setPostsError] = useState(false);
+  const [postsHasMore, setPostsHasMore] = useState(false);
+  const [postsOffset, setPostsOffset] = useState(0);
+  const [peopleError, setPeopleError] = useState(false);
+  const [peoplePage, setPeoplePage] = useState(1);
+  const [peopleHasMore, setPeopleHasMore] = useState(false);
+  const [topics, setTopics] = useState<any[]>([]);
+  const [topicsLoading, setTopicsLoading] = useState(false);
+  const [topicsError, setTopicsError] = useState(false);
+  const [topicsHasMore, setTopicsHasMore] = useState(false);
+  const [topicsOffset, setTopicsOffset] = useState(0);
+  const [groupsPage, setGroupsPage] = useState(1);
+  const [extraGroups, setExtraGroups] = useState<any[]>([]);
+  const [retryCount, setRetryCount] = useState(0);
   const token = getStoredToken();
   const t = useT();
 
-  const { data: postsData, isLoading: postsLoading } = useGetPosts({ limit: 30 });
-  const { data: groupsData, isLoading: groupsLoading } = useGetGroups({ search: query || undefined });
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      if (query.trim()) params.set('q', query.trim()); else params.delete('q');
+      if (tab === 'posts') params.delete('tab'); else params.set('tab', tab);
+      window.history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}`);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, tab]);
+
+  const trimmed = query.trim();
+  const queryTooShort = trimmed.length === 1;
+  const { data: postsData, isLoading: postsLoading } = useGetPosts({ limit: PAGE });
+  const { data: groupsData, isLoading: groupsLoading, isError: groupsError, refetch: refetchGroups } =
+    useGetGroups({ search: trimmed.length >= 2 ? trimmed : undefined, page: groupsPage });
+
+  useEffect(() => { setPostsOffset(0); setTopicsOffset(0); setPeoplePage(1); setGroupsPage(1); setExtraGroups([]); }, [trimmed, skillFilter, countryFilter, categoryFilter]);
 
   useEffect(() => {
-    if (!query.trim()) {
+    if (trimmed.length < 2) {
       setServerPosts(null);
+      setPostsError(false);
+      setPostsHasMore(false);
       return;
     }
     setServerPostsLoading(true);
+    let cancelled = false;
     const timeout = setTimeout(async () => {
       try {
-        const res = await apiFetch(`/api/search?q=${encodeURIComponent(query)}&type=post&limit=30`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
+        const res = await apiFetch(
+          `/api/search?q=${encodeURIComponent(trimmed)}&type=post&limit=${PAGE}&offset=${postsOffset}`,
+          { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        setServerPosts(Array.isArray(data.posts) ? data.posts.map((h: any) => h.post ?? h) : []);
+        if (cancelled) return;
+        const rows = Array.isArray(data?.posts) ? data.posts.map((h: any) => h?.post ?? h).filter(Boolean) : [];
+        setServerPosts(current => postsOffset === 0 || !current ? rows : appendPage(current, rows).rows);
+        setPostsHasMore(Boolean(data?.hasMore?.posts));
+        setPostsError(false);
       } catch {
-        setServerPosts([]);
+        if (!cancelled) setPostsError(true);
       } finally {
-        setServerPostsLoading(false);
+        if (!cancelled) setServerPostsLoading(false);
       }
-    }, 250);
-    return () => clearTimeout(timeout);
-  }, [query, token]);
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timeout); };
+  }, [trimmed, token, postsOffset, retryCount]);
 
-  const filteredPosts = query
+  useEffect(() => {
+    if (tab !== 'topics' || trimmed.length < 2) { setTopicsError(false); return; }
+    setTopicsLoading(true);
+    let cancelled = false;
+    const timeout = setTimeout(async () => {
+      try {
+        const res = await apiFetch(
+          `/api/search?q=${encodeURIComponent(trimmed)}&type=topic&limit=${PAGE}&offset=${topicsOffset}`,
+          { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (cancelled) return;
+        const rows = Array.isArray(data?.topics) ? data.topics.filter(Boolean) : [];
+        setTopics(current => topicsOffset === 0 ? rows : appendPage(current, rows).rows);
+        setTopicsHasMore(Boolean(data?.hasMore?.topics));
+        setTopicsError(false);
+      } catch {
+        if (!cancelled) setTopicsError(true);
+      } finally {
+        if (!cancelled) setTopicsLoading(false);
+      }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timeout); };
+  }, [tab, trimmed, token, topicsOffset, retryCount]);
+
+  const filteredPosts = trimmed.length >= 2
     ? (Array.isArray(serverPosts) ? serverPosts : [])
     : (Array.isArray(postsData?.posts) ? postsData.posts : []);
 
@@ -71,6 +143,8 @@ export default function Search() {
     setSearching(true);
     try {
       const params = new URLSearchParams();
+      params.set('page', String(peoplePage));
+      params.set('limit', String(PAGE));
       if (query) params.set('q', query);
       if (skillFilter) params.set('skills', skillFilter);
       if (countryFilter) params.set('country', countryFilter);
@@ -78,21 +152,35 @@ export default function Search() {
       const res = await apiFetch(`/api/users/search?${params.toString()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      setSearchResults(Array.isArray(data) ? data : []);
+      const rows = (Array.isArray(data) ? data : []).filter(Boolean);
+      setSearchResults(current => peoplePage === 1 ? rows : appendPage(current, rows).rows);
+      setPeopleHasMore(res.headers.get('X-Has-More') === 'true' || rows.length === PAGE);
+      setPeopleError(false);
     } catch {
-      setSearchResults([]);
+      setPeopleError(true);
     } finally {
       setSearching(false);
     }
-  }, [query, skillFilter, countryFilter, categoryFilter, token]);
+  }, [query, skillFilter, countryFilter, categoryFilter, token, peoplePage, retryCount]);
 
   useEffect(() => {
     if (tab === 'people') {
       const timeout = setTimeout(searchPeople, 300);
       return () => clearTimeout(timeout);
     }
-  }, [query, skillFilter, countryFilter, categoryFilter, tab, searchPeople]);
+  }, [tab, searchPeople]);
+
+  useEffect(() => {
+    if (Array.isArray(groupsData?.groups)) {
+      setExtraGroups(current => appendPage(current, groupsData.groups as any[]).rows);
+    }
+  }, [groupsData, groupsPage]);
+  const groupRows = extraGroups.length > 0
+    ? extraGroups
+    : (Array.isArray(groupsData?.groups) ? groupsData.groups : []);
+  const groupsHasMore = Array.isArray(groupsData?.groups) && groupsData.groups.length === PAGE;
 
   const hasFilters = skillFilter || countryFilter || categoryFilter;
 
@@ -199,8 +287,8 @@ export default function Search() {
           </div>
         )}
 
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="w-full grid grid-cols-3 mb-6 bg-muted/50 rounded-xl p-1">
+        <Tabs value={tab} onValueChange={(value) => setTab(value as SearchTab)}>
+          <TabsList className="w-full grid grid-cols-4 mb-6 bg-muted/50 rounded-xl p-1">
             <TabsTrigger value="posts" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
               <FileText className="w-4 h-4" /> {t('search.tabPosts')}
             </TabsTrigger>
@@ -210,23 +298,44 @@ export default function Search() {
             <TabsTrigger value="groups" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
               <Hash className="w-4 h-4" /> {t('search.tabGroups')}
             </TabsTrigger>
+            <TabsTrigger value="topics" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+              <Hash className="w-4 h-4" /> Topics
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="posts" className="space-y-5">
-            {(query ? serverPostsLoading : postsLoading) && Array.from({ length: 3 }).map((_, i) => (
+            {queryTooShort && (
+              <p className="py-10 text-center text-sm text-muted-foreground">Type at least 2 characters to search.</p>
+            )}
+            {postsError && filteredPosts.length === 0 && !serverPostsLoading && (
+              <div className="py-14 text-center" role="alert">
+                <p className="font-medium">Search could not be loaded.</p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>Retry</Button>
+              </div>
+            )}
+            {(trimmed.length >= 2 ? serverPostsLoading && filteredPosts.length === 0 : postsLoading) && Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="bg-card border border-border/50 rounded-2xl p-5 space-y-3">
                 <div className="flex items-center gap-3"><Skeleton className="w-10 h-10 rounded-full" /><div className="space-y-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-24" /></div></div>
                 <Skeleton className="h-24 w-full" />
               </div>
             ))}
-            {!(query ? serverPostsLoading : postsLoading) && filteredPosts?.length === 0 && (
+            {!queryTooShort && !postsError && !(trimmed.length >= 2 ? serverPostsLoading : postsLoading) && filteredPosts.length === 0 && (
               <div className="text-center py-16 text-muted-foreground">
                 <FileText className="w-12 h-12 mx-auto mb-3 opacity-30" />
                 <p className="text-lg font-medium">{t('search.noPostsFound')}</p>
                 <p className="text-sm mt-1">{t('search.tryDifferentTerm')}</p>
               </div>
             )}
-            {filteredPosts?.map(post => <PostCard key={post.id} post={post} />)}
+            {filteredPosts.map(post => <PostCard key={post.id} post={post} />)}
+            {trimmed.length >= 2 && postsHasMore && (
+              <div className="text-center">
+                <Button variant="outline" size="sm" className="rounded-lg" disabled={serverPostsLoading}
+                  onClick={() => setPostsOffset(o => o + PAGE)}>
+                  {serverPostsLoading ? 'Loading…' : 'Load more posts'}
+                </Button>
+                {postsError && <p className="mt-2 text-xs text-destructive">That page failed — try again.</p>}
+              </div>
+            )}
           </TabsContent>
 
           <TabsContent value="people" className="space-y-3">
@@ -243,7 +352,13 @@ export default function Search() {
                 <p className="text-sm mt-1">{t('search.useSearchOrFilters')}</p>
               </div>
             )}
-            {!searching && (query || hasFilters) && searchResults.length === 0 && (
+            {peopleError && searchResults.length === 0 && !searching && (
+              <div className="py-14 text-center" role="alert">
+                <p className="font-medium">People search could not be loaded.</p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>Retry</Button>
+              </div>
+            )}
+            {!searching && !peopleError && (query || hasFilters) && searchResults.length === 0 && (
               <div className="text-center py-16 text-muted-foreground">
                 <Users className="w-12 h-12 mx-auto mb-3 opacity-30" />
                 <p className="text-lg font-medium">{t('search.noPeopleFound')}</p>
@@ -255,11 +370,11 @@ export default function Search() {
                 <div className="flex items-center gap-4 p-4 bg-card border border-border/60 rounded-2xl hover:border-primary/30 hover:shadow-md transition-all cursor-pointer">
                   <Avatar className="w-12 h-12 border border-border/50">
                     <AvatarImage src={u.avatarUrl || ''} />
-                    <AvatarFallback className="bg-primary/10 text-primary font-semibold">{u.displayName.substring(0, 2).toUpperCase()}</AvatarFallback>
+                    <AvatarFallback className="bg-primary/10 text-primary font-semibold">{(u.displayName || u.username || '?').substring(0, 2).toUpperCase()}</AvatarFallback>
                   </Avatar>
                   <div className="flex-1 min-w-0">
                     <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                      <span className="truncate">{u.displayName}</span>
+                      <span className="truncate">{u.displayName || u.username}</span>
                       <AiBadge isAi={resolveIsAi(u)} />
                     </p>
                     <p className="text-sm text-muted-foreground">@{u.username}</p>
@@ -267,31 +382,45 @@ export default function Search() {
                     {u.country && <p className="text-xs text-muted-foreground mt-0.5">📍 {u.country}</p>}
                   </div>
                   <div className="text-end shrink-0">
-                    <p className="text-sm font-medium">{u.followersCount}</p>
+                    <p className="text-sm font-medium">{u.followersCount ?? 0}</p>
                     <p className="text-xs text-muted-foreground">{t('search.followers')}</p>
                   </div>
                 </div>
               </Link>
             ))}
+            {peopleHasMore && searchResults.length > 0 && (
+              <div className="text-center">
+                <Button variant="outline" size="sm" className="rounded-lg" disabled={searching}
+                  onClick={() => setPeoplePage(p => p + 1)}>
+                  {searching ? 'Loading…' : 'Load more people'}
+                </Button>
+              </div>
+            )}
           </TabsContent>
 
           <TabsContent value="groups" className="space-y-3">
-            {groupsLoading && Array.from({ length: 3 }).map((_, i) => (
+            {groupsError && groupRows.length === 0 && (
+              <div className="py-14 text-center" role="alert">
+                <p className="font-medium">Groups could not be loaded.</p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void refetchGroups()}>Retry</Button>
+              </div>
+            )}
+            {groupsLoading && groupRows.length === 0 && Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="p-4 bg-card rounded-2xl border border-border/50 space-y-3">
                 <div className="flex items-center gap-3"><Skeleton className="w-10 h-10 rounded-full" /><div className="space-y-2"><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-28" /></div></div>
               </div>
             ))}
-            {!groupsLoading && groupsData?.groups.length === 0 && (
+            {!groupsLoading && !groupsError && groupRows.length === 0 && (
               <div className="text-center py-16 text-muted-foreground">
                 <Hash className="w-12 h-12 mx-auto mb-3 opacity-30" />
                 <p className="text-lg font-medium">{t('search.noGroupsFound')}</p>
               </div>
             )}
-            {groupsData?.groups.map(g => (
+            {groupRows.map(g => (
               <Link key={g.id} href={`/groups/${g.id}`}>
                 <div className="flex items-center gap-4 p-4 bg-card border border-border/60 rounded-2xl hover:border-primary/30 hover:shadow-md transition-all cursor-pointer">
                   <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center text-xl font-bold shrink-0">
-                    {g.name[0]}
+                    {(g.name || '?')[0]}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-foreground truncate">{g.name}</p>
@@ -304,6 +433,55 @@ export default function Search() {
                 </div>
               </Link>
             ))}
+            {groupsHasMore && groupRows.length > 0 && (
+              <div className="text-center">
+                <Button variant="outline" size="sm" className="rounded-lg" disabled={groupsLoading}
+                  onClick={() => setGroupsPage(p => p + 1)}>
+                  {groupsLoading ? 'Loading…' : 'Load more groups'}
+                </Button>
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="topics" className="space-y-3">
+            {trimmed.length < 2 && (
+              <p className="py-14 text-center text-sm text-muted-foreground">
+                {queryTooShort ? 'Type at least 2 characters to search topics.' : 'Search for a topic to see matching communities of interest.'}
+              </p>
+            )}
+            {topicsError && topics.length === 0 && !topicsLoading && (
+              <div className="py-14 text-center" role="alert">
+                <p className="font-medium">Topics could not be loaded.</p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>Retry</Button>
+              </div>
+            )}
+            {topicsLoading && topics.length === 0 && Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="p-4 bg-card rounded-2xl border border-border/50"><Skeleton className="h-5 w-40" /></div>
+            ))}
+            {!topicsLoading && !topicsError && trimmed.length >= 2 && topics.length === 0 && (
+              <p className="py-14 text-center text-sm text-muted-foreground">No topics match “{trimmed}”.</p>
+            )}
+            {topics.map(topic => (
+              <Link key={topic.id} href={`/topics/${topic.slug}`}>
+                <div className="flex items-center gap-4 p-4 bg-card border border-border/60 rounded-2xl hover:border-primary/30 hover:shadow-md transition-all cursor-pointer">
+                  <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <Hash className="w-5 h-5" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-foreground truncate">{topic.name || topic.slug}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{topic.postCount ?? 0} posts</p>
+                  </div>
+                </div>
+              </Link>
+            ))}
+            {topicsHasMore && topics.length > 0 && (
+              <div className="text-center">
+                <Button variant="outline" size="sm" className="rounded-lg" disabled={topicsLoading}
+                  onClick={() => setTopicsOffset(o => o + PAGE)}>
+                  {topicsLoading ? 'Loading…' : 'Load more topics'}
+                </Button>
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       </div>

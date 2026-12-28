@@ -7,6 +7,7 @@ import { getAnthropicConfig } from "./ai";
 import { requireAdmin } from "../middleware/admin";
 import { logger } from "../lib/logger";
 import { isShuttingDown, withTimeout } from "../lib/resilience";
+import { paymentHealth } from "../lib/paymentHealth";
 
 const router: IRouter = Router();
 
@@ -202,15 +203,7 @@ router.get("/health/cdn", requireAdmin, async (_req, res) => {
 });
 
 router.get("/health/payments", requireAdmin, async (_req, res) => {
-  const configured = !!(process.env.FLW_PUBLIC_KEY && process.env.FLW_SECRET_KEY);
-  return res.json({
-    status: configured ? "ok" : "unconfigured",
-    provider: "flutterwave",
-    public_key_set: !!process.env.FLW_PUBLIC_KEY,
-    secret_key_set: !!process.env.FLW_SECRET_KEY,
-    encryption_key_set: !!process.env.FLW_ENCRYPTION_KEY,
-    checked_at: new Date().toISOString(),
-  });
+  return res.json({ ...paymentHealth(), checked_at: new Date().toISOString() });
 });
 
 export default router;

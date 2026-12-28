@@ -14,6 +14,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { useFeature } from "@/lib/features";
+import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 
 const IDENTITY_LABELS: Record<string, string> = {
   everyone: "Member",
@@ -93,6 +95,11 @@ export default function Portfolio() {
   const [, setLocation] = useLocation();
   const { user: viewer } = useAuthStore();
   const { toast } = useToast();
+  // Flag-off surfaces stay hidden here even if a stale payload contains
+  // them (the API also filters them out server-side).
+  const galleryEnabled = useFeature("gallery_enabled");
+  const seriesEnabled = useFeature("series_enabled");
+  const chainsEnabled = useFeature("chains_enabled");
   const username = (params?.username ?? viewer?.username ?? "").trim().replace(/^@+/, "").toLowerCase();
   const [data, setData] = useState<PortfolioPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -214,6 +221,7 @@ export default function Portfolio() {
                   {user.displayName}
                 </h1>
                 {user.isPremium && <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20">Premium</Badge>}
+                <AiBadge isAi={resolveIsAi(user)} />
                 <Badge variant="outline">{identityLabel}</Badge>
               </div>
               {user.headline && <p className="text-base text-muted-foreground mb-2">{user.headline}</p>}
@@ -307,7 +315,7 @@ export default function Portfolio() {
             </section>
           )}
 
-          <section className="mt-10" aria-labelledby="portfolio-projects-heading">
+          {galleryEnabled && <section className="mt-10" aria-labelledby="portfolio-projects-heading">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
                 <h2 id="portfolio-projects-heading" className="text-2xl font-semibold">Projects</h2>
@@ -349,7 +357,7 @@ export default function Portfolio() {
                 ))}
               </div>
             )}
-          </section>
+          </section>}
 
           {(verifiedOutcomes.length > 0 || achievements.length > 0) && (
             <section className="mt-10 grid gap-6 md:grid-cols-2">
@@ -366,11 +374,11 @@ export default function Portfolio() {
             </section>
           )}
 
-          {(publishedSeries.length > 0 || publicChains.length > 0) && <section className="mt-10">
+          {((seriesEnabled && publishedSeries.length > 0) || (chainsEnabled && publicChains.length > 0)) && <section className="mt-10">
             <h2 className="mb-3 text-xl font-semibold">Series and Chains</h2>
             <div className="grid gap-4 sm:grid-cols-2">
-              {publishedSeries.map(series => <article key={`series-${series.id}`} className="rounded-xl border border-border p-4"><Badge variant="outline">Public Series</Badge><h3 className="mt-2 font-semibold">{series.title}</h3>{series.description && <p className="mt-1 text-sm text-muted-foreground">{series.description}</p>}</article>)}
-              {publicChains.map(chain => <article key={`chain-${chain.id}`} className="rounded-xl border border-border p-4"><Badge variant="outline">{chain.isComplete ? "Completed Chain" : "Public Chain"}</Badge><h3 className="mt-2 font-semibold">{chain.title}</h3>{chain.description && <p className="mt-1 text-sm text-muted-foreground">{chain.description}</p>}</article>)}
+              {seriesEnabled && publishedSeries.map(series => <article key={`series-${series.id}`} className="rounded-xl border border-border p-4"><Badge variant="outline">Public Series</Badge><h3 className="mt-2 font-semibold">{series.title}</h3>{series.description && <p className="mt-1 text-sm text-muted-foreground">{series.description}</p>}</article>)}
+              {chainsEnabled && publicChains.map(chain => <article key={`chain-${chain.id}`} className="rounded-xl border border-border p-4"><Badge variant="outline">{chain.isComplete ? "Completed Chain" : "Public Chain"}</Badge><h3 className="mt-2 font-semibold">{chain.title}</h3>{chain.description && <p className="mt-1 text-sm text-muted-foreground">{chain.description}</p>}</article>)}
             </div>
           </section>}
 

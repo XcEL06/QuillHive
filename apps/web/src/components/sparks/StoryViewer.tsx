@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { Bookmark, ChevronLeft, ChevronRight, Eye, Heart, MessageCircle, Send, X } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Eye, FileText, Heart, MessageCircle, Send, Trash2, X } from "lucide-react";
 import { apiRequest, apiUrl, getStoredToken, mediaUrl, apiFetch } from "@/lib/api";
 import { formatPostTimestamp } from "@/lib/postTimestamp";
 import { useAuthStore } from "@/store/auth";
@@ -13,12 +13,21 @@ import { sparkBackgroundFor } from "./sparkBackgrounds";
 import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 import { useSavePost } from "@/hooks/useSavePost";
 import { useT } from "@/lib/i18n";
+import { ReportDialog } from "@/components/report/ReportDialog";
+
+interface SparkAttachment {
+  url: string;
+  mimeType: string;
+  filename?: string;
+  sizeBytes?: number;
+}
 
 interface StorySpark {
   id: number;
   content: string;
   sparkBackground?: string | null;
   mediaUrl?: string | null;
+  attachments?: SparkAttachment[];
   createdAt?: string | Date | null;
   viewCount?: number;
   likesCount?: number;
@@ -50,6 +59,7 @@ export function StoryViewer({
   startIndex = 0,
   onClose,
   onGroupFullyWatched,
+  onSparkDeleted,
 }: {
   /** The ordered Sparks line; playback auto-advances through every user. */
   groups: StoryGroup[];
@@ -57,6 +67,8 @@ export function StoryViewer({
   onClose: () => void;
   /** Fired once per author when their last Spark finishes/is skipped past. */
   onGroupFullyWatched?: (authorId: number) => void;
+  /** Fired after the owner deletes the current Spark. */
+  onSparkDeleted?: (sparkId: number) => void;
 }) {
   const sequence = useMemo(() => sparkPlaybackSequence(groups, startIndex), [groups, startIndex]);
   const [groupIndex, setGroupIndex] = useState(0);
@@ -74,6 +86,8 @@ export function StoryViewer({
   const [commentsError, setCommentsError] = useState(false);
   const [submittingComment, setSubmittingComment] = useState(false);
   const [liking, setLiking] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const elapsedRef = useRef(0);
   const pressStartedAtRef = useRef<number | null>(null);
@@ -167,7 +181,7 @@ export function StoryViewer({
     setProgress(0);
   }, [current?.id]);
 
-  const paused = holding || threadOpen;
+  const paused = holding || threadOpen || reportOpen;
 
   useEffect(() => {
     if (!current) {
@@ -319,7 +333,32 @@ export function StoryViewer({
     }
   };
 
+  const attachments = current.attachments ?? [];
+  const primaryAttachment = attachments.find((a) => a.url === current.mediaUrl)
+    ?? attachments.find((a) => a.mimeType.startsWith("image/") || a.mimeType.startsWith("video/"));
+  const isVideoMedia = Boolean(current.mediaUrl) && (
+    primaryAttachment?.mimeType.startsWith("video/")
+    || /\.(mp4|webm|mov|m4v|ogv)(\?|$)/i.test(current.mediaUrl ?? "")
+  );
+  const extraAttachments = attachments.filter((a) => a !== primaryAttachment);
   const palette = !current.mediaUrl ? sparkBackgroundFor(current.sparkBackground) : null;
+
+  const deleteSpark = async () => {
+    if (deleting) return;
+    if (!window.confirm("Delete this Spark permanently? This cannot be undone.")) return;
+    setDeleting(true);
+    try {
+      const response = await apiFetch(`/api/posts/${current.id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Could not delete Spark");
+      toast({ title: "Spark deleted" });
+      onSparkDeleted?.(current.id);
+      onClose();
+    } catch {
+      toast({ title: "Could not delete Spark", variant: "destructive" });
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <div
@@ -405,7 +444,7 @@ export function StoryViewer({
       )}
 
       <div className="pointer-events-none w-full max-w-md px-8 text-center">
-        {current.mediaUrl && /\.(mp4|webm|mov)(\?|$)/i.test(current.mediaUrl) ? (
+        {current.mediaUrl && isVideoMedia ? (
           <video
             ref={videoRef}
             src={mediaUrl(current.mediaUrl)}
@@ -429,6 +468,21 @@ export function StoryViewer({
         <div data-spark-controls>
           <InlineTranslate entityType="post" entityId={current.id} text={current.content} className={palette ? "mt-3" : "mt-3 [&>p]:text-white"} />
         </div>
+        {extraAttachments.length > 0 && (
+          <div data-spark-controls className="pointer-events-auto mt-3 flex flex-wrap items-center justify-center gap-2">
+            {extraAttachments.map((attachment, i) => attachment.mimeType.startsWith("image/") ? (
+              <img key={`${attachment.url}-${i}`} src={mediaUrl(attachment.url)} alt={attachment.filename || "Spark attachment"} className="h-16 w-16 rounded-lg object-cover" loading="lazy" />
+            ) : attachment.mimeType.startsWith("video/") ? (
+              <video key={`${attachment.url}-${i}`} src={mediaUrl(attachment.url)} className="h-16 w-24 rounded-lg object-cover" muted playsInline preload="metadata" aria-label={attachment.filename || "Spark video attachment"} />
+            ) : attachment.mimeType.startsWith("audio/") ? (
+              <audio key={`${attachment.url}-${i}`} src={mediaUrl(attachment.url)} controls className="h-10 max-w-full" aria-label={attachment.filename || "Spark audio attachment"} />
+            ) : (
+              <a key={`${attachment.url}-${i}`} href={mediaUrl(attachment.url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs text-white hover:bg-white/25">
+                <FileText className="h-3.5 w-3.5" /> {attachment.filename || "Attachment"}
+              </a>
+            ))}
+          </div>
+        )}
       </div>
 
       <div data-spark-controls className="absolute bottom-6 start-1/2 z-20 flex -translate-x-1/2 items-center gap-3">
@@ -471,6 +525,29 @@ export function StoryViewer({
           <MessageCircle className="h-4 w-4" />
           Comments
         </Button>
+        {isOwner ? (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void deleteSpark()}
+            disabled={deleting}
+            aria-label="Delete this Spark"
+            className="gap-2 rounded-full bg-white/15 text-white hover:bg-red-500/70"
+            data-testid={`spark-delete-${current.id}`}
+          >
+            <Trash2 className="h-4 w-4" />
+            Delete
+          </Button>
+        ) : user ? (
+          <ReportDialog
+            targetType="post"
+            targetId={current.id}
+            label="Report"
+            open={reportOpen}
+            onOpenChange={setReportOpen}
+            className="gap-2 rounded-full border-0 bg-white/15 text-white hover:bg-white/25"
+          />
+        ) : null}
       </div>
 
       {threadOpen && (

@@ -79,6 +79,16 @@ export function ServicesPanel() {
   const [total, setTotal] = useState(0);
   const PAGE_SIZE = 12;
   const [commissionFor, setCommissionFor] = useState<Listing | null>(null);
+  // Payment provider choice for Buy now. Availability comes from the
+  // server (/api/payments/status): an unconfigured provider is disabled
+  // with the reason shown, never a dead button. Flutterwave is the
+  // Nigeria/Africa route (NGN etc.); Stripe is international cards for
+  // USD/GBP/EUR-priced services.
+  const [provider, setProvider] = useState<"flutterwave" | "stripe">("flutterwave");
+  const [providers, setProviders] = useState<{
+    flutterwave: { configured: boolean; currencies: string[] };
+    stripe: { configured: boolean; currencies: string[] };
+  } | null>(null);
 
   // Create-listing form
   const [title, setTitle] = useState("");
@@ -115,6 +125,16 @@ export function ServicesPanel() {
       const res = await apiFetch(`/api/services?${params}`);
       if (!res.ok) throw new Error(t("workspace.services.loadFailed", "Could not load services."));
       const data = await res.json();
+      void apiFetch("/api/payments/status")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((status) => {
+          if (!status?.providers) return;
+          setProviders(status.providers);
+          if (!status.providers.flutterwave?.configured && status.providers.stripe?.configured) {
+            setProvider("stripe");
+          }
+        })
+        .catch(() => {});
       setListings(Array.isArray(data?.listings) ? data.listings : Array.isArray(data) ? data : []);
       setTotal(Number(data?.total ?? 0));
       if (user) {
@@ -246,6 +266,7 @@ export function ServicesPanel() {
         body: JSON.stringify({
           serviceListingId: listing.id,
           redirectUrl: `${window.location.origin}/payments/complete`,
+          provider,
         }),
       });
       const data = await res.json().catch(() => null);
@@ -385,6 +406,40 @@ export function ServicesPanel() {
         </Card>
       )}
 
+      <fieldset className="space-y-1">
+        <legend className="text-xs font-medium text-muted-foreground">
+          {t("workspace.services.payWith", "Pay with")}
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {(["flutterwave", "stripe"] as const).map((option) => {
+            const configured = providers ? providers[option].configured : option === "flutterwave";
+            return (
+              <button
+                key={option}
+                type="button"
+                disabled={!configured}
+                aria-pressed={provider === option}
+                onClick={() => setProvider(option)}
+                className={`rounded-lg border px-3 py-2 text-left text-sm disabled:opacity-40 ${provider === option ? "border-amber-400 bg-amber-400/10 text-foreground" : "border-border text-muted-foreground"}`}
+              >
+                <span className="font-medium capitalize">{option}</span>
+                {!configured && <span> ({t("workspace.services.notConfigured", "not configured")})</span>}
+                <span className="block text-[11px] text-muted-foreground">
+                  {option === "flutterwave"
+                    ? t("workspace.services.flutterwaveHint", "Nigeria/Africa (NGN, GHS, KES…) and international")
+                    : t("workspace.services.stripeHint", "International cards · USD/GBP/EUR services")}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {providers && !providers.flutterwave.configured && !providers.stripe.configured && (
+          <p className="text-xs text-muted-foreground">
+            {t("workspace.services.noProvider", "Payments are not configured yet, so services cannot be bought right now.")}
+          </p>
+        )}
+      </fieldset>
+
       {error && (
         <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">
           {error} <Button variant="outline" size="sm" className="ml-2" onClick={() => void load()}>{t("common.retry", "Retry")}</Button>
@@ -440,11 +495,25 @@ export function ServicesPanel() {
               </div>
               {user && listing.creatorId !== user.id && (
                 <div className="flex gap-2">
-                  {listing.pricingModel === "fixed" && listing.priceFrom != null && (
-                    <Button size="sm" className="flex-1" disabled={busyId === listing.id} onClick={() => void checkout(listing)}>
-                      {busyId === listing.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("workspace.services.buy", "Buy now")}
-                    </Button>
-                  )}
+                  {listing.pricingModel === "fixed" && listing.priceFrom != null && (() => {
+                    const info = providers?.[provider];
+                    const currencyOk = !info || info.currencies.includes(listing.currency.toUpperCase());
+                    const usable = (!info || info.configured) && currencyOk;
+                    return (
+                      <span className="flex flex-1 flex-col gap-1">
+                        <Button size="sm" className="w-full" disabled={busyId === listing.id || !usable} onClick={() => void checkout(listing)}>
+                          {busyId === listing.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("workspace.services.buy", "Buy now")}
+                        </Button>
+                        {!currencyOk && (
+                          <span className="text-[11px] text-muted-foreground">
+                            {provider === "stripe"
+                              ? t("workspace.services.stripeCurrencyNote", "Stripe is for USD/GBP/EUR services — choose Flutterwave for this currency.")
+                              : t("workspace.services.providerCurrencyNote", "This provider does not take this currency.")}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })()}
                   <Button
                     size="sm"
                     variant="outline"

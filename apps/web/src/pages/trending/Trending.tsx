@@ -7,36 +7,51 @@ import { Flame, TrendingUp } from 'lucide-react';
 import { getStoredToken, apiFetch, getApiErrorMessage } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { useT } from '@/lib/i18n';
+import { appendPage } from '@/lib/composerValidation';
+
+const TRENDING_PAGE = 20;
 
 export default function Trending() {
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [blockedAuthorIds, setBlockedAuthorIds] = useState<ReadonlySet<number>>(new Set());
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const { user } = useAuthStore();
   const t = useT();
 
-  const fetchTrending = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
+  const fetchTrending = useCallback(async (nextPage = 1) => {
+    const isFirstPage = nextPage === 1;
+    if (isFirstPage) { setLoading(true); setLoadError(null); }
+    else { setLoadingMore(true); setLoadMoreError(null); }
     try {
       const token = getStoredToken();
-      const res = await apiFetch('/api/feed/trending?limit=20', {
+      const res = await apiFetch(`/api/feed/trending?limit=${TRENDING_PAGE}&page=${nextPage}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not load trending posts.'));
-      const data = await res.json() as { posts?: unknown };
+      const data = await res.json() as { posts?: unknown; hasMore?: boolean };
       if (!Array.isArray(data.posts)) throw new Error('Trending returned an invalid response.');
       // Viewer state (isLiked / viewerReaction / isSaved) rides on each
       // post into PostCard untouched, so hearts/bookmarks reflect the
       // signed-in viewer. (API contract: trending must enrich with the
       // viewer, not anonymously — see Part A note.)
-      setPosts(data.posts);
+      const rows = data.posts as any[];
+      if (isFirstPage) setPosts(rows);
+      else setPosts(current => appendPage(current, rows).rows);
+      setPage(nextPage);
+      setHasMore(Boolean(data.hasMore));
     } catch (error) {
-      setPosts([]);
-      setLoadError(error instanceof Error ? error.message : 'Could not load trending posts.');
+      const message = error instanceof Error ? error.message : 'Could not load trending posts.';
+      // A failed later page keeps the posts already on screen.
+      if (isFirstPage) { setPosts([]); setLoadError(message); }
+      else setLoadMoreError(message);
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   }, []);
 
@@ -125,6 +140,19 @@ export default function Trending() {
             </div>
           ))}
         </div>
+        {visiblePosts.length > 0 && hasMore && (
+          <div className="pb-8 text-center">
+            <Button variant="outline" className="rounded-lg" disabled={loadingMore}
+              onClick={() => void fetchTrending(page + 1)}>
+              {loadingMore ? 'Loading…' : 'Load more'}
+            </Button>
+            {loadMoreError && (
+              <p className="mt-2 text-xs text-destructive" role="alert">
+                {loadMoreError} Your place is kept — try again.
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </AppLayout>
   );

@@ -19,6 +19,7 @@ const searchQuery = z.object({
   q: z.string().min(2).max(200),
   type: z.enum(["post", "user", "topic", "all"]).optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
+  offset: z.coerce.number().int().min(0).max(500).optional(),
 });
 
 discoveryRouter.get("/search", async (req, res) => {

@@ -54,7 +54,13 @@
     "motion": "استوديو موشن",
     "series": "السلاسل",
     "carousel": "الكاروسيل",
-    "accountMenu": "قائمة الحساب"
+    "accountMenu": "قائمة الحساب",
+    "cvBuilder": "منشئ السيرة الذاتية",
+    "cvPremiumOnly": "لأعضاء Premium فقط — اطّلع على الخطط",
+    "editProfile": "تعديل الملف الشخصي",
+    "income": "الدخل",
+    "premium": "Premium",
+    "trustScore": "درجة الثقة"
   },
   "home": {
     "title": "الرئيسية",
@@ -167,7 +173,15 @@
       "post": "انشر أول منشور لك",
       "follow": "تابع 3 مبدعين",
       "share": "شارك ملفك"
-    }
+    },
+    "endOfFeed": "لقد اطّلعت على كل شيء.",
+    "loadMore": "تحميل المزيد",
+    "loadMoreFailed": "تعذّر تحميل المزيد من المنشورات.",
+    "loadingMore": "جارٍ تحميل المزيد…",
+    "newPostPillMany": "{{count}} منشورات جديدة — اضغط للعرض",
+    "newPostPillOne": "منشور جديد واحد — اضغط للعرض",
+    "suggestedLoadError": "تعذّر تحميل الاقتراحات",
+    "suggestedLoadErrorDesc": "تحقق من اتصالك وحاول مرة أخرى."
   },
   "auth": {
     "welcomeBack": "مرحبًا بعودتك",
@@ -427,7 +441,9 @@
     "reactionSupport": "دعم",
     "reactionInsightful": "مفيد",
     "reactionFunny": "مضحك",
-    "chooseReaction": "اختر تفاعلًا"
+    "chooseReaction": "اختر تفاعلًا",
+    "removedFromSaved": "أُزيل من المحفوظة",
+    "saveFailed": "فشل تحديث المنشورات المحفوظة"
   },
   "notifications": {
     "title": "الإشعارات",
@@ -859,7 +875,10 @@
     "people": "الأشخاص",
     "posts": "المنشورات",
     "topics": "المواضيع",
-    "somethingWrong": "حدث خطأ ما"
+    "somethingWrong": "حدث خطأ ما",
+    "page": "الصفحة {{page}}",
+    "previous": "السابق",
+    "skipToContent": "تخطَّ إلى المحتوى الرئيسي"
   },
   "trust": {
     "aiAccount": "حساب ذكاء اصطناعي",
@@ -990,7 +1009,13 @@
     "shareSpark": "مشاركة شرارة",
     "creator": "منشئ محتوى",
     "hobbyist": "هاوٍ",
-    "otherIdentity": "أخرى"
+    "otherIdentity": "أخرى",
+    "achievements": "الإنجازات",
+    "dayWritingStreak": "يوم من سلسلة الكتابة",
+    "streakCurrent": "الحالية",
+    "streakLongest": "الأطول",
+    "streakTotal": "المجموع",
+    "writingStreak": "سلسلة الكتابة"
   },
   "topics": {
     "browseTopics": "تصفح المواضيع",
@@ -1308,7 +1333,8 @@
   "pwa": {
     "installTitle": "أضف QuillHive إلى شاشتك الرئيسية",
     "installDesc": "وصول سريع، يعمل دون اتصال",
-    "install": "تثبيت"
+    "install": "تثبيت",
+    "dismiss": "إغلاق مطالبة التثبيت"
   },
   "levels": {
     "new_voice": "صوت جديد",
@@ -1333,7 +1359,11 @@
     "achieve": "ما الذي تريد تحقيقه هنا؟",
     "skills": "ما هي مهاراتك؟",
     "tellStory": "احكِ قصتك",
-    "buildNetwork": "ابنِ شبكة فرصك"
+    "buildNetwork": "ابنِ شبكة فرصك",
+    "followFailed": "تعذّرت متابعة ذلك المبدع",
+    "noTopicsMatch": "لا توجد مواضيع مطابقة لهذا البحث.",
+    "searchTopics": "ابحث في المواضيع…",
+    "suggestedLoadError": "تعذّر تحميل الاقتراحات الآن."
   },
   "streak": {
     "dayStreak": "سلسلة {{count}} يوم",
@@ -1479,6 +1509,13 @@
       "empty": "لا توجد خدمات بعد.",
       "negotiable": "Negotiable",
       "buy": "اشترِ الآن",
+      "payWith": "Pay with",
+      "notConfigured": "not configured",
+      "flutterwaveHint": "Nigeria/Africa (NGN, GHS, KES…) and international",
+      "stripeHint": "International cards · USD/GBP/EUR services",
+      "noProvider": "Payments are not configured yet, so services cannot be bought right now.",
+      "stripeCurrencyNote": "Stripe is for USD/GBP/EUR services — choose Flutterwave for this currency.",
+      "providerCurrencyNote": "This provider does not take this currency.",
       "commission": "اطلب عملاً",
       "commissionTitle": "Commission title",
       "commissionBrief": "Brief (at least 20 characters)",
@@ -1507,7 +1544,8 @@
       "hoursPerWeek": "Hours / week",
       "publicAvailability": "Show publicly",
       "saveAvailability": "Save availability"
-    }
+    },
+    "safetyBody": "ابقَ آمناً: لا تدفع أبداً رسوماً للتقدم لعمل. تُحتجز مشتريات الخدمات المدفوعة في مساحة العمل قيد الانتظار وتُحرَّر للمبدع عند إكمالك العمل؛ أما ترتيبات الدفع الأخرى فهي بينك وبين الطرف الآخر. تحقق ممن تعمل معه."
   },
   "footer": {
     "taglineQuote": "\"ريشتك هي صوتك. وخليتك هي حيث ينمو.\"",
@@ -1550,13 +1588,55 @@
   },
   "legal": {
     "contact": {
-      "sending": "جارٍ الإرسال..."
+      "sending": "جارٍ الإرسال...",
+      "email": "بريدك الإلكتروني",
+      "emailLabel": "البريد الإلكتروني",
+      "intro": "أسئلة أو ملاحظات أو تريد فقط أن تقول مرحباً؟ يسعدنا سماعك.",
+      "message": "رسالتك...",
+      "name": "اسمك",
+      "responseTime": "وقت الرد",
+      "responseTimeValue": "عادةً خلال 48 ساعة",
+      "send": "إرسال الرسالة",
+      "sent": "شكراً! سنرد عليك قريباً.",
+      "subject": "الموضوع",
+      "title": "اتصل بنا"
     },
     "copyright": {
       "title": "سياسة حقوق النشر"
     },
     "guidelines": {
       "title": "إرشادات المجتمع"
+    },
+    "effective": "ساري من أبريل 2026",
+    "lastUpdated": "آخر تحديث أبريل 2026",
+    "policy": {
+      "appeals": "عملية الاستئناف",
+      "dmca": "DMCA وحقوق النشر",
+      "enforcement": "التنفيذ",
+      "prohibited": "المحتوى المحظور",
+      "reporting": "الإبلاغ",
+      "title": "سياسة المحتوى",
+      "what": "ما هو QuillHive"
+    },
+    "privacy": {
+      "breach": "إشعار الاختراق",
+      "cookies": "ملفات تعريف الارتباط والتتبع",
+      "howWeUse": "كيف نستخدم بياناتك",
+      "questions": "أسئلة عن الخصوصية؟ راسلنا",
+      "title": "سياسة الخصوصية",
+      "whatWeCollect": "ما الذي نجمعه",
+      "whatWeDontDo": "ما لا نفعله",
+      "yourControls": "عناصر التحكم الخاصة بك"
+    },
+    "terms": {
+      "account": "4. مسؤولية الحساب",
+      "changes": "6. تغييرات الشروط",
+      "community": "3. معايير المجتمع",
+      "moderation": "5. الإشراف",
+      "platform": "1. منصتنا",
+      "questions": "أسئلة؟ تواصل مع فريق الدعم على",
+      "title": "شروط الخدمة",
+      "yourContent": "2. المحتوى الخاص بك"
     }
   },
   "write": {
@@ -1838,7 +1918,34 @@
     "growth": "تعزيز النمو",
     "spotlight": "تسليط الضوء",
     "success": "تم طلب التعزيز!",
-    "successDesc": "سيراجع فريقنا تعزيزك ويفعّله قريباً."
+    "successDesc": "سيراجع فريقنا تعزيزك ويفعّله قريباً.",
+    "unavailable": "التعزيز غير متاح حالياً",
+    "unavailableDesc": "التعزيزات الجديدة متوقفة مؤقتاً. أي تعزيز دفعته بالفعل يستمر كالمعتاد.",
+    "amplify": "وسّع انتشار منشورك بمضاعف ظهور 3.5× في موجز الاكتشاف.",
+    "popular": "الأكثر شيوعاً",
+    "paymentMethod": "طريقة الدفع",
+    "payFlutterwave": "ادفع عبر Flutterwave",
+    "payStripe": "ادفع بالبطاقة (Stripe)",
+    "payNow": "ادفع ${{price}} · عزّز الآن",
+    "starting": "جارٍ بدء الدفع...",
+    "secured": "مؤمّن بواسطة {{provider}} · تفعيل فوري · إيقاف مؤقت أو إلغاء في عروضي",
+    "processing": "جارٍ معالجة دفعتك…",
+    "liveTitle": "تعزيزك أصبح مباشراً! 🚀",
+    "liveDesc": "يتلقى منشورك الآن تعزيز ظهور 3.5×. أُرسل إيصال إلى بريدك.",
+    "endsOn": "تنتهي الحملة: {{date}}",
+    "errorTitle": "حدث خطأ ما",
+    "tryAgain": "حاول مرة أخرى",
+    "closeDialog": "إغلاق نافذة التعزيز",
+    "durationDays": "{{days}} أيام",
+    "featVisibility": "تعزيز ظهور 3.5×",
+    "featFeatured": "مميز في الموجز",
+    "featCampaign": "حملة {{days}} أيام",
+    "featAnalytics": "تتبع التحليلات",
+    "featPriority": "أعلى أولوية ظهور",
+    "featBadge": "شارة تعزيز على المنشور",
+    "paymentIncomplete": "لم يكتمل الدفع.",
+    "startFailed": "فشل بدء الدفع. حاول مرة أخرى.",
+    "featPriorityPlacement": "أولوية ظهور"
   },
   "app": {
     "loading": "جارٍ تحميل QuillHive..."
@@ -1847,13 +1954,31 @@
     "title": "الأكثر رواجاً",
     "subtitle": "المنشورات الأكثر تفاعلاً الآن",
     "noPostsTitle": "لا توجد منشورات رائجة بعد",
-    "noPostsDesc": "كن أول من ينشئ محتوى يثير التفاعل!"
+    "noPostsDesc": "كن أول من ينشئ محتوى يثير التفاعل!",
+    "loadErrorTitle": "تعذّر تحميل الرائج"
   },
   "saved": {
     "title": "المنشورات المحفوظة",
     "subtitle": "محتواك المحفوظ",
     "noPostsTitle": "لا توجد منشورات محفوظة بعد",
-    "noPostsDesc": "اضغط أيقونة الإشارة المرجعية على أي منشور لحفظه هنا لاحقاً."
+    "noPostsDesc": "اضغط أيقونة الإشارة المرجعية على أي منشور لحفظه هنا لاحقاً.",
+    "allTypes": "كل الأنواع",
+    "clearFilters": "مسح البحث والمرشحات",
+    "clearSearch": "مسح البحث",
+    "filterType": "التصفية حسب النوع",
+    "loadErrorDesc": "تحقق من اتصالك وحاول مرة أخرى.",
+    "noMatchesDesc": "جرّب بحثاً مختلفاً أو امسح مرشح النوع.",
+    "noMatchesTitle": "لا توجد منشورات محفوظة مطابقة",
+    "searchLabel": "ابحث في المنشورات المحفوظة",
+    "searchPlaceholder": "ابحث في المنشورات المحفوظة…",
+    "showingCount": "عرض {{shown}} من {{loaded}} محمّلة",
+    "sortLabel": "ترتيب المنشورات المحفوظة",
+    "sortMostCommented": "الأكثر تعليقاً",
+    "sortMostLiked": "الأكثر إعجاباً",
+    "sortNewest": "الأحدث أولاً",
+    "sortOldest": "الأقدم أولاً",
+    "sortRecentlySaved": "المحفوظة مؤخراً",
+    "totalMatching": "{{count}} مطابقة في المجموع"
   },
   "upload": {
     "title": "مركز الرفع",

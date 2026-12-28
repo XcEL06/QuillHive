@@ -3,6 +3,7 @@ import { X, Zap, TrendingUp, Star, Check, Loader2 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
 import { useModalFocus } from "@/hooks/useModalFocus";
 import { apiUrl, getStoredToken, apiFetch } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 
 type FlwResult = { status: string; transaction_id: string; tx_ref: string };
 interface FlwConfig {
@@ -19,47 +20,48 @@ interface FlwConfig {
 
 type Plan = {
   key: "starter" | "growth" | "spotlight";
+  labelKey: string;
   label: string;
   price: number;
-  duration: string;
+  days: number;
   icon: typeof Zap;
   color: string;
   border: string;
-  features: string[];
+  features: Array<{ key: string; fallback: string; days?: boolean }>;
   popular?: boolean;
 };
 
 const PLANS: Plan[] = [
   {
-    key: "starter",
-    label: "Starter Boost",
-    price: 5,
-    duration: "2 days",
-    icon: Zap,
-    color: "from-blue-500 to-blue-600",
-    border: "border-blue-500/40",
-    features: ["3.5× visibility boost", "Featured in feed", "2-day campaign"],
+    key: "starter", labelKey: "boost.starter", label: "Starter Boost", price: 5, days: 2,
+    icon: Zap, color: "from-blue-500 to-blue-600", border: "border-blue-500/40",
+    features: [
+      { key: "boost.featVisibility", fallback: "3.5× visibility boost" },
+      { key: "boost.featFeatured", fallback: "Featured in feed" },
+      { key: "boost.featCampaign", fallback: "{{days}}-day campaign", days: true },
+    ],
   },
   {
-    key: "growth",
-    label: "Growth Boost",
-    price: 15,
-    duration: "7 days",
-    icon: TrendingUp,
-    color: "from-purple-500 to-purple-600",
-    border: "border-purple-500/40",
-    features: ["3.5× visibility boost", "Priority placement", "7-day campaign", "Analytics tracking"],
+    key: "growth", labelKey: "boost.growth", label: "Growth Boost", price: 15, days: 7,
+    icon: TrendingUp, color: "from-purple-500 to-purple-600", border: "border-purple-500/40",
+    features: [
+      { key: "boost.featVisibility", fallback: "3.5× visibility boost" },
+      { key: "boost.featPriorityPlacement", fallback: "Priority placement" },
+      { key: "boost.featCampaign", fallback: "{{days}}-day campaign", days: true },
+      { key: "boost.featAnalytics", fallback: "Analytics tracking" },
+    ],
     popular: true,
   },
   {
-    key: "spotlight",
-    label: "Spotlight",
-    price: 30,
-    duration: "15 days",
-    icon: Star,
-    color: "from-amber-500 to-amber-600",
-    border: "border-amber-500/40",
-    features: ["3.5× visibility boost", "Highest placement priority", "15-day campaign", "Detailed analytics", "Boosted badge on post"],
+    key: "spotlight", labelKey: "boost.spotlight", label: "Spotlight", price: 30, days: 15,
+    icon: Star, color: "from-amber-500 to-amber-600", border: "border-amber-500/40",
+    features: [
+      { key: "boost.featVisibility", fallback: "3.5× visibility boost" },
+      { key: "boost.featPriority", fallback: "Highest placement priority" },
+      { key: "boost.featCampaign", fallback: "{{days}}-day campaign", days: true },
+      { key: "boost.featAnalytics", fallback: "Analytics tracking" },
+      { key: "boost.featBadge", fallback: "Boosted badge on post" },
+    ],
   },
 ];
 
@@ -111,13 +113,16 @@ function loadFlutterwaveScript(): Promise<void> {
 }
 
 export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan }: BoostModalProps) {
+  const t = useT();
   const { user } = useAuthStore();
   const [selectedPlan, setSelectedPlan] = useState<PlanKey>(defaultPlan ?? "growth");
   const [step, setStep] = useState<Step>("select");
   const [errorMsg, setErrorMsg] = useState("");
   const [boostEndsAt, setBoostEndsAt] = useState<string>("");
   const [gateway, setGateway] = useState<Gateway>("flutterwave");
-  const [availableGateways, setAvailableGateways] = useState<{ flutterwave: boolean; stripe: boolean }>({ flutterwave: true, stripe: false });
+  // Unknown until the server answers: never offer a provider that may
+  // not be configured (a dead Pay button that fails after clicking).
+  const [availableGateways, setAvailableGateways] = useState<{ flutterwave: boolean; stripe: boolean } | null>(null);
   const [boostEnabled, setBoostEnabled] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const dialogRef = useModalFocus<HTMLDivElement>(onClose);
@@ -126,13 +131,13 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
     void apiFetch("/api/boost/payment-methods", { credentials: "include" })
       .then(res => res.ok ? res.json() as Promise<{ flutterwave?: boolean; stripe?: boolean; boostEnabled?: boolean }> : null)
       .then(data => {
-        if (!data) return;
+        if (!data) { setAvailableGateways({ flutterwave: false, stripe: false }); return; }
         if (data.boostEnabled === false) setBoostEnabled(false);
         const configured = { flutterwave: Boolean(data.flutterwave), stripe: Boolean(data.stripe) };
         setAvailableGateways(configured);
         if (!configured.flutterwave && configured.stripe) setGateway("stripe");
       })
-      .catch(() => {});
+      .catch(() => setAvailableGateways({ flutterwave: false, stripe: false }));
   }, []);
 
   useEffect(() => {
@@ -239,7 +244,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
             setStep("processing");
             void verifyPayment(data.tx_ref, data.transaction_id);
           } else {
-            setErrorMsg("Payment was not completed.");
+            setErrorMsg(t("boost.paymentIncomplete", "Payment was not completed."));
             setStep("error");
           }
         },
@@ -248,12 +253,12 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
         },
       });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to start payment. Please try again.");
+      setErrorMsg(err instanceof Error ? err.message : t("boost.startFailed", "Failed to start payment. Please try again."));
       setStep("error");
     } finally {
       setIsSubmitting(false);
     }
-  }, [user, selectedPlan, postId, postTitle, gateway, verifyPayment, isSubmitting]);
+  }, [user, selectedPlan, postId, postTitle, gateway, verifyPayment, isSubmitting, t]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
@@ -272,11 +277,11 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
               <Zap className="w-4 h-4 text-amber-400" />
             </div>
             <div>
-              <h2 id="boost-modal-title" className="font-bold">Boost this Post</h2>
+              <h2 id="boost-modal-title" className="font-bold">{t("boost.title", "Boost this post")}</h2>
               <p className="text-xs text-muted-foreground line-clamp-1">{postTitle}</p>
             </div>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close boost dialog" className="p-2 hover:bg-muted rounded-lg transition-colors">
+          <button type="button" onClick={onClose} aria-label={t("boost.closeDialog", "Close boost dialog")} className="flex h-11 w-11 items-center justify-center hover:bg-muted rounded-lg transition-colors">
             <X className="w-4 h-4 text-muted-foreground" />
           </button>
         </div>
@@ -284,15 +289,15 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
         <div className="p-5">
           {step === "select" && !boostEnabled && (
             <div className="py-6 text-center">
-              <p className="font-medium">Boost is currently unavailable</p>
-              <p className="mt-1 text-sm text-muted-foreground">New boosts are paused. Any boost you already paid for keeps running normally.</p>
-              <button type="button" onClick={onClose} className="mt-4 rounded-lg border border-border px-4 py-2 text-sm hover:bg-muted">Close</button>
+              <p className="font-medium">{t("boost.unavailable", "Boost is currently unavailable")}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{t("boost.unavailableDesc", "New boosts are paused. Any boost you already paid for keeps running normally.")}</p>
+              <button type="button" onClick={onClose} className="mt-4 rounded-lg border border-border px-4 py-2 text-sm hover:bg-muted">{t("common.close", "Close")}</button>
             </div>
           )}
           {step === "select" && boostEnabled && (
             <>
               <p className="text-sm text-muted-foreground mb-4">
-                Amplify your post reach with a 3.5× visibility multiplier in the discovery feed.
+                {t("boost.amplify", "Amplify your post reach with a 3.5× visibility multiplier in the discovery feed.")}
               </p>
               <div className="space-y-3 mb-5">
                 {PLANS.map((plan) => {
@@ -300,7 +305,9 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                   const isSelected = selectedPlan === plan.key;
                   return (
                     <button
+                      type="button"
                       key={plan.key}
+                      aria-pressed={isSelected}
                       onClick={() => setSelectedPlan(plan.key)}
                       className={`w-full text-start rounded-xl border p-4 transition-all relative ${
                         isSelected
@@ -310,7 +317,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                     >
                       {plan.popular && (
                         <span className="absolute top-2 end-2 text-[10px] bg-purple-500 text-white px-2 py-0.5 rounded-full font-semibold">
-                          POPULAR
+                          {t("boost.popular", "POPULAR")}
                         </span>
                       )}
                       <div className="flex items-center justify-between mb-2">
@@ -318,18 +325,18 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                           <div className={`p-1.5 bg-gradient-to-br ${plan.color} rounded-lg`}>
                             <Icon className="w-3.5 h-3.5 text-white" />
                           </div>
-                          <span className="font-semibold text-sm">{plan.label}</span>
+                          <span className="font-semibold text-sm">{t(plan.labelKey, plan.label)}</span>
                         </div>
                         <div className="text-end">
                           <span className="font-bold">${plan.price}</span>
                           <span className="text-muted-foreground text-xs ms-1">USD</span>
                         </div>
                       </div>
-                      <div className="text-xs text-muted-foreground mb-2">{plan.duration}</div>
+                      <div className="text-xs text-muted-foreground mb-2">{t("boost.durationDays", "{{days}} days", { days: plan.days })}</div>
                       <div className="flex flex-wrap gap-1">
                         {plan.features.map((f) => (
-                          <span key={f} className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full">
-                            {f}
+                          <span key={f.key} className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full">
+                            {f.days ? t(f.key, f.fallback, { days: plan.days }) : t(f.key, f.fallback)}
                           </span>
                         ))}
                       </div>
@@ -337,81 +344,90 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                   );
                 })}
               </div>
-              {(availableGateways.flutterwave || availableGateways.stripe) && (
+              {availableGateways && (availableGateways.flutterwave || availableGateways.stripe) && (
                 <div className="mb-5">
-                  <p className="text-xs text-muted-foreground mb-2">Payment method</p>
+                  <p className="text-xs text-muted-foreground mb-2" id="boost-payment-method-label">{t("boost.paymentMethod", "Payment method")}</p>
                   <div className="grid grid-cols-2 gap-2">
                     {availableGateways.flutterwave && (
                       <button
                         type="button"
+                        aria-pressed={gateway === "flutterwave"}
                         onClick={() => setGateway("flutterwave")}
                         className={`rounded-lg border px-3 py-2 text-sm ${gateway === "flutterwave" ? "border-amber-400 bg-amber-400/10 text-foreground" : "border-border text-muted-foreground"}`}
                       >
-                        Pay with Flutterwave
+                        {t("boost.payFlutterwave", "Pay with Flutterwave")}
+                        <span className="block text-[11px] text-muted-foreground">Nigeria/Africa &amp; international</span>
                       </button>
                     )}
                     {availableGateways.stripe && (
                       <button
                         type="button"
+                        aria-pressed={gateway === "stripe"}
                         onClick={() => setGateway("stripe")}
                         className={`rounded-lg border px-3 py-2 text-sm ${gateway === "stripe" ? "border-amber-400 bg-amber-400/10 text-foreground" : "border-border text-muted-foreground"}`}
                       >
-                        Pay with Card (Stripe)
+                        {t("boost.payStripe", "Pay with Card (Stripe)")}
+                        <span className="block text-[11px] text-muted-foreground">International cards</span>
                       </button>
                     )}
                   </div>
                 </div>
               )}
+              {availableGateways && !availableGateways.flutterwave && !availableGateways.stripe && (
+                <p className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-center text-sm text-muted-foreground" role="status">
+                  Payments are not configured yet, so Boost cannot be bought right now.
+                </p>
+              )}
               <button
                 onClick={() => void startPayment()}
-                disabled={isSubmitting}
+                disabled={isSubmitting || !availableGateways || (!availableGateways.flutterwave && !availableGateways.stripe)}
                 className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-bold py-3 rounded-xl transition-all flex items-center justify-center gap-2"
               >
                 {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-                {isSubmitting ? "Starting payment..." : `Pay $${PLANS.find(p => p.key === selectedPlan)?.price} · Boost Now`}
+                {isSubmitting ? t("boost.starting", "Starting payment...") : t("boost.payNow", "Pay ${{price}} · Boost Now", { price: PLANS.find(p => p.key === selectedPlan)?.price ?? "" })}
               </button>
               <p className="text-center text-xs text-muted-foreground mt-3">
-                Secured by {gateway === "stripe" ? "Stripe" : "Flutterwave"} · Instant activation · Pause or cancel in My Promotions
+                {t("boost.secured", "Secured by {{provider}} · Instant activation · Pause or cancel in My Promotions", { provider: gateway === "stripe" ? "Stripe" : "Flutterwave" })}
               </p>
             </>
           )}
 
           {step === "processing" && (
-            <div className="py-12 flex flex-col items-center gap-4">
+            <div role="status" aria-live="polite" className="py-12 flex flex-col items-center gap-4">
               <Loader2 className="w-10 h-10 text-amber-400 animate-spin" />
-              <p className="text-muted-foreground text-sm">Processing your payment…</p>
+              <p className="text-muted-foreground text-sm">{t("boost.processing", "Processing your payment…")}</p>
             </div>
           )}
 
           {step === "success" && (
-            <div className="py-8 flex flex-col items-center gap-4 text-center">
+            <div role="status" aria-live="polite" className="py-8 flex flex-col items-center gap-4 text-center">
               <div className="w-16 h-16 bg-green-500/20 rounded-full flex items-center justify-center">
                 <Check className="w-8 h-8 text-green-400" />
               </div>
-              <h3 className="font-bold text-lg">Your boost is live! 🚀</h3>
+              <h3 className="font-bold text-lg">{t("boost.liveTitle", "Your boost is live! 🚀")}</h3>
               <p className="text-muted-foreground text-sm max-w-xs">
-                Your post is now receiving a 3.5× visibility boost. A receipt has been sent to your email.
+                {t("boost.liveDesc", "Your post is now receiving a 3.5× visibility boost. A receipt has been sent to your email.")}
               </p>
               {boostEndsAt && (
                 <p className="text-xs text-muted-foreground">
-                  Campaign ends: {new Date(boostEndsAt).toLocaleDateString()}
+                  {t("boost.endsOn", "Campaign ends: {{date}}", { date: new Date(boostEndsAt).toLocaleDateString() })}
                 </p>
               )}
               <button
                 onClick={onClose}
                 className="mt-2 px-6 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-xl transition-colors font-medium"
               >
-                Done
+                {t("common.done", "Done")}
               </button>
             </div>
           )}
 
           {step === "error" && (
-            <div className="py-8 flex flex-col items-center gap-4 text-center">
+            <div role="alert" className="py-8 flex flex-col items-center gap-4 text-center">
               <div className="w-16 h-16 bg-red-500/20 rounded-full flex items-center justify-center">
                 <X className="w-8 h-8 text-red-400" />
               </div>
-              <h3 className="font-bold">Something went wrong</h3>
+              <h3 className="font-bold">{t("boost.errorTitle", "Something went wrong")}</h3>
               <p className="text-muted-foreground text-sm max-w-xs">{errorMsg}</p>
               <div className="flex gap-2 mt-2">
                 <button

@@ -136,10 +136,21 @@ export function verifyEmailUnsubscribeToken(token: string): number | null {
 
 export async function createEmailVerification(userId: number) {
   const token = randomBytes(32).toString("hex");
-  await db.insert(emailVerificationTokensTable).values({
-    userId,
-    tokenHash: hashToken(token),
-    expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
+  // One live verification token per account: issuing a new one
+  // supersedes every earlier unused token, so old links in inboxes
+  // (or leaked mail) stop working instead of accumulating.
+  await db.transaction(async (tx) => {
+    await tx.update(emailVerificationTokensTable)
+      .set({ usedAt: new Date() })
+      .where(and(
+        eq(emailVerificationTokensTable.userId, userId),
+        isNull(emailVerificationTokensTable.usedAt),
+      ));
+    await tx.insert(emailVerificationTokensTable).values({
+      userId,
+      tokenHash: hashToken(token),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
+    });
   });
   return token;
 }
@@ -156,12 +167,13 @@ export async function verifyEmailToken(token: string) {
     ))
     .returning();
   if (!row) return null;
+  // Never mark a deleted account verified; the token is still consumed.
   const [user] = await db
     .update(usersTable)
     .set({ emailVerified: true, updatedAt: new Date() })
-    .where(eq(usersTable.id, row.userId))
+    .where(and(eq(usersTable.id, row.userId), eq(usersTable.isDeleted, false)))
     .returning();
-  return user;
+  return user ?? null;
 }
 
 export interface SendEmailOptions {
@@ -170,7 +182,26 @@ export interface SendEmailOptions {
   html?: string;
   text?: string;
   from?: string;
+  replyTo?: string;
   headers?: Record<string, string>;
+}
+
+/** Derive a readable plain-text part from HTML, keeping link targets. */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
+      (_m, href: string, label: string) => {
+        const text = label.replace(/<[^>]+>/g, "").trim();
+        return text && text !== href ? `${text} (${href})` : href;
+      })
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|h[1-6]|li|tr)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 export function getPublicAppUrl(): string {
@@ -192,6 +223,9 @@ export async function sendEmail(opts: SendEmailOptions): Promise<{ ok: boolean; 
   if (/@ai-agents\.invalid$/i.test(opts.to.trim()) || /\.invalid$/i.test(opts.to.trim())) {
     return { ok: true, provider: "skipped-ai-address" };
   }
+  // Every HTML email ships a plain-text alternative (deliverability,
+  // accessibility, text-only clients) even if a caller forgot one.
+  if (opts.html && !opts.text) opts = { ...opts, text: htmlToText(opts.html) };
   const from = opts.from || process.env.EMAIL_FROM || process.env.MAIL_FROM || `no-reply@${process.env.MAIL_DOMAIN || "quillhive.app"}`;
   const resendKey = process.env.RESEND_API_KEY;
   if (resendKey) {
@@ -200,7 +234,7 @@ export async function sendEmail(opts: SendEmailOptions): Promise<{ ok: boolean; 
         method: "POST",
         signal: AbortSignal.timeout(10_000),
         headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from, to: opts.to, subject: opts.subject, html: opts.html, text: opts.text, headers: opts.headers }),
+        body: JSON.stringify({ from, to: opts.to, subject: opts.subject, html: opts.html, text: opts.text, headers: opts.headers, ...(opts.replyTo ? { reply_to: opts.replyTo } : {}) }),
       });
       if (!r.ok) return { ok: false, provider: "resend", error: `Resend rejected the email (HTTP ${r.status}).` };
       return { ok: true, provider: "resend" };
@@ -223,7 +257,7 @@ export async function sendEmail(opts: SendEmailOptions): Promise<{ ok: boolean; 
         secure: process.env.SMTP_SECURE === "true",
         auth: { user: smtpUser, pass: smtpPass },
       });
-      await transporter.sendMail({ from, to: opts.to, subject: opts.subject, html: opts.html, text: opts.text, headers: opts.headers });
+      await transporter.sendMail({ from, to: opts.to, subject: opts.subject, html: opts.html, text: opts.text, headers: opts.headers, ...(opts.replyTo ? { replyTo: opts.replyTo } : {}) });
       return { ok: true, provider: "smtp" };
     } catch (error) {
       return { ok: false, provider: "smtp", error: error instanceof Error ? `SMTP delivery failed: ${error.message}` : "SMTP delivery failed." };

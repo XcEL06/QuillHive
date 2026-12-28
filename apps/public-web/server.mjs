@@ -39,6 +39,7 @@ function htmlPage({ title, description, ogImage, ogUrl, ogType = "website", extr
   <meta name="twitter:title" content="${safeTitle}" />
   <meta name="twitter:description" content="${safeDesc}" />
   <meta name="twitter:image" content="${safeImg}" />
+  <link rel="canonical" href="${safeUrl}" />
   ${extra}
 </head>
 <body>
@@ -60,7 +61,7 @@ async function fetchJson(url) {
 
 app.get("/robots.txt", (_req, res) => {
   res.type("text/plain").send(
-    `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /settings\nDisallow: /messages\nDisallow: /onboarding\nSitemap: ${APP_URL}/sitemap.xml`
+    `User-agent: *\nAllow: /\nAllow: /library\nAllow: /library/\nDisallow: /api/\nDisallow: /admin\nDisallow: /settings\nDisallow: /messages\nDisallow: /notifications\nDisallow: /onboarding\nDisallow: /write\nDisallow: /library/new\nDisallow: /saved\nDisallow: /drafts\nDisallow: /workspace\nDisallow: /income\nDisallow: /analytics\nDisallow: /login\nDisallow: /signup\nSitemap: ${APP_URL}/sitemap.xml`
   );
 });
 
@@ -76,13 +77,22 @@ app.get("/sitemap.xml", async (_req, res) => {
     { url: `${APP_URL}/terms`, freq: "yearly", priority: "0.3" },
     { url: `${APP_URL}/privacy`, freq: "yearly", priority: "0.3" },
     { url: `${APP_URL}/content-policy`, freq: "yearly", priority: "0.3" },
+    { url: `${APP_URL}/copyright`, freq: "yearly", priority: "0.3" },
+    { url: `${APP_URL}/library`, freq: "daily", priority: "0.9" },
   ];
 
   const data = await fetchJson(`${API_URL}/api/posts?limit=200&type=published`);
   const posts = data?.posts || [];
+  // Library list endpoint only returns public + approved entries.
+  const libData = await fetchJson(`${API_URL}/api/library?limit=50&page=1`);
+  const libraryEntries = libData?.entries || [];
 
   const urlEntries = [
     ...base.map(({ url, freq, priority }) => `  <url><loc>${url}</loc><changefreq>${freq}</changefreq><priority>${priority}</priority></url>`),
+    ...libraryEntries.map((e) => {
+      const lastmod = e.publishedAt ? new Date(e.publishedAt).toISOString() : new Date().toISOString();
+      return `  <url><loc>${APP_URL}/library/${encodeURIComponent(e.slug)}</loc><changefreq>monthly</changefreq><priority>0.8</priority><lastmod>${lastmod}</lastmod></url>`;
+    }),
     ...posts.map((p) => {
       const lastmod = p.updatedAt ? new Date(p.updatedAt).toISOString() : new Date().toISOString();
       return `  <url><loc>${APP_URL}/post/${p.id}</loc><changefreq>weekly</changefreq><priority>0.7</priority><lastmod>${lastmod}</lastmod></url>`;
@@ -131,6 +141,42 @@ app.get("/u/:username", async (req, res) => {
     description: profile.bio || `Discover ${profile.displayName || req.params.username}'s work on QuillHive - where everyone grows, gets discovered, and finds real opportunities.`,
     ogImage: profile.avatarUrl || undefined,
     ogUrl: `${APP_URL}/profile/${req.params.username}`,
+  }));
+});
+
+app.get("/library/:slug", async (req, res) => {
+  const data = await fetchJson(`${API_URL}/api/library/${encodeURIComponent(req.params.slug)}`);
+  const entry = data?.entry;
+  // API only returns public + approved entries; anything else is a 404
+  // with noindex so private/unapproved content is never exposed.
+  if (!entry || entry.isPublic === false) {
+    return res.status(404).set("X-Robots-Tag", "noindex, nofollow").send(htmlPage({
+      title: "Library - QuillHive",
+      description: "Free public articles, guides and references in the QuillHive Library. No account needed to read.",
+      ogUrl: `${APP_URL}/library`,
+    }));
+  }
+  const pageUrl = `${APP_URL}/library/${encodeURIComponent(entry.slug)}`;
+  const schema = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": entry.schemaType || "Article",
+    headline: entry.title,
+    description: entry.summary,
+    url: pageUrl,
+    mainEntityOfPage: pageUrl,
+    isAccessibleForFree: true,
+    datePublished: entry.publishedAt,
+    dateModified: entry.updatedAt,
+    author: { "@type": "Person", name: entry.authorDisplayName || entry.authorUsername || "QuillHive creator" },
+    publisher: { "@type": "Organization", name: "QuillHive", url: APP_URL },
+  }).replace(/</g, "\\u003c");
+  res.set("Cache-Control", "public, max-age=60, s-maxage=300").send(htmlPage({
+    title: `${entry.title} - QuillHive Library`,
+    description: entry.summary,
+    ogImage: entry.thumbnailUrl || undefined,
+    ogUrl: pageUrl,
+    ogType: "article",
+    extra: `<script type="application/ld+json">${schema}</script>`,
   }));
 });
 

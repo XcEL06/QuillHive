@@ -23,6 +23,8 @@ import { buildFeedCacheKey, calculateMeaningfulEngagementScore, calculateRanking
 import { logger } from "../../lib/logger";
 import { isFeatureEnabled } from "../../lib/featureFlags";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
+import { parsePostAttachments, sparkMediaUrl, validateSparkAttachments, type SparkAttachment } from "../uploads/upload.logic";
+import { seriesTable } from "@workspace/db/schema";
 import { hasPermission } from "../../middleware/admin";
 import { assessGroupReputation, groupReputationDeniedMessage } from "../groups/groupReputation";
 import { fetchActiveBoostMap, fetchBoostedPostIds } from "../boost/activeBoosts";
@@ -331,6 +333,8 @@ export const updatePostArchive = async (req: Request, res: Response) => {
 };
 
 export const listRecentSparks = async (req: Request, res: Response) => {
+  // Sparks off means off: no rail payload while quick_posts is disabled.
+  if (!(await isFeatureEnabled("quick_posts_enabled"))) return res.json({ stories: [] });
   const viewerId = (req as any).currentUser.id as number;
   const now = new Date();
   const following = await db
@@ -353,7 +357,8 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       authorIsAi: usersTable.isAi,
       content: postsTable.content,
       sparkBackground: postsTable.sparkBackground,
-      mediaUrl: postsTable.imageUrl,
+      imageUrl: postsTable.imageUrl,
+      attachments: postsTable.attachments,
       createdAt: postsTable.createdAt,
       expiresAt: postsTable.expiresAt,
       viewedBy: postsTable.viewedBy,
@@ -404,7 +409,7 @@ export const listRecentSparks = async (req: Request, res: Response) => {
     authorAvatarUrl: string | null;
     authorIsAi: boolean;
     isAi: boolean;
-    sparks: Array<{ id: number; content: string; sparkBackground: string | null; mediaUrl: string | null; createdAt: Date; expiresAt: Date | null; viewed: boolean; viewCount?: number; likesCount: number; isLiked: boolean }>;
+    sparks: Array<{ id: number; content: string; sparkBackground: string | null; mediaUrl: string | null; attachments: SparkAttachment[]; createdAt: Date; expiresAt: Date | null; viewed: boolean; viewCount?: number; likesCount: number; isLiked: boolean }>;
     hasUnviewed: boolean;
   }>();
 
@@ -422,11 +427,15 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       sparks: [],
       hasUnviewed: false,
     };
+    const attachments = parsePostAttachments(row.attachments);
     story.sparks.push({
       id: row.id,
       content: row.content,
       sparkBackground: row.sparkBackground ?? null,
-      mediaUrl: row.mediaUrl,
+      // SparksNew stores media in attachments, not imageUrl: derive the
+      // display media end-to-end and ship the full attachment list.
+      mediaUrl: sparkMediaUrl(row.imageUrl, attachments),
+      attachments,
       createdAt: row.createdAt,
       expiresAt: row.expiresAt,
       viewed,
@@ -461,6 +470,9 @@ export const listRecentSparks = async (req: Request, res: Response) => {
 };
 
 export const viewSpark = async (req: Request, res: Response) => {
+  if (!(await isFeatureEnabled("quick_posts_enabled"))) {
+    return res.status(403).json({ error: "feature_disabled", feature: "quick_posts_enabled" });
+  }
   const viewerId = (req as any).currentUser.id as number;
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid spark id" });
@@ -522,6 +534,29 @@ export const createPost = async (req: Request, res: Response) => {
   }
   if (seriesId !== undefined && seriesId !== null && !(await isFeatureEnabled("series_enabled"))) {
     return res.status(403).json({ error: "series_disabled", message: "Series are temporarily disabled." });
+  }
+  if (seriesId !== undefined && seriesId !== null) {
+    if (type === "spark") return res.status(400).json({ error: "Sparks cannot be added to a series." });
+    // Only the series owner may add posts to it (previously any member
+    // could attach a post to someone else's series by id).
+    const [series] = await db.select({ userId: seriesTable.userId }).from(seriesTable).where(eq(seriesTable.id, seriesId));
+    if (!series || series.userId !== viewerId) return res.status(404).json({ error: "Series not found" });
+  }
+  const parsedAttachments = parsePostAttachments(attachments);
+  if (type === "spark") {
+    const sparkCheck = validateSparkAttachments(parsedAttachments);
+    if (!sparkCheck.ok) return res.status(sparkCheck.status).json({ error: sparkCheck.error });
+  } else if (parsedAttachments.some((a) => a.mimeType.startsWith("video/"))) {
+    // Public video is Motion Studio content: motion_enabled + admin,
+    // matching the Studio UI and the upload gate. Spark video (above)
+    // is separate and never requires the Motion flag.
+    if (!(await isFeatureEnabled("motion_enabled"))) {
+      return res.status(403).json({ error: "feature_disabled", feature: "motion_enabled" });
+    }
+    const [actor] = await db.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, viewerId));
+    if (!actor || !["admin", "super_admin"].includes(actor.role)) {
+      return res.status(403).json({ error: "Motion Studio is admin-only while it is in testing." });
+    }
   }
 
   const ownership = await assertOwnedMediaUrls(viewerId, [
@@ -586,6 +621,25 @@ export const updatePost = async (req: Request, res: Response) => {
     ...(Array.isArray(req.body?.attachments) ? req.body.attachments.map((a: any) => a?.url) : []),
   ]);
   if (!ownership.ok) return res.status(ownership.status).json({ error: ownership.error });
+  if (Array.isArray(req.body?.attachments)) {
+    const [existing] = await db.select({ type: postsTable.type, authorId: postsTable.authorId })
+      .from(postsTable).where(eq(postsTable.id, id));
+    if (existing && existing.authorId === viewerId) {
+      const parsed = parsePostAttachments(req.body.attachments);
+      if (existing.type === "spark") {
+        const sparkCheck = validateSparkAttachments(parsed);
+        if (!sparkCheck.ok) return res.status(sparkCheck.status).json({ error: sparkCheck.error });
+      } else if (parsed.some((a) => a.mimeType.startsWith("video/"))) {
+        if (!(await isFeatureEnabled("motion_enabled"))) {
+          return res.status(403).json({ error: "feature_disabled", feature: "motion_enabled" });
+        }
+        const [actor] = await db.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, viewerId));
+        if (!actor || !["admin", "super_admin"].includes(actor.role)) {
+          return res.status(403).json({ error: "Motion Studio is admin-only while it is in testing." });
+        }
+      }
+    }
+  }
   try {
     const post = await PostService.updatePost(id, viewerId, req.body);
     if (!post) return res.status(404).json({ error: "Post not found" });
@@ -1338,10 +1392,14 @@ export const getTopLevelComments = async (req: Request, res: Response) => {
   ));
   if (!post) return res.status(404).json({ error: "Post not found" });
 
-  const comments = (await PostService.getComments(postId, viewerId))
-    .filter(comment => !comment.parentCommentId)
-    .slice(0, 50);
-  return res.json(comments);
+  const page = Math.min(100, Math.max(1, parseInt(req.query.page as string) || 1));
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 50));
+  const topLevel = (await PostService.getComments(postId, viewerId))
+    .filter(comment => !comment.parentCommentId);
+  // Array shape kept for existing callers; pagination rides in headers.
+  res.setHeader("X-Total-Count", String(topLevel.length));
+  res.setHeader("X-Has-More", String(page * limit < topLevel.length));
+  return res.json(topLevel.slice((page - 1) * limit, page * limit));
 };
 
 export const getTrending = async (req: Request, res: Response) => {
@@ -1350,8 +1408,9 @@ export const getTrending = async (req: Request, res: Response) => {
   // viewer state, so it is never read from or written to that cache.
   const viewerId = getViewerId(req);
   const limit = Math.min(parseInt(req.query.limit as string) || 20, 50);
+  const page = Math.min(20, Math.max(1, parseInt(req.query.page as string) || 1));
 
-  const cacheKey = `trending:posts:${limit}`;
+  const cacheKey = `trending:posts:${limit}:${page}`;
   if (viewerId === null) {
     const memHit = memGet<object>(cacheKey);
     if (memHit) return res.json(memHit);
@@ -1392,7 +1451,7 @@ export const getTrending = async (req: Request, res: Response) => {
     posts = mergeBoostedCandidates(posts, boostedPosts);
   }
 
-  if (posts.length === 0) return res.json({ posts: [], total: 0 });
+  if (posts.length === 0) return res.json({ posts: [], total: 0, page, limit, hasMore: false });
 
   const postIds = posts.map(p => p.id);
   const rankingContext = await getRankingContext(postIds, [...new Set(posts.map(p => p.authorId))]);
@@ -1434,13 +1493,22 @@ export const getTrending = async (req: Request, res: Response) => {
   });
 
   scored.sort((a, b) => b.score - a.score);
-  const top = applyFeedDiversity(
+  // Rank/diversify enough candidates for every page up to the requested
+  // one, then slice this page out (candidate pool is already capped).
+  const ranked = applyFeedDiversity(
     scored.map(s => s.post),
-    limit,
+    limit * page,
     new Set(postIds.filter(id => rankingContext.boosts.has(id))),
   );
+  const top = ranked.slice((page - 1) * limit, page * limit);
   const enriched = await enrichPosts(top, viewerId);
-  const trendingResult = { posts: enriched, total: enriched.length };
+  const trendingResult = {
+    posts: enriched,
+    total: ranked.length,
+    page,
+    limit,
+    hasMore: ranked.length > page * limit,
+  };
   if (viewerId === null) {
     memSet(cacheKey, trendingResult, 60);
     await setCache(cacheKey, trendingResult, 120);
@@ -1475,6 +1543,9 @@ export const getMotion = async (req: Request, res: Response) => {
     eq(postsTable.isArchived, false),
     eq(postsTable.isDeleted, false),
     eq(postsTable.distributionLimited, false),
+    // Sparks are ephemeral and governed by quick_posts, not Motion:
+    // a Spark video must never surface in the Motion Studio feed.
+    ne(postsTable.type, "spark"),
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
     authorStandingCondition(viewerId),

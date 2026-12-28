@@ -91,7 +91,7 @@ app.use(rateLimit({ windowMs: 60_000, max: 300, prefix: "global" }));
 // large limit only on the upload endpoints (base64 media up to the 50 MB
 // file cap). Previously every route accepted 70 MB pre-auth.
 const jsonVerify = (req: express.Request & { rawBody?: Buffer }, _res: Response, buf: Buffer) => {
-  if (req.url?.includes("/boost/webhook") || req.url?.includes("/boost/stripe/webhook") || req.url?.includes("/ads/stripe/webhook")) {
+  if (req.url?.includes("/boost/webhook") || req.url?.includes("/boost/stripe/webhook") || req.url?.includes("/ads/stripe/webhook") || req.url?.includes("/payments/stripe/webhook")) {
     (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
   }
 };

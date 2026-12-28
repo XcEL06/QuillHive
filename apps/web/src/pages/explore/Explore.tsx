@@ -14,6 +14,30 @@ import { Link } from 'wouter';
 import { getStoredToken, apiFetch } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { useT } from '@/lib/i18n';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
+import { appendPage } from '@/lib/composerValidation';
+
+const EXPLORE_PAGE = 24;
+const TOPICS_PAGE = 24;
+
+function SignInPrompt({ action }: { action: string }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm">
+      <span className="text-muted-foreground">Sign in to {action}.</span>
+      <Button asChild size="sm" className="rounded-lg"><Link href="/login">Sign in</Link></Button>
+    </div>
+  );
+}
+
+function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="py-14 text-center" role="alert">
+      <p className="font-medium text-foreground">{message}</p>
+      <p className="mt-1 text-sm text-muted-foreground">This is a loading problem, not an empty result.</p>
+      <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={onRetry}>Retry</Button>
+    </div>
+  );
+}
 
 interface ExploreTopicItem {
   id: number;
@@ -33,6 +57,7 @@ interface ExploreCreatorItem {
   headline?: string | null;
   followersCount?: number;
   postsCount?: number;
+  isAi?: boolean;
 }
 
 function TopicsGrid() {
@@ -40,40 +65,85 @@ function TopicsGrid() {
   const [trending, setTrending] = useState<ExploreTopicItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [followedIds, setFollowedIds] = useState<Set<number>>(new Set());
+  const [loadError, setLoadError] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [pendingIds, setPendingIds] = useState<Set<number>>(new Set());
+  const [retryCount, setRetryCount] = useState(0);
   const t = useT();
   const token = getStoredToken();
   const { toast } = useToast();
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(false);
+    const json = async (url: string) => {
+      const res = await apiFetch(url, { headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    };
     Promise.all([
-      apiFetch('/api/topics', { headers: token ? { Authorization: `Bearer ${token}` } : {} }).then(r => r.json()),
-      apiFetch('/api/topics/following', { headers: token ? { Authorization: `Bearer ${token}` } : {} }).then(r => r.json()).catch(() => []),
-      apiFetch('/api/topics/trending', { headers: token ? { Authorization: `Bearer ${token}` } : {} }).then(r => r.json()).catch(() => []),
+      json(`/api/topics?limit=${TOPICS_PAGE}&offset=0`),
+      token ? json('/api/topics/following').catch(() => []) : Promise.resolve([]),
+      json('/api/topics/trending').catch(() => []),
     ]).then(([all, following, trend]) => {
-      setTopics(Array.isArray(all) ? all : []);
+      if (cancelled) return;
+      const rows = Array.isArray(all) ? all : [];
+      setTopics(rows);
+      setHasMore(rows.length === TOPICS_PAGE);
       const ids = new Set<number>((Array.isArray(following) ? following : []).map((t: ExploreTopicItem) => t.id));
       setFollowedIds(ids);
       setTrending(Array.isArray(trend) ? trend : []);
-    }).catch(() => {}).finally(() => setLoading(false));
-  }, []);
+    }).catch(() => { if (!cancelled) setLoadError(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retryCount]);
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await apiFetch(`/api/topics?limit=${TOPICS_PAGE}&offset=${topics.length}`, { headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = await res.json();
+      const page = Array.isArray(rows) ? rows : [];
+      const merged = appendPage(topics, page);
+      setTopics(merged.rows);
+      setHasMore(page.length === TOPICS_PAGE && merged.added > 0);
+    } catch {
+      toast({ title: 'Could not load more topics', variant: 'destructive' });
+    } finally { setLoadingMore(false); }
+  };
 
   const handleToggle = async (topic: ExploreTopicItem) => {
+    if (!token) {
+      toast({ title: 'Sign in to follow topics', variant: 'destructive' });
+      return;
+    }
+    if (pendingIds.has(topic.id)) return;
     const isFollowing = followedIds.has(topic.id);
+    const apply = (following: boolean) => setFollowedIds(s => {
+      const next = new Set(s);
+      if (following) next.add(topic.id); else next.delete(topic.id);
+      return next;
+    });
+    apply(!isFollowing); // optimistic, rolled back below on any failure
+    setPendingIds(s => new Set(s).add(topic.id));
     try {
       const res = await apiFetch(`/api/topics/${topic.id}/follow`, {
         method: isFollowing ? 'DELETE' : 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers,
       });
-      if (res.ok) {
-        setFollowedIds(s => {
-          const next = new Set(s);
-          isFollowing ? next.delete(topic.id) : next.add(topic.id);
-          return next;
-        });
-        toast({ title: isFollowing ? t('explore.unfollowedTopic', 'Unfollowed') : t('explore.followingTopic', 'Following topic!') });
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      toast({ title: isFollowing ? t('explore.unfollowedTopic', 'Unfollowed') : t('explore.followingTopic', 'Following topic!') });
     } catch {
-      toast({ title: t('common.failed', 'Failed'), variant: 'destructive' });
+      apply(isFollowing);
+      toast({ title: t('common.failed', 'Failed'), description: 'Your follow was not changed.', variant: 'destructive' });
+    } finally {
+      setPendingIds(s => { const next = new Set(s); next.delete(topic.id); return next; });
     }
   };
 
@@ -83,6 +153,10 @@ function TopicsGrid() {
         {[...Array(12)].map((_, i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}
       </div>
     );
+  }
+  if (loadError) return <LoadError message="Topics could not be loaded." onRetry={() => setRetryCount(c => c + 1)} />;
+  if (topics.length === 0 && trending.length === 0) {
+    return <p className="py-14 text-center text-sm text-muted-foreground">No topics yet. Check back as the hive grows.</p>;
   }
 
   return (
@@ -131,6 +205,7 @@ function TopicsGrid() {
             size="sm"
             variant={followedIds.has(topic.id) ? 'secondary' : 'outline'}
             onClick={() => handleToggle(topic)}
+            disabled={pendingIds.has(topic.id)}
             className="w-full h-7 text-xs rounded-lg gap-1"
           >
             {followedIds.has(topic.id) ? <><Check className="w-3 h-3" /> {t('explore.following')}</> : t('explore.follow')}
@@ -138,6 +213,13 @@ function TopicsGrid() {
         </div>
       ))}
         </div>
+        {hasMore && (
+          <div className="mt-5 text-center">
+            <Button variant="outline" size="sm" className="rounded-lg" disabled={loadingMore} onClick={() => void loadMore()}>
+              {loadingMore ? 'Loading…' : 'Load more topics'}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -151,11 +233,14 @@ function CreatorCard({ creator, onFollow }: { creator: ExploreCreatorItem; onFol
         <Avatar className="h-12 w-12 border-2 border-border group-hover:border-primary transition-colors">
           <AvatarImage src={creator.avatarUrl || ''} />
           <AvatarFallback className="bg-primary/10 text-primary font-semibold">
-            {creator.displayName?.substring(0, 2)}
+            {(creator.displayName || creator.username || '?').substring(0, 2)}
           </AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
-          <p className="font-semibold text-sm text-foreground group-hover:text-primary transition-colors truncate">{creator.displayName}</p>
+          <p className="flex items-center gap-1.5 font-semibold text-sm text-foreground group-hover:text-primary transition-colors truncate">
+            <span className="truncate">{creator.displayName || creator.username}</span>
+            <AiBadge isAi={resolveIsAi(creator)} />
+          </p>
           <p className="text-xs text-muted-foreground truncate">{creator.headline || `@${creator.username}`}</p>
         </div>
       </Link>
@@ -181,40 +266,86 @@ function CreatorDiscovery() {
   const [recommended, setRecommended] = useState<ExploreCreatorItem[]>([]);
   const [featured, setFeatured] = useState<ExploreCreatorItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [recLimit, setRecLimit] = useState(8);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [pendingFollow, setPendingFollow] = useState<string | null>(null);
   const { toast } = useToast();
   const token = getStoredToken();
   const t = useT();
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
   useEffect(() => {
-    const loadCreators = async () => {
-      const [recRes, featRes] = await Promise.all([
-        apiFetch('/api/users/recommended?limit=8', { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
-        apiFetch('/api/users/featured', { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
-      ]);
-      const [recData, featData] = await Promise.all([recRes.json(), featRes.json()]);
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(false);
+    const json = async (url: string) => {
+      const res = await apiFetch(url, { headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    };
+    Promise.all([
+      json('/api/users/recommended?limit=8'),
+      json('/api/users/featured').catch(() => []),
+    ]).then(([recData, featData]) => {
+      if (cancelled) return;
       setRecommended(Array.isArray(recData) ? recData : []);
       setFeatured(Array.isArray(featData) ? featData : []);
-      setLoading(false);
-    };
-    loadCreators().catch(() => setLoading(false));
-  }, []);
+    }).catch(() => { if (!cancelled) setLoadError(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retryCount]);
 
-  const handleFollow = async (username: string) => {
+  const loadMoreCreators = async () => {
+    // Recommended is a ranked sample (no stable offset); widen the
+    // capped window and dedupe instead of pretending to page.
+    const nextLimit = Math.min(20, recLimit + 8);
+    if (loadingMore || nextLimit === recLimit) return;
+    setLoadingMore(true);
     try {
-      await apiFetch(`/api/users/${username}/follow`, {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      setRecommended(c => c.filter(cr => cr.username !== username));
-      setFeatured(c => c.filter(cr => cr.username !== username));
-      toast({ title: t('explore.followingUser', 'Following user!') });
+      const res = await apiFetch(`/api/users/recommended?limit=${nextLimit}`, { headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = await res.json();
+      if (Array.isArray(rows)) setRecommended(current => appendPage(current, rows).rows);
+      setRecLimit(nextLimit);
     } catch {
-      toast({ title: t('explore.followFailed', 'Failed to follow'), variant: 'destructive' });
-    }
+      toast({ title: 'Could not load more people', variant: 'destructive' });
+    } finally { setLoadingMore(false); }
   };
 
+  const handleFollow = async (username: string) => {
+    if (!token) {
+      toast({ title: 'Sign in to follow people', variant: 'destructive' });
+      return;
+    }
+    if (pendingFollow) return;
+    setPendingFollow(username);
+    const previousRecommended = recommended;
+    const previousFeatured = featured;
+    setRecommended(c => c.filter(cr => cr.username !== username));
+    setFeatured(c => c.filter(cr => cr.username !== username));
+    try {
+      const res = await apiFetch(`/api/users/${encodeURIComponent(username)}/follow`, {
+        method: 'POST',
+        headers,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      toast({ title: t('explore.followingUser', 'Following user!') });
+    } catch {
+      setRecommended(previousRecommended);
+      setFeatured(previousFeatured);
+      toast({ title: t('explore.followFailed', 'Failed to follow'), description: 'Nothing was changed.', variant: 'destructive' });
+    } finally { setPendingFollow(null); }
+  };
+
+  if (!loading && loadError) {
+    return <LoadError message="People could not be loaded." onRetry={() => setRetryCount(c => c + 1)} />;
+  }
   return (
     <div className="space-y-8">
+      {!token && <SignInPrompt action="follow people and topics" />}
       {featured.length > 0 && (
         <div>
           <div className="flex items-center gap-2 mb-4">
@@ -250,7 +381,7 @@ function CreatorDiscovery() {
             ))}
           </div>
         )}
-        {!loading && recommended.length === 0 && (
+        {!loading && !loadError && recommended.length === 0 && featured.length === 0 && (
           <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><UserPlus className="w-5 h-5 text-muted-foreground" /></div><p className="text-sm font-medium">{t('explore.allCaughtUp')}</p><p className="text-xs text-muted-foreground mt-1">You are caught up for now. Explore topics to find more creators.</p><Button asChild size="sm" variant="outline" className="mt-4 rounded-xl"><Link href="/explore"><Hash className="w-4 h-4 me-1.5" />Explore topics</Link></Button></div>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
@@ -258,6 +389,13 @@ function CreatorDiscovery() {
             <CreatorCard key={creator.id} creator={creator} onFollow={handleFollow} />
           ))}
         </div>
+        {recommended.length > 0 && recLimit < 20 && (
+          <div className="mt-5 text-center">
+            <Button variant="outline" size="sm" className="rounded-lg" disabled={loadingMore} onClick={() => void loadMoreCreators()}>
+              {loadingMore ? 'Loading…' : 'Show more people'}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -285,6 +423,7 @@ function FeaturedThisWeek() {
       const res = await apiFetch('/api/featured-posts', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
     staleTime: 10 * 60 * 1000,
@@ -330,7 +469,34 @@ export default function Explore() {
     if (tab === 'content') params.delete('tab'); else params.set('tab', tab);
     window.history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}`);
   };
-  const { data, isLoading } = useGetPosts({ type: activeType, feed: 'explore', limit: 30 });
+  const [page, setPage] = useState(1);
+  const [extraPosts, setExtraPosts] = useState<any[]>([]);
+  const [hasMore, setHasMore] = useState(true);
+  const { data, isLoading, isError, isFetching, refetch } = useGetPosts({ type: activeType, feed: 'explore', limit: EXPLORE_PAGE, page });
+  const token = getStoredToken();
+  const firstPagePosts = page === 1 && Array.isArray(data?.posts) ? data.posts : null;
+  const [basePosts, setBasePosts] = useState<any[]>([]);
+  useEffect(() => {
+    if (firstPagePosts) {
+      setBasePosts(firstPagePosts);
+      setExtraPosts([]);
+      setHasMore(firstPagePosts.length === EXPLORE_PAGE);
+    }
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (page > 1 && Array.isArray(data?.posts)) {
+      setExtraPosts(current => appendPage(current, data.posts as any[]).rows);
+      setHasMore(data.posts.length === EXPLORE_PAGE);
+    }
+  }, [data, page]);
+  const explorePosts = appendPage(basePosts, extraPosts).rows;
+  const changeType = (type: GetPostsType) => {
+    setActiveType(type);
+    setPage(1);
+    setBasePosts([]);
+    setExtraPosts([]);
+    setHasMore(true);
+  };
   const t = useT();
 
   const categories = [
@@ -371,7 +537,7 @@ export default function Explore() {
               {categories.map((cat) => (
                 <button
                   key={cat.label}
-                  onClick={() => setActiveType(cat.id)}
+                  onClick={() => changeType(cat.id)}
                   className={`px-5 py-2.5 rounded-full font-medium transition-all ${
                     activeType === cat.id
                       ? 'bg-primary text-primary-foreground shadow-md -translate-y-0.5'
@@ -393,12 +559,29 @@ export default function Explore() {
                   </div>
                 ))
               )}
-              {(Array.isArray(data?.posts) ? data.posts : []).map((post) => (
+              {explorePosts.map((post) => (
                 <div key={post.id} className="break-inside-avoid mb-6">
                   <PostCard post={post} />
                 </div>
               ))}
             </div>
+            {!token && <SignInPrompt action="follow creators, react and save posts" />}
+            {isError && explorePosts.length === 0 && !isLoading && (
+              <LoadError message="Explore could not be loaded." onRetry={() => void refetch()} />
+            )}
+            {!isError && !isLoading && explorePosts.length === 0 && (
+              <p className="py-14 text-center text-sm text-muted-foreground">
+                Nothing here yet in this category. Try another one, or be the first to post.
+              </p>
+            )}
+            {explorePosts.length > 0 && hasMore && (
+              <div className="pb-8 text-center">
+                <Button variant="outline" className="rounded-lg" disabled={isFetching} onClick={() => (isError ? void refetch() : setPage(p => p + 1))}>
+                  {isFetching ? 'Loading…' : 'Load more'}
+                </Button>
+                {isError && <p className="mt-2 text-xs text-destructive">That page failed to load — your place is kept. Try again.</p>}
+              </div>
+            )}
           </TabsContent>
 
           <TabsContent value="topics">

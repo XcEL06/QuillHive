@@ -6,6 +6,7 @@ import { eq, and, sql, ilike, desc, or, inArray, notInArray } from "drizzle-orm"
 import {
   hashPassword,
   verifyPassword,
+  verifyPasswordAgainstDummy,
   isLegacyPasswordHash,
   createAuthTokens,
   refreshSession,
@@ -53,6 +54,20 @@ import { assembleCv } from "./cv.logic";
 import { peopleDiscoveryCondition, severFollowsBetween, shapeDiscoveredPerson } from "./peopleDiscovery";
 import { getMutualBlockSet, isBlockedBetween } from "../safety/blocks.service";
 import { listSavedPosts } from "../posts/savedPosts";
+import { likeContainsPattern, escapeLike } from "../../lib/likeEscape";
+import {
+  clearLoginFailures,
+  isLoginLockedOut,
+  recordLoginFailure,
+  LOGIN_FAILURE_LIMIT,
+} from "../../lib/loginLockout";
+import {
+  isUniqueViolation,
+  REGISTER_CONFLICT,
+  sanitizeOnboardingList,
+  turnstileRequired,
+  ONBOARDING_CAPS,
+} from "./authGuards";
 
 function getViewerId(req: Request): number | null {
   const auth = req.headers.authorization;
@@ -127,12 +142,15 @@ export const register = async (req: Request, res: Response) => {
   if (!(await isFeatureEnabled("registration_open"))) {
     return res.status(403).json({ error: "registration_closed", message: "New account registration is currently closed." });
   }
-  // Only enforce Turnstile when the browser supplied a token. This makes a
-  // partially configured deployment (secret present, widget/site key missing,
-  // or the widget script unavailable) degrade gracefully instead of blocking
-  // registration or crashing the SPA.
-  if (process.env.NODE_ENV === "production" && process.env.TURNSTILE_SECRET_KEY && (req.body as any).turnstileToken) {
+  // When Turnstile is configured in production it is mandatory:
+  // omitting the token must not bypass bot verification (scripted
+  // signups simply left the field out). A deployment that has not
+  // configured the secret is unaffected.
+  if (turnstileRequired()) {
     const token = (req.body as any).turnstileToken;
+    if (typeof token !== "string" || !token) {
+      return res.status(400).json({ error: "Bot verification is required. Please complete the verification and try again." });
+    }
     try {
       const verifyRes = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
         signal: AbortSignal.timeout(5_000),
@@ -161,32 +179,45 @@ export const register = async (req: Request, res: Response) => {
     await logBlockedEmailAttempt(email, emailCheck, req);
     return res.status(400).json({ error: emailCheck.reason || "Email is not allowed.", emailCheck });
   }
-  const existing = await db.select().from(usersTable).where(eq(usersTable.email, normalizedEmail));
-  if (existing.length > 0) return res.status(400).json({ error: "Email already registered" });
+  // Enumeration-safe: email and username collisions return the exact
+  // same generic conflict, so the endpoint cannot be used to probe
+  // which emails hold accounts.
+  const existing = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.email, normalizedEmail));
+  if (existing.length > 0) return res.status(REGISTER_CONFLICT.status).json(REGISTER_CONFLICT.body);
 
   const existingUsername = await db.select({ id: usersTable.id }).from(usersTable)
     .where(sql`lower(${usersTable.username}) = lower(${username})`);
-  if (existingUsername.length > 0) return res.status(400).json({ error: "Username already taken" });
+  if (existingUsername.length > 0) return res.status(REGISTER_CONFLICT.status).json(REGISTER_CONFLICT.body);
 
   const passwordHash = hashPassword(password);
   const loginMeta = getLoginMeta(req);
   const signupIpHash = createHash("sha256")
     .update((req.ip ?? "") + (process.env.JWT_SECRET ?? ""))
     .digest("hex");
-  const [user] = await db.insert(usersTable).values({
-    username,
-    email: emailCheck.email,
-    passwordHash,
-    displayName,
-    emailVerified: false,
-    signupIpHash,
-    signupUserAgent: req.headers["user-agent"] ?? null,
-    lastKnownIPHash: loginMeta.ipHash,
-    lastKnownCountry: loginMeta.country,
-    lastKnownTimezone: loginMeta.timezone,
-    locationIntegrityStatus: "normal",
-    referralSource: referralSource || null,
-  }).returning();
+  let user;
+  try {
+    [user] = await db.insert(usersTable).values({
+      username,
+      email: emailCheck.email,
+      passwordHash,
+      displayName,
+      emailVerified: false,
+      signupIpHash,
+      signupUserAgent: req.headers["user-agent"] ?? null,
+      lastKnownIPHash: loginMeta.ipHash,
+      lastKnownCountry: loginMeta.country,
+      lastKnownTimezone: loginMeta.timezone,
+      locationIntegrityStatus: "normal",
+      referralSource: referralSource || null,
+    }).returning();
+  } catch (error) {
+    // Lost a concurrent-registration race on the email/username unique
+    // index: same clean generic conflict, not a 500.
+    if (isUniqueViolation(error)) {
+      return res.status(REGISTER_CONFLICT.status).json(REGISTER_CONFLICT.body);
+    }
+    throw error;
+  }
 
   // Consume invite code (optional) and link referredBy
   let inviteApplied = !inviteCode;
@@ -243,34 +274,28 @@ export const register = async (req: Request, res: Response) => {
   });
 };
 
-// In-memory tracker for repeated failed logins by email + IP (prevents one network from blocking others)
-const loginFailures = new Map<string, { count: number; resetAt: number }>();
 const loginFailureLockoutMessage = 'Too many failed login attempts for this account. Please wait a few minutes and try again, or use "Forgot password" to reset it.';
-const LOGIN_FAILURE_LIMIT = 12;
-
-function trackLoginFailure(ip: string, email: string): number {
-  const normalizedEmail = (email || "unknown").trim().toLowerCase();
-  const failKey = `${ip}:${normalizedEmail}`;
-  const now = Date.now();
-  const entry = loginFailures.get(failKey);
-  if (!entry || now > entry.resetAt) {
-    loginFailures.set(failKey, { count: 1, resetAt: now + 10 * 60_000 });
-    return 1;
-  }
-  entry.count++;
-  return entry.count;
-}
 
 export const login = async (req: Request, res: Response) => {
   const { email, password } = req.body;
   if (!email || !password) return res.status(400).json({ error: "Email and password are required" });
   const rawIp = getClientIp(req);
   const normalizedEmail = String(email).trim().toLowerCase();
-  const failKey = `${rawIp}:${normalizedEmail}`;
+
+  // Real server-side lockout (Redis-backed when configured), checked
+  // BEFORE password verification so guessing actually stops at the
+  // limit — including a correct guess after it. The response is the
+  // same whether or not the account exists.
+  if (await isLoginLockedOut(rawIp, normalizedEmail)) {
+    return res.status(429).json({ error: loginFailureLockoutMessage });
+  }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.email, normalizedEmail));
   if (!user || user.isDeleted) {
-    const fails = trackLoginFailure(rawIp, email);
+    // Burn the same scrypt work as a real check so timing does not
+    // reveal whether the email is registered.
+    verifyPasswordAgainstDummy(password);
+    const fails = await recordLoginFailure(rawIp, normalizedEmail);
     if (fails >= LOGIN_FAILURE_LIMIT) {
       emitEvent({
         type: "SECURITY_ALERT",
@@ -283,7 +308,7 @@ export const login = async (req: Request, res: Response) => {
     return res.status(401).json({ error: "Invalid credentials" });
   }
   if (!verifyPassword(password, user.passwordHash)) {
-    const fails = trackLoginFailure(rawIp, email);
+    const fails = await recordLoginFailure(rawIp, normalizedEmail);
     if (fails >= LOGIN_FAILURE_LIMIT) {
       emitEvent({
         type: "SECURITY_ALERT",
@@ -315,7 +340,7 @@ export const login = async (req: Request, res: Response) => {
     user.bannedUntil = null;
     user.banReason = null;
   }
-  loginFailures.delete(failKey);
+  await clearLoginFailures(rawIp, normalizedEmail);
   // Auto-upgrade weak SHA-256 hashes to scrypt on successful login
   if (isLegacyPasswordHash(user.passwordHash)) {
     void db.update(usersTable).set({ passwordHash: hashPassword(password) }).where(eq(usersTable.id, user.id));
@@ -431,6 +456,25 @@ export const refresh = async (req: Request, res: Response) => {
 export const verifyEmail = async (req: Request, res: Response) => {
   const user = await verifyEmailToken(req.body.token);
   if (!user) return res.status(400).json({ error: "Invalid or expired verification token." });
+  // A banned/deleted account verifying its email must get a clean
+  // refusal, not a 500 from token creation further down.
+  if (user.isDeleted) return res.status(400).json({ error: "Invalid or expired verification token." });
+  const banStatus = getAccountBanStatus(user.isBanned, user.bannedUntil, user.banReason);
+  if (banStatus.kind === "temporary") {
+    return res.status(403).json(temporaryRestrictionResponse(banStatus.until, banStatus.reason));
+  }
+  if (banStatus.kind === "permanent") {
+    return res.status(403).json({ error: "Account banned", reason: banStatus.reason });
+  }
+  if (banStatus.kind === "expired") {
+    await db.update(usersTable).set({
+      isBanned: false, bannedAt: null, bannedUntil: null, banReason: null, updatedAt: new Date(),
+    }).where(eq(usersTable.id, user.id));
+    user.isBanned = false;
+    user.bannedAt = null;
+    user.bannedUntil = null;
+    user.banReason = null;
+  }
   const loginIntegrity = await recordLoginIntegrity(user.id, req);
   if (loginIntegrity.integrityStatus === "unknown") {
     return res.status(503).json({ error: "Sign-in security checks are temporarily unavailable. Please try again." });
@@ -464,7 +508,7 @@ export const listUsers = async (req: Request, res: Response) => {
   const blocked = viewerId !== null ? await getMutualBlockSet(viewerId) : new Set<number>();
   const conditions = [
     peopleDiscoveryCondition(viewerId, blocked),
-    ...(search ? [or(ilike(usersTable.displayName, `%${search}%`), ilike(usersTable.username, `%${search}%`))!] : []),
+    ...(search ? [or(ilike(usersTable.displayName, likeContainsPattern(search)), ilike(usersTable.username, likeContainsPattern(search)))!] : []),
   ];
   const [totalRow] = await db.select({ total: sql<number>`count(*)::int` })
     .from(usersTable).where(and(...conditions));
@@ -488,10 +532,10 @@ export const searchUsers = async (req: Request, res: Response) => {
 
   const blocked = viewerId !== null ? await getMutualBlockSet(viewerId) : new Set<number>();
   const conditions = [peopleDiscoveryCondition(viewerId, blocked)];
-  if (q) conditions.push(or(ilike(usersTable.username, `%${q}%`), ilike(usersTable.displayName, `%${q}%`))!);
+  if (q) conditions.push(or(ilike(usersTable.username, likeContainsPattern(q)), ilike(usersTable.displayName, likeContainsPattern(q)))!);
   // Location search only matches people who chose to show location;
   // email is never a search key.
-  if (country) conditions.push(and(eq(usersTable.showLocation, true), ilike(usersTable.country, `%${country}%`))!);
+  if (country) conditions.push(and(eq(usersTable.showLocation, true), ilike(usersTable.country, likeContainsPattern(country)))!);
 
   const users = await db.select({ id: usersTable.id }).from(usersTable)
     .where(and(...conditions))
@@ -522,7 +566,11 @@ export const searchUsers = async (req: Request, res: Response) => {
     });
   }
 
-  const result = await getUsersWithCounts(filtered.slice(0, 20).map(u => u.id), viewerId);
+  const page = Math.min(50, Math.max(1, parseInt(req.query.page as string) || 1));
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
+  const result = await getUsersWithCounts(
+    filtered.slice((page - 1) * limit, page * limit).map(u => u.id), viewerId);
+  res.setHeader("X-Has-More", String(page * limit < filtered.length));
   return res.json(await attachTrustBadges(result as any[], viewerId));
 };
 
@@ -752,7 +800,7 @@ export const getUserByUsername = async (req: Request, res: Response) => {
   const { username } = req.params;
 
   const [profileUser] = await (db as any).select().from(usersTable)
-    .where(and(ilike(usersTable.username, username as string), eq(usersTable.isDeleted, false)));
+    .where(and(ilike(usersTable.username, escapeLike(username as string)), eq(usersTable.isDeleted, false)));
   if (!profileUser) return res.status(404).json({ error: "User not found" });
   if (!(await canViewProfile(profileUser, viewerId))) return res.status(404).json({ error: "User not found" });
 
@@ -867,7 +915,9 @@ export const getMyCvData = async (req: Request, res: Response) => {
       description: educationHistoryTable.description,
     }).from(educationHistoryTable).where(eq(educationHistoryTable.userId, userId)).orderBy(desc(educationHistoryTable.startYear)),
     getCreatorProfile(userId),
-    getPortfolioItems(userId, userId),
+    // Portfolio items are Gallery data: with gallery_enabled off they
+    // must not leak into the CV either.
+    isFeatureEnabled("gallery_enabled").then((on) => on ? getPortfolioItems(userId, userId) : []),
     db.select({ skill: skillEndorsementsTable.skill }).from(skillEndorsementsTable).where(eq(skillEndorsementsTable.toUserId, userId)),
     db.select({ score: userTrustScoresTable.uti, level: userTrustScoresTable.creatorLevel }).from(userTrustScoresTable).where(eq(userTrustScoresTable.userId, userId)),
     db.select().from(cvProfilesTable).where(eq(cvProfilesTable.userId, userId)),
@@ -1392,6 +1442,9 @@ export const completeOnboarding = async (req: Request, res: Response) => {
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   if (req.body.username !== undefined) {
     const username = String(req.body.username).trim();
+    if (!/^[a-zA-Z0-9_]{3,32}$/.test(username)) {
+      return res.status(400).json({ error: "Username must be 3-32 characters using letters, numbers, or underscores." });
+    }
     if (RESERVED_USERNAMES.has(username.toLowerCase())) {
       return res.status(400).json({ error: "This username is reserved and cannot be used." });
     }
@@ -1404,21 +1457,34 @@ export const completeOnboarding = async (req: Request, res: Response) => {
     }
     updates.username = username;
   }
-  if (req.body.displayName !== undefined) updates.displayName = String(req.body.displayName).trim();
+  if (req.body.displayName !== undefined) {
+    const displayName = String(req.body.displayName).trim().slice(0, ONBOARDING_CAPS.displayNameMaxLength);
+    if (!displayName) return res.status(400).json({ error: "Display name cannot be empty." });
+    updates.displayName = displayName;
+  }
   if (typeof req.body.onboardingComplete === "boolean") updates.onboardingComplete = req.body.onboardingComplete;
   if (Array.isArray(req.body.onboardingGoals)) {
-    updates.onboardingGoals = JSON.stringify(req.body.onboardingGoals.slice(0, 10));
+    // Bounded, string-only, de-duplicated goals (previously arbitrary
+    // JSON entries were stored).
+    updates.onboardingGoals = JSON.stringify(
+      sanitizeOnboardingList(req.body.onboardingGoals, ONBOARDING_CAPS.goals.maxItems, ONBOARDING_CAPS.goals.maxLength),
+    );
   }
-  await db.update(usersTable).set(updates as any).where(eq(usersTable.id, viewerId));
+  try {
+    await db.update(usersTable).set(updates as any).where(eq(usersTable.id, viewerId));
+  } catch (error) {
+    if (isUniqueViolation(error)) return res.status(409).json({ error: "Username already taken" });
+    throw error;
+  }
   await invalidateUserCache(viewerId);
   const user = await getUserWithCounts(viewerId, viewerId);
 
   // Fire-and-forget: pre-seed topic affinity from selected interests
-  const interests: string[] = Array.isArray(req.body.interests)
-    ? req.body.interests
-    : Array.isArray(req.body.onboardingGoals)
-      ? req.body.onboardingGoals
-      : [];
+  const interests: string[] = sanitizeOnboardingList(
+    Array.isArray(req.body.interests) ? req.body.interests : req.body.onboardingGoals,
+    ONBOARDING_CAPS.interests.maxItems,
+    ONBOARDING_CAPS.interests.maxLength,
+  );
   if (interests.length > 0) {
     const newUserId = viewerId;
     (async () => {
@@ -1430,9 +1496,10 @@ export const completeOnboarding = async (req: Request, res: Response) => {
           .select({ id: topicsTable.id, slug: topicsTable.slug })
           .from(topicsTable)
           .where(_inArray(topicsTable.slug, interests.map(i => i.toLowerCase())));
-        for (const topic of topics) {
+        if (topics.length > 0) {
+          // One batched insert instead of a round trip per topic.
           await _db.insert(userTopicAffinityTable)
-            .values({
+            .values(topics.map((topic) => ({
               userId: newUserId,
               topicId: topic.id,
               affinityScore: 0.5,
@@ -1441,7 +1508,7 @@ export const completeOnboarding = async (req: Request, res: Response) => {
               likeCount: 0,
               commentCount: 0,
               updatedAt: new Date(),
-            })
+            })))
             .onConflictDoNothing();
         }
       } catch { /* never block onboarding completion */ }
@@ -1507,7 +1574,7 @@ export const getUserPortfolio = async (req: Request, res: Response) => {
   const username = String(req.params.username ?? "").trim().replace(/^@+/, "").toLowerCase();
   if (!username) return res.status(404).json({ error: "User not found" });
   const [user] = await (db as any).select().from(usersTable)
-    .where(and(ilike(usersTable.username, username), eq(usersTable.isDeleted, false)));
+    .where(and(ilike(usersTable.username, escapeLike(username)), eq(usersTable.isDeleted, false)));
   if (!user) return res.status(404).json({ error: "User not found" });
   if (!(await canViewProfile(user, viewerId))) return res.status(404).json({ error: "User not found" });
 
@@ -1528,8 +1595,16 @@ export const getUserPortfolio = async (req: Request, res: Response) => {
 
   const counts = await getUserWithCounts(user.id, null);
   const creatorProfile = await getCreatorProfile(user.id);
+  // Flag-off surfaces must not leak through Portfolio: gallery items,
+  // series and chains are each returned only while their flag is on
+  // (and the queries are skipped entirely while off).
+  const [galleryEnabled, seriesEnabled, chainsEnabled] = await Promise.all([
+    isFeatureEnabled("gallery_enabled"),
+    isFeatureEnabled("series_enabled"),
+    isFeatureEnabled("chains_enabled"),
+  ]);
   const [portfolioItems, achievements, verifiedOutcomes, publishedSeries, publicChains] = await Promise.all([
-    getPortfolioItems(user.id, viewerId),
+    galleryEnabled ? getPortfolioItems(user.id, viewerId) : Promise.resolve([]),
     getUserAchievements(user.id),
     db.select({
       id: opportunityApplicationsTable.id,
@@ -1544,7 +1619,7 @@ export const getUserPortfolio = async (req: Request, res: Response) => {
         eq(jobsTable.moderationStatus, "published"),
       ))
       .orderBy(desc(opportunityApplicationsTable.completedAt)),
-    db.selectDistinct({
+    seriesEnabled ? db.selectDistinct({
       id: seriesTable.id,
       title: seriesTable.title,
       description: seriesTable.description,
@@ -1557,15 +1632,15 @@ export const getUserPortfolio = async (req: Request, res: Response) => {
         eq(postsTable.isPublished, true),
         eq(postsTable.isDeleted, false),
         eq(postsTable.visibility, "public"),
-      )),
-    db.select({
+      )) : Promise.resolve([]),
+    chainsEnabled ? db.select({
       id: chainsTable.id,
       title: chainsTable.title,
       description: chainsTable.description,
       isComplete: chainsTable.isComplete,
     }).from(chainsTable)
       .where(and(eq(chainsTable.creatorId, user.id), eq(chainsTable.isPublic, true)))
-      .orderBy(desc(chainsTable.updatedAt)),
+      .orderBy(desc(chainsTable.updatedAt)) : Promise.resolve([]),
   ]);
 
   const safeUser: Record<string, unknown> = {
@@ -1586,6 +1661,7 @@ export const getUserPortfolio = async (req: Request, res: Response) => {
     hireMeEnabled: creatorProfile?.isAvailableForHire ?? false,
     showEmail: user.showEmail,
     identityType: user.identityType ?? null,
+    isAi: user.isAi === true,
     isPremium: user.isPremium,
   };
   if (user.showEmail) safeUser.email = user.email;

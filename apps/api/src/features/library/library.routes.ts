@@ -22,6 +22,16 @@ interface AuthedReq extends Request {
 
 export const libraryRouter = Router();
 
+// Public library reads are the SEO surface: anonymous, cacheable at the
+// edge, and ONLY ever public + approved entries by live, unbanned authors.
+// Anything else must 404 identically to a missing slug so private or
+// unapproved entries cannot be probed.
+const PUBLIC_CACHE = "public, max-age=60, s-maxage=300, stale-while-revalidate=600";
+const BOT_UA = /bot|crawler|spider|slurp|bingpreview|facebookexternalhit|twitterbot|linkedinbot|whatsapp|telegram|discordbot|preview/i;
+function isCrawler(req: Request): boolean {
+  return BOT_UA.test(req.headers["user-agent"] ?? "") || req.headers["x-quillhive-prerender"] === "1";
+}
+
 function slugify(raw: string): string {
   return raw
     .toLowerCase()
@@ -154,15 +164,18 @@ libraryRouter.get("/", async (req: Request, res: Response) => {
   const conditions = [
     eq(libraryEntriesTable.isPublic, true),
     eq(libraryEntriesTable.isApproved, true),
+    eq(usersTable.isBanned, false),
+    eq(usersTable.isDeleted, false),
   ];
   if (category) conditions.push(eq(libraryEntriesTable.category, category));
   if (contentType) conditions.push(eq(libraryEntriesTable.contentType, contentType));
   if (featured === "true") conditions.push(eq(libraryEntriesTable.isFeatured, true));
   if (q) {
+    const escaped = q.slice(0, 100).replace(/[\\%_]/g, (c) => `\\${c}`);
     conditions.push(
       or(
-        ilike(libraryEntriesTable.title, `%${q}%`),
-        ilike(libraryEntriesTable.summary, `%${q}%`),
+        ilike(libraryEntriesTable.title, `%${escaped}%`),
+        ilike(libraryEntriesTable.summary, `%${escaped}%`),
       )!,
     );
   }
@@ -200,8 +213,10 @@ libraryRouter.get("/", async (req: Request, res: Response) => {
   const [{ total }] = await db
     .select({ total: count() })
     .from(libraryEntriesTable)
+    .innerJoin(usersTable, eq(usersTable.id, libraryEntriesTable.authorId))
     .where(and(...conditions));
 
+  res.set("Cache-Control", PUBLIC_CACHE);
   return res.json({ entries, total, page: pageNum, limit: limitNum });
 });
 
@@ -278,18 +293,26 @@ libraryRouter.get("/:slug", async (req: Request, res: Response) => {
     .where(
       and(
         eq(libraryEntriesTable.slug, slug),
+        eq(libraryEntriesTable.isPublic, true),
         eq(libraryEntriesTable.isApproved, true),
+        eq(usersTable.isBanned, false),
+        eq(usersTable.isDeleted, false),
       ),
     )
     .limit(1);
 
   if (!entry) return res.status(404).json({ error: "Entry not found" });
 
-  db.update(libraryEntriesTable)
-    .set({ viewCount: sql`${libraryEntriesTable.viewCount} + 1` })
-    .where(eq(libraryEntriesTable.id, entry.id))
-    .catch(() => {});
+  // Crawlers and the edge prerenderer must not inflate view counts or
+  // cause a DB write per crawl.
+  if (!isCrawler(req)) {
+    db.update(libraryEntriesTable)
+      .set({ viewCount: sql`${libraryEntriesTable.viewCount} + 1` })
+      .where(eq(libraryEntriesTable.id, entry.id))
+      .catch(() => {});
+  }
 
+  res.set("Cache-Control", PUBLIC_CACHE);
   return res.json({ entry });
 });
 
@@ -325,6 +348,17 @@ libraryRouter.post("/:id/save", requireAuth, async (req: Request, res: Response)
       .where(eq(libraryEntriesTable.id, entryId));
     return res.json({ saved: false });
   }
+
+  const [target] = await db
+    .select({ id: libraryEntriesTable.id })
+    .from(libraryEntriesTable)
+    .where(and(
+      eq(libraryEntriesTable.id, entryId),
+      eq(libraryEntriesTable.isPublic, true),
+      eq(libraryEntriesTable.isApproved, true),
+    ))
+    .limit(1);
+  if (!target) return res.status(404).json({ error: "Entry not found" });
 
   await db.insert(librarySavesTable).values({ userId, entryId });
   await db

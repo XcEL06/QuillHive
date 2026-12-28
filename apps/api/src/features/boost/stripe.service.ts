@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { stripeMinorUnits } from "../payments/money.logic";
 
 let stripeClient: Stripe | null = null;
 
@@ -9,11 +10,38 @@ function getStripeClient(): Stripe {
   return stripeClient;
 }
 
-export function isStripeConfigured(): boolean {
+/**
+ * Stripe generates a UNIQUE signing secret per webhook endpoint (and per
+ * test/live mode). Boost, Ads and Workspace services are three endpoints,
+ * so each needs its own secret: STRIPE_BOOST_WEBHOOK_SECRET /
+ * STRIPE_ADS_WEBHOOK_SECRET / STRIPE_WORKSPACE_WEBHOOK_SECRET.
+ * STRIPE_WEBHOOK_SECRET remains as a fallback for a single-endpoint setup
+ * (e.g. `stripe listen` in local test mode, which prints its own secret).
+ * With only the generic secret set for multiple dashboard endpoints, all
+ * but one endpoint's events would always fail signature verification.
+ */
+export type StripeWebhookKind = "boost" | "ads" | "workspace";
+
+export function stripeWebhookSecret(
+  kind: StripeWebhookKind,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const specific = kind === "boost"
+    ? env.STRIPE_BOOST_WEBHOOK_SECRET
+    : kind === "ads"
+      ? env.STRIPE_ADS_WEBHOOK_SECRET
+      : env.STRIPE_WORKSPACE_WEBHOOK_SECRET;
+  return specific || env.STRIPE_WEBHOOK_SECRET || undefined;
+}
+
+export function isStripeConfigured(
+  kind: StripeWebhookKind = "boost",
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
   return Boolean(
-    process.env.STRIPE_SECRET_KEY &&
-    process.env.STRIPE_WEBHOOK_SECRET &&
-    process.env.STRIPE_PUBLISHABLE_KEY,
+    env.STRIPE_SECRET_KEY &&
+    stripeWebhookSecret(kind, env) &&
+    env.STRIPE_PUBLISHABLE_KEY,
   );
 }
 
@@ -34,7 +62,7 @@ export async function createBoostCheckoutSession(opts: {
   successUrl: string;
   cancelUrl: string;
 }): Promise<Stripe.Checkout.Session> {
-  if (!isStripeConfigured()) throw new Error("stripe_not_configured");
+  if (!isStripeConfigured("boost")) throw new Error("stripe_not_configured");
 
   const stripe = getStripeClient();
   const metadata = {
@@ -53,7 +81,7 @@ export async function createBoostCheckoutSession(opts: {
       quantity: 1,
       price_data: {
         currency: "usd",
-        unit_amount: Math.round(opts.amountUsd * 100),
+        unit_amount: stripeMinorUnits(opts.amountUsd, "USD"),
         product_data: {
           name: opts.planLabel,
           description: `${opts.durationHours} hour QuillHive post boost for ${opts.customerName}`,
@@ -64,16 +92,20 @@ export async function createBoostCheckoutSession(opts: {
     payment_intent_data: { metadata },
     success_url: opts.successUrl,
     cancel_url: opts.cancelUrl,
-  });
+  }, { idempotencyKey: `qh-boost-checkout-${opts.boostRequestId}` });
 }
 
 export async function retrieveCheckoutSession(sessionId: string): Promise<Stripe.Checkout.Session> {
-  if (!isStripeConfigured()) throw new Error("stripe_not_configured");
+  if (!process.env.STRIPE_SECRET_KEY) throw new Error("stripe_not_configured");
   return getStripeClient().checkout.sessions.retrieve(sessionId);
 }
 
-export function constructStripeEvent(rawBody: Buffer | string, signature: string): Stripe.Event {
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+export function constructStripeEvent(
+  rawBody: Buffer | string,
+  signature: string,
+  kind: StripeWebhookKind = "boost",
+): Stripe.Event {
+  const webhookSecret = stripeWebhookSecret(kind);
   if (!webhookSecret) throw new Error("stripe_not_configured");
   return getStripeClient().webhooks.constructEvent(rawBody, signature, webhookSecret);
 }
@@ -89,7 +121,7 @@ export async function createAdCheckoutSession(opts: {
   successUrl: string;
   cancelUrl: string;
 }): Promise<Stripe.Checkout.Session> {
-  if (!isStripeConfigured()) throw new Error("stripe_not_configured");
+  if (!isStripeConfigured("ads")) throw new Error("stripe_not_configured");
   const metadata = {
     adCampaignId: String(opts.adCampaignId),
     userId: String(opts.userId),
@@ -103,7 +135,7 @@ export async function createAdCheckoutSession(opts: {
       quantity: 1,
       price_data: {
         currency: "usd",
-        unit_amount: Math.round(opts.amountUsd * 100),
+        unit_amount: stripeMinorUnits(opts.amountUsd, "USD"),
         product_data: {
           name: `QuillHive Ad: ${opts.headline.slice(0, 80)}`,
           description: `${opts.durationDays} day sponsored post campaign on QuillHive`,
@@ -115,4 +147,65 @@ export async function createAdCheckoutSession(opts: {
     success_url: opts.successUrl,
     cancel_url: opts.cancelUrl,
   });
+}
+
+export async function retrievePaymentIntent(intentId: string): Promise<Stripe.PaymentIntent> {
+  if (!process.env.STRIPE_SECRET_KEY) throw new Error("stripe_not_configured");
+  return getStripeClient().paymentIntents.retrieve(intentId);
+}
+
+/**
+ * Stripe Checkout for a Workspace service purchase — the Stripe parity
+ * path for what was Flutterwave-only. Metadata carries the tx_ref minted
+ * for the creator_payment_transactions row so webhook and buyer-return
+ * verification fulfil exactly that row (amount/currency are re-checked
+ * against the row in fulfilServicePayment; metadata alone never fulfils).
+ * The tx_ref is unique per checkout attempt, so it doubles as the Stripe
+ * idempotency key: a retried create returns the same session instead of
+ * a second payable one. No Stripe Connect / destination charge: funds
+ * land in the platform account exactly like Flutterwave, and creator
+ * payout stays the existing manual admin process (never faked).
+ */
+export async function createServiceCheckoutSession(opts: {
+  amountMajor: number;
+  currency: string;
+  txRef: string;
+  buyerId: number;
+  creatorId: number;
+  serviceListingId: number;
+  commissionRequestId: number;
+  title: string;
+  customerEmail: string;
+  successUrl: string;
+  cancelUrl: string;
+}): Promise<Stripe.Checkout.Session> {
+  if (!isStripeConfigured("workspace")) throw new Error("stripe_not_configured");
+  const metadata = {
+    kind: "service_purchase",
+    txRef: opts.txRef,
+    buyerId: String(opts.buyerId),
+    creatorId: String(opts.creatorId),
+    serviceListingId: String(opts.serviceListingId),
+    commissionRequestId: String(opts.commissionRequestId),
+  };
+  return getStripeClient().checkout.sessions.create({
+    mode: "payment",
+    customer_email: opts.customerEmail,
+    client_reference_id: opts.txRef,
+    line_items: [{
+      quantity: 1,
+      price_data: {
+        currency: opts.currency.toLowerCase(),
+        unit_amount: stripeMinorUnits(opts.amountMajor, opts.currency),
+        product_data: {
+          name: `QuillHive service: ${opts.title.slice(0, 80)}`,
+          description: "Workspace service purchase on QuillHive. Creator earnings are held pending and released when the work is completed.",
+        },
+      },
+    }],
+    metadata,
+    payment_intent_data: { metadata },
+    success_url: opts.successUrl,
+    cancel_url: opts.cancelUrl,
+  }, { idempotencyKey: opts.txRef });
 }

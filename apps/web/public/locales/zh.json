@@ -54,7 +54,13 @@
     "motion": "Motion 工作室",
     "series": "系列",
     "carousel": "轮播",
-    "accountMenu": "账户菜单"
+    "accountMenu": "账户菜单",
+    "cvBuilder": "简历生成器",
+    "cvPremiumOnly": "仅限 Premium 会员 — 查看套餐",
+    "editProfile": "编辑个人资料",
+    "income": "收入",
+    "premium": "Premium",
+    "trustScore": "信任分数"
   },
   "home": {
     "title": "首页",
@@ -167,7 +173,15 @@
       "post": "发布你的第一篇帖子",
       "follow": "关注 3 位创作者",
       "share": "分享你的主页"
-    }
+    },
+    "endOfFeed": "你已看完所有内容。",
+    "loadMore": "加载更多",
+    "loadMoreFailed": "无法加载更多帖子。",
+    "loadingMore": "正在加载更多…",
+    "newPostPillMany": "{{count}} 条新帖子 — 点击查看",
+    "newPostPillOne": "1 条新帖子 — 点击查看",
+    "suggestedLoadError": "无法加载推荐",
+    "suggestedLoadErrorDesc": "请检查连接后重试。"
   },
   "auth": {
     "welcomeBack": "欢迎回来",
@@ -427,7 +441,9 @@
     "reactionSupport": "支持",
     "reactionInsightful": "有见地",
     "reactionFunny": "有趣",
-    "chooseReaction": "选择表情反应"
+    "chooseReaction": "选择表情反应",
+    "removedFromSaved": "已从收藏中移除",
+    "saveFailed": "更新收藏帖子失败"
   },
   "notifications": {
     "title": "通知",
@@ -859,7 +875,10 @@
     "people": "用户",
     "posts": "帖子",
     "topics": "话题",
-    "somethingWrong": "出错了"
+    "somethingWrong": "出错了",
+    "page": "第 {{page}} 页",
+    "previous": "上一页",
+    "skipToContent": "跳到主要内容"
   },
   "trust": {
     "aiAccount": "AI 账户",
@@ -990,7 +1009,13 @@
     "shareSpark": "分享 Spark",
     "creator": "创作者",
     "hobbyist": "爱好者",
-    "otherIdentity": "其他"
+    "otherIdentity": "其他",
+    "achievements": "成就",
+    "dayWritingStreak": "天写作连续记录",
+    "streakCurrent": "当前",
+    "streakLongest": "最长",
+    "streakTotal": "总计",
+    "writingStreak": "写作连续记录"
   },
   "topics": {
     "browseTopics": "浏览话题",
@@ -1308,7 +1333,8 @@
   "pwa": {
     "installTitle": "将 QuillHive 添加到主屏幕",
     "installDesc": "快速访问，离线使用",
-    "install": "安装"
+    "install": "安装",
+    "dismiss": "关闭安装提示"
   },
   "levels": {
     "new_voice": "新声音",
@@ -1333,7 +1359,11 @@
     "achieve": "你想在这里实现什么？",
     "skills": "你的技能是什么？",
     "tellStory": "讲述你的故事",
-    "buildNetwork": "建立你的机会网络"
+    "buildNetwork": "建立你的机会网络",
+    "followFailed": "无法关注该创作者",
+    "noTopicsMatch": "没有与该搜索匹配的话题。",
+    "searchTopics": "搜索话题…",
+    "suggestedLoadError": "暂时无法加载推荐。"
   },
   "streak": {
     "dayStreak": "连续 {{count}} 天",
@@ -1479,6 +1509,13 @@
       "empty": "暂无服务。",
       "negotiable": "Negotiable",
       "buy": "立即购买",
+      "payWith": "Pay with",
+      "notConfigured": "not configured",
+      "flutterwaveHint": "Nigeria/Africa (NGN, GHS, KES…) and international",
+      "stripeHint": "International cards · USD/GBP/EUR services",
+      "noProvider": "Payments are not configured yet, so services cannot be bought right now.",
+      "stripeCurrencyNote": "Stripe is for USD/GBP/EUR services — choose Flutterwave for this currency.",
+      "providerCurrencyNote": "This provider does not take this currency.",
       "commission": "请求委托",
       "commissionTitle": "Commission title",
       "commissionBrief": "Brief (at least 20 characters)",
@@ -1507,7 +1544,8 @@
       "hoursPerWeek": "Hours / week",
       "publicAvailability": "Show publicly",
       "saveAvailability": "Save availability"
-    }
+    },
+    "safetyBody": "注意安全：切勿为申请工作支付费用。Workspace 中的付费服务购买将暂扣，并在你完成工作时发放给创作者；其他付款安排由你与对方自行协商。请核实合作对象。"
   },
   "footer": {
     "taglineQuote": "“你的羽毛笔是你的声音。你的蜂巢是它成长的地方。”",
@@ -1550,13 +1588,55 @@
   },
   "legal": {
     "contact": {
-      "sending": "发送中..."
+      "sending": "发送中...",
+      "email": "你的邮箱",
+      "emailLabel": "邮箱",
+      "intro": "有问题、反馈，或者只是想打个招呼？我们很乐意听你说。",
+      "message": "你的留言...",
+      "name": "你的姓名",
+      "responseTime": "回复时间",
+      "responseTimeValue": "通常在 48 小时内",
+      "send": "发送留言",
+      "sent": "谢谢！我们会尽快回复。",
+      "subject": "主题",
+      "title": "联系我们"
     },
     "copyright": {
       "title": "版权政策"
     },
     "guidelines": {
       "title": "社区准则"
+    },
+    "effective": "2026 年 4 月生效",
+    "lastUpdated": "最后更新：2026 年 4 月",
+    "policy": {
+      "appeals": "申诉流程",
+      "dmca": "DMCA 与版权",
+      "enforcement": "执行",
+      "prohibited": "禁止内容",
+      "reporting": "举报",
+      "title": "内容政策",
+      "what": "QuillHive 是什么"
+    },
+    "privacy": {
+      "breach": "违规通知",
+      "cookies": "Cookie 与跟踪",
+      "howWeUse": "我们如何使用你的数据",
+      "questions": "隐私问题？请发邮件至",
+      "title": "隐私政策",
+      "whatWeCollect": "我们收集什么",
+      "whatWeDontDo": "我们不做什么",
+      "yourControls": "你的控制选项"
+    },
+    "terms": {
+      "account": "4. 账户责任",
+      "changes": "6. 条款变更",
+      "community": "3. 社区标准",
+      "moderation": "5. 审核",
+      "platform": "1. 我们的平台",
+      "questions": "有问题？联系我们的支持团队",
+      "title": "服务条款",
+      "yourContent": "2. 你的内容"
     }
   },
   "write": {
@@ -1838,7 +1918,34 @@
     "growth": "成长推广",
     "spotlight": "聚焦",
     "success": "推广已申请！",
-    "successDesc": "我们的团队将很快审核并激活你的推广。"
+    "successDesc": "我们的团队将很快审核并激活你的推广。",
+    "unavailable": "推广目前不可用",
+    "unavailableDesc": "新的推广已暂停。已付款的推广将正常继续。",
+    "amplify": "通过发现动态中的 3.5× 可见度倍增扩大帖子覆盖范围。",
+    "popular": "热门",
+    "paymentMethod": "付款方式",
+    "payFlutterwave": "使用 Flutterwave 付款",
+    "payStripe": "使用银行卡付款 (Stripe)",
+    "payNow": "支付 ${{price}} · 立即推广",
+    "starting": "正在启动付款...",
+    "secured": "由 {{provider}} 保障安全 · 即时激活 · 在我的推广中暂停或取消",
+    "processing": "正在处理你的付款…",
+    "liveTitle": "你的推广已上线！🚀",
+    "liveDesc": "你的帖子现在获得 3.5× 可见度推广。收据已发送到你的邮箱。",
+    "endsOn": "活动结束：{{date}}",
+    "errorTitle": "出现错误",
+    "tryAgain": "重试",
+    "closeDialog": "关闭推广对话框",
+    "durationDays": "{{days}} 天",
+    "featVisibility": "3.5× 可见度推广",
+    "featFeatured": "在动态中精选",
+    "featCampaign": "{{days}} 天活动",
+    "featAnalytics": "数据分析跟踪",
+    "featPriority": "最高展示优先级",
+    "featBadge": "帖子上的推广徽章",
+    "paymentIncomplete": "付款未完成。",
+    "startFailed": "无法启动付款。请重试。",
+    "featPriorityPlacement": "优先展示"
   },
   "app": {
     "loading": "正在加载 QuillHive..."
@@ -1847,13 +1954,31 @@
     "title": "热门",
     "subtitle": "当下最受欢迎的帖子",
     "noPostsTitle": "暂无热门帖子",
-    "noPostsDesc": "成为第一个创作引发互动内容的人！"
+    "noPostsDesc": "成为第一个创作引发互动内容的人！",
+    "loadErrorTitle": "无法加载热门内容"
   },
   "saved": {
     "title": "已保存的帖子",
     "subtitle": "你收藏的内容",
     "noPostsTitle": "暂无已保存帖子",
-    "noPostsDesc": "点击任意帖子的书签图标，将其保存到这里。"
+    "noPostsDesc": "点击任意帖子的书签图标，将其保存到这里。",
+    "allTypes": "所有类型",
+    "clearFilters": "清除搜索和筛选",
+    "clearSearch": "清除搜索",
+    "filterType": "按类型筛选",
+    "loadErrorDesc": "请检查连接后重试。",
+    "noMatchesDesc": "尝试其他搜索或清除类型筛选。",
+    "noMatchesTitle": "没有匹配的收藏帖子",
+    "searchLabel": "搜索收藏帖子",
+    "searchPlaceholder": "搜索收藏帖子…",
+    "showingCount": "显示已加载 {{loaded}} 条中的 {{shown}} 条",
+    "sortLabel": "排序收藏帖子",
+    "sortMostCommented": "评论最多",
+    "sortMostLiked": "点赞最多",
+    "sortNewest": "最新优先",
+    "sortOldest": "最旧优先",
+    "sortRecentlySaved": "最近收藏",
+    "totalMatching": "共 {{count}} 条匹配"
   },
   "upload": {
     "title": "上传中心",

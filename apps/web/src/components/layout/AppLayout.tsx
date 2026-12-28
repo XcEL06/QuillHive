@@ -224,6 +224,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
   if (publicPage) {
     return (
       <div className="min-h-screen bg-background text-foreground">
+      <a href="#main-content" className="skip-to-content">{t("common.skipToContent", "Skip to main content")}</a>
         <header className="border-b border-border bg-background/95">
           <div className="max-w-7xl mx-auto flex h-16 items-center justify-between px-4">
             <Link href="/" className="flex items-center gap-2">
@@ -238,13 +239,14 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
             </div>
           </div>
         </header>
-        <main>{children}</main>
+        <main id="main-content" tabIndex={-1}>{children}</main>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      <a href="#main-content" className="skip-to-content">{t("common.skipToContent", "Skip to main content")}</a>
       <RouteProgress />
       {/* ── TOP HEADER ── */}
       <header className="fixed top-0 inset-x-0 z-40 h-16 bg-background/90 backdrop-blur-lg border-b border-border">
@@ -473,7 +475,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 md:ms-56 pb-20 md:pb-6 min-h-[calc(100vh-4rem)] w-full max-w-full">
+        <main id="main-content" tabIndex={-1} className="flex-1 md:ms-56 pb-20 md:pb-6 min-h-[calc(100vh-4rem)] w-full max-w-full">
           {user && <StrikesBanner />}
           <PageContainer>
             {children}

@@ -1,8 +1,9 @@
 # Alternative web host (canonical: Cloudflare Pages, quillhive.pages.dev).
+# Railway service Root Directory must be the REPOSITORY ROOT (blank).
 # serve-dist.mjs honors $PORT and does SPA fallback + /api proxy.
 [build]
 builder = "nixpacks"
 buildCommand = "pnpm install --frozen-lockfile && pnpm --filter @workspace/quillhive build"
 
 [deploy]
-startCommand = "node serve-dist.mjs"
+startCommand = "node apps/web/serve-dist.mjs"

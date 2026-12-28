@@ -120,7 +120,7 @@ export default function SparksNew() {
           {/* Toolbar */}
           <div className="flex flex-col gap-2 border-t border-border/50 px-3 py-2.5 md:flex-row md:items-center md:justify-between">
             <div className="relative z-50 flex min-w-0 flex-wrap items-center gap-1">
-              <AttachmentPicker attachments={attachments} onChange={setAttachments} max={20} compact label="Media" />
+              <AttachmentPicker attachments={attachments} onChange={setAttachments} max={4} compact label="Media" category="spark" />
               <div className="relative">
                 <Select value={visibility} onValueChange={(value: 'public' | 'followers' | 'private') => setVisibility(value)}>
                   <SelectTrigger className="h-8 w-auto min-w-28 rounded-full border-0 bg-muted/50 px-3 text-xs">

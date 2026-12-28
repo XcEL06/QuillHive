@@ -92,7 +92,8 @@ export default function CreateAd() {
   const [budgetUsd, setBudgetUsd] = useState(25);
   const [durationDays, setDurationDays] = useState(7);
   const [gateway, setGateway] = useState<Gateway>("flutterwave");
-  const [gateways, setGateways] = useState({ flutterwave: true, stripe: false });
+  // Unknown until the server answers — never offer an unconfigured provider.
+  const [gateways, setGateways] = useState({ flutterwave: false, stripe: false });
   const [submitting, setSubmitting] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [campaigns, setCampaigns] = useState<AdCampaign[]>([]);
@@ -114,7 +115,7 @@ export default function CreateAd() {
         setGateways(configured);
         if (!configured.flutterwave && configured.stripe) setGateway("stripe");
       })
-      .catch(() => {});
+      .catch(() => setGateways({ flutterwave: false, stripe: false }));
   }, [loadCampaigns]);
 
   // Stripe return: verify the session server-side before showing success.
@@ -401,6 +402,9 @@ export default function CreateAd() {
                   }`}
                 >
                   {option}{gateways[option] ? "" : " (not configured)"}
+                  <span className="block text-[11px] font-normal text-muted-foreground">
+                    {option === "flutterwave" ? "Nigeria/Africa & international" : "International cards"}
+                  </span>
                 </button>
               ))}
             </div>

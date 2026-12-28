@@ -400,7 +400,7 @@ export default function Pricing() {
                     ))}
                   </ul>
                   <Button className="w-full rounded-xl" variant="outline" asChild>
-                    <a href={`mailto:${contactEmail()}?subject=Creator Spotlight Request`}>
+                    <a href={contactEmail() ? `mailto:${contactEmail()}?subject=Creator Spotlight Request` : "/contact"}>
                       <ArrowRight className="w-4 h-4 me-2" /> Request Slot
                     </a>
                   </Button>
@@ -465,7 +465,7 @@ export default function Pricing() {
             Choose a post and campaign, complete payment, and your boost activates as soon as verification succeeds.
           </p>
           <a
-            href={`mailto:${contactEmail()}?subject=Pricing Enquiry`}
+            href={contactEmail() ? `mailto:${contactEmail()}?subject=Pricing Enquiry` : "/contact"}
             className="text-primary hover:underline text-sm font-medium"
           >
             Questions? Email us →
