@@ -1,138 +1,245 @@
 import { useEffect, useState } from "react";
-import { Activity, ArrowUpRight, FileText, Flag, RefreshCw, Rocket, ShieldCheck, Users } from "lucide-react";
+import {
+  Activity, ArrowDownRight, ArrowUpRight, BookOpen, Briefcase, CircleDollarSign,
+  Download, FileText, Flag, Globe2, LifeBuoy, RefreshCw, ShieldCheck, UserPlus, Users,
+} from "lucide-react";
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
+import { apiFetch } from "@/lib/api";
 import type { AdminProps } from "./types";
 import { useAdminFetch } from "../hooks/useAdminFetch";
 
-type PulsePoint = { day: string; signups: number; posts: number; reports: number; boosts: number };
-type Stats = {
-  totalUsers?: number;
-  totalPosts?: number;
-  pendingReports?: number;
-  bannedUsers?: number;
-  pendingBoosts?: number;
-  pendingPaymentBoosts?: number;
-  activeBoosts?: number;
-  aiUsers?: number;
-  officialAccounts?: number;
-  trustDistribution?: Array<{ level: string; count: number }>;
+type Dashboard = {
+  generatedAt: string;
+  rangeDays: number;
+  granularity: string;
+  kpis: Record<string, number | null>;
+  money: Record<string, number>;
+  queues: Record<string, number>;
+  series: Array<{ bucket: string; signups: number; posts: number }>;
+  signupsByCountry: Array<{ country: string | null; signups: number; sharePercent: number }>;
+  countryNote: string;
+  recentAdminActions: Array<{ action: string; targetType: string; adminUsername: string; createdAt: string }>;
+  featureFlags: { enabled: number; total: number; enabledKeys: string[] };
+  health: { api: string; uptimeSeconds: number };
+};
+type Retention = { overall?: { d1: { rate: number | null }; d7: { rate: number | null }; d30: { rate: number | null } } };
+
+const RANGES = [7, 30, 90, 365] as const;
+const fmt = (v: number | null | undefined) => (v == null ? "—" : Number(v).toLocaleString());
+const money = (cents: number | undefined) =>
+  cents == null ? "—" : `$${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const countryName = (code: string | null) => {
+  if (!code) return "Unknown";
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
 };
 
 export default function AdminDashboard({ token, toast }: AdminProps) {
   const fetchAdmin = useAdminFetch(token);
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [pulse, setPulse] = useState<PulsePoint[]>([]);
-  const [features, setFeatures] = useState<Record<string, boolean>>({});
+  const [range, setRange] = useState<number>(30);
+  const [data, setData] = useState<Dashboard | null>(null);
+  const [retention, setRetention] = useState<Retention | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     void Promise.allSettled([
-      fetchAdmin("/api/admin/stats"),
-      fetchAdmin("/api/admin/pulse"),
-      fetchAdmin("/api/admin/settings/features"),
-    ]).then(([statsResult, pulseResult, featureResult]) => {
+      fetchAdmin(`/api/admin/dashboard?range=${range}${refreshKey ? "&refresh=1" : ""}`),
+      fetchAdmin("/api/admin/retention?weeks=12"),
+    ]).then(([dash, ret]) => {
       if (!active) return;
-      if (statsResult.status === "fulfilled") setStats(statsResult.value);
-      if (pulseResult.status === "fulfilled") {
-        const days = Array.isArray(pulseResult.value.days) ? pulseResult.value.days : [];
-        setPulse(days.map((row: Record<string, unknown>) => ({
-          day: String(row.day),
-          signups: Number(row.signups) || 0,
-          posts: Number(row.posts) || 0,
-          reports: Number(row.reports) || 0,
-          boosts: Number(row.boosts) || 0,
-        })));
-      }
-      if (featureResult.status === "fulfilled") setFeatures(featureResult.value);
-      const failed = [statsResult, pulseResult, featureResult].filter((result) => result.status === "rejected");
-      if (failed.length) toast({ title: "Some dashboard data is unavailable", description: "Refresh the overview or open the relevant operations tab to retry.", variant: "destructive" });
+      if (dash.status === "fulfilled") setData(dash.value);
+      else toast({ title: "Dashboard data unavailable", description: "Refresh or open the relevant tab to retry.", variant: "destructive" });
+      if (ret.status === "fulfilled") setRetention(ret.value);
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [fetchAdmin, toast, refreshKey]);
+  }, [fetchAdmin, toast, range, refreshKey]);
 
-  const enabledFlags = Object.values(features).filter(Boolean).length;
-  const trustLevels = [
-    ["New voice", "new_voice", "bg-slate-400"],
-    ["Rising", "rising", "bg-cyan-500"],
-    ["Established", "established", "bg-emerald-500"],
-    ["Featured", "featured", "bg-amber-500"],
-    ["Luminary", "luminary", "bg-rose-500"],
-  ] as const;
-  const trustCounts = new Map((stats?.trustDistribution ?? []).map((item) => [item.level, Number(item.count)]));
-  const trustTotal = [...trustCounts.values()].reduce((total, value) => total + value, 0);
-  // Labels match the server counts exactly; a failed load shows
-  // "Unavailable", never a fake zero.
+  const downloadCsv = async () => {
+    try {
+      const res = await apiFetch(`/api/admin/dashboard/signups.csv?range=${range}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error("Export failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `quillhive-signups-${range}d.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast({ title: "CSV export failed", variant: "destructive" });
+    }
+  };
+
+  const k = data?.kpis ?? {};
+  const change = k.signupsChangePercent;
   const cards = [
-    ["Accounts", stats?.totalUsers, Users, stats ? `Non-deleted · incl. ${stats.aiUsers ?? 0} AI + ${stats.officialAccounts ?? 0} official` : "Unavailable", "users"],
-    ["Published posts", stats?.totalPosts, FileText, "Drafts and scheduled excluded", "content"],
-    ["Pending reports", stats?.pendingReports, Flag, "Awaiting review", "trust"],
-    ["Bans in force", stats?.bannedUsers, ShieldCheck, "Expired restrictions excluded", "users"],
-    ["Active boosts", stats?.activeBoosts, Rocket, "Inside their paid window now", "revenue"],
-    ["Boosts awaiting decision", stats?.pendingBoosts, ArrowUpRight, stats ? `${stats.pendingPaymentBoosts ?? 0} unpaid checkouts not counted` : "Unavailable", "revenue"],
-    ["Flags enabled", Object.keys(features).length ? enabledFlags : undefined, Activity, Object.keys(features).length ? `of ${Object.keys(features).length} switches` : "Unavailable", "features"],
+    ["Total users", k.totalUsers, Users, data ? `Excl. ${fmt(k.aiUsers)} AI · ${fmt(k.officialAccounts)} official` : "Unavailable", "users"],
+    ["Signups today", k.signupsToday, UserPlus, `7d ${fmt(k.signups7d)} · 30d ${fmt(k.signups30d)}`, "users"],
+    [`Signups · ${range}d`, k.signupsRange, UserPlus, change == null ? "No previous-period baseline" : `${change >= 0 ? "+" : ""}${change}% vs previous ${range}d`, "users"],
+    ["Active sign-ins", k.dau, Activity, `DAU · WAU ${fmt(k.wau)} · MAU ${fmt(k.mau)}`, "monitoring"],
+    ["Published posts", k.totalPosts, FileText, `${fmt(k.postsRange)} in last ${range}d`, "content"],
+    ["Groups", k.totalGroups, Users, "Archived excluded", "groups"],
+    ["Open jobs", k.openJobs, Briefcase, `${fmt(k.applicationsRange)} applications · ${range}d`, "opportunities"],
+    ["Revenue (Boost+Ads)", undefined, CircleDollarSign, data ? `Boost ${money(data.money.boostRevenueCents)} · Ads ${money(data.money.adsRevenueCents)}` : "Unavailable", "revenue"],
   ] as const;
+  const queues = [
+    ["Reports pending", data?.queues.reportsPending, Flag, "trust"],
+    ["Support open", data?.queues.supportOpen, LifeBuoy, "support"],
+    ["Library awaiting approval", data?.queues.libraryPending, BookOpen, "content"],
+    ["Withdrawals pending", data?.queues.withdrawalsPending, CircleDollarSign, "revenue"],
+    ["Refund owed", undefined, CircleDollarSign, "revenue"],
+    ["Bans in force", k.bansInForce, ShieldCheck, "users"],
+  ] as const;
+  const maxCountry = Math.max(1, ...(data?.signupsByCountry ?? []).map((c) => c.signups));
 
-  return <div className="space-y-6">
+  return <div className="space-y-4">
     <div className="flex flex-wrap items-end justify-between gap-3">
-      <div><h2 className="text-xl font-semibold">Platform overview</h2><p className="mt-1 text-sm text-muted-foreground">Operational totals, trust health, and activity across QuillHive.</p></div>
-      <Button size="sm" variant="outline" onClick={() => setRefreshKey((key) => key + 1)} disabled={loading}><RefreshCw className={`me-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />Refresh</Button>
+      <div>
+        <h2 className="text-xl font-semibold">Platform overview</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Signups, countries, activity, queues and money — aggregate only, AI accounts excluded from people metrics.
+          {data ? ` Updated ${new Date(data.generatedAt).toLocaleTimeString()}.` : ""}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex rounded-lg border border-border/70 p-0.5" role="group" aria-label="Date range">
+          {RANGES.map((r) => (
+            <button key={r} onClick={() => setRange(r)} aria-pressed={range === r}
+              className={`min-h-9 rounded-md px-3 text-xs font-medium ${range === r ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/40"}`}>
+              {r === 365 ? "1y" : `${r}d`}
+            </button>
+          ))}
+        </div>
+        <Button size="sm" variant="outline" onClick={downloadCsv}><Download className="me-2 h-4 w-4" />Signups CSV</Button>
+        <Button size="sm" variant="outline" onClick={() => setRefreshKey((v) => v + 1)} disabled={loading}>
+          <RefreshCw className={`me-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />Refresh
+        </Button>
+      </div>
     </div>
 
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {cards.map(([label, value, Icon, hint, section]) => <Link key={label} href={`/admin?section=${section}`} className="group rounded-lg border border-border/70 bg-background p-4 transition-colors hover:border-primary/40 hover:bg-muted/20">
-        <div className="flex items-center justify-between gap-3"><p className="text-xs font-medium text-muted-foreground">{label}</p><Icon className="h-4 w-4 text-primary" /></div>
-        <p className="mt-2 text-2xl font-semibold tabular-nums">{loading && value == null ? <span className="inline-block h-7 w-14 animate-pulse rounded bg-muted" /> : value == null ? "—" : Number(value).toLocaleString()}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-      </Link>)}
+      {cards.map(([label, value, Icon, hint, section]) => (
+        <Link key={label} href={`/admin?section=${section}`} className="rounded-lg border border-border/70 bg-background p-4 transition-colors hover:border-primary/40 hover:bg-muted/20">
+          <div className="flex items-center justify-between gap-3"><p className="text-xs font-medium text-muted-foreground">{label}</p><Icon className="h-4 w-4 text-primary" /></div>
+          <p className="mt-2 flex items-center gap-1.5 text-2xl font-semibold tabular-nums">
+            {label.startsWith("Revenue") ? (data ? money(data.money.boostRevenueCents + data.money.adsRevenueCents) : "—") : fmt(value as number | undefined)}
+            {label.startsWith("Signups ·") && change != null && (change >= 0
+              ? <ArrowUpRight className="h-4 w-4 text-emerald-600" />
+              : <ArrowDownRight className="h-4 w-4 text-rose-600" />)}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+        </Link>
+      ))}
     </div>
 
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <section className="rounded-lg border border-border/70 bg-background">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-3"><div><h3 className="text-sm font-semibold">Platform pulse</h3><p className="mt-0.5 text-xs text-muted-foreground">Daily signups, published posts, reports, and boost requests · last 7 days</p></div><Activity className="h-4 w-4 text-primary" /></div>
+        <div className="border-b border-border/60 px-4 py-3">
+          <h3 className="text-sm font-semibold">Signups & posts</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">Per {data?.granularity ?? "day"} · last {range} days · real users only</p>
+        </div>
         <div className="h-64 p-3">
-          {loading && pulse.length === 0 ? <div className="h-full animate-pulse rounded-md bg-muted/50" /> : pulse.length === 0 ? <div className="flex h-full items-center justify-center text-sm text-muted-foreground">No activity data is available.</div> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={pulse} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
-                <XAxis dataKey="day" tickFormatter={(day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" })} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                <YAxis allowDecimals={false} width={36} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                <Tooltip labelFormatter={(day) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Area type="monotone" dataKey="signups" name="Signups" stroke="#0891b2" fill="#0891b2" fillOpacity={0.12} strokeWidth={2} />
-                <Area type="monotone" dataKey="posts" name="Posts" stroke="#16a34a" fill="#16a34a" fillOpacity={0.1} strokeWidth={2} />
-                <Area type="monotone" dataKey="reports" name="Reports" stroke="#e11d48" fill="#e11d48" fillOpacity={0.08} strokeWidth={2} />
-                <Area type="monotone" dataKey="boosts" name="Boost requests" stroke="#d97706" fill="#d97706" fillOpacity={0.08} strokeWidth={2} />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
+          {loading && !data ? <div className="h-full animate-pulse rounded-md bg-muted/50" />
+            : !data?.series.length ? <div className="flex h-full items-center justify-center text-sm text-muted-foreground">No activity data is available.</div>
+            : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={data.series} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                  <XAxis dataKey="bucket" tickFormatter={(d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={24} />
+                  <YAxis allowDecimals={false} width={36} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <Tooltip labelFormatter={(d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Area type="monotone" dataKey="signups" name="Signups" stroke="#5b21b6" fill="#5b21b6" fillOpacity={0.14} strokeWidth={2} />
+                  <Area type="monotone" dataKey="posts" name="Posts" stroke="#16a34a" fill="#16a34a" fillOpacity={0.1} strokeWidth={2} />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
         </div>
       </section>
 
       <section className="rounded-lg border border-border/70 bg-background">
-        <div className="border-b border-border/60 px-4 py-3"><h3 className="text-sm font-semibold">Trust distribution</h3><p className="mt-0.5 text-xs text-muted-foreground">{trustTotal.toLocaleString()} accounts by creator level</p></div>
-        <div className="space-y-3 p-4">
-          {trustLevels.map(([label, key, color]) => {
-            const value = trustCounts.get(key) ?? 0;
-            const percent = trustTotal > 0 ? value / trustTotal * 100 : 0;
-            return <div key={key}>
-              <div className="mb-1 flex items-center justify-between gap-2 text-xs"><span>{label}</span><span className="tabular-nums text-muted-foreground">{value.toLocaleString()} · {percent.toFixed(1)}%</span></div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className={`h-full ${color}`} style={{ width: `${percent}%` }} /></div>
-            </div>;
-          })}
-          <Link href="/admin?section=trust" className="inline-flex items-center gap-1 pt-1 text-xs font-medium text-primary hover:underline">Open trust & safety <ArrowUpRight className="h-3.5 w-3.5" /></Link>
+        <div className="border-b border-border/60 px-4 py-3">
+          <h3 className="flex items-center gap-2 text-sm font-semibold"><Globe2 className="h-4 w-4 text-primary" />Signups by country</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">Last {range} days · top countries</p>
+        </div>
+        <div className="space-y-2.5 p-4">
+          {(data?.signupsByCountry ?? []).length === 0
+            ? <p className="text-sm text-muted-foreground">{loading ? "Loading…" : "No signups in this period yet."}</p>
+            : data!.signupsByCountry.map((c) => (
+              <div key={c.country ?? "unknown"}>
+                <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+                  <span>{c.country ? `${countryName(c.country)} (${c.country})` : "Unknown"}</span>
+                  <span className="tabular-nums text-muted-foreground">{c.signups.toLocaleString()} · {c.sharePercent}%</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full bg-primary" style={{ width: `${(c.signups / maxCountry) * 100}%` }} />
+                </div>
+              </div>
+            ))}
+          {data && <p className="pt-1 text-[11px] leading-snug text-muted-foreground">{data.countryNote}</p>}
         </div>
       </section>
     </div>
 
-    <section className="rounded-lg border border-border/70 bg-background">
-      <div className="flex items-center justify-between gap-3 border-b border-border/60 px-4 py-3"><div><h3 className="text-sm font-semibold">Operations shortcuts</h3><p className="mt-0.5 text-xs text-muted-foreground">Jump to queues and platform controls</p></div></div>
-      <div className="grid divide-y divide-border/60 sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
-        {[["Review reports", "Triage user and content reports", "trust"], ["Manage users", "Search, inspect, and moderate accounts", "users"], ["Review content", "Posts, boosts, and publishing", "content"], ["Feature flags", `${enabledFlags} switches currently enabled`, "features"]].map(([label, detail, section]) => <Link key={section} href={`/admin?section=${section}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/20"><span><span className="block text-sm font-medium">{label}</span><span className="mt-0.5 block text-xs text-muted-foreground">{detail}</span></span><ArrowUpRight className="h-4 w-4 shrink-0 text-primary" /></Link>)}
-      </div>
-    </section>
+    <div className="grid gap-4 lg:grid-cols-3">
+      <section className="rounded-lg border border-border/70 bg-background">
+        <div className="border-b border-border/60 px-4 py-3"><h3 className="text-sm font-semibold">Queues needing attention</h3></div>
+        <div className="divide-y divide-border/60">
+          {queues.map(([label, value, Icon, section]) => (
+            <Link key={label} href={`/admin?section=${section}`} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-muted/20">
+              <span className="flex items-center gap-2 text-sm"><Icon className="h-4 w-4 text-primary" />{label}</span>
+              <span className="text-sm font-semibold tabular-nums">
+                {label === "Refund owed" ? (data ? money(data.money.refundOwedCents) : "—") : fmt(value)}
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-border/70 bg-background">
+        <div className="border-b border-border/60 px-4 py-3">
+          <h3 className="text-sm font-semibold">Retention</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">Signup cohorts, last 12 weeks · AI excluded</p>
+        </div>
+        <div className="grid grid-cols-3 divide-x divide-border/60 text-center">
+          {(["d1", "d7", "d30"] as const).map((h) => (
+            <div key={h} className="px-2 py-4">
+              <p className="text-xl font-semibold tabular-nums">{retention?.overall?.[h]?.rate == null ? "—" : `${retention.overall[h].rate}%`}</p>
+              <p className="mt-1 text-xs uppercase text-muted-foreground">{h}</p>
+            </div>
+          ))}
+        </div>
+        <div className="border-t border-border/60 px-4 py-3 text-xs text-muted-foreground">
+          Feature flags: <span className="font-medium text-foreground">{data ? `${data.featureFlags.enabled} of ${data.featureFlags.total} enabled` : "—"}</span>
+          {data && data.featureFlags.enabledKeys.length > 0 && <span className="mt-1 block break-words">{data.featureFlags.enabledKeys.join(", ")}</span>}
+          <span className="mt-2 block">API health: <span className="font-medium text-foreground">{data?.health.api ?? "—"}</span>
+            {data ? ` · uptime ${Math.floor(data.health.uptimeSeconds / 3600)}h ${Math.floor((data.health.uptimeSeconds % 3600) / 60)}m` : ""}</span>
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-border/70 bg-background">
+        <div className="border-b border-border/60 px-4 py-3"><h3 className="text-sm font-semibold">Recent admin actions</h3></div>
+        <div className="divide-y divide-border/60">
+          {(data?.recentAdminActions ?? []).length === 0
+            ? <p className="px-4 py-3 text-sm text-muted-foreground">{loading ? "Loading…" : "No admin actions recorded yet."}</p>
+            : data!.recentAdminActions.map((a, i) => (
+              <div key={i} className="px-4 py-2.5 text-xs">
+                <p className="text-sm"><span className="font-medium">@{a.adminUsername}</span> · {a.action.replace(/_/g, " ")}</p>
+                <p className="mt-0.5 text-muted-foreground">{a.targetType} · {new Date(a.createdAt).toLocaleString()}</p>
+              </div>
+            ))}
+        </div>
+      </section>
+    </div>
   </div>;
 }

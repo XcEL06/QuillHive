@@ -24,7 +24,7 @@ describe("sparks rail hidden account preference", () => {
     };
     const entry = journal.entries.find((e) => e.tag === "0083_sparks_rail_hidden");
     expect(entry).toBeDefined();
-    expect(entry!.idx).toBe(journal.entries[journal.entries.length - 1].idx);
+    expect(entry!.idx).toBeLessThan(journal.entries[journal.entries.length - 1].idx);
   });
 
   it("PATCH /users/me/settings accepts and persists it via the allowlist", () => {

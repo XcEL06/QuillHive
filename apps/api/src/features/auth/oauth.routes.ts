@@ -13,6 +13,7 @@ import { requireAuth } from "../../middleware/admin";
 import { verifyReauth } from "../profiles/reauth";
 import { validateBody } from "../../middleware/validate";
 import { twoFactorChallengeBody, twoFactorRequired } from "../twofa/loginChallenge";
+import { getLoginMeta } from "../security/locationIntegrity";
 
 // OAuth (Google / GitHub) authorization-code flow with PKCE.
 //
@@ -379,6 +380,7 @@ async function resolveOAuthUser(
   provider: Provider,
   identity: ProviderIdentity,
   res: Response,
+  signupCountry: string | null = null,
 ): Promise<number | null> {
   const [link] = await db.select().from(oauthAccountsTable)
     .where(and(eq(oauthAccountsTable.provider, provider), eq(oauthAccountsTable.providerAccountId, identity.providerAccountId)));
@@ -428,6 +430,8 @@ async function resolveOAuthUser(
       displayName: identity.displayName,
       avatarUrl: identity.avatarUrl,
       emailVerified: true,
+      signupCountry,
+      lastKnownCountry: signupCountry,
     }).returning();
   }
 
@@ -536,7 +540,7 @@ async function handleCallback(req: Request, res: Response, provider: string) {
       return res.redirect(settingsUrl.toString());
     }
 
-    const userId = await resolveOAuthUser(providerKey, identity, res);
+    const userId = await resolveOAuthUser(providerKey, identity, res, getLoginMeta(req).country);
     if (userId === null) return; // resolveOAuthUser already redirected.
 
     const banStatus = await getUserAccountBanStatus(userId);

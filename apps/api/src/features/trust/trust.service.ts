@@ -26,6 +26,18 @@ import {
 import { logger } from "../../lib/logger";
 
 /**
+ * Platform-owner trust pin (Emmanuel, 2026-12-28: "as an admin, my
+ * trust score must never go down"). Super admins and official accounts
+ * are pinned at 100 / Luminary permanently: no decay, no strikes, no
+ * gain caps, no drops — including when score calculation itself errors.
+ * Plain admins/moderators are NOT pinned; they earn trust normally
+ * unless the account is also an official account.
+ */
+export function isTrustPinnedAccount(account: { role?: string | null; isOfficialAccount?: boolean | null } | null | undefined): boolean {
+  return account?.role === "super_admin" || account?.isOfficialAccount === true;
+}
+
+/**
  * Trust Score (UTI) is earned evidence, not a measure of account age.
  * A user with no posts or activity has no track record, so every component
  * starts at zero. Creator Level is the human-facing interpretation of UTI.
@@ -404,7 +416,7 @@ async function trustInputs(
   return {
     isAi: account?.isAi === true,
     isPlatformTrusted:
-      account?.role === "super_admin" || account?.isOfficialAccount === true,
+      isTrustPinnedAccount(account),
     inputs: {
       verifiedOutcomes: safeCount(row.verified_outcomes),
       qualityInteractions:
@@ -503,9 +515,11 @@ export async function updateUserTrustScore(userId: number) {
   const [account] = await db
     .select({ role: usersTable.role, isOfficialAccount: usersTable.isOfficialAccount })
     .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
-  const isPlatformTrusted = account?.role === "super_admin" || account?.isOfficialAccount === true;
+  const isPlatformTrusted = isTrustPinnedAccount(account);
 
-  let cappedUti = rawScores.uti;
+  // Pinned owner/official: stored score is 100 unconditionally, even
+  // if calculateUTI errored into DEFAULT_SCORES (uti 0) above.
+  let cappedUti = isPlatformTrusted ? 100 : rawScores.uti;
   if (!isPlatformTrusted) {
     const baselineAt = async (windowMs: number): Promise<number | null> => {
       const [row] = await db
@@ -639,7 +653,7 @@ export async function getUserTrustScore(userId: number) {
       .limit(1),
   ]);
 
-  if (account?.role === "super_admin" || account?.isOfficialAccount === true) {
+  if (isTrustPinnedAccount(account)) {
     const platformTrust = {
       uti: 100,
       tier: "trusted",

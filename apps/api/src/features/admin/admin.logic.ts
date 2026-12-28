@@ -19,8 +19,11 @@ export function maskEmail(email: string | null | undefined): string | null {
  * guard and must apply uniformly (warn, strike, reach, delete, spam
  * decisions) so a lesser-privileged route cannot bypass it.
  */
-export function canModerateTarget(actorRole: string, targetRole: string): boolean {
+export function canModerateTarget(actorRole: string, targetRole: string, targetIsOfficialAccount = false): boolean {
   if (targetRole === "super_admin") return false;
+  // Official platform accounts are trust-pinned like the owner: no
+  // strikes/warns/bans against them from any staff route.
+  if (targetIsOfficialAccount) return false;
   if (targetRole === "admin" && actorRole !== "super_admin") return false;
   return true;
 }

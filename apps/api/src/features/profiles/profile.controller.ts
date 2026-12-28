@@ -203,6 +203,7 @@ export const register = async (req: Request, res: Response) => {
       displayName,
       emailVerified: false,
       signupIpHash,
+      signupCountry: loginMeta.country,
       signupUserAgent: req.headers["user-agent"] ?? null,
       lastKnownIPHash: loginMeta.ipHash,
       lastKnownCountry: loginMeta.country,

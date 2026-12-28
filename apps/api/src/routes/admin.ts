@@ -684,7 +684,7 @@ router.patch("/users/:id/role", requireSuperAdmin, async (req: any, res) => {
   if (req.currentUser.id === id) return res.status(400).json({ error: "Cannot change your own role" });
   if (!checkRateLimit(req.currentUser.id, "role_change")) return res.status(429).json({ error: "Too many role changes. Try again in a minute." });
 
-  const [target] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable)
+  const [target] = await db.select({ id: usersTable.id, role: usersTable.role, isOfficialAccount: usersTable.isOfficialAccount }).from(usersTable)
     .where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
   // Demoting a super admin through the API would bypass the rule that
@@ -715,7 +715,7 @@ router.post("/users/:id/ban", requirePermission("ban_user"), async (req: any, re
 
   const [target] = await db.select().from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
-  if (!canModerateTarget(req.currentUser.role, target.role)) {
+  if (!canModerateTarget(req.currentUser.role, target.role, target.isOfficialAccount)) {
     return res.status(403).json({ error: "You cannot change this account's ban status" });
   }
   const currentlyBanned = target.isBanned
@@ -758,7 +758,7 @@ router.post("/users/:id/temporary-restriction", requirePermission("ban_user"), a
   const [target] = await db.select().from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
   if (target.isBanned) return res.status(409).json({ error: "Restore the existing ban before applying a temporary restriction" });
-  if (!canModerateTarget(req.currentUser.role, target.role)) {
+  if (!canModerateTarget(req.currentUser.role, target.role, target.isOfficialAccount)) {
     return res.status(403).json({ error: "You cannot restrict this account" });
   }
 
@@ -788,7 +788,7 @@ router.delete("/users/:id", requirePermission("delete_user"), async (req: any, r
   if (req.currentUser.id === id) return res.status(400).json({ error: "Cannot delete yourself" });
   const [target] = await db.select().from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
-  if (!canModerateTarget(req.currentUser.role, target.role)) {
+  if (!canModerateTarget(req.currentUser.role, target.role, target.isOfficialAccount)) {
     return res.status(403).json({ error: "You cannot delete this account" });
   }
 
@@ -1397,10 +1397,10 @@ router.patch("/reports/:id/resolve", requirePermission("resolve_reports"), async
   }
   const result = await db.transaction(async (tx) => {
     if (wantsStrike) {
-      const [target] = await tx.select({ id: usersTable.id, role: usersTable.role }).from(usersTable)
+      const [target] = await tx.select({ id: usersTable.id, role: usersTable.role, isOfficialAccount: usersTable.isOfficialAccount }).from(usersTable)
         .where(and(eq(usersTable.id, strikeUserId), eq(usersTable.isDeleted, false)));
       if (!target) return { kind: "target_missing" as const };
-      if (!canModerateTarget(req.currentUser.role, target.role)) return { kind: "target_protected" as const };
+      if (!canModerateTarget(req.currentUser.role, target.role, target.isOfficialAccount)) return { kind: "target_protected" as const };
     }
     const [updated] = await tx.update(reportsTable)
       .set({ status: "resolved", resolvedBy: req.currentUser.id, resolvedAt: new Date() })
@@ -1472,9 +1472,9 @@ router.post("/users/:id/strikes", requirePermission("warn_user"), async (req: an
   const id = parseInt(req.params.id);
   const { reason, severity, expiresAt } = req.body ?? {};
   if (!reason) return res.status(400).json({ error: "reason is required" });
-  const [target] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
+  const [target] = await db.select({ id: usersTable.id, role: usersTable.role, isOfficialAccount: usersTable.isOfficialAccount }).from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
-  if (!canModerateTarget(req.currentUser.role, target.role)) return res.status(403).json({ error: "Moderation actions cannot be applied to this account" });
+  if (!canModerateTarget(req.currentUser.role, target.role, target.isOfficialAccount)) return res.status(403).json({ error: "Moderation actions cannot be applied to this account" });
   if (expiresAt !== undefined && expiresAt !== null && Number.isNaN(new Date(expiresAt).getTime())) {
     return res.status(400).json({ error: "expiresAt must be a valid date" });
   }
@@ -1600,10 +1600,10 @@ router.patch("/users/:id/reach", requirePermission("shadowban_user"), async (req
       return res.status(400).json({ error: `${key} must be a number between 0 and 1` });
     }
   }
-  const [target] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable)
+  const [target] = await db.select({ id: usersTable.id, role: usersTable.role, isOfficialAccount: usersTable.isOfficialAccount }).from(usersTable)
     .where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
-  if (!canModerateTarget(req.currentUser.role, target.role)) {
+  if (!canModerateTarget(req.currentUser.role, target.role, target.isOfficialAccount)) {
     return res.status(403).json({ error: "Moderation actions cannot be applied to this account" });
   }
   const updates: Record<string, unknown> = { updatedAt: new Date() };
@@ -1686,9 +1686,9 @@ router.post("/users/:id/warn", requirePermission("warn_user"), async (req: any, 
   const id = parseInt(req.params.id);
   const { reason, reportId } = req.body ?? {};
   if (!reason || typeof reason !== "string") return res.status(400).json({ error: "reason is required" });
-  const [target] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
+  const [target] = await db.select({ id: usersTable.id, role: usersTable.role, isOfficialAccount: usersTable.isOfficialAccount }).from(usersTable).where(and(eq(usersTable.id, id), eq(usersTable.isDeleted, false)));
   if (!target) return res.status(404).json({ error: "User not found" });
-  if (!canModerateTarget(req.currentUser.role, target.role)) {
+  if (!canModerateTarget(req.currentUser.role, target.role, target.isOfficialAccount)) {
     return res.status(403).json({ error: "Moderation actions cannot be applied to this account" });
   }
   let validReportId: number | null = null;

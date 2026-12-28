@@ -78,9 +78,9 @@ spamReviewRouter.post("/:id/decision", requirePermission("manage_moderation"), a
   const [flag] = await db.select().from(spamReviewFlagsTable)
     .where(and(eq(spamReviewFlagsTable.id, id), eq(spamReviewFlagsTable.status, "pending")));
   if (!flag) return res.status(404).json({ error: "Pending review flag not found" });
-  const [target] = await db.select({ id: usersTable.id, isDeleted: usersTable.isDeleted, role: usersTable.role }).from(usersTable).where(eq(usersTable.id, flag.userId));
+  const [target] = await db.select({ id: usersTable.id, isDeleted: usersTable.isDeleted, role: usersTable.role, isOfficialAccount: usersTable.isOfficialAccount }).from(usersTable).where(eq(usersTable.id, flag.userId));
   if (!target || target.isDeleted) return res.status(404).json({ error: "User not found" });
-  if (!canModerateTarget(req.currentUser.role, target.role)) return res.status(403).json({ error: "Moderation actions cannot be applied to this account" });
+  if (!canModerateTarget(req.currentUser.role, target.role, target.isOfficialAccount)) return res.status(403).json({ error: "Moderation actions cannot be applied to this account" });
 
   const outcome = await db.transaction(async (tx) => {
     const [reviewed] = await tx.update(spamReviewFlagsTable).set({

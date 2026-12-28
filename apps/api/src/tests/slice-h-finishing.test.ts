@@ -148,7 +148,8 @@ describe("migration 0082", () => {
     const journal = JSON.parse(readRoot("packages/utils/db/drizzle/meta/_journal.json"));
     const tags = journal.entries.map((entry: { tag: string }) => entry.tag);
     expect(tags).toContain("0082_room_activity_dm_actions");
-    expect(tags[tags.length - 1]).toBe("0083_sparks_rail_hidden");
+    expect(tags).toContain("0083_sparks_rail_hidden");
+    expect(tags[tags.length - 1]).toBe("0084_signup_country");
   });
 });
 

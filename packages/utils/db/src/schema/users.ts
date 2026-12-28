@@ -61,6 +61,10 @@ export const usersTable = pgTable("users", {
   onboardingGoals: text("onboarding_goals"),
   identityType: text("identity_type"),
   signupIpHash: text("signup_ip_hash"),
+  // ISO 3166-1 alpha-2 country at signup, from the edge geo header
+  // (cf-ipcountry) when present. Aggregate admin analytics only —
+  // never shown on profiles or exposed per-user outside admin.
+  signupCountry: text("signup_country"),
   signupUserAgent: text("signup_user_agent"),
   lastKnownIPHash: text("last_known_ip_hash"),
   lastKnownCountry: text("last_known_country"),

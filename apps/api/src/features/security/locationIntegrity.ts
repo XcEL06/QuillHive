@@ -20,11 +20,23 @@ function getHeader(req: Request, name: string): string | null {
   return typeof value === "string" && value.trim() ? value.slice(0, 128) : null;
 }
 
+/**
+ * Normalize an edge geo country header to ISO 3166-1 alpha-2.
+ * Cloudflare sends "XX" (unknown) / "T1" (Tor); anything that is not a
+ * plain two-letter code becomes null so analytics never invent a country.
+ */
+export function normalizeCountryCode(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const code = value.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") return null;
+  return code;
+}
+
 export function getLoginMeta(req: Request) {
   return {
     ipHash: hashIP(req),
     userAgent: getHeader(req, "user-agent")?.slice(0, 500),
-    country: getHeader(req, "x-replit-user-country") ?? getHeader(req, "cf-ipcountry"),
+    country: normalizeCountryCode(getHeader(req, "x-replit-user-country") ?? getHeader(req, "cf-ipcountry")),
     timezone: getHeader(req, "x-timezone") ?? (typeof req.body?.timezone === "string" ? req.body.timezone.slice(0, 128) : null),
   };
 }
