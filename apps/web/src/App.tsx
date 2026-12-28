@@ -506,9 +506,7 @@ function Router() {
       <Route path="/ads">
         <AuthGuard><CreateAdPage /></AuthGuard>
       </Route>
-      <Route path="/ads/new">
-        <AuthGuard><CreateAdPage /></AuthGuard>
-      </Route>
+      <Route path="/ads/new"><Redirect to="/ads" /></Route>
       <Route path="/carousel">
         {status === "unknown"
           ? null

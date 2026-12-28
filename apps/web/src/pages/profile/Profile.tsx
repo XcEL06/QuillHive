@@ -26,6 +26,7 @@ import {
   MapPin, Link as LinkIcon, Calendar, UserPlus, UserCheck, Plus, Loader2, Handshake,
   Pencil, X, ExternalLink, Sparkles, Globe, Facebook, Linkedin, Twitter, Instagram,
   MessageCircle, Zap, Camera, Share2, MoreHorizontal, Download, Ban, VolumeX, ShieldCheck,
+  Copy, QrCode, Eye, Settings as SettingsIcon, Flag,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { apiFetch, apiUrl, getStoredToken, mediaUrl } from '@/lib/api';
@@ -39,6 +40,7 @@ import { useFeature } from '@/lib/features';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { ProfileAchievements } from '@/components/profile/ProfileAchievements';
 import WritingStreakWidget from '@/components/profile/WritingStreakWidget';
+import QRCode from 'qrcode';
 
 interface CreatorProfile {
   skills: string[]; links: { label: string; url: string }[];
@@ -130,7 +132,9 @@ export default function Profile() {
   const t = useT();
   const profileCvEnabled = useFeature('profile_cv_enabled');
   const profileCvPremiumOnly = useFeature('profile_cv_premium_only');
-  const isMe = currentUser?.username === username;
+  const isOwnProfile = currentUser?.username === username;
+  const [visitorView, setVisitorView] = useState(false);
+  const isMe = isOwnProfile && !visitorView;
   const token = getStoredToken();
   const coverInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -205,6 +209,24 @@ export default function Profile() {
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return;
       toast({ title: 'Could not share profile', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+    }
+  };
+
+  const profileUrl = () => `${window.location.origin}/profile/${encodeURIComponent(data?.user?.username ?? username)}`;
+  const copyProfileLink = async () => {
+    try {
+      await navigator.clipboard.writeText(profileUrl());
+      toast({ title: 'Profile link copied', description: profileUrl() });
+    } catch {
+      toast({ title: 'Could not copy link', description: profileUrl(), variant: 'destructive' });
+    }
+  };
+  const [profileCodeUrl, setProfileCodeUrl] = useState<string | null>(null);
+  const openProfileCode = async () => {
+    try {
+      setProfileCodeUrl(await QRCode.toDataURL(profileUrl(), { width: 260, margin: 1 }));
+    } catch {
+      toast({ title: 'Could not create profile code', variant: 'destructive' });
     }
   };
 
@@ -773,8 +795,10 @@ export default function Profile() {
           </div>
         </div>
         <div className="mb-6 flex w-full max-w-md items-center gap-2">
-          {isMe ? (
-            <Button asChild variant="outline" className="min-w-0 flex-1 min-h-10 w-full rounded-lg border-border/80 px-3 text-sm"><Link href="/settings"><Pencil className="h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Link></Button>
+          {visitorView ? (
+            <Button type="button" variant="outline" onClick={() => setVisitorView(false)} className="min-w-0 flex-1 min-h-10 w-full rounded-lg border-border/80 px-3 text-sm"><Eye className="h-4 w-4" />Exit visitor view</Button>
+          ) : isMe ? (
+            <Button asChild variant="outline" className="min-w-0 flex-1 min-h-10 w-full rounded-lg border-border/80 px-3 text-sm"><Link href="/settings#profile"><Pencil className="h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Link></Button>
           ) : (
             <>
               {!currentUser ? (
@@ -798,8 +822,13 @@ export default function Profile() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {!isMe && creatorProfile.isAvailableForHire && <DropdownMenuItem onSelect={handleHireMe}><Zap className="me-2 h-4 w-4" />{t('profile.inviteToCollaborate', 'Message about a project')}</DropdownMenuItem>}
-              {!isMe && currentUser && <DropdownMenuItem onSelect={() => setIsCollaborateOpen(true)}><Handshake className="me-2 h-4 w-4" />{t('profile.collaborate', 'Request collaboration')}</DropdownMenuItem>}
+              {!isOwnProfile && creatorProfile.isAvailableForHire && <DropdownMenuItem onSelect={handleHireMe}><Zap className="me-2 h-4 w-4" />{t('profile.inviteToCollaborate', 'Message about a project')}</DropdownMenuItem>}
+              {!isOwnProfile && currentUser && <DropdownMenuItem onSelect={() => setIsCollaborateOpen(true)}><Handshake className="me-2 h-4 w-4" />{t('profile.collaborate', 'Request collaboration')}</DropdownMenuItem>}
+              {isMe && <DropdownMenuItem asChild><Link href="/settings#profile"><Pencil className="me-2 h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Link></DropdownMenuItem>}
+              {isMe && <DropdownMenuItem onSelect={() => setVisitorView(true)}><Eye className="me-2 h-4 w-4" />View as visitor</DropdownMenuItem>}
+              {isMe && <DropdownMenuItem asChild><Link href="/settings#privacy"><ShieldCheck className="me-2 h-4 w-4" />Trust Score visibility</Link></DropdownMenuItem>}
+              {isMe && <DropdownMenuItem asChild><Link href="/settings"><SettingsIcon className="me-2 h-4 w-4" />All settings</Link></DropdownMenuItem>}
+              {isMe && <DropdownMenuSeparator />}
               {isMe && <DropdownMenuItem onSelect={openEditCreator}><Sparkles className="me-2 h-4 w-4" />{t('profile.creatorProfile', 'Creator Profile')}</DropdownMenuItem>}
               {isMe && <DropdownMenuItem asChild><Link href="/inbox"><Handshake className="me-2 h-4 w-4" />{t('profile.collabInbox', 'Collab Inbox')}</Link></DropdownMenuItem>}
               {isMe && profileCvEnabled && (
@@ -812,7 +841,9 @@ export default function Profile() {
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onSelect={() => void shareProfile()}><Share2 className="me-2 h-4 w-4" />{t('profile.shareProfile', 'Share profile')}</DropdownMenuItem>
-              {!isMe && currentUser && (
+              <DropdownMenuItem onSelect={() => void copyProfileLink()}><Copy className="me-2 h-4 w-4" />Copy link</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void openProfileCode()}><QrCode className="me-2 h-4 w-4" />Profile code</DropdownMenuItem>
+              {!isOwnProfile && currentUser && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem disabled={safetyPending} onSelect={() => void toggleSafety('mute')}>
@@ -823,10 +854,20 @@ export default function Profile() {
                   </DropdownMenuItem>
                 </>
               )}
-              {!isMe && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setIsReportOpen(true)} className="text-destructive focus:text-destructive">{t('profile.report', 'Report')}</DropdownMenuItem></>}
+              {!isOwnProfile && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setIsReportOpen(true)} className="text-destructive focus:text-destructive"><Flag className="me-2 h-4 w-4" />{t('profile.report', 'Report')}</DropdownMenuItem></>}
             </DropdownMenuContent>
           </DropdownMenu>
-          {!isMe && <ReportDialog targetType="user" targetId={user.id} hideTrigger open={isReportOpen} onOpenChange={setIsReportOpen} />}
+          {!isOwnProfile && <ReportDialog targetType="user" targetId={user.id} hideTrigger open={isReportOpen} onOpenChange={setIsReportOpen} />}
+          <Dialog open={profileCodeUrl !== null} onOpenChange={(open) => { if (!open) setProfileCodeUrl(null); }}>
+            <DialogContent className="max-w-xs text-center">
+              <DialogHeader><DialogTitle>Profile code</DialogTitle></DialogHeader>
+              {profileCodeUrl && <img src={profileCodeUrl} alt={`QR code linking to @${user.username} on QuillHive`} className="mx-auto h-60 w-60 rounded-lg border border-border/60" />}
+              <p className="text-sm text-muted-foreground">Scan to open @{user.username} on QuillHive.</p>
+              <DialogFooter className="sm:justify-center">
+                <Button type="button" variant="outline" className="rounded-lg" onClick={() => void copyProfileLink()}><Copy className="me-2 h-4 w-4" />Copy link</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </div>
 
         {isMe && (

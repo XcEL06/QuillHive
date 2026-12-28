@@ -147,8 +147,10 @@ export function canViewGroupPosts(privacy: string, isMember: boolean, isSuperAdm
 }
 
 export function getGroupJoinAction(privacy: string): "join" | "request" | "invite" {
-  if (privacy === "private") return "invite";
-  if (privacy === "public") return "request";
+  // Private groups are previewable (about/rules/member count) and
+  // joinable by request; posts stay members-only. Legacy secret
+  // groups remain invite-only (handled by type check at join time).
+  if (privacy === "private" || privacy === "public") return "request";
   return "join";
 }
 
@@ -915,15 +917,49 @@ router.get("/:id", async (req, res) => {
   ));
   if (!group) return res.status(404).json({ error: "Group not found" });
 
-  // Plain privacy semantics: private/secret and archived groups are
-  // invisible (404, no metadata) to non-members and logged-out
-  // viewers. Open/public groups are readable by anyone.
+  // Plain privacy semantics: secret and archived groups are invisible
+  // (404, no metadata) to non-members. Private groups give a
+  // logged-in non-member a preview only — about, rules and member
+  // count, with a request-to-join action — never posts, members or
+  // activity. Logged-out viewers get 404 for private groups.
+  // Open/public groups are readable by anyone.
   if ((isPrivateGroup(group) || group.isArchived) && group.creatorId !== viewerId && viewer?.role !== "super_admin") {
     const [membership] = viewerId ? await db.select({ id: groupMembersTable.id, status: groupMembersTable.status })
       .from(groupMembersTable).where(and(eq(groupMembersTable.groupId, group.id), eq(groupMembersTable.userId, viewerId))) : [];
     const isMember = Boolean(membership && ["active", "muted"].includes(membership.status));
     if (!canViewGroupMetadata(group, { isMember, isCreator: false })) {
-      return res.status(404).json({ error: "Group not found" });
+      const isPreviewablePrivate = group.privacy === "private" && group.type !== "secret" && !group.isArchived && viewerId;
+      if (!isPreviewablePrivate) {
+        return res.status(404).json({ error: "Group not found" });
+      }
+      const [{ count: memberCount } = { count: 0 }] = await db.select({ count: sql<number>`count(*)::int` })
+        .from(groupMembersTable)
+        .where(and(eq(groupMembersTable.groupId, group.id), inArray(groupMembersTable.status, ["active", "muted"])));
+      return res.json({
+        id: group.id,
+        name: group.name,
+        slug: group.slug,
+        canonicalSlug: group.slug,
+        canonicalPath: `/g/${group.slug}`,
+        description: group.description,
+        category: group.category,
+        tags: group.tags ?? [],
+        rules: group.rules ?? [],
+        avatarUrl: group.avatarUrl,
+        iconImage: group.iconImage,
+        coverUrl: group.coverUrl,
+        coverImage: group.coverImage,
+        privacy: group.privacy,
+        type: group.type,
+        isVerified: group.isVerified,
+        createdAt: group.createdAt,
+        memberCount,
+        membersCount: memberCount,
+        isMember: false,
+        memberRole: null,
+        hasPendingJoinRequest: membership?.status === "pending",
+        isPreview: true,
+      });
     }
   }
 

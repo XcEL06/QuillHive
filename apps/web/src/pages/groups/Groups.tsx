@@ -50,7 +50,7 @@ export function groupPath(group: { slug?: string | null; id: number }): string {
 export const GROUP_PRIVACY_COPY: Record<string, { label: string; description: string }> = {
   open: { label: 'Public — anyone can read and join', description: 'Public: anyone can read posts and join straight away (a reputation gate may still send some people to manual review).' },
   public: { label: 'Public — anyone can read, joining needs approval', description: 'Public: anyone can read posts, but joining may need approval from the group managers first.' },
-  private: { label: 'Private — members only, hidden', description: 'Private: members only. Posts are hidden from everyone else and the group is hidden from discovery; people join by invite.' },
+  private: { label: 'Private — members only, request to join', description: 'Private: posts are members-only and hidden from everyone else. People can preview the about, rules and member count, then request to join (or accept an invite).' },
 };
 
 export function groupRoleLabel(role: string | null | undefined): string | null {
@@ -90,6 +90,7 @@ interface GroupView {
   announcementPolicy?: 'owner' | 'admins';
   features?: { eventsEnabled: boolean };
   hasPendingJoinRequest?: boolean;
+  isPreview?: boolean;
   isMember?: boolean;
   memberRole?: 'owner' | 'admin' | 'moderator' | 'member' | null;
   isArchived?: boolean;
@@ -921,7 +922,7 @@ function GroupDetail({ id }: { id: number }) {
     return <AppLayout publicPage>
       <div className="mx-auto max-w-xl py-20 text-center">
         <h1 className="text-2xl font-bold">{group.name}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">This group is invite-only. Sign in with an account that has an invitation to continue.</p>
+        <p className="mt-2 text-sm text-muted-foreground">This group is private. Sign in to preview it and request to join.</p>
         <Button asChild className="mt-5"><Link href="/login">Sign in</Link></Button>
       </div>
     </AppLayout>;
@@ -1044,9 +1045,11 @@ function GroupDetail({ id }: { id: number }) {
               <Badge variant="outline" className="shrink-0">{groupView.privacy === 'private' ? t('groups.private', 'Private') : groupView.privacy === 'public' ? t('groups.public', 'Public') : t('groups.open', 'Open')}</Badge>
             </div>
             <div className="mt-1 flex items-center gap-2 whitespace-nowrap text-sm text-muted-foreground">
-              <Link href={`/g/${groupView.slug || id}/members`} className="hover:text-foreground hover:underline">{t('groups.membersCount', '{{count}} members', { count: groupView.memberCount ?? group.membersCount })}</Link>
-              <span aria-hidden="true">·</span>
-              <span>{t('groups.postsCount', '{{count}} posts', { count: groupView.postCount ?? group.postsCount })}</span>
+              {groupView.isPreview
+                ? <span>{t('groups.membersCount', '{{count}} members', { count: groupView.memberCount ?? group.membersCount })}</span>
+                : <Link href={`/g/${groupView.slug || id}/members`} className="hover:text-foreground hover:underline">{t('groups.membersCount', '{{count}} members', { count: groupView.memberCount ?? group.membersCount })}</Link>}
+              {!groupView.isPreview && <><span aria-hidden="true">·</span>
+              <span>{t('groups.postsCount', '{{count}} posts', { count: groupView.postCount ?? group.postsCount })}</span></>}
             </div>
             <Button type="button" variant="link" size="sm" className="mt-1 h-auto p-0 text-xs" onClick={() => setActiveTab(activeTab === 'about' ? 'feed' : 'about')}>{activeTab === 'about' ? t('groups.backToFeed', 'Back to feed') : t('groups.aboutThisGroup', 'About this group')}</Button>
           </div>
@@ -1054,10 +1057,10 @@ function GroupDetail({ id }: { id: number }) {
             {group.isMember && <Button variant="outline" size="sm" disabled className="h-8 shrink-0 px-3">{t('groups.joined', 'Joined')}</Button>}
             {!group.isMember && (groupView.hasPendingJoinRequest
               ? <Button size="sm" variant="outline" disabled className="h-8 shrink-0 px-3"><span className="sm:hidden">{t('groups.pending', 'Pending')}</span><span className="hidden sm:inline">{t('groups.requestPending', 'Request pending')}</span></Button>
-              : groupView.privacy === 'private' || groupView.type === 'secret'
+              : groupView.type === 'secret'
                 ? inviteCode ? <Button size="sm" onClick={() => void acceptGroupInvite(inviteCode)} className="h-8 shrink-0 px-3">{t('groups.acceptInvite', 'Accept invite')}</Button> : <Badge variant="outline" className="flex h-8 shrink-0 items-center">{t('groups.inviteOnly', 'Invite-only')}</Badge>
-                : !user ? <Button asChild size="sm" className="h-8 shrink-0 px-3"><Link href="/login"><span className="sm:hidden">{t('groups.joinShort', 'Join')}</span><span className="hidden sm:inline">{groupView.privacy === 'public' ? t('groups.requestToJoin', 'Request to join') : t('groups.join', 'Join group')}</span></Link></Button>
-                : <Button size="sm" onClick={() => toggleJoin({ id })} disabled={isJoining} className="h-8 shrink-0 px-3">{isJoining ? <Loader2 className="h-4 w-4 animate-spin" /> : <><span className="sm:hidden">{t('groups.joinShort', 'Join')}</span><span className="hidden sm:inline">{groupView.privacy === 'public' ? t('groups.requestToJoin', 'Request to join') : t('groups.join', 'Join group')}</span></>}</Button>)}
+                : !user ? <Button asChild size="sm" className="h-8 shrink-0 px-3"><Link href="/login"><span className="sm:hidden">{t('groups.joinShort', 'Join')}</span><span className="hidden sm:inline">{groupView.privacy === 'public' || groupView.privacy === 'private' ? t('groups.requestToJoin', 'Request to join') : t('groups.join', 'Join group')}</span></Link></Button>
+                : <Button size="sm" onClick={() => toggleJoin({ id })} disabled={isJoining} className="h-8 shrink-0 px-3">{isJoining ? <Loader2 className="h-4 w-4 animate-spin" /> : <><span className="sm:hidden">{groupView.privacy === 'private' || groupView.privacy === 'public' ? t('groups.requestShort', 'Request') : t('groups.joinShort', 'Join')}</span><span className="hidden sm:inline">{groupView.privacy === 'public' || groupView.privacy === 'private' ? t('groups.requestToJoin', 'Request to join') : t('groups.join', 'Join group')}</span></>}</Button>)}
             {group.isMember && <Button variant="outline" size="sm" aria-label={t('groups.inviteMembers', 'Invite members')} onClick={() => setInviteOpen(true)} className="h-8 shrink-0 gap-1.5 px-2.5"><UserPlus className="h-4 w-4" /><span>{t('groups.invite', 'Invite')}</span></Button>}
             <Button variant="outline" size="sm" aria-label={t('groups.shareGroup', 'Share group')} title={t('groups.shareGroup', 'Share group')} onClick={() => void shareGroup()} className="h-8 w-8 shrink-0 gap-1.5 px-0 sm:w-auto sm:px-2.5"><Share2 className="h-4 w-4" /><span className="hidden sm:inline">{t('common.share', 'Share')}</span></Button>
             <DropdownMenu>
@@ -1077,6 +1080,22 @@ function GroupDetail({ id }: { id: number }) {
 
         <div className="mt-5">
           <main className="min-w-0">
+            {groupView.isPreview ? (
+              <section aria-label="Group preview" className="space-y-5">
+                <div className="rounded-xl border border-border/70 bg-muted/30 p-4">
+                  <h2 className="text-base font-semibold">About this group</h2>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{group.description || 'A private community on QuillHive.'}</p>
+                  <p className="mt-3 text-sm text-muted-foreground">{groupView.memberCount ?? group.membersCount} members · {group.category}</p>
+                  <p className="mt-2 text-sm text-muted-foreground">Posts are private to members. Request to join to see the conversation.</p>
+                </div>
+                <div>
+                  <h2 className="text-base font-semibold">Community rules</h2>
+                  {(groupView.rules?.length ?? 0) > 0
+                    ? <ol className="mt-2 list-decimal space-y-1 ps-5 text-sm leading-relaxed text-muted-foreground">{groupView.rules?.map((rule, index) => <li key={`${index}-${rule}`}>{rule}</li>)}</ol>
+                    : <p className="mt-2 text-sm text-muted-foreground">No rules have been added.</p>}
+                </div>
+              </section>
+            ) : (
             <Tabs value={primaryTab} onValueChange={setActiveTab}>
               {activeTab !== 'about' && !isSettingsView && <TabsList className="mb-4 w-full justify-start overflow-x-auto">
                 <TabsTrigger value="feed">{t('groups.feed', 'Feed')}</TabsTrigger>
@@ -1231,12 +1250,13 @@ function GroupDetail({ id }: { id: number }) {
                 {postsError && loadedPosts.length > 0 && <div className="text-center"><Button type="button" size="sm" variant="outline" onClick={() => void refetchPosts()}>Could not load more posts · Retry</Button></div>}
               </>}
             </Tabs>
+            )}
           </main>
-          {activeTab === 'about' && <section className="mt-2 grid gap-6 md:grid-cols-2">
+          {!groupView.isPreview && activeTab === 'about' && <section className="mt-2 grid gap-6 md:grid-cols-2">
             <section className="space-y-3 border-b border-border/70 pb-4">
               <h2 className="text-lg font-semibold">About {group.name}</h2>
               <p className="text-sm leading-relaxed text-muted-foreground">{group.description || 'A community for shared interests and useful conversations.'}</p>
-              <dl className="grid grid-cols-2 gap-2 text-xs"><div><dt className="text-muted-foreground">Category</dt><dd className="mt-0.5 font-medium">{group.category}</dd></div><div><dt className="text-muted-foreground">Access</dt><dd className="mt-0.5 font-medium">{groupView.privacy === 'private' ? 'Invite-only' : groupView.privacy === 'public' ? 'Request to join' : 'Open join'}</dd></div>{groupView.createdAt && <div><dt className="text-muted-foreground">Created</dt><dd className="mt-0.5 font-medium"><Timestamp value={groupView.createdAt} mode="date" /></dd></div>}</dl>
+              <dl className="grid grid-cols-2 gap-2 text-xs"><div><dt className="text-muted-foreground">Category</dt><dd className="mt-0.5 font-medium">{group.category}</dd></div><div><dt className="text-muted-foreground">Access</dt><dd className="mt-0.5 font-medium">{groupView.privacy === 'private' || groupView.privacy === 'public' ? 'Request to join' : 'Open join'}</dd></div>{groupView.createdAt && <div><dt className="text-muted-foreground">Created</dt><dd className="mt-0.5 font-medium"><Timestamp value={groupView.createdAt} mode="date" /></dd></div>}</dl>
               {(groupView.minJoinReputation != null || groupView.minPostReputation != null || groupView.minReviewBypassReputation != null) && <div className="rounded-md bg-muted/50 p-3 text-xs"><h3 className="font-semibold">Reputation requirements</h3><p className="mt-1 text-muted-foreground">{groupView.minJoinReputation != null ? `Join: ${groupView.minJoinReputation} minimum. ` : ''}{groupView.minPostReputation != null ? `Posts and comments: ${groupView.minPostReputation} minimum. ` : ''}{groupView.minReviewBypassReputation != null ? `Manual post-review bypass: ${groupView.minReviewBypassReputation} minimum. ` : ''}Scores older than 30 days, disputed, or unavailable are treated as unverified. Managers can manually review join and post requests.</p></div>}
               {groupView.tags?.length ? <div className="flex flex-wrap gap-1">{groupView.tags.map(tag => <Badge variant="secondary" key={tag} className="text-[10px]">{tag}</Badge>)}</div> : null}
               <details className="group border-t border-border/60 pt-3">
@@ -1464,11 +1484,12 @@ function GroupsList() {
             <h2 className="mb-3 text-base font-semibold">Suggested for you</h2>
             <div className="flex gap-3 overflow-x-auto pb-1">
               {suggestedGroups.map((group: any) => (
-                <article key={group.id} className="w-56 shrink-0 rounded-2xl border border-border/60 bg-card p-4">
-                  <Link href={groupPath(group)} className="block truncate font-semibold hover:text-primary hover:underline">{group.name}</Link>
+                <article key={group.id} className="relative w-56 shrink-0 rounded-2xl border border-border/60 bg-card p-4">
+                  <Link href={groupPath(group)} aria-label={`View ${group.name}`} className="absolute inset-0 rounded-2xl" />
+                  <span className="block truncate font-semibold">{group.name}</span>
                   {group.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{group.description}</p>}
                   <p className="mt-2 text-xs text-muted-foreground">{group.memberCount ?? group.membersCount ?? 0} members</p>
-                  <div className="mt-3 flex gap-2">
+                  <div className="relative z-10 mt-3 flex gap-2">
                     <Button asChild size="sm" variant="outline" className="h-8 text-xs"><Link href={groupPath(group)}>View</Link></Button>
                     {group.privacy !== 'private' && group.type !== 'secret' && <Button size="sm" className="h-8 text-xs" onClick={() => joinGroup({ id: group.id })}>{group.privacy === 'public' ? 'Request to join' : 'Join'}</Button>}
                   </div>
@@ -1517,7 +1538,7 @@ function GroupsList() {
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {groups.map(group => (
               <article key={group.id} className="group flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-lg">
-                <div className="relative h-32 bg-gradient-to-br from-primary/20 via-accent/15 to-primary/5">
+                <Link href={groupPath(group as GroupView)} aria-label={`View ${group.name}`} className="relative block h-32 bg-gradient-to-br from-primary/20 via-accent/15 to-primary/5">
                   {group.coverUrl ? (
                     <img src={group.coverUrl} alt={`${group.name} cover`} className="h-full w-full object-cover" />
                   ) : (
@@ -1529,10 +1550,10 @@ function GroupsList() {
                     {group.avatarUrl ? <img src={group.avatarUrl} alt={`${group.name} icon`} className="h-full w-full object-cover" /> : group.name[0]?.toUpperCase()}
                   </div>
                   {(group as GroupView).isPromoted && <Badge className="absolute end-3 top-3 border border-amber-500/30 bg-background/90 text-amber-700 dark:text-amber-300"><Megaphone className="me-1 h-3 w-3" />{t('groups.featured', 'Featured')}</Badge>}
-                </div>
+                </Link>
                 <div className="flex flex-1 flex-col p-4 pt-8">
                   <h3 className="mb-1 flex items-center gap-1.5 text-lg font-bold transition-colors group-hover:text-primary">
-                    {group.name}
+                    <Link href={groupPath(group as GroupView)} className="min-w-0 truncate hover:underline">{group.name}</Link>
                     {(group as GroupView).isVerified && (
                       <BadgeCheck className="w-4 h-4 text-blue-500 fill-blue-500/15 shrink-0" />
                     )}
@@ -1552,17 +1573,17 @@ function GroupsList() {
                     </span>
                     <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
                       <Button asChild variant="ghost" size="sm" className="h-8 rounded-xl px-2 text-xs"><Link href={`/g/${(group as GroupView).slug || group.id}`}>{t('groups.view', 'View')}</Link></Button>
-                      {(group as GroupView).privacy === 'private' || (group as GroupView).type === 'secret' ? group.isMember ? <Button size="sm" disabled className="h-8 rounded-xl text-xs">{t('groups.joined', 'Joined')}</Button> : <Badge variant="outline">{t('groups.inviteOnly', 'Invite-only')}</Badge> : group.isMember ? <Button
+                      {(group as GroupView).type === 'secret' ? group.isMember ? <Button size="sm" disabled className="h-8 rounded-xl text-xs">{t('groups.joined', 'Joined')}</Button> : <Badge variant="outline">{t('groups.inviteOnly', 'Invite-only')}</Badge> : group.isMember ? <Button
                         size="sm"
                         disabled
                         className="h-8 rounded-xl text-xs"
                       >{t('groups.joined', 'Joined')}</Button> : (group as GroupView).hasPendingJoinRequest ? <Button size="sm" disabled variant="outline" aria-label={t('groups.requestPending', 'Request pending')} className="rounded-xl h-8 text-xs"><span className="sm:hidden">{t('groups.pending', 'Pending')}</span><span className="hidden sm:inline">{t('groups.requestPending', 'Request pending')}</span></Button> : <Button
                         size="sm"
                         onClick={() => joinGroup({ id: group.id })}
-                        aria-label={(group as GroupView).privacy === 'public' ? t('groups.requestToJoin', 'Request to join') : t('groups.join', 'Join group')}
+                        aria-label={(group as GroupView).privacy === 'public' || (group as GroupView).privacy === 'private' ? t('groups.requestToJoin', 'Request to join') : t('groups.join', 'Join group')}
                         className="h-8 rounded-xl px-2 text-xs"
                       >
-                        {(group as GroupView).privacy === 'public'
+                        {(group as GroupView).privacy === 'public' || (group as GroupView).privacy === 'private'
                           ? <><span className="sm:hidden">{t('groups.requestShort', 'Request')}</span><span className="hidden sm:inline">{t('groups.requestToJoin', 'Request to join')}</span></>
                           : t('groups.join', '+ Join')}
                       </Button>}

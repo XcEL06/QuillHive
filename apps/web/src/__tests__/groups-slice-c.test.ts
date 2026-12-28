@@ -22,7 +22,7 @@ describe("group web UI (slice C)", () => {
 
   it("privacy tiers are plain words in create and edit", () => {
     expect(groups).toContain("Public — anyone can read, joining needs approval");
-    expect(groups).toContain("Private — members only, hidden");
+    expect(groups).toContain("Private — members only, request to join");
     expect(groups.match(/GROUP_PRIVACY_COPY/g)?.length).toBeGreaterThanOrEqual(3);
   });
 
@@ -58,5 +58,54 @@ describe("group web UI (slice C)", () => {
     expect(postDetail).toContain("needsJoinToComment");
     expect(postDetail).toContain("Join to comment");
     expect(postDetail).toContain("commentsEnabled={canComment}");
+  });
+});
+
+describe("group preview before joining", () => {
+  const profile = read("src/pages/profile/Profile.tsx");
+  const layout = read("src/components/layout/AppLayout.tsx");
+
+  it("group cards are clickable to the group before joining", () => {
+    expect(groups).toContain("aria-label={`View ${group.name}`}");
+    expect(groups).toContain("groupPath(group as GroupView)");
+  });
+
+  it("private preview shows about/rules/count and request, no feed", () => {
+    expect(groups).toContain("groupView.isPreview");
+    expect(groups).toContain("Posts are private to members. Request to join");
+    expect(groups).toContain("Community rules");
+  });
+
+  it("profile shows no number of groups", () => {
+    expect(profile).not.toMatch(/groupsCount|groupCount|Groups<\/span>|>Groups</);
+  });
+
+  it("dropdown has My Profile only; Edit Profile is on profile + three-dot", () => {
+    expect(layout).toContain("View your profile as others see it");
+    expect(layout).not.toContain("/settings#profile");
+  });
+});
+
+describe("profile three-dot menu", () => {
+  const profile = read("src/pages/profile/Profile.tsx");
+
+  it("own profile menu has edit, share, copy link, code, visitor, trust, settings", () => {
+    expect(profile).toContain("More profile actions");
+    expect(profile).toContain('href="/settings#profile"');
+    expect(profile).toContain("Share profile");
+    expect(profile).toContain("Copy link");
+    expect(profile).toContain("Profile code");
+    expect(profile).toContain("QRCode.toDataURL(profileUrl()");
+    expect(profile).toContain("View as visitor");
+    expect(profile).toContain("Exit visitor view");
+    expect(profile).toContain('href="/settings#privacy"');
+    expect(profile).toContain("Trust Score visibility");
+  });
+
+  it("other-user safety actions never target own profile in visitor view", () => {
+    expect(profile).toContain("const isOwnProfile");
+    expect(profile).toContain("{!isOwnProfile && currentUser && (");
+    expect(profile).toContain("ReportDialog");
+    expect(profile).not.toContain("{!isMe && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setIsReportOpen(true)}");
   });
 });

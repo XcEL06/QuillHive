@@ -138,7 +138,7 @@ describe("route + dropdown gating", () => {
     expect(app).toContain("<StudioRoute><MotionUpload /></StudioRoute>");
   });
 
-  it("dropdown has CV (flag + premium), Trust, Income, Edit Profile, theme, Trending, Groups", () => {
+  it("dropdown has CV (flag + premium), Trust, Income, theme; Edit Profile NOT in dropdown (profile button + three-dot only)", () => {
     const layout = read("src/components/layout/AppLayout.tsx");
     expect(layout).toContain('useFeature("profile_cv_enabled")');
     expect(layout).toContain('useFeature("profile_cv_premium_only")');
@@ -146,7 +146,8 @@ describe("route + dropdown gating", () => {
     expect(layout).toContain("#trust");
     expect(layout).toContain('creatorIncomeEnabled && (');
     expect(layout).toContain('href="/income"');
-    expect(layout).toContain('href="/settings#profile"');
+    expect(layout).not.toContain('href="/settings#profile"');
+    expect(layout).toContain('nav.myProfile');
     expect(layout).toContain("onClick={toggleTheme}");
     expect(layout).toContain('href="/trending"');
     expect(layout).toContain('href="/groups"');

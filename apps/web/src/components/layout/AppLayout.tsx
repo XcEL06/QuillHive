@@ -7,7 +7,7 @@ import {
   Bell, Moon, Sun, LogOut, Briefcase, Film, Settings, ShieldCheck,
   BarChart3, BookOpen, Users, Handshake, Home, TrendingUp, Images,
   Bookmark, FileText, Sparkles, Megaphone, Link2, LifeBuoy, Archive,
-  Network as NetworkIcon, Layers, LayoutTemplate, Pencil, Wallet,
+  Network as NetworkIcon, Layers, LayoutTemplate, Wallet,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
 import { useTheme } from "@/hooks/use-theme";
@@ -316,12 +316,11 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
 
                   <DropdownMenuItem asChild>
                     <Link href={`/profile/${user.username}`} className="cursor-pointer w-full flex items-center gap-2">
-                      <UserIcon className="w-4 h-4" /> {t("nav.myProfile", "My Profile")}
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/settings#profile" className="cursor-pointer w-full flex items-center gap-2">
-                      <Pencil className="w-4 h-4" /> {t("nav.editProfile", "Edit Profile")}
+                      <UserIcon className="w-4 h-4 shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block">{t("nav.myProfile", "My Profile")}</span>
+                        <span className="block text-[11px] text-muted-foreground">{t("nav.myProfileDesc", "View your profile as others see it")}</span>
+                      </span>
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
@@ -358,12 +357,12 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                   )}
                   {/* Trending/Groups have no mobile bottom-nav slot; the
                       account menu keeps them reachable on phones. */}
-                  <DropdownMenuItem asChild>
+                  <DropdownMenuItem asChild className="md:hidden">
                     <Link href="/trending" className="cursor-pointer w-full flex items-center gap-2">
                       <TrendingUp className="w-4 h-4" /> {t("nav.trending", "Trending")}
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
+                  <DropdownMenuItem asChild className="md:hidden">
                     <Link href="/groups" className="cursor-pointer w-full flex items-center gap-2">
                       <Users className="w-4 h-4" /> {t("nav.groups", "Groups")}
                     </Link>
@@ -378,23 +377,23 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                       <BarChart3 className="w-4 h-4" /> {t("nav.growthDashboard", "Growth Dashboard")}
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
+                  <DropdownMenuItem asChild className="md:hidden">
                     <Link href="/library" className="cursor-pointer w-full flex items-center gap-2">
                       <BookOpen className="w-4 h-4" /> {t("nav.library", "Library")}
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
+                  <DropdownMenuItem asChild className="md:hidden">
                     <Link href="/saved" className="cursor-pointer w-full flex items-center gap-2">
                       <Bookmark className="w-4 h-4" /> {t("nav.savedPosts", "Saved Posts")}
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
+                  <DropdownMenuItem asChild className="md:hidden">
                     <Link href="/archive" className="cursor-pointer w-full flex items-center gap-2">
                       <Archive className="w-4 h-4" /> {t("nav.yourArchive", "Your Archive")}
                     </Link>
                   </DropdownMenuItem>
                   {canAccessStudio && (
-                    <DropdownMenuItem asChild>
+                    <DropdownMenuItem asChild className="md:hidden">
                       <Link href="/motion" className="cursor-pointer w-full flex items-center gap-2">
                         <Film className="w-4 h-4" /> {t("nav.studio", "Studio")}
                       </Link>
@@ -416,7 +415,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                   )}
                   {adsEnabled && (
                     <DropdownMenuItem asChild>
-                      <Link href="/ads/new" className="cursor-pointer w-full flex items-center gap-2">
+                      <Link href="/ads" className="cursor-pointer w-full flex items-center gap-2">
                         <Megaphone className="w-4 h-4" /> {t("nav.createAd", "Create Ad")}
                       </Link>
                     </DropdownMenuItem>

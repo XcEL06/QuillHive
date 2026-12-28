@@ -305,8 +305,8 @@ export default function CreatorDashboard() {
 
             {/* Growth Intelligence Section */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {creatorIncomeEnabled && <GrowthScoreCard />}
-              {creatorIncomeEnabled && <OpportunityPanel />}
+              <GrowthScoreCard />
+              <OpportunityPanel />
             </div>
 
             {user?.id && <CreatorMomentumHQ userId={user.id} isMe />}
@@ -314,7 +314,7 @@ export default function CreatorDashboard() {
             {/* Profile Strength + Opportunity Signals */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <ProfileStrengthMeter />
-              {creatorIncomeEnabled && <OpportunitySignals />}
+              <OpportunitySignals />
             </div>
 
             {/* Momentum Card */}

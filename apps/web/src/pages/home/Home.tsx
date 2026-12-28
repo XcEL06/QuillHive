@@ -19,6 +19,8 @@ import { useT } from '@/lib/i18n';
 import { reportCaughtError } from '@/lib/reportCaughtError';
 import { StreakChip } from '@/components/profile/StreakWidget';
 import { SparksRail } from '@/components/sparks/SparksRail';
+import { FeaturedHero } from '@/components/FeaturedHero';
+import { InlineSparkComposer } from '@/components/sparks/InlineSparkComposer';
 import { StoryViewer } from '@/components/sparks/StoryViewer';
 import { AdSlot, isAdSenseConfigured } from '@/components/ads/AdSlot';
 import { SponsoredAdCard, type SponsoredAd } from '@/components/ads/SponsoredAdCard';
@@ -775,6 +777,9 @@ function AuthenticatedHome() {
             startIndex: Math.max(0, orderedGroups.findIndex((g) => g.authorId === group.authorId)),
           })}
         />
+
+        <FeaturedHero />
+        <InlineSparkComposer onPosted={() => void handleRefreshFeed()} />
 
         <div>
           {feedSource === 'explore' && newPostsAvailable > 0 && !isDisplayLoading && (
