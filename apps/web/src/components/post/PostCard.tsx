@@ -945,11 +945,28 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         animate={{ opacity: 1, y: 0 }}
         data-card
         data-variant={variant}
+        data-testid={`post-card-${post.id}`}
+        tabIndex={0}
+        aria-label={t('post.openPost', 'Open post')}
+        onClick={(event) => {
+          if (location.startsWith('/post/')) return;
+          if ((event.target as HTMLElement).closest('a,button,input,textarea,select,label,[role="button"],[role="menu"],[role="dialog"],[data-no-post-nav]')) return;
+          if (window.getSelection()?.toString()) return;
+          handleAbClickTrack();
+          setLocation(`/post/${post.id}`);
+        }}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            if (!location.startsWith('/post/')) setLocation(`/post/${post.id}`);
+          }
+        }}
         className={boxedInRow
           ? `my-4 overflow-hidden rounded-2xl border bg-card px-4 py-4 text-card-foreground ${post.isOfficialPost ? 'border-blue-500/30 bg-blue-500/[0.025]' : 'border-border/70'}`
           : isRow
-            ? 'border-b border-border/60 py-4 text-foreground'
-            : `overflow-hidden rounded-xl border bg-card px-3.5 py-3 text-card-foreground transition-colors duration-200 sm:px-4 ${
+            ? 'cursor-pointer border-b-2 border-border py-4 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+            : `cursor-pointer overflow-hidden rounded-xl border bg-card px-3.5 py-3 text-card-foreground transition-colors duration-200 sm:px-4 ${
                 post.isOfficialPost
                   ? 'border-blue-500/30 bg-blue-500/[0.025]'
                   : 'border-border/70 hover:border-primary/25'
@@ -1355,7 +1372,14 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         <footer className={isRow ? 'mt-1' : 'mt-3 border-t border-border/60 pt-1'}>
           <div className="flex items-stretch gap-1 text-muted-foreground">
             {post.likesEnabled !== false && (
-              <div className="relative flex-1">
+              <div
+                className="relative flex-1"
+                onMouseEnter={() => {
+                  clearHoldTimer();
+                  holdTimerRef.current = window.setTimeout(() => setPickerOpen(true), 350);
+                }}
+                onMouseLeave={() => { clearHoldTimer(); setPickerOpen(false); }}
+              >
                 {pickerOpen && (
                   <ReactionPicker
                     current={viewerReaction}
@@ -1396,9 +1420,9 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                     }
                   }}
                   disabled={isLiking}
-                  title={optimisticLiked
-                    ? t('post.unlikePost', 'Unlike post')
-                    : `${t('post.likePost', 'Like post')} · ${t('post.chooseReaction', 'Choose a reaction')}`}
+                  title={reactionCounts && Object.values(reactionCounts).some((n) => (n ?? 0) > 0)
+                    ? REACTIONS.filter((r) => (reactionCounts[r.type] ?? 0) > 0).map((r) => `${r.emoji} ${reactionCounts[r.type]}`).join('  ')
+                    : t('post.chooseReaction', 'Hold or hover for more reactions')}
                   aria-label={viewerReaction
                     ? `${t(REACTIONS.find(r => r.type === viewerReaction)?.labelKey ?? 'post.like', 'Like')}${optimisticLikes > 0 ? ` (${optimisticLikes})` : ''}`
                     : `${t('post.like', 'Like')}${optimisticLikes > 0 ? ` (${optimisticLikes})` : ''}`}
@@ -1501,7 +1525,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         </footer>
 
         {/* Visibility signal (owner only or if viewsCount available) */}
-        {((isOwner && isFirst24h && !hideBoost) || (post.viewsCount ?? 0) > 0) && (
+        {((isOwner && isFirst24h && !hideBoost) || ((isOwner || isAdmin) && (post.viewsCount ?? 0) > 0) || (post.viewsCount ?? 0) >= 100) && (
           <div className={isRow ? 'mt-1 flex items-center gap-2 pb-1' : 'mt-2 flex items-center gap-2 border-t border-border/50 pt-2.5'}>
             <Eye className="w-3.5 h-3.5 text-muted-foreground" />
             {(post.viewsCount ?? 0) > 0 ? (

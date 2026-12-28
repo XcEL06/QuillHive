@@ -757,15 +757,18 @@ export default function Messages() {
 
   return (
     <AppLayout>
-      <div className={`${activeConvId
-        ? 'fixed inset-0 z-[60] flex h-[100dvh] w-screen min-h-0 overflow-hidden border-0 bg-card shadow-none'
-        : 'flex h-[calc(100dvh-8rem)] min-h-0 overflow-hidden rounded-2xl border border-border/50 bg-card shadow-sm md:h-[calc(100dvh-6rem)]'}`}>
+      <div data-testid="messages-fullscreen" className="fixed inset-0 z-[60] flex h-[100dvh] w-screen min-h-0 overflow-hidden border-0 bg-card shadow-none">
 
         {/* Sidebar List */}
         <div className={`${activeConvId ? 'hidden md:flex' : 'flex'} min-h-0 w-full flex-col border-e border-border/50 bg-muted/10 md:w-80 md:shrink-0`}>
           <div className="p-4 border-b border-border/50">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold">{t('messages.title')}</h2>
+              <div className="flex items-center gap-1">
+                <Link href="/" aria-label={t('nav.home', 'Home')} title={t('nav.home', 'Home')} className="rounded-full p-2 -ms-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                </Link>
+                <h2 className="text-xl font-bold">{t('messages.title')}</h2>
+              </div>
               <Button
                 size="sm"
                 variant="outline"

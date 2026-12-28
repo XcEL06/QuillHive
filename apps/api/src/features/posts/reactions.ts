@@ -9,6 +9,9 @@ export const REACTION_TYPES = [
   "support",
   "insightful",
   "funny",
+  "wow",
+  "sad",
+  "angry",
 ] as const;
 
 export type ReactionType = (typeof REACTION_TYPES)[number];
@@ -57,7 +60,7 @@ export function nextReactionAction(
 export type ReactionCounts = Record<ReactionType, number>;
 
 export function emptyReactionCounts(): ReactionCounts {
-  return { like: 0, love: 0, celebrate: 0, support: 0, insightful: 0, funny: 0 };
+  return { like: 0, love: 0, celebrate: 0, support: 0, insightful: 0, funny: 0, wow: 0, sad: 0, angry: 0 };
 }
 
 /** Fold grouped DB rows ({reactionType, count}) into a full breakdown. */

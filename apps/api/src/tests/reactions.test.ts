@@ -8,11 +8,11 @@ import {
 
 describe("post reactions", () => {
   it("accepts the six reaction types and rejects anything else", () => {
-    for (const type of ["like", "love", "celebrate", "support", "insightful", "funny"]) {
+    for (const type of ["like", "love", "celebrate", "support", "insightful", "funny", "wow", "sad", "angry"]) {
       expect(isReactionType(type)).toBe(true);
       expect(parseReactionType({ reactionType: type })).toEqual({ ok: true, reactionType: type });
     }
-    expect(parseReactionType({ reactionType: "angry" }).ok).toBe(false);
+    expect(parseReactionType({ reactionType: "meh" }).ok).toBe(false);
     expect(parseReactionType({ reactionType: 42 }).ok).toBe(false);
     expect(parseReactionType({ reactionType: "" }).ok).toBe(false);
   });
@@ -42,9 +42,9 @@ describe("post reactions", () => {
       { reactionType: "love", count: 2 },
       { reactionType: null, count: 1 },
       { reactionType: "bogus", count: 4 },
-    ])).toEqual({ like: 8, love: 2, celebrate: 0, support: 0, insightful: 0, funny: 0 });
+    ])).toEqual({ like: 8, love: 2, celebrate: 0, support: 0, insightful: 0, funny: 0, wow: 0, sad: 0, angry: 0 });
     expect(summarizeReactionCounts([])).toEqual({
-      like: 0, love: 0, celebrate: 0, support: 0, insightful: 0, funny: 0,
+      like: 0, love: 0, celebrate: 0, support: 0, insightful: 0, funny: 0, wow: 0, sad: 0, angry: 0,
     });
   });
 });

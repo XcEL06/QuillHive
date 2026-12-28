@@ -122,7 +122,7 @@ export function TrustProfilePanel() {
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
           )}
           <span>{visibilityNote}</span>
-          <Link href="/settings" className="font-medium text-primary hover:underline">
+          <Link href="/settings#privacy" className="font-medium text-primary hover:underline">
             {t('trust.changeVisibility', 'Change who can see it')}
           </Link>
         </p>

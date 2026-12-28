@@ -264,6 +264,10 @@ export function StoryViewer({
       return;
     }
     if (liking) return;
+    const prevLiked = isLiked;
+    const prevCount = likesCount;
+    setIsLiked(!prevLiked);
+    setLikesCount(Math.max(0, prevCount + (prevLiked ? -1 : 1)));
     setLiking(true);
     try {
       const response = await apiRequest("POST", `/api/posts/${current.id}/like`);
@@ -271,6 +275,8 @@ export function StoryViewer({
       setIsLiked(result.liked);
       setLikesCount(result.likesCount);
     } catch (error) {
+      setIsLiked(prevLiked);
+      setLikesCount(prevCount);
       toast({
         title: "Could not like Spark",
         description: error instanceof Error ? error.message : "Please try again.",
@@ -492,11 +498,12 @@ export function StoryViewer({
           onClick={() => void toggleLike()}
           disabled={liking}
           aria-pressed={isLiked}
-          className="gap-2 rounded-full bg-white/15 text-white hover:bg-white/25"
+          aria-label={isLiked ? "Unlike this Spark" : "Like this Spark"}
+          className="min-h-11 gap-2 rounded-full bg-white/15 text-white hover:bg-white/25"
           data-testid={`spark-like-${current.id}`}
         >
           <Heart className={`h-4 w-4 ${isLiked ? "fill-current text-rose-400" : ""}`} />
-          {likesCount}
+          {isLiked ? "Liked" : "Like"}{likesCount > 0 ? ` · ${likesCount}` : ""}
         </Button>
         <Button
           type="button"

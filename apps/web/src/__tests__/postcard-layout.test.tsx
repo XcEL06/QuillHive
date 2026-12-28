@@ -48,6 +48,11 @@ function renderCard(post: never, feedStyle: boolean | 'row' | 'card' = true) {
 }
 
 describe("PostCard redesigned layout", () => {
+  it("hides low view counts from the public, shows meaningful counts", () => {
+    expect(renderCard(makePost({ viewsCount: 12 }), "row")).not.toContain("Seen by");
+    expect(renderCard(makePost({ viewsCount: 250 }), "row")).toContain("Seen by 250 people");
+  });
+
   it("renders header, body, media, then action footer in order", () => {
     const html = renderCard(makePost());
     const header = html.indexOf("<header");
@@ -67,7 +72,9 @@ describe("PostCard redesigned layout", () => {
   it("row variant is a borderless py-4 row; card variant stays boxed", () => {
     const row = renderCard(makePost(), "row");
     expect(row).toContain('data-variant="row"');
-    expect(row).toContain("border-b border-border/60 py-4");
+    expect(row).toContain("border-b-2 border-border py-4");
+    expect(row).toContain('data-testid="post-card-42"');
+    expect(row).toContain("cursor-pointer");
     expect(row).not.toContain("rounded-xl border bg-card");
     // Legacy boolean true still means row.
     expect(renderCard(makePost(), true)).toContain('data-variant="row"');

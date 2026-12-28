@@ -5,6 +5,9 @@ export const REACTION_TYPES = [
   "support",
   "insightful",
   "funny",
+  "wow",
+  "sad",
+  "angry",
 ] as const;
 
 export type ReactionType = (typeof REACTION_TYPES)[number];
@@ -21,6 +24,9 @@ export const REACTIONS: Array<{
   { type: "support", emoji: "🤝", labelKey: "post.reactionSupport", fallback: "Support" },
   { type: "insightful", emoji: "💡", labelKey: "post.reactionInsightful", fallback: "Insightful" },
   { type: "funny", emoji: "😂", labelKey: "post.reactionFunny", fallback: "Funny" },
+  { type: "wow", emoji: "😮", labelKey: "post.reactionWow", fallback: "Wow" },
+  { type: "sad", emoji: "😢", labelKey: "post.reactionSad", fallback: "Sad" },
+  { type: "angry", emoji: "😡", labelKey: "post.reactionAngry", fallback: "Angry" },
 ];
 
 export function isReactionType(value: unknown): value is ReactionType {
