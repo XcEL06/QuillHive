@@ -930,6 +930,7 @@
     "progressToward": "{{percent}}% of the way there",
     "topLevel": "You've reached the highest creator level!",
     "yourTrustScore": "Your Trust Score",
+    "openTrustScore": "ट्रस्ट स्कोर खोलें",
     "componentContentValue": "Content value",
     "componentConsistency": "Consistency",
     "componentCommunity": "Community trust",

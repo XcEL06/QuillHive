@@ -639,7 +639,9 @@ export default function CreatorDashboard() {
                   <CardHeader className="pb-3">
                     <div className="flex items-center justify-between">
                       <CardTitle className="text-base font-semibold flex items-center gap-2">
-                        <ShieldCheck className="w-4 h-4 text-primary" /> {t("dashboard.trustScore", "Your Trust Score")}
+                        <Link href="/trust" className="flex items-center gap-2 hover:underline">
+                          <ShieldCheck className="w-4 h-4 text-primary" /> {t("dashboard.trustScore", "Your Trust Score")}
+                        </Link>
                       </CardTitle>
                       <Button variant="ghost" size="sm" onClick={handleRecalculate} disabled={recalculating} className="h-7 px-2 text-xs rounded-lg">
                         <RefreshCw className={`w-3.5 h-3.5 me-1 ${recalculating ? "animate-spin" : ""}`} />

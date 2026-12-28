@@ -989,6 +989,7 @@
     "progressToward": "{{percent}}% of the way there",
     "topLevel": "You've reached the highest creator level!",
     "yourTrustScore": "Your Trust Score",
+    "openTrustScore": "Open Trust Score",
     "componentContentValue": "Content value",
     "componentConsistency": "Consistency",
     "componentCommunity": "Community trust",

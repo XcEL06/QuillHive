@@ -930,6 +930,7 @@
     "progressToward": "{{percent}}% do caminho",
     "topLevel": "Você alcançou o nível de criador mais alto!",
     "yourTrustScore": "Sua pontuação de confiança",
+    "openTrustScore": "Abrir pontuação de confiança",
     "componentContentValue": "Valor do conteúdo",
     "componentConsistency": "Consistência",
     "componentCommunity": "Confiança da comunidade",

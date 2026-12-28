@@ -71,7 +71,42 @@ describe("safe restore plan (original Dec 10 behaviour reference)", () => {
 
   it("profile three-dot labels are unambiguous", () => {
     const profile = read("src/pages/profile/Profile.tsx");
-    expect(profile).toContain("Trust Score visibility");
+    expect(profile).toContain('href="/trust"');
     expect(profile).toContain("All settings");
+  });
+
+  it("Trust Score links lead to /trust, never the profile", () => {
+    // Emmanuel: "Trust score still leads to profile".
+    const layout = read("src/components/layout/AppLayout.tsx");
+    expect(layout).not.toContain("#trust");
+    expect(layout).not.toMatch(/profile\/\$\{user\.username\}#trust/);
+    // Dropdown item + level chip both go to the Trust Score page.
+    expect(layout.match(/href="\/trust"/g)?.length).toBeGreaterThanOrEqual(2);
+    const app = read("src/App.tsx");
+    expect(app).toContain('<Route path="/trust">');
+    expect(app).toContain("<AuthGuard><TrustScore /></AuthGuard>");
+    expect(app).toContain('<Route path="/trust/me"><Redirect to="/trust" /></Route>');
+    const page = read("src/pages/trust/TrustScore.tsx");
+    expect(page).toContain("<TrustProfilePanel");
+    expect(page).toContain("/api/users/me/privacy");
+    expect(page).toContain("trustScoreVisibility");
+    expect(page).toContain("trustScoreDisplay");
+    // Profile panel + dashboard card link out to /trust too.
+    expect(read("src/components/trust/TrustProfilePanel.tsx")).toContain('href="/trust"');
+    expect(read("src/pages/dashboard/CreatorDashboard.tsx")).toContain('href="/trust"');
+    expect(read("src/pages/profile/Profile.tsx")).not.toContain("#trust");
+  });
+
+  it("Network is main nav (sidebar + mobile), never the profile dropdown", () => {
+    // Emmanuel: "network is found in the drop down profile".
+    const layout = read("src/components/layout/AppLayout.tsx");
+    const dropdown = layout.slice(
+      layout.indexOf("<DropdownMenuContent"),
+      layout.indexOf("</DropdownMenuContent>"),
+    );
+    expect(dropdown).not.toContain("/network");
+    expect(dropdown).not.toContain("nav.network");
+    // Sidebar NAV_ITEMS and mobile MOBILE_PRIMARY both carry Network.
+    expect(layout.match(/href: "\/network"/g)?.length).toBe(2);
   });
 });

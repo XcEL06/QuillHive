@@ -297,7 +297,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                     <p className="text-xs text-muted-foreground">@{user.username}</p>
                     {trustInfo && (
                       <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        <Link href="/trust" aria-label={t("nav.trustScore", "Trust Score")} className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                           ["established", "featured", "luminary"].includes(trustInfo.creatorLevel ?? "")
                             ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                             : "bg-primary/10 text-primary"
@@ -307,7 +307,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                               account reads "New Voice", not "Restricted". */}
                           {trustLevelLabel(t, trustInfo.creatorLevel) || t("nav.creatorMember", "Creator Member")}
                           {typeof trustInfo.uti === "number" && <span className="tabular-nums">{Math.round(trustInfo.uti)}</span>}
-                        </span>
+                        </Link>
                         <AiBadge isAi={trustInfo.isAi} />
                       </span>
                     )}
@@ -324,7 +324,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href={`/profile/${user.username}#trust`} className="cursor-pointer w-full flex items-center gap-2">
+                    <Link href="/trust" className="cursor-pointer w-full flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4" /> {t("nav.trustScore", "Trust Score")}
                     </Link>
                   </DropdownMenuItem>

@@ -322,12 +322,6 @@ export default function Profile() {
   };
 
   useEffect(() => {
-    if (data?.user && window.location.hash === '#trust') {
-      document.getElementById('trust')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, [data?.user?.id]);
-
-  useEffect(() => {
     const action = new URLSearchParams(search).get("action");
     if (action === "collaborate" && !isMe && data?.user?.id) setIsCollaborateOpen(true);
   }, [search, isMe, data?.user?.id]);
@@ -826,7 +820,7 @@ export default function Profile() {
               {!isOwnProfile && currentUser && <DropdownMenuItem onSelect={() => setIsCollaborateOpen(true)}><Handshake className="me-2 h-4 w-4" />{t('profile.collaborate', 'Request collaboration')}</DropdownMenuItem>}
               {isMe && <DropdownMenuItem asChild><Link href="/settings#profile"><Pencil className="me-2 h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Link></DropdownMenuItem>}
               {isMe && <DropdownMenuItem onSelect={() => setVisitorView(true)}><Eye className="me-2 h-4 w-4" />View as visitor</DropdownMenuItem>}
-              {isMe && <DropdownMenuItem asChild><Link href="/settings#privacy"><ShieldCheck className="me-2 h-4 w-4" />Trust Score visibility</Link></DropdownMenuItem>}
+              {isMe && <DropdownMenuItem asChild><Link href="/trust"><ShieldCheck className="me-2 h-4 w-4" />Trust Score</Link></DropdownMenuItem>}
               {isMe && <DropdownMenuItem asChild><Link href="/settings"><SettingsIcon className="me-2 h-4 w-4" />All settings</Link></DropdownMenuItem>}
               {isMe && <DropdownMenuSeparator />}
               {isMe && <DropdownMenuItem onSelect={openEditCreator}><Sparkles className="me-2 h-4 w-4" />{t('profile.creatorProfile', 'Creator Profile')}</DropdownMenuItem>}
@@ -870,11 +864,7 @@ export default function Profile() {
           </Dialog>
         </div>
 
-        {isMe && (
-          <div id="trust" className="scroll-mt-24">
-            <TrustProfilePanel />
-          </div>
-        )}
+        {isMe && <TrustProfilePanel showOpenLink />}
         {!isMe && isBlocked && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm" role="status">
             <span>You blocked @{user.username}. Their posts are hidden from your feeds.</span>

@@ -36,7 +36,7 @@ interface OwnTrust {
  * component breakdown, progress to the next level, and a plain-language
  * note about who can see it. One fetch on mount, no polling.
  */
-export function TrustProfilePanel() {
+export function TrustProfilePanel({ showOpenLink = false }: { showOpenLink?: boolean } = {}) {
   const t = useT();
   const [trust, setTrust] = useState<OwnTrust | null>(null);
 
@@ -92,7 +92,14 @@ export function TrustProfilePanel() {
             <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
             {t('trust.yourTrustScore', 'Your Trust Score')}
           </h2>
-          <TrustBadge level={trust.creatorLevel} score={trust.uti} isAi={trust.isAi} size="sm" showNewVoice />
+          <span className="flex items-center gap-3">
+            <TrustBadge level={trust.creatorLevel} score={trust.uti} isAi={trust.isAi} size="sm" showNewVoice />
+            {showOpenLink && (
+              <Link href="/trust" className="text-xs font-medium text-primary hover:underline">
+                {t('trust.openTrustScore', 'Open Trust Score')}
+              </Link>
+            )}
+          </span>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {components.map((c) => (

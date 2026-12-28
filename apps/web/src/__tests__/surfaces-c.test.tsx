@@ -143,7 +143,8 @@ describe("route + dropdown gating", () => {
     expect(layout).toContain('useFeature("profile_cv_enabled")');
     expect(layout).toContain('useFeature("profile_cv_premium_only")');
     expect(layout).toContain("nav.cvPremiumOnly");
-    expect(layout).toContain("#trust");
+    expect(layout).toContain('href="/trust"');
+    expect(layout).not.toContain("#trust");
     expect(layout).toContain('creatorIncomeEnabled && (');
     expect(layout).toContain('href="/income"');
     expect(layout).not.toContain('href="/settings#profile"');

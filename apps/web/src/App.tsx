@@ -76,6 +76,7 @@ const ChainAnalytics = lazy(() => import("@/pages/chains/ChainAnalytics"));
 const CarouselGenerator = lazy(() => import("@/pages/carousel/CarouselGenerator"));
 const PaymentComplete = lazy(() => import("@/pages/payments/PaymentComplete"));
 const Highlights = lazy(() => import("@/pages/highlights/Highlights"));
+const TrustScore = lazy(() => import("@/pages/trust/TrustScore"));
 
 const PUBLIC_ROUTES = [
   "/about",
@@ -434,6 +435,10 @@ function Router() {
       </Route>
       <Route path="/settings">
         <AuthGuard><Settings /></AuthGuard>
+      </Route>
+      <Route path="/trust/me"><Redirect to="/trust" /></Route>
+      <Route path="/trust">
+        <AuthGuard><TrustScore /></AuthGuard>
       </Route>
       <Route path="/dashboard">
         <AuthGuard><CreatorDashboard /></AuthGuard>

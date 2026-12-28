@@ -98,8 +98,8 @@ describe("profile three-dot menu", () => {
     expect(profile).toContain("QRCode.toDataURL(profileUrl()");
     expect(profile).toContain("View as visitor");
     expect(profile).toContain("Exit visitor view");
-    expect(profile).toContain('href="/settings#privacy"');
-    expect(profile).toContain("Trust Score visibility");
+    expect(profile).toContain('href="/trust"');
+    expect(profile).toContain(">Trust Score</Link>");
   });
 
   it("other-user safety actions never target own profile in visitor view", () => {
