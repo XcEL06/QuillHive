@@ -2,7 +2,7 @@ import { Router } from "express";
 import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { z } from "zod";
 import { db } from "@workspace/db";
-import { adminLogsTable, commentsTable, conversationParticipantsTable, jobsTable, messagesTable, postsTable, reportsTable, safetyPreferencesTable, supportMessagesTable, supportTicketsTable, uploadedFilesTable, usersTable } from "@workspace/db/schema";
+import { adminLogsTable, chainsTable, commentsTable, conversationParticipantsTable, groupsTable, jobsTable, libraryEntriesTable, messagesTable, portfolioItemsTable, postsTable, reportsTable, safetyPreferencesTable, seriesTable, serviceListingsTable, supportMessagesTable, supportTicketsTable, uploadedFilesTable, usersTable } from "@workspace/db/schema";
 import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { requireAuth, requirePermission } from "../../middleware/admin";
 import { preventSpam } from "../../middleware/abuseProtection";
@@ -13,7 +13,7 @@ import { notify } from "../notifications/notification.service";
 import { sendEmail } from "../email/email.service";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { escapeHtmlAttr, escapeHtmlText } from "../../lib/htmlEscape";
-import { canTransitionStatus, isPublicIntakeMessage, parsePublicIntakeEmail, statusAfterOwnerReply, ticketAging } from "./support.logic";
+import { canOwnerTransitionStatus, canTransitionStatus, isPublicIntakeMessage, parsePublicIntakeEmail, statusAfterOwnerReply, ticketAging } from "./support.logic";
 import { mergeSafetyPreferences, validateReportTarget } from "../messaging/messaging.logic";
 
 export const supportRouter = Router();
@@ -326,6 +326,23 @@ supportRouter.get("/tickets/:id/messages", validateParams(z.object({ id: z.coerc
   return res.json({ ticket, messages });
 });
 
+supportRouter.patch("/tickets/:id/status", validateParams(z.object({ id: z.coerce.number().int().positive() })), validateBody(z.object({
+  status: z.enum(["open", "closed"]),
+})), async (req: any, res) => {
+  const [ticket] = await db.select().from(supportTicketsTable)
+    .where(and(eq(supportTicketsTable.id, Number(req.params.id)), eq(supportTicketsTable.userId, req.currentUser.id)));
+  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
+  if (ticket.status === req.body.status) return res.json({ ticket });
+  if (!canOwnerTransitionStatus(ticket.status, req.body.status)) {
+    return res.status(409).json({ error: `A ${ticket.status} ticket cannot be moved to ${req.body.status}.` });
+  }
+  const [updated] = await db.update(supportTicketsTable)
+    .set({ status: req.body.status, updatedAt: new Date() })
+    .where(eq(supportTicketsTable.id, ticket.id))
+    .returning();
+  return res.json({ ticket: updated });
+});
+
 supportRouter.post("/tickets/:id/message", validateParams(z.object({ id: z.coerce.number().int().positive() })), preventSpam("support-messages", { max: 20, windowMs: 60_000, contentField: "message" }), validateBody(z.object({
   message: z.string().min(1).max(5_000),
   fileId: z.number().int().positive().optional(),
@@ -370,7 +387,7 @@ supportRouter.post("/tickets/:id/message", validateParams(z.object({ id: z.coerc
 });
 
 supportRouter.post("/report", preventSpam("reports", { max: 8, windowMs: 60_000, contentField: "reason" }), validateBody(z.object({
-  targetType: z.enum(["post", "comment", "user", "message", "job", "upload", "other"]),
+  targetType: z.enum(["post", "comment", "user", "message", "job", "upload", "group", "library_entry", "series", "chain", "service", "portfolio_item", "other"]),
   targetId: z.number().int().positive(),
   reason: z.string().min(3).max(1_000),
   details: z.string().max(2_000).optional(),
@@ -412,6 +429,24 @@ supportRouter.post("/report", preventSpam("reports", { max: 8, windowMs: 60_000,
             eq(conversationParticipantsTable.userId, req.currentUser.id)));
         if (!participation) return res.status(403).json({ error: "You can only report messages in your own conversations." });
       }
+    } else if (targetType === "group") {
+      const [row] = await db.select({ ownerId: groupsTable.creatorId }).from(groupsTable).where(eq(groupsTable.id, targetId));
+      exists = Boolean(row); ownerId = row?.ownerId ?? null;
+    } else if (targetType === "library_entry") {
+      const [row] = await db.select({ ownerId: libraryEntriesTable.authorId }).from(libraryEntriesTable).where(eq(libraryEntriesTable.id, targetId));
+      exists = Boolean(row); ownerId = row?.ownerId ?? null;
+    } else if (targetType === "series") {
+      const [row] = await db.select({ ownerId: seriesTable.userId }).from(seriesTable).where(eq(seriesTable.id, targetId));
+      exists = Boolean(row); ownerId = row?.ownerId ?? null;
+    } else if (targetType === "chain") {
+      const [row] = await db.select({ ownerId: chainsTable.creatorId }).from(chainsTable).where(eq(chainsTable.id, targetId));
+      exists = Boolean(row); ownerId = row?.ownerId ?? null;
+    } else if (targetType === "service") {
+      const [row] = await db.select({ ownerId: serviceListingsTable.creatorId }).from(serviceListingsTable).where(eq(serviceListingsTable.id, targetId));
+      exists = Boolean(row); ownerId = row?.ownerId ?? null;
+    } else if (targetType === "portfolio_item") {
+      const [row] = await db.select({ ownerId: portfolioItemsTable.userId }).from(portfolioItemsTable).where(eq(portfolioItemsTable.id, targetId));
+      exists = Boolean(row); ownerId = row?.ownerId ?? null;
     } else {
       exists = true; // "other" has no resolvable target row
     }

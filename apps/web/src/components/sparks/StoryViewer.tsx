@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { Bookmark, ChevronLeft, ChevronRight, Eye, FileText, Heart, MessageCircle, Send, Trash2, X } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Eye, FileText, Heart, MessageCircle, Send, Share2, Trash2, X } from "lucide-react";
 import { apiRequest, apiUrl, getStoredToken, mediaUrl, apiFetch } from "@/lib/api";
 import { formatPostTimestamp } from "@/lib/postTimestamp";
 import { useAuthStore } from "@/store/auth";
@@ -513,6 +513,24 @@ export function StoryViewer({
         >
           <Bookmark className={`h-4 w-4 ${sparkIsSaved ? "fill-current" : ""}`} />
           {sparkIsSaved ? t("post.saved", "Saved") : t("post.save", "Save")}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          aria-label="Share this Spark"
+          onClick={async () => {
+            const url = `${window.location.origin}/post/${current.id}`;
+            try {
+              if (navigator.share) await navigator.share({ title: 'Spark on QuillHive', url });
+              else { await navigator.clipboard.writeText(url); toast({ title: 'Link copied', description: 'Share it anywhere — Sparks expire after 24 hours.' }); }
+              void apiFetch(`/api/posts/${current.id}/track-share`, { method: 'POST' }).catch(() => {});
+            } catch { /* user cancelled the share sheet */ }
+          }}
+          className="gap-2 rounded-full bg-white/15 text-white hover:bg-white/25"
+          data-testid={`spark-share-${current.id}`}
+        >
+          <Share2 className="h-4 w-4" />
+          Share
         </Button>
         <Button
           type="button"

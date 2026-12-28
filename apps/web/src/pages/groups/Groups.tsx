@@ -22,7 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
-import { Search, Plus, Users, Hash, Loader2, ArrowLeft, BadgeCheck, Megaphone, Settings, Trash2, Send, Share2, MoreHorizontal, Copy, LogOut, UserPlus, CircleDot, MessageSquare, BarChart3, Bold, Italic, List, ListOrdered, ImagePlus, AtSign, Pin, Archive, MessageCircleOff, Flag, Check, X, Compass, Redo2 } from 'lucide-react';
+import { Search, Plus, Users, Hash, Loader2, ArrowLeft, BadgeCheck, Megaphone, Settings, Trash2, Send, Share2, MoreHorizontal, Copy, LogOut, UserPlus, CircleDot, MessageSquare, BarChart3, Bold, Italic, List, ListOrdered, ImagePlus, AtSign, Pin, Archive, MessageCircleOff, Flag, Check, X, Compass, Redo2, Bell, BellOff, HelpCircle } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { useT } from '@/lib/i18n';
 
@@ -42,6 +42,25 @@ async function uploadGroupCover(file: File): Promise<string> {
   const uploaded = await uploadFile(file, 'group');
   return uploaded.url;
 }
+export function groupPath(group: { slug?: string | null; id: number }): string {
+  return `/g/${group.slug || group.id}`;
+}
+
+/** Plain-words privacy tiers: who can read, who can join, who can find it. */
+export const GROUP_PRIVACY_COPY: Record<string, { label: string; description: string }> = {
+  open: { label: 'Public — anyone can read and join', description: 'Public: anyone can read posts and join straight away (a reputation gate may still send some people to manual review).' },
+  public: { label: 'Public — anyone can read, joining needs approval', description: 'Public: anyone can read posts, but joining may need approval from the group managers first.' },
+  private: { label: 'Private — members only, hidden', description: 'Private: members only. Posts are hidden from everyone else and the group is hidden from discovery; people join by invite.' },
+};
+
+export function groupRoleLabel(role: string | null | undefined): string | null {
+  if (role === 'owner') return 'Owner';
+  if (role === 'admin') return 'Admin';
+  if (role === 'moderator') return 'Moderator';
+  if (role === 'member') return 'Member';
+  return null;
+}
+
 interface GroupView {
   id: number;
   name: string;
@@ -73,6 +92,7 @@ interface GroupView {
   hasPendingJoinRequest?: boolean;
   isMember?: boolean;
   memberRole?: 'owner' | 'admin' | 'moderator' | 'member' | null;
+  isArchived?: boolean;
   createdAt?: Date | string;
 }
 
@@ -334,7 +354,7 @@ function GroupDetail({ id }: { id: number }) {
   const { token } = useAuthStore();
   const [myRole, setMyRole] = useState<GroupView['memberRole']>(null);
   const [settings, setSettings] = useState({
-    name: '', description: '', privacy: 'open', rules: '', coverUrl: '', iconUrl: '',
+    name: '', description: '', privacy: 'open', slug: '', rules: '', coverUrl: '', iconUrl: '',
     isAnnouncementOnly: false, requireApprovalFirstThree: false, requireApprovalAll: false,
     announcementPolicy: 'admins', minJoinReputation: '', minPostReputation: '',
     minReviewBypassReputation: '',
@@ -366,13 +386,18 @@ function GroupDetail({ id }: { id: number }) {
   const [membersPreview, setMembersPreview] = useState<GroupMemberPreview[]>([]);
   const [onlineCount, setOnlineCount] = useState(0);
   const [membersOpen, setMembersOpen] = useState(false);
-  const [lifecycleAction, setLifecycleAction] = useState<'archive' | 'delete' | null>(null);
+  const [lifecycleAction, setLifecycleAction] = useState<'archive' | 'unarchive' | 'delete' | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteSearch, setInviteSearch] = useState('');
   const [inviteUsers, setInviteUsers] = useState<Array<{ id: number; username: string; displayName: string; avatarUrl?: string | null }>>([]);
   const [isInviting, setIsInviting] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportDetails, setReportDetails] = useState('');
+  const [notifPrefs, setNotifPrefs] = useState<{ muted: boolean } | null>(null);
+  const [groupSearch, setGroupSearch] = useState('');
+  const [groupSearchResults, setGroupSearchResults] = useState<any[] | null>(null);
+  const [groupSearchMembers, setGroupSearchMembers] = useState<any[]>([]);
+  const [groupSearching, setGroupSearching] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
   const [mentionCandidates, setMentionCandidates] = useState<MentionCandidate[]>([]);
@@ -395,6 +420,7 @@ function GroupDetail({ id }: { id: number }) {
       name: current.name,
       description: current.description ?? '',
       privacy: current.privacy ?? (current.type === 'secret' ? 'private' : current.type === 'private' ? 'public' : 'open'),
+      slug: current.slug ?? '',
       rules: (current.rules ?? []).join('\n'),
       coverUrl: current.coverImage ?? current.coverUrl ?? '',
       iconUrl: current.iconImage ?? current.avatarUrl ?? '',
@@ -445,6 +471,86 @@ function GroupDetail({ id }: { id: number }) {
       .then(data => setMembersPreview((Array.isArray(data?.members) ? data.members : []).filter((member: GroupMemberPreview) => ['active', 'muted'].includes(member.status))))
       .catch(() => setMembersPreview([]));
   }, [id, group, user?.role]);
+
+  // Canonical /g/<slug>: bounce /groups/<id> and /g/<id> once slug known.
+  useEffect(() => {
+    const slug = (group as GroupView | undefined)?.slug;
+    if (!slug || typeof window === 'undefined') return;
+    const path = window.location.pathname;
+    if (path === `/groups/${id}` || path === `/g/${id}`) {
+      setLocation(`/g/${slug}${window.location.search}`);
+    }
+  }, [group, id, setLocation]);
+
+  // Public groups only: share-preview meta. Private groups get none,
+  // so a shared link never leaks name/description/cover.
+  useEffect(() => {
+    const current = group as GroupView | undefined;
+    if (!current || current.privacy === 'private' || current.type === 'secret') return;
+    const url = `${window.location.origin}/g/${current.slug || id}`;
+    const tags: Array<[string, string]> = [
+      ['og:title', current.name],
+      ['og:description', current.description || `Join ${current.name} on QuillHive.`],
+      ['og:type', 'website'],
+      ['og:url', url],
+      ...(current.coverImage || current.coverUrl ? [['og:image', current.coverImage || current.coverUrl] as [string, string]] : []),
+      ['twitter:card', 'summary_large_image'],
+    ];
+    const created: HTMLMetaElement[] = [];
+    for (const [property, content] of tags) {
+      const el = document.createElement('meta');
+      el.setAttribute(property.startsWith('twitter:') ? 'name' : 'property', property);
+      el.setAttribute('content', content);
+      el.dataset.groupOg = 'true';
+      document.head.appendChild(el);
+      created.push(el);
+    }
+    return () => created.forEach(el => el.remove());
+  }, [group, id]);
+
+  useEffect(() => {
+    if (!token || !group?.isMember) { setNotifPrefs(null); return; }
+    let active = true;
+    void apiFetch(`/api/groups/${id}/notification-prefs`)
+      .then(async response => response.ok ? await response.json() : null)
+      .then(data => { const prefs = data?.prefs ?? data; if (active) setNotifPrefs(prefs && typeof prefs.muted === 'boolean' ? { muted: prefs.muted } : null); })
+      .catch(() => { if (active) setNotifPrefs(null); });
+    return () => { active = false; };
+  }, [id, token, group?.isMember]);
+
+  const toggleGroupMute = async () => {
+    if (!notifPrefs) return;
+    const next = !notifPrefs.muted;
+    setNotifPrefs({ muted: next });
+    try {
+      const response = await apiFetch(`/api/groups/${id}/notification-prefs`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ muted: next }),
+      });
+      if (!response.ok) throw new Error('failed');
+      toast({ title: next ? 'Group notifications muted' : 'Group notifications on' });
+    } catch {
+      setNotifPrefs({ muted: !next });
+      toast({ title: 'Could not update notification settings', variant: 'destructive' });
+    }
+  };
+
+  const runGroupSearch = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    const q = groupSearch.trim();
+    if (!q) { setGroupSearchResults(null); return; }
+    setGroupSearching(true);
+    try {
+      const response = await apiFetch(`/api/groups/${id}/search?q=${encodeURIComponent(q)}`);
+      const data = response.ok ? await response.json().catch(() => null) : null;
+      const rows = Array.isArray(data) ? data : Array.isArray(data?.posts) ? data.posts : Array.isArray(data?.results) ? data.results : null;
+      if (!response.ok || !rows) throw new Error('unavailable');
+      setGroupSearchResults(rows);
+      setGroupSearchMembers(Array.isArray(data?.members) ? data.members : []);
+    } catch {
+      setGroupSearchResults([]);
+      toast({ title: 'Search is not available in this group yet', variant: 'destructive' });
+    } finally { setGroupSearching(false); }
+  };
 
   useEffect(() => {
     if (!group?.isMember || !user?.id) return;
@@ -644,14 +750,18 @@ function GroupDetail({ id }: { id: number }) {
       minPostReputation: threshold(settings.minPostReputation),
       minReviewBypassReputation: threshold(settings.minReviewBypassReputation),
       ...(myRole === 'owner' ? { privacy: settings.privacy, announcementPolicy: settings.announcementPolicy } : {}),
+      ...(settings.slug.trim() && settings.slug.trim() !== (group as GroupView | undefined)?.slug ? { slug: settings.slug.trim().toLowerCase() } : {}),
     };
     const res = await apiFetch(`/api/groups/${id}/settings`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     if (!res.ok) {
       const result = await res.json().catch(() => null) as { error?: string } | null;
       return toast({ title: 'Could not update group settings', description: result?.error ?? 'Please try again.', variant: 'destructive' });
     }
+    const result = await res.json().catch(() => null) as { slug?: string } | null;
     toast({ title: 'Group settings updated' });
     void refetch();
+    const nextSlug = result?.slug || (settings.slug.trim() && settings.slug.trim() !== (group as GroupView | undefined)?.slug ? settings.slug.trim().toLowerCase() : null);
+    if (nextSlug) setLocation(`/g/${nextSlug}`);
   };
 
   const createGroupInvite = async () => {
@@ -680,12 +790,12 @@ function GroupDetail({ id }: { id: number }) {
   const performLifecycleAction = async () => {
     if (!lifecycleAction) return;
     try {
-      const response = await apiFetch(`/api/groups/${id}${lifecycleAction === 'archive' ? '/archive' : ''}`, { method: lifecycleAction === 'archive' ? 'POST' : 'DELETE' });
+      const response = await apiFetch(`/api/groups/${id}${lifecycleAction === 'archive' ? '/archive' : lifecycleAction === 'unarchive' ? '/unarchive' : ''}`, { method: lifecycleAction === 'delete' ? 'DELETE' : 'POST' });
       const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(result?.error ?? `Could not ${lifecycleAction} group.`);
-      toast({ title: lifecycleAction === 'archive' ? 'Group archived' : 'Group permanently deleted' });
+      toast({ title: lifecycleAction === 'archive' ? 'Group archived' : lifecycleAction === 'unarchive' ? 'Group unarchived' : 'Group deleted', description: lifecycleAction === 'delete' ? 'The group and its posts are now hidden. They are kept privately for reports and appeals, not permanently erased.' : undefined });
       setLifecycleAction(null);
-      setLocation('/groups');
+      if (lifecycleAction !== 'unarchive') setLocation('/groups');
     } catch (error) {
       toast({
         title: `Could not ${lifecycleAction} group`,
@@ -779,7 +889,7 @@ function GroupDetail({ id }: { id: number }) {
     const response = await apiFetch('/api/support/report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ targetType: 'other', targetId: id, reason: 'spam', category: 'spam', details: reportDetails.trim() || `Report for group ${groupView.name}` }),
+      body: JSON.stringify({ targetType: 'group', targetId: id, reason: 'spam', category: 'spam', details: reportDetails.trim() || `Report for group ${groupView.name}` }),
     });
     if (!response.ok) return toast({ title: 'Could not submit report', variant: 'destructive' });
     setReportOpen(false);
@@ -843,13 +953,24 @@ function GroupDetail({ id }: { id: number }) {
       .sort((a, b) => Number(b.likesCount ?? b.likeCount ?? 0) - Number(a.likesCount ?? a.likeCount ?? 0));
   }
 
-  const renderGroupPost = (post: any) => <div key={post.id} className="relative">
+  const renderGroupPost = (post: any) => {
+    const groupPostType = post.groupPost?.type ?? post.groupDetails?.type;
+    const authorRole = post.groupPost?.authorRole ?? post.authorGroupRole;
+    // PostCard labels any non-admin authorGroupRole "Moderator"; only pass
+    // real moderator/admin/owner roles through, and label members here.
+    const cardPost = authorRole === 'member' ? { ...post, authorGroupRole: undefined } : post;
+    return <div key={post.id} className="relative">
     {post.groupDetails?.type === 'opportunity_reshare' && <div className="mb-3 rounded-e-lg border-s-4 border-primary bg-primary/5 px-4 py-3">
       <div className="flex items-center gap-2 text-xs font-semibold text-primary"><Share2 className="h-3.5 w-3.5" />Opportunity reshared</div>
       <p className="mt-1 font-medium">{post.groupDetails?.opportunitySnapshot?.title}</p>
       {post.groupDetails?.opportunitySnapshot?.budget != null && <p className="mt-1 text-xs text-muted-foreground">Budget {post.groupDetails.opportunitySnapshot.budget}</p>}
     </div>}
-    {post.groupDetails?.type === 'announcement' && <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300"><Megaphone className="h-3.5 w-3.5" />Announcement</div>}
+    {(groupPostType === 'announcement' || groupPostType === 'question' || groupPostType === 'poll' || authorRole === 'member') && <div className="mb-2 flex flex-wrap items-center gap-1.5">
+      {groupPostType === 'announcement' && <Badge className="gap-1 border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300"><Megaphone className="h-3 w-3" />Announcement</Badge>}
+      {groupPostType === 'question' && <Badge variant="outline" className="gap-1 text-[11px]"><HelpCircle className="h-3 w-3" />Question{(post.groupPost?.question?.isAnswered ?? post.groupDetails?.question?.isAnswered) ? ' · Answered' : ''}</Badge>}
+      {groupPostType === 'poll' && <Badge variant="outline" className="gap-1 text-[11px]"><BarChart3 className="h-3 w-3" />Poll</Badge>}
+      {authorRole === 'member' && <Badge variant="secondary" className="text-[11px]">Member</Badge>}
+    </div>}
     <GroupPostActions
       groupId={id}
       postId={post.id}
@@ -866,15 +987,16 @@ function GroupDetail({ id }: { id: number }) {
         setPinnedRefreshKey(value => value + 1);
       }}
     >
-      {extraActions => <PostCard post={post} feedStyle extraActions={extraActions} />}
+      {extraActions => <PostCard post={cardPost} feedStyle extraActions={extraActions} />}
     </GroupPostActions>
-    {post.groupDetails?.type === 'question' && post.groupDetails?.question && <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <Badge variant={post.groupDetails.question.isAnswered ? 'secondary' : 'outline'}>{post.commentsCount ?? 0} answers · {post.groupDetails.question.isAnswered ? 'Answered' : 'Awaiting answer'}</Badge>
-      <GroupQuestion groupId={id} postId={post.id} question={post.groupDetails.question} canChooseAnswer={user?.id === post.authorId || myRole === 'owner' || myRole === 'admin'} />
+    {groupPostType === 'question' && (post.groupDetails?.question ?? post.groupPost?.question) && <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <Badge variant={(post.groupDetails?.question ?? post.groupPost?.question).isAnswered ? 'secondary' : 'outline'}>{post.commentsCount ?? 0} answers · {(post.groupDetails?.question ?? post.groupPost?.question).isAnswered ? 'Answered' : 'Awaiting answer'}</Badge>
+      <GroupQuestion groupId={id} postId={post.id} question={post.groupDetails?.question ?? post.groupPost?.question} canChooseAnswer={user?.id === post.authorId || myRole === 'owner' || myRole === 'admin'} />
     </div>}
-    {post.groupDetails?.type === 'poll' && post.groupDetails?.poll && <GroupPoll groupId={id} postId={post.id} poll={post.groupDetails.poll} />}
+    {groupPostType === 'poll' && (post.groupDetails?.poll ?? post.groupPost?.poll) && <GroupPoll groupId={id} postId={post.id} poll={post.groupDetails?.poll ?? post.groupPost?.poll} />}
     {activeTab === 'pending' && <div className="mt-3 flex gap-2"><Button size="sm" onClick={() => void reviewPendingPost(post.id, 'approve')}>Approve</Button><Button size="sm" variant="outline" onClick={() => void reviewPendingPost(post.id, 'reject')}>Reject</Button></div>}
   </div>;
+  };
 
   const richEditor = <div className="overflow-hidden rounded-md border border-border bg-background">
     <div className="flex items-center gap-1 border-b border-border px-2 py-1">
@@ -943,6 +1065,7 @@ function GroupDetail({ id }: { id: number }) {
               <DropdownMenuContent align="end">
               {(myRole === 'owner' || myRole === 'admin' || user?.role === 'super_admin') && <DropdownMenuItem onSelect={() => setActiveTab('settings')}><Settings className="me-2 h-4 w-4" />{t('groups.groupSettings', 'Group settings')}</DropdownMenuItem>}
               {myRole === 'moderator' && <DropdownMenuItem onSelect={() => setActiveTab('pending')}><Settings className="me-2 h-4 w-4" />{t('groups.moderationTools', 'Moderation tools')}</DropdownMenuItem>}
+              {group.isMember && notifPrefs && <DropdownMenuItem onSelect={() => void toggleGroupMute()}>{notifPrefs.muted ? <Bell className="me-2 h-4 w-4" /> : <BellOff className="me-2 h-4 w-4" />}{notifPrefs.muted ? 'Unmute group notifications' : 'Mute group notifications'}</DropdownMenuItem>}
               {group.isMember && <DropdownMenuItem onSelect={() => toggleJoin({ id })}><LogOut className="me-2 h-4 w-4" />{t('groups.leaveCommunity', 'Leave community')}</DropdownMenuItem>}
               {myRole === 'owner' && <DropdownMenuItem onSelect={() => setLifecycleAction('delete')} className="text-destructive focus:text-destructive"><Trash2 className="me-2 h-4 w-4" />{t('groups.deleteGroup', 'Delete group')}</DropdownMenuItem>}
               <DropdownMenuSeparator />
@@ -962,6 +1085,16 @@ function GroupDetail({ id }: { id: number }) {
                 {hasAnnouncements && <TabsTrigger value="announcements">{t('groups.announcements', 'Announcements')}</TabsTrigger>}
               </TabsList>}
 
+              {activeTab === 'feed' && <form onSubmit={event => void runGroupSearch(event)} className="mb-3 flex gap-2" role="search">
+                <div className="relative min-w-0 flex-1"><Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={groupSearch} onChange={event => setGroupSearch(event.target.value)} placeholder="Search in this group" aria-label="Search in this group" className="h-9 ps-9" /></div>
+                <Button type="submit" size="sm" variant="outline" disabled={groupSearching || !groupSearch.trim()}>{groupSearching ? 'Searching…' : 'Search'}</Button>
+                {groupSearchResults !== null && <Button type="button" size="sm" variant="ghost" onClick={() => { setGroupSearch(''); setGroupSearchResults(null); }}>Clear</Button>}
+              </form>}
+              {activeTab === 'feed' && groupSearchResults !== null && <section aria-label="Group search results" className="mb-4 rounded-lg border border-border/70 p-3">
+                <h2 className="mb-2 text-sm font-semibold">{groupSearchResults.length} result{groupSearchResults.length === 1 ? '' : 's'} in this group</h2>
+                {groupSearchMembers.length > 0 && <ul className="mb-2 flex flex-wrap gap-2">{groupSearchMembers.map((member: any) => <li key={member.userId ?? member.id}><Link href={`/u/${encodeURIComponent(member.username)}`} className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium hover:bg-primary/10">@{member.username}</Link></li>)}</ul>}
+                {groupSearchResults.length === 0 ? <p className="text-sm text-muted-foreground">No posts match “{groupSearch.trim()}”.</p> : <ul className="divide-y divide-border/60">{groupSearchResults.map((result: any) => <li key={result.id} className="py-2"><Link href={`/post/${result.id}`} className="block min-w-0"><span className="block truncate text-sm font-medium hover:underline">{result.title || result.excerpt || 'Group post'}</span>{result.author?.displayName && <span className="text-xs text-muted-foreground">{result.author.displayName}</span>}</Link></li>)}</ul>}
+              </section>}
               {activeTab === 'feed' && <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <Select value={feedMode} onValueChange={setFeedMode}>
                   <SelectTrigger className="h-9 w-48"><SelectValue /></SelectTrigger>
@@ -992,7 +1125,8 @@ function GroupDetail({ id }: { id: number }) {
                 {activeTab === 'settings' && (myRole === 'admin' || myRole === 'owner') && <div className="space-y-3">
                   <Input value={settings.name} onChange={e => setSettings(s => ({ ...s, name: e.target.value }))} placeholder="Group name" />
                   <Textarea maxLength={280} value={settings.description} onChange={e => setSettings(s => ({ ...s, description: e.target.value }))} placeholder="Description, up to 280 characters" />
-                  <div><Label>{t('groups.privacy', 'Group privacy')}</Label><Select disabled={myRole !== 'owner'} value={settings.privacy} onValueChange={privacy => setSettings(s => ({ ...s, privacy }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="open">{t('groups.open', 'Open')}</SelectItem><SelectItem value="public">{t('groups.public', 'Public')}</SelectItem><SelectItem value="private">{t('groups.private', 'Private')}</SelectItem></SelectContent></Select><p className="mt-1 text-xs text-muted-foreground">{settings.privacy === 'open' ? 'Anyone can find and join immediately unless a reputation gate sends them to manual review.' : settings.privacy === 'public' ? 'Anyone can find the group and request to join; managers approve requests.' : 'Only people with a valid invite can join.'}{myRole !== 'owner' ? ' Only the owner can change privacy.' : ''}</p></div>
+                  <div><Label>{t('groups.privacy', 'Group privacy')}</Label><Select disabled={myRole !== 'owner'} value={settings.privacy} onValueChange={privacy => setSettings(s => ({ ...s, privacy }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{Object.entries(GROUP_PRIVACY_COPY).map(([value, copy]) => <SelectItem key={value} value={value}>{copy.label}</SelectItem>)}</SelectContent></Select><p className="mt-1 text-xs text-muted-foreground">{GROUP_PRIVACY_COPY[settings.privacy]?.description}{myRole !== 'owner' ? ' Only the owner can change privacy.' : ''}</p></div>
+                  <div><Label htmlFor="group-slug">Group link</Label><div className="mt-1 flex items-center gap-1 text-sm text-muted-foreground"><span aria-hidden="true">/g/</span><Input id="group-slug" value={settings.slug} onChange={e => setSettings(s => ({ ...s, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }))} placeholder="your-group-name" maxLength={60} aria-describedby="group-slug-help" /></div><p id="group-slug-help" className="mt-1 text-xs text-muted-foreground">Lowercase letters, numbers and hyphens. Changing it updates the group's link; old links still reach the group and bounce to the new one.</p></div>
                   <Textarea value={settings.rules} onChange={e => setSettings(s => ({ ...s, rules: e.target.value }))} placeholder="Up to five rules, one per line" />
                   <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={settings.isAnnouncementOnly} onChange={e => setSettings(s => ({ ...s, isAnnouncementOnly: e.target.checked }))} />Announcement-only</label>
                   <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={settings.requireApprovalFirstThree} onChange={e => setSettings(s => ({ ...s, requireApprovalFirstThree: e.target.checked, requireApprovalAll: false }))} />Require approval for each member's first 3 posts</label>
@@ -1007,7 +1141,9 @@ function GroupDetail({ id }: { id: number }) {
                   <label className="flex items-center justify-between gap-3 text-xs"><span>Who can post announcements</span><Select disabled={myRole !== 'owner'} value={settings.announcementPolicy} onValueChange={announcementPolicy => setSettings(s => ({ ...s, announcementPolicy }))}><SelectTrigger className="h-9 w-32"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="owner">Owner only</SelectItem><SelectItem value="admins">Admins</SelectItem></SelectContent></Select>{myRole !== 'owner' && <span className="text-muted-foreground">Owner only</span>}</label>
                   <ImageUploadField value={settings.iconUrl} onChange={iconUrl => setSettings(s => ({ ...s, iconUrl }))} category="group" label="Change group icon" previewClassName="h-20 w-20" />
                   <ImageUploadField value={settings.coverUrl} onChange={coverUrl => setSettings(s => ({ ...s, coverUrl }))} category="group" label="Change cover image" />
-                  <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => void saveSettings()}>Save settings</Button><Button size="sm" variant="outline" onClick={() => setLifecycleAction('archive')}>Archive group</Button></div>
+                  <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => void saveSettings()}>Save settings</Button>{groupView.isArchived
+                        ? <Button size="sm" variant="outline" onClick={() => setLifecycleAction('unarchive')}>Unarchive group</Button>
+                        : <Button size="sm" variant="outline" onClick={() => setLifecycleAction('archive')}>Archive group</Button>}</div>
                 </div>}
                 {activeTab === 'settings' && user?.role === 'super_admin' && <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={Boolean(groupView.features?.eventsEnabled)} disabled />Group events (not yet available)</label>}
               </section>}
@@ -1135,7 +1271,7 @@ function GroupDetail({ id }: { id: number }) {
       </div>
 
       <Dialog open={Boolean(lifecycleAction)} onOpenChange={open => { if (!open) setLifecycleAction(null); }}>
-        <DialogContent className="sm:max-w-md"><DialogHeader><DialogTitle>{lifecycleAction === 'archive' ? 'Archive this group?' : 'Permanently delete this group?'}</DialogTitle><DialogDescription>{lifecycleAction === 'archive' ? 'The group will be hidden from discovery. Existing posts remain available by direct link.' : 'This permanently deletes the group, its posts, memberships, join requests, and invites. This action cannot be undone.'}</DialogDescription></DialogHeader><div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setLifecycleAction(null)}>Cancel</Button><Button variant={lifecycleAction === 'delete' ? 'destructive' : 'default'} onClick={() => void performLifecycleAction()}>{lifecycleAction === 'archive' ? 'Archive group' : 'Permanently delete group'}</Button></div></DialogContent>
+        <DialogContent className="sm:max-w-md"><DialogHeader><DialogTitle>{lifecycleAction === 'archive' ? 'Archive this group?' : lifecycleAction === 'unarchive' ? 'Unarchive this group?' : 'Delete this group?'}</DialogTitle><DialogDescription>{lifecycleAction === 'archive' ? 'The group will be hidden from discovery. Existing posts remain available by direct link.' : lifecycleAction === 'unarchive' ? 'The group will return to discovery and accept posts and members again.' : 'The group, its posts and memberships will be hidden from everyone and the group will stop working. This is a soft delete: records are kept privately so reports and appeals keep their evidence — they are not permanently erased. You cannot undo this from the app.'}</DialogDescription></DialogHeader><div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setLifecycleAction(null)}>Cancel</Button><Button variant={lifecycleAction === 'delete' ? 'destructive' : 'default'} onClick={() => void performLifecycleAction()}>{lifecycleAction === 'archive' ? 'Archive group' : lifecycleAction === 'unarchive' ? 'Unarchive group' : 'Delete group'}</Button></div></DialogContent>
       </Dialog>
       <Dialog open={mentionOpen} onOpenChange={setMentionOpen}>
         <DialogContent className="sm:max-w-md"><DialogHeader><DialogTitle>Mention a member</DialogTitle></DialogHeader>
@@ -1174,6 +1310,9 @@ function GroupsList() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [scope, setScope] = useState<'discover' | 'joined'>('discover');
+  const [sort, setSort] = useState<'recent' | 'activity'>('recent');
+  const [activityGroups, setActivityGroups] = useState<any[] | null>(null);
+  const [suggestedGroups, setSuggestedGroups] = useState<any[]>([]);
   const [category, setCategory] = useState('');
   const [page, setPage] = useState(1);
   const [categoryOptions, setCategoryOptions] = useState<string[]>([]);
@@ -1188,7 +1327,36 @@ function GroupsList() {
     category: category || undefined,
     page,
   });
-  const groups = Array.isArray(data?.groups) ? data.groups : [];
+  const groups = sort === 'activity' && activityGroups ? activityGroups : Array.isArray(data?.groups) ? data.groups : [];
+
+  // Activity sort + suggestions land with the backend contract; both
+  // degrade quietly (recent list / no strip) until the endpoints exist.
+  useEffect(() => {
+    if (sort !== 'activity') { setActivityGroups(null); return; }
+    let active = true;
+    const params = new URLSearchParams({ sort: 'activity', scope, page: String(page) });
+    if (search.trim()) params.set('search', search.trim());
+    if (category) params.set('category', category);
+    void apiFetch(`/api/groups?${params}`)
+      .then(async response => response.ok ? await response.json().catch(() => null) : null)
+      .then(result => { if (active) setActivityGroups(Array.isArray(result?.groups) ? result.groups : null); })
+      .catch(() => { if (active) setActivityGroups(null); });
+    return () => { active = false; };
+  }, [sort, scope, page, search, category]);
+
+  useEffect(() => {
+    if (!token || scope !== 'discover') { setSuggestedGroups([]); return; }
+    let active = true;
+    void apiFetch('/api/groups/suggested')
+      .then(async response => response.ok ? await response.json().catch(() => null) : null)
+      .then(result => {
+        if (!active) return;
+        const rows = Array.isArray(result) ? result : Array.isArray(result?.groups) ? result.groups : Array.isArray(result?.suggested) ? result.suggested : [];
+        setSuggestedGroups(rows.filter((group: any) => group && !group.isMember).slice(0, 6));
+      })
+      .catch(() => { if (active) setSuggestedGroups([]); });
+    return () => { active = false; };
+  }, [token, scope]);
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.limit ?? 20)));
 
   useEffect(() => {
@@ -1282,6 +1450,33 @@ function GroupsList() {
             </Button>
           </div>
         </div>
+
+        <div className="mb-4 flex items-center gap-2">
+          <Label htmlFor="groups-sort" className="text-sm text-muted-foreground">Sort</Label>
+          <Select value={sort} onValueChange={value => { setSort(value as 'recent' | 'activity'); setPage(1); }}>
+            <SelectTrigger id="groups-sort" className="h-9 w-44"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="recent">Newest first</SelectItem><SelectItem value="activity">Most active</SelectItem></SelectContent>
+          </Select>
+        </div>
+
+        {suggestedGroups.length > 0 && !search && !category && (
+          <section aria-label="Suggested groups" className="mb-6">
+            <h2 className="mb-3 text-base font-semibold">Suggested for you</h2>
+            <div className="flex gap-3 overflow-x-auto pb-1">
+              {suggestedGroups.map((group: any) => (
+                <article key={group.id} className="w-56 shrink-0 rounded-2xl border border-border/60 bg-card p-4">
+                  <Link href={groupPath(group)} className="block truncate font-semibold hover:text-primary hover:underline">{group.name}</Link>
+                  {group.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{group.description}</p>}
+                  <p className="mt-2 text-xs text-muted-foreground">{group.memberCount ?? group.membersCount ?? 0} members</p>
+                  <div className="mt-3 flex gap-2">
+                    <Button asChild size="sm" variant="outline" className="h-8 text-xs"><Link href={groupPath(group)}>View</Link></Button>
+                    {group.privacy !== 'private' && group.type !== 'secret' && <Button size="sm" className="h-8 text-xs" onClick={() => joinGroup({ id: group.id })}>{group.privacy === 'public' ? 'Request to join' : 'Join'}</Button>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
         {categoryOptions.length > 0 && (
           <div className="mb-5 flex gap-2 overflow-x-auto pb-1" role="group" aria-label={t('groups.filterByCategory', 'Filter groups by category')}>
@@ -1418,12 +1613,10 @@ function GroupsList() {
               <Select value={form.privacy} onValueChange={privacy => setForm(f => ({ ...f, privacy }))}>
                 <SelectTrigger className="mt-1.5 rounded-xl"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="open">{t('groups.open', 'Open')}</SelectItem>
-                  <SelectItem value="public">{t('groups.public', 'Public')}</SelectItem>
-                  <SelectItem value="private">{t('groups.private', 'Private')}</SelectItem>
+                  {Object.entries(GROUP_PRIVACY_COPY).map(([value, copy]) => <SelectItem key={value} value={value}>{copy.label}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <p className="mt-1 text-xs text-muted-foreground">{form.privacy === 'open' ? t('groups.privacyOpenDesc', 'Anyone can find and join immediately.') : form.privacy === 'public' ? t('groups.privacyPublicDesc', 'Anyone can find the group and request to join; moderators approve requests.') : t('groups.privacyPrivateDesc', 'Only people with a valid invite can join.')}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{GROUP_PRIVACY_COPY[form.privacy]?.description}</p>
             </div>
             <div>
               <Label>{t('groups.category', 'Category')}</Label>
@@ -1514,7 +1707,7 @@ function GroupMembersRoute({ slug }: { slug: string }) {
   if (loading) return <AppLayout><div className="mx-auto max-w-5xl p-6 text-sm text-muted-foreground">Loading members...</div></AppLayout>;
   if (error || !group) return <AppLayout><div className="py-20 text-center"><p className={`text-sm ${error === 'Group not found.' || !error ? 'text-muted-foreground' : 'text-destructive'}`} role={error && error !== 'Group not found.' ? 'alert' : undefined}>{error || 'Group not found.'}</p>{error && error !== 'Group not found.' && <Button type="button" variant="outline" className="mt-4" onClick={() => setAttempt(value => value + 1)}>Retry</Button>}</div></AppLayout>;
   return <AppLayout><main className="mx-auto max-w-5xl space-y-5 py-6">
-    <Link href={`/g/${slug}`} className="text-sm text-muted-foreground hover:text-foreground">← Back to {group.name}</Link>
+    <Link href={groupPath(group)} className="text-sm text-muted-foreground hover:text-foreground">← Back to {group.name}</Link>
     <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4"><div><p className="text-xs font-semibold uppercase text-muted-foreground">{group.name}</p><h1 className="mt-1 text-2xl font-semibold">Member management</h1></div><span className="text-sm text-muted-foreground">{group.memberCount ?? group.membersCount} members</span></header>
     <GroupMembersList groupId={group.id} />
   </main></AppLayout>;

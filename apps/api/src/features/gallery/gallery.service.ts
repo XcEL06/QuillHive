@@ -5,7 +5,7 @@ import { eq, and, desc, or } from "drizzle-orm";
 export async function getPortfolioItems(userId: number, viewerId: number | null) {
   if (viewerId === userId) {
     return db.select().from(portfolioItemsTable)
-      .where(eq(portfolioItemsTable.userId, userId))
+      .where(and(eq(portfolioItemsTable.userId, userId), eq(portfolioItemsTable.isDeleted, false)))
       .orderBy(desc(portfolioItemsTable.createdAt));
   }
   const [follow] = viewerId === null ? [] : await db.select({ id: followsTable.followerId })
@@ -17,6 +17,7 @@ export async function getPortfolioItems(userId: number, viewerId: number | null)
     .where(
       and(
         eq(portfolioItemsTable.userId, userId),
+        eq(portfolioItemsTable.isDeleted, false),
         follow
           ? or(eq(portfolioItemsTable.visibility, "public"), eq(portfolioItemsTable.visibility, "followers"))
           : eq(portfolioItemsTable.visibility, "public"),
@@ -49,7 +50,8 @@ export async function updatePortfolioItem(
   userId: number,
   data: { title: string; description?: string; mediaUrl: string; evidenceUrl?: string; category?: string; visibility?: string },
 ) {
-  const [item] = await db.select().from(portfolioItemsTable).where(eq(portfolioItemsTable.id, id));
+  const [item] = await db.select().from(portfolioItemsTable)
+    .where(and(eq(portfolioItemsTable.id, id), eq(portfolioItemsTable.isDeleted, false)));
   if (!item) return null;
   if (item.userId !== userId) throw new Error("Forbidden");
   const [updated] = await db
@@ -68,9 +70,11 @@ export async function updatePortfolioItem(
 }
 
 export async function deletePortfolioItem(id: number, userId: number) {
-  const [item] = await db.select().from(portfolioItemsTable).where(eq(portfolioItemsTable.id, id));
+  const [item] = await db.select().from(portfolioItemsTable)
+    .where(and(eq(portfolioItemsTable.id, id), eq(portfolioItemsTable.isDeleted, false)));
   if (!item) return null;
   if (item.userId !== userId) throw new Error("Forbidden");
-  await db.delete(portfolioItemsTable).where(eq(portfolioItemsTable.id, id));
+  // Soft delete: row stays for reports/appeals evidence.
+  await db.update(portfolioItemsTable).set({ isDeleted: true }).where(eq(portfolioItemsTable.id, id));
   return true;
 }

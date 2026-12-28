@@ -179,7 +179,7 @@ export async function fulfilServicePayment(input: {
       actorId: payment.buyerId,
       type: "commission_request",
       title: "Paid service purchase",
-      message: `A buyer paid ${payment.currency} ${amount.toFixed(2)} for your service. Earnings are held pending and released to your balance when the work is completed.`,
+      message: `A buyer paid ${payment.currency} ${amount.toFixed(2)} for your service. Earnings are recorded as pending in QuillHive's ledger (no third-party escrow) and move to your available balance when the work is completed; payout is processed manually.`,
       url: "/workspace?tab=collaborate",
     }),
     notify({

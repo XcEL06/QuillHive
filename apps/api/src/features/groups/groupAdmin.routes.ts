@@ -11,12 +11,15 @@ import {
   groupPinnedPostsTable,
   groupPostDetailsTable,
   groupActivityLogsTable,
+  groupNotificationPrefsTable,
+  groupSlugHistoryTable,
+  groupMemberWarningsTable,
   postsTable,
   userTrustScoresTable,
   usersTable,
   reportsTable,
 } from "@workspace/db/schema";
-import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { optionalAuth, requireAuth, requireSuperAdmin } from "../../middleware/admin";
 import { enrichPosts } from "../profiles/profile.service";
 import { softRemoveGroupPosts } from "./groupPostRemoval";
@@ -42,12 +45,36 @@ import { resolveTrustBadges } from "../trust/trustVisibility";
 import { isValidMediaUrl } from "../uploads/upload.logic";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { requiresManualJoinReview } from "./groupPermissions";
+import {
+  normalizeGroupRole, resolveGroupNotificationPrefs, validateGroupSlug, warnLadderNextAction,
+} from "./groupCard";
+import { likeContainsPattern } from "../../lib/likeEscape";
 
 interface AuthedRequest extends Request {
   currentUser: { id: number };
 }
 
 export const groupAdminRouter = Router();
+
+// Same canonical resolution as the main groups router: id, publicId,
+// current slug and old slugs all reach the same group.
+groupAdminRouter.param("id", async (req, res, next, id: string) => {
+  if (/^\d+$/.test(id)) return next();
+  try {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+    const [group] = await db.select({ id: groupsTable.id }).from(groupsTable)
+      .where(isUuid ? eq(groupsTable.publicId, id) : eq(groupsTable.slug, id.toLowerCase()));
+    if (group) { req.params.id = String(group.id); return next(); }
+    if (!isUuid) {
+      const [historical] = await db.select({ groupId: groupSlugHistoryTable.groupId })
+        .from(groupSlugHistoryTable).where(eq(groupSlugHistoryTable.slug, id.toLowerCase()));
+      if (historical) { req.params.id = String(historical.groupId); return next(); }
+    }
+    return res.status(404).json({ error: "Group not found" });
+  } catch (error) {
+    return next(error);
+  }
+});
 
 const ALLOWED_ROLES: GroupRole[] = ["member", "moderator", "admin"];
 
@@ -59,7 +86,7 @@ async function getActorRole(groupId: number, userId: number): Promise<GroupRole 
     .from(groupMembersTable)
     .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, userId)));
   if (!member || member.status !== "active") return null;
-  return (member.role as GroupRole) ?? "member";
+  return normalizeGroupRole(member.role);
 }
 
 async function checkGroupReadAccess(groupId: number, viewerId: number | null, isSuperAdmin = false): Promise<"missing" | "forbidden" | null> {
@@ -105,6 +132,8 @@ groupAdminRouter.get("/:id/pinned", optionalAuth, async (req, res: Response) => 
       eq(groupPinnedPostsTable.groupId, groupId),
       eq(postsTable.isPublished, true),
       eq(postsTable.isDeleted, false),
+      eq(postsTable.isArchived, false),
+      isNull(postsTable.moderationHiddenAt),
     ))
     .orderBy(desc(groupPinnedPostsTable.pinnedAt))
     .limit(3);
@@ -176,8 +205,13 @@ groupAdminRouter.get("/:id/members", optionalAuth, async (req, res: Response) =>
   const statusCondition = canSeeModeration
     ? inArray(groupMembersTable.status, ["active", "muted", "pending", "banned", "invited"])
     : inArray(groupMembersTable.status, ["active", "muted"]);
+  const memberSearch = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 80) : "";
+  const memberSearchCondition = memberSearch
+    ? or(ilike(usersTable.username, likeContainsPattern(memberSearch)), ilike(usersTable.displayName, likeContainsPattern(memberSearch)))!
+    : sql`TRUE`;
   const [totalRow] = await db.select({ total: sql<number>`count(*)::int` }).from(groupMembersTable)
-    .where(and(eq(groupMembersTable.groupId, groupId), statusCondition));
+    .innerJoin(usersTable, eq(usersTable.id, groupMembersTable.userId))
+    .where(and(eq(groupMembersTable.groupId, groupId), statusCondition, memberSearchCondition));
   const members = await db
     .select({
       id: groupMembersTable.id,
@@ -196,7 +230,7 @@ groupAdminRouter.get("/:id/members", optionalAuth, async (req, res: Response) =>
     .from(groupMembersTable)
     .innerJoin(usersTable, eq(usersTable.id, groupMembersTable.userId))
     .leftJoin(userTrustScoresTable, eq(userTrustScoresTable.userId, groupMembersTable.userId))
-    .where(and(eq(groupMembersTable.groupId, groupId), statusCondition))
+    .where(and(eq(groupMembersTable.groupId, groupId), statusCondition, memberSearchCondition))
     .orderBy(desc(groupMembersTable.joinedAt))
     .limit(limit)
     .offset(offset);
@@ -206,6 +240,7 @@ groupAdminRouter.get("/:id/members", optionalAuth, async (req, res: Response) =>
       const badge = badges.get(m.userId) ?? null;
       return {
         ...m,
+        role: normalizeGroupRole(m.role),
         // Numeric scores (current and at-join snapshot) only when the
         // owner's settings disclose the score itself to this viewer.
         trustScore: badge?.uti ?? null,
@@ -355,7 +390,7 @@ groupAdminRouter.patch("/:id/settings", requireAuth, async (req, res: Response) 
   const {
     name, description, privacy, type, rules, coverUrl, coverImage, avatarUrl, iconImage, iconUrl,
     category, tags, isAnnouncementOnly, requireApprovalFirstThree, requireApprovalAll,
-    announcementPolicy, minJoinReputation, minPostReputation, minReviewBypassReputation,
+    announcementPolicy, minJoinReputation, minPostReputation, minReviewBypassReputation, slug,
   } = req.body ?? {};
   if (actorRole !== "owner" && !isSuperAdmin && (privacy !== undefined || type !== undefined || announcementPolicy !== undefined)) {
     return res.status(403).json({ error: "Only the group owner can change privacy, group type, or announcement authority" });
@@ -365,7 +400,7 @@ groupAdminRouter.patch("/:id/settings", requireAuth, async (req, res: Response) 
   if (!validPrivacy) return res.status(400).json({ error: "Privacy must be open, public, or private" });
   if (type !== undefined && !["public", "private", "secret"].includes(type)) return res.status(400).json({ error: "Invalid group type" });
   const normalizedType = type === "secret" ? "private" : type;
-  const [currentGroup] = await db.select({ type: groupsTable.type, privacy: groupsTable.privacy, isDeleted: groupsTable.isDeleted })
+  const [currentGroup] = await db.select({ type: groupsTable.type, privacy: groupsTable.privacy, isDeleted: groupsTable.isDeleted, slug: groupsTable.slug })
     .from(groupsTable).where(eq(groupsTable.id, groupId));
   if (!currentGroup || currentGroup.isDeleted) return res.status(404).json({ error: "Group not found" });
   // Any loosening of visibility — via privacy OR type, in any
@@ -444,9 +479,50 @@ groupAdminRouter.patch("/:id/settings", requireAuth, async (req, res: Response) 
       updates[field] = value;
     }
   }
+  // Editable clean slug (owner/admin via canManageGroupSettings above):
+  // validated, reserved words refused, unique across current + old
+  // slugs of other groups. The old slug is kept in history so existing
+  // links keep resolving to this group.
+  let slugChange: { from: string; to: string } | null = null;
+  if (slug !== undefined) {
+    const validated = validateGroupSlug(slug);
+    if (!validated.ok) return res.status(400).json({ error: validated.error });
+    if (validated.slug !== currentGroup.slug) {
+      const [taken] = await db.select({ id: groupsTable.id }).from(groupsTable)
+        .where(and(eq(groupsTable.slug, validated.slug), ne(groupsTable.id, groupId)));
+      const [historical] = await db.select({ groupId: groupSlugHistoryTable.groupId })
+        .from(groupSlugHistoryTable).where(eq(groupSlugHistoryTable.slug, validated.slug));
+      if (taken || (historical && historical.groupId !== groupId)) {
+        return res.status(409).json({ error: "That slug is already taken" });
+      }
+      slugChange = { from: currentGroup.slug, to: validated.slug };
+      updates.slug = validated.slug;
+    }
+  }
   if (Object.keys(updates).length === 0) return res.status(400).json({ error: "No settings provided" });
-  const [updated] = await db.update(groupsTable).set(updates).where(eq(groupsTable.id, groupId)).returning();
-  return updated ? res.json({ group: updated }) : res.status(404).json({ error: "Group not found" });
+  try {
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx.update(groupsTable).set(updates).where(eq(groupsTable.id, groupId)).returning();
+      if (row && slugChange?.from) {
+        await tx.insert(groupSlugHistoryTable)
+          .values({ slug: slugChange.from, groupId })
+          .onConflictDoNothing();
+        await tx.insert(groupActivityLogsTable).values({
+          groupId, actorId, action: "group_slug_changed",
+          details: { from: slugChange.from, to: slugChange.to },
+        });
+      }
+      return row;
+    });
+    return updated
+      ? res.json({ group: updated, slug: updated.slug, canonicalSlug: updated.slug, canonicalPath: `/g/${updated.slug}` })
+      : res.status(404).json({ error: "Group not found" });
+  } catch (error: any) {
+    if (error?.code === "23505" || error?.cause?.code === "23505") {
+      return res.status(409).json({ error: "That slug is already taken" });
+    }
+    throw error;
+  }
 });
 
 groupAdminRouter.post("/:id/transfer-ownership", requireAuth, async (req, res: Response) => {
@@ -1038,6 +1114,17 @@ groupAdminRouter.post("/:id/archive", requireAuth, async (req, res: Response) =>
   return res.json({ ok: true });
 });
 
+groupAdminRouter.post("/:id/unarchive", requireAuth, async (req, res: Response) => {
+  const actorId = (req as AuthedRequest).currentUser.id;
+  const groupId = Number(req.params.id);
+  if (!canManageGroupSettings(await getActorRole(groupId, actorId))) return res.status(403).json({ error: "Only group owners and admins can unarchive groups" });
+  const [group] = await db.update(groupsTable).set({ isArchived: false })
+    .where(and(eq(groupsTable.id, groupId), eq(groupsTable.isDeleted, false))).returning({ id: groupsTable.id });
+  if (!group) return res.status(404).json({ error: "Group not found" });
+  await db.insert(groupActivityLogsTable).values({ groupId, actorId, action: "group_unarchived", details: {} });
+  return res.json({ ok: true });
+});
+
 groupAdminRouter.patch("/:id/join-requests/:requestId", requireAuth, async (req, res: Response) => {
   const decision = req.body?.decision as string;
   if (!["approve", "reject", "block"].includes(decision)) {
@@ -1169,4 +1256,221 @@ groupAdminRouter.get("/:id/my-role", requireAuth, async (req, res: Response) => 
   if (!Number.isFinite(groupId)) return res.status(400).json({ error: "Invalid id" });
   const role = await getActorRole(groupId, userId);
   return res.json({ role });
+});
+
+// ── Per-group notification preferences ─────────────────────────────────────
+// GET/PUT /api/groups/:id/notification-prefs — members only. `muted`
+// suppresses announcement + digest notifications for this group;
+// announcements/digest toggle each kind. Defaults: all on, not muted.
+async function requireGroupMembership(groupId: number, userId: number): Promise<boolean> {
+  const [group] = await db.select({ creatorId: groupsTable.creatorId, isDeleted: groupsTable.isDeleted })
+    .from(groupsTable).where(eq(groupsTable.id, groupId));
+  if (!group || group.isDeleted) return false;
+  if (group.creatorId === userId) return true;
+  const [membership] = await db.select({ status: groupMembersTable.status }).from(groupMembersTable)
+    .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, userId)));
+  return Boolean(membership && ["active", "muted"].includes(membership.status));
+}
+
+groupAdminRouter.get("/:id/notification-prefs", requireAuth, async (req, res: Response) => {
+  const userId = (req as AuthedRequest).currentUser.id;
+  const groupId = Number(req.params.id);
+  if (!Number.isInteger(groupId) || groupId <= 0) return res.status(400).json({ error: "Invalid id" });
+  if (!(await requireGroupMembership(groupId, userId))) return res.status(404).json({ error: "Group not found" });
+  const [row] = await db.select().from(groupNotificationPrefsTable)
+    .where(and(eq(groupNotificationPrefsTable.groupId, groupId), eq(groupNotificationPrefsTable.userId, userId)));
+  return res.json({ groupId, prefs: resolveGroupNotificationPrefs(row) });
+});
+
+groupAdminRouter.put("/:id/notification-prefs", requireAuth, async (req, res: Response) => {
+  const userId = (req as AuthedRequest).currentUser.id;
+  const groupId = Number(req.params.id);
+  if (!Number.isInteger(groupId) || groupId <= 0) return res.status(400).json({ error: "Invalid id" });
+  const { muted, announcements, digest } = req.body ?? {};
+  for (const [field, value] of [["muted", muted], ["announcements", announcements], ["digest", digest]] as const) {
+    if (value !== undefined && typeof value !== "boolean") {
+      return res.status(400).json({ error: `${field} must be a boolean` });
+    }
+  }
+  if (muted === undefined && announcements === undefined && digest === undefined) {
+    return res.status(400).json({ error: "Provide muted, announcements and/or digest" });
+  }
+  if (!(await requireGroupMembership(groupId, userId))) return res.status(404).json({ error: "Group not found" });
+  const [existing] = await db.select().from(groupNotificationPrefsTable)
+    .where(and(eq(groupNotificationPrefsTable.groupId, groupId), eq(groupNotificationPrefsTable.userId, userId)));
+  const next = {
+    ...resolveGroupNotificationPrefs(existing),
+    ...(muted !== undefined ? { muted } : {}),
+    ...(announcements !== undefined ? { announcements } : {}),
+    ...(digest !== undefined ? { digest } : {}),
+  };
+  const [row] = await db.insert(groupNotificationPrefsTable)
+    .values({ groupId, userId, ...next, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: [groupNotificationPrefsTable.groupId, groupNotificationPrefsTable.userId],
+      set: { ...next, updatedAt: new Date() },
+    })
+    .returning();
+  return res.json({ groupId, prefs: resolveGroupNotificationPrefs(row) });
+});
+
+// ── Search within a group (posts + members, privacy gated) ────────────────
+// GET /api/groups/:id/search?q=&type=all|posts|members&page=&limit=
+groupAdminRouter.get("/:id/search", optionalAuth, async (req, res: Response) => {
+  const groupId = Number(req.params.id);
+  if (!Number.isInteger(groupId) || groupId <= 0) return res.status(400).json({ error: "Invalid id" });
+  const viewer = await loadCurrentUser(req);
+  const viewerId = viewer?.id ?? null;
+  const access = await checkGroupReadAccess(groupId, viewerId, viewer?.role === "super_admin");
+  // Private/archived groups do not leak existence through search.
+  if (access) return res.status(404).json({ error: "Group not found" });
+  const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+  if (q.length < 2) return res.status(400).json({ error: "Search needs at least 2 characters" });
+  const type = ["posts", "members"].includes(String(req.query.type)) ? String(req.query.type) : "all";
+  const { limit, offset, page } = parsePagination(req.query as Record<string, unknown>, { defaultLimit: 20, maxLimit: 50 });
+  const pattern = likeContainsPattern(q);
+
+  let posts: any[] = [];
+  let postsTotal = 0;
+  if (type !== "members") {
+    const postConditions = and(
+      eq(postsTable.groupId, groupId),
+      eq(postsTable.isPublished, true),
+      eq(postsTable.isDeleted, false),
+      eq(postsTable.isArchived, false),
+      isNull(postsTable.moderationHiddenAt),
+      or(ilike(postsTable.title, pattern), ilike(postsTable.content, pattern), ilike(postsTable.excerpt, pattern))!,
+      or(isNull(groupPostDetailsTable.id), eq(groupPostDetailsTable.approvalStatus, "approved"))!,
+    );
+    const [totalRow] = await db.select({ total: sql<number>`count(*)::int` }).from(postsTable)
+      .leftJoin(groupPostDetailsTable, eq(groupPostDetailsTable.postId, postsTable.id))
+      .where(postConditions);
+    postsTotal = totalRow?.total ?? 0;
+    const rows = await db.select({ post: postsTable }).from(postsTable)
+      .leftJoin(groupPostDetailsTable, eq(groupPostDetailsTable.postId, postsTable.id))
+      .where(postConditions)
+      .orderBy(desc(postsTable.createdAt))
+      .limit(limit).offset(offset);
+    posts = await enrichPosts(rows.map((r) => r.post), viewerId);
+  }
+
+  let members: any[] = [];
+  let membersTotal = 0;
+  if (type !== "posts") {
+    const viewerRole = viewerId ? await getActorRole(groupId, viewerId) : null;
+    const canSeeModeration = canModerate(viewerRole) || viewer?.role === "super_admin";
+    const statusCondition = canSeeModeration
+      ? inArray(groupMembersTable.status, ["active", "muted", "pending", "banned", "invited"])
+      : inArray(groupMembersTable.status, ["active", "muted"]);
+    const memberConditions = and(
+      eq(groupMembersTable.groupId, groupId),
+      statusCondition,
+      or(ilike(usersTable.username, pattern), ilike(usersTable.displayName, pattern))!,
+    );
+    const [totalRow] = await db.select({ total: sql<number>`count(*)::int` }).from(groupMembersTable)
+      .innerJoin(usersTable, eq(usersTable.id, groupMembersTable.userId))
+      .where(memberConditions);
+    membersTotal = totalRow?.total ?? 0;
+    const rows = await db.select({
+      userId: groupMembersTable.userId,
+      username: usersTable.username,
+      displayName: usersTable.displayName,
+      avatarUrl: usersTable.avatarUrl,
+      isAi: usersTable.isAi,
+      role: groupMembersTable.role,
+      status: groupMembersTable.status,
+      joinedAt: groupMembersTable.joinedAt,
+    }).from(groupMembersTable)
+      .innerJoin(usersTable, eq(usersTable.id, groupMembersTable.userId))
+      .where(memberConditions)
+      .orderBy(desc(groupMembersTable.joinedAt))
+      .limit(limit).offset(offset);
+    members = rows.map((m) => ({
+      ...m,
+      role: normalizeGroupRole(m.role),
+      ...(canSeeModeration ? {} : { status: "active" }),
+    }));
+  }
+  return res.json({ q, type, page, limit, posts, postsTotal, members, membersTotal });
+});
+
+// ── Warn a member (ladder: warn -> mute -> ban) ───────────────────────────
+// POST /api/groups/:id/members/:userId/warn { reason }
+// Audit-logged, target notified, count + suggested next step returned.
+// The warning itself changes no membership state.
+groupAdminRouter.post("/:id/members/:userId/warn", requireAuth, async (req, res: Response) => {
+  const actorId = (req as AuthedRequest).currentUser.id;
+  const groupId = Number(req.params.id);
+  const targetUserId = Number(req.params.userId);
+  if (!Number.isInteger(groupId) || groupId <= 0 || !Number.isInteger(targetUserId) || targetUserId <= 0) {
+    return res.status(400).json({ error: "Invalid id" });
+  }
+  if (targetUserId === actorId) return res.status(400).json({ error: "You cannot warn yourself" });
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 500) : "";
+  if (!reason) return res.status(400).json({ error: "A warning reason is required" });
+  const actorRole = await getActorRole(groupId, actorId);
+  const [group] = await db.select({ creatorId: groupsTable.creatorId, name: groupsTable.name, slug: groupsTable.slug, isDeleted: groupsTable.isDeleted })
+    .from(groupsTable).where(eq(groupsTable.id, groupId));
+  if (!group || group.isDeleted) return res.status(404).json({ error: "Group not found" });
+  if (group.creatorId === targetUserId) return res.status(400).json({ error: "The group owner cannot be warned" });
+  const [target] = await db.select({ role: groupMembersTable.role, status: groupMembersTable.status })
+    .from(groupMembersTable)
+    .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, targetUserId)));
+  if (!target || !["active", "muted"].includes(target.status)) {
+    return res.status(404).json({ error: "Active member not found" });
+  }
+  if (!canRestrictGroupMember(actorRole, normalizeGroupRole(target.role))) {
+    return res.status(403).json({ error: "You cannot warn this member" });
+  }
+  const warning = await db.transaction(async (tx) => {
+    const [row] = await tx.insert(groupMemberWarningsTable)
+      .values({ groupId, userId: targetUserId, warnedBy: actorId, reason })
+      .returning();
+    await tx.insert(groupActivityLogsTable).values({
+      groupId, actorId, action: "member_warned",
+      details: { userId: targetUserId, warningId: row.id, reason },
+    });
+    const [countRow] = await tx.select({ total: sql<number>`count(*)::int` })
+      .from(groupMemberWarningsTable)
+      .where(and(eq(groupMemberWarningsTable.groupId, groupId), eq(groupMemberWarningsTable.userId, targetUserId)));
+    return { row, total: countRow?.total ?? 1 };
+  });
+  const { notify } = await import("../notifications/notification.service");
+  await notify({
+    userId: targetUserId,
+    actorId,
+    type: "system",
+    title: "Group warning",
+    message: `You received a warning in ${group.name}: ${reason}`,
+    url: `/g/${group.slug}`,
+    groupId,
+  });
+  return res.status(201).json({
+    ok: true,
+    warning: warning.row,
+    warningCount: warning.total,
+    suggestedNextAction: warnLadderNextAction(warning.total),
+  });
+});
+
+groupAdminRouter.get("/:id/members/:userId/warnings", requireAuth, async (req, res: Response) => {
+  const actorId = (req as AuthedRequest).currentUser.id;
+  const groupId = Number(req.params.id);
+  const targetUserId = Number(req.params.userId);
+  if (!Number.isInteger(groupId) || groupId <= 0 || !Number.isInteger(targetUserId) || targetUserId <= 0) {
+    return res.status(400).json({ error: "Invalid id" });
+  }
+  const actorRole = await getActorRole(groupId, actorId);
+  if (!canModerate(actorRole) && actorId !== targetUserId) {
+    return res.status(403).json({ error: "Only group moderators can view warnings" });
+  }
+  const { limit, offset, page } = parsePagination(req.query as Record<string, unknown>, { defaultLimit: 20, maxLimit: 50 });
+  const [totalRow] = await db.select({ total: sql<number>`count(*)::int` }).from(groupMemberWarningsTable)
+    .where(and(eq(groupMemberWarningsTable.groupId, groupId), eq(groupMemberWarningsTable.userId, targetUserId)));
+  const warnings = await db.select().from(groupMemberWarningsTable)
+    .where(and(eq(groupMemberWarningsTable.groupId, groupId), eq(groupMemberWarningsTable.userId, targetUserId)))
+    .orderBy(desc(groupMemberWarningsTable.createdAt))
+    .limit(limit).offset(offset);
+  const total = totalRow?.total ?? 0;
+  return res.json({ warnings, total, page, limit, suggestedNextAction: warnLadderNextAction(total) });
 });

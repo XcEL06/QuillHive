@@ -12,6 +12,8 @@ import { useAuthStore } from '@/store/auth';
 import { useToast } from '@/hooks/use-toast';
 import { getInitials } from '@/lib/utils';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
+import { InviteCandidateToJobButton } from './InviteToJob';
+import { RatingSummary } from '@/components/reviews/Stars';
 import { useLocation } from 'wouter';
 import {
   Search, Award, Clock, MessageCircle, ChevronRight, Users2, Zap, RefreshCw,
@@ -37,7 +39,9 @@ const STATUS_LABELS: Record<string, string> = {
   open_to_opportunities: 'Open to opportunities',
 };
 
-function CreatorCard({ creator, onMessage, messaging, showRate }: { creator: Creator; onMessage: () => void; messaging: boolean; showRate: boolean }) {
+interface ReviewAggregate { average: number | null; count: number }
+
+function CreatorCard({ creator, onMessage, messaging, showRate, rating }: { creator: Creator; onMessage: () => void; messaging: boolean; showRate: boolean; rating?: ReviewAggregate }) {
   const { user, availability, skills, totalEndorsements, affinityScore } = creator;
   const topSkills = skills.slice(0, 3);
 
@@ -83,6 +87,11 @@ function CreatorCard({ creator, onMessage, messaging, showRate }: { creator: Cre
               </span>
             )}
           </div>
+          {rating && rating.count > 0 && (
+            <div className="mt-1.5">
+              <RatingSummary average={rating.average} count={rating.count} className="text-xs" />
+            </div>
+          )}
         </div>
 
         <div className="text-right shrink-0 hidden sm:block">
@@ -120,6 +129,12 @@ function CreatorCard({ creator, onMessage, messaging, showRate }: { creator: Cre
         <Button size="sm" variant="outline" className="h-auto min-h-8 min-w-0 flex-1 basis-32 gap-1 whitespace-normal py-2 text-xs leading-tight" onClick={onMessage} disabled={messaging}>
           <MessageCircle className="w-3 h-3" /> {messaging ? 'Opening…' : 'Message'}
         </Button>
+        <InviteCandidateToJobButton
+          userId={user.id}
+          username={user.username}
+          displayName={user.displayName}
+          className="h-auto min-h-11 min-w-0 flex-1 basis-32 gap-1 whitespace-normal py-2 text-xs leading-tight"
+        />
       </div>
     </div>
   );
@@ -290,6 +305,25 @@ export function TalentPanel() {
 
   const hasMore = creators.length < total;
 
+  const [ratings, setRatings] = useState<Record<number, ReviewAggregate>>({});
+  const creatorIdsKey = creators.map((c) => c.user.id).join(',');
+  useEffect(() => {
+    const ids = creatorIdsKey ? creatorIdsKey.split(',').map(Number).filter((id) => !(id in ratings)) : [];
+    if (!ids.length) return;
+    let cancelled = false;
+    // One batched request per page of cards (server caps at 50 ids).
+    apiFetch(`/api/reviews/aggregates?ids=${ids.slice(0, 50).join(',')}`)
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.aggregates) return;
+        setRatings((prev) => ({ ...prev, ...data.aggregates }));
+      })
+      .catch(() => { /* rating chip is decorative; cards still work */ });
+    return () => { cancelled = true; };
+    // ratings intentionally read for the missing-id filter only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creatorIdsKey]);
+
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
@@ -367,7 +401,7 @@ export function TalentPanel() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {loading && creators.length === 0
           ? Array.from({ length: 4 }).map((_, i) => <CreatorCardSkeleton key={i} />)
-          : creators.map(c => <CreatorCard key={c.user.id} creator={c} onMessage={() => handleMessage(c.user.id)} messaging={messagingUserId === c.user.id} showRate={creatorIncomeEnabled} />)
+          : creators.map(c => <CreatorCard key={c.user.id} creator={c} onMessage={() => handleMessage(c.user.id)} messaging={messagingUserId === c.user.id} showRate={creatorIncomeEnabled} rating={ratings[c.user.id]} />)
         }
       </div>
 

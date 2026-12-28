@@ -32,7 +32,7 @@ import { fetchActiveBoostMap, fetchBoostedPostIds } from "../boost/activeBoosts"
 import { mergeBoostedCandidates } from "../boost/boost.logic";
 import { logger } from "../../lib/logger";
 import { SPARK_LIFETIME_MS, visiblePostExpiryCondition } from "./postExpiry";
-import { accessiblePostCondition, authorStandingCondition, postVisibilityCondition, type SparkVisibility } from "./postVisibility";
+import { accessiblePostCondition, authorStandingCondition, notArchivedGroupCondition, postVisibilityCondition, type SparkVisibility } from "./postVisibility";
 import { applyFeedDiversity } from "./feedDiversity";
 import { recomputeSeriesPostCounts } from "../series/seriesCount";
 import {
@@ -133,6 +133,17 @@ function mergeTags(explicitTags: string[] | undefined, content: string): string[
   return [...new Set([...explicit, ...extractHashtags(content)])].slice(0, 12);
 }
 
+/** Exact topic postCount from post_topics links — never increment/decrement drift. */
+export async function recomputeTopicCounts(slugs: string[]) {
+  await Promise.all([...new Set(slugs.map(normalizeTag).filter(Boolean))].map(async (slug) => {
+    const [{ count }] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(postTopicsTable)
+      .where(sql`${postTopicsTable.topicId} = (SELECT id FROM ${topicsTable} WHERE slug = ${slug})`);
+    await db.update(topicsTable).set({ postCount: count ?? 0 }).where(eq(topicsTable.slug, slug));
+  }));
+}
+
 export async function linkPostTopics(postId: number, tags: string[]) {
   for (const tag of tags) {
     const slug = normalizeTag(tag);
@@ -144,15 +155,7 @@ export async function linkPostTopics(postId: number, tags: string[]) {
     await db.insert(postTopicsTable).values({ postId, topicId: topic.id }).onConflictDoNothing();
   }
 
-  await Promise.all(tags.map(async tag => {
-    const slug = normalizeTag(tag);
-    if (!slug) return;
-    const [{ count }] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(postTopicsTable)
-      .where(sql`${postTopicsTable.topicId} = (SELECT id FROM ${topicsTable} WHERE slug = ${slug})`);
-    await db.update(topicsTable).set({ postCount: count ?? 0 }).where(eq(topicsTable.slug, slug));
-  }));
+  await recomputeTopicCounts(tags);
 }
 
 function getFeedReason(post: typeof postsTable.$inferSelect, followingIds: number[]): string {
@@ -232,6 +235,7 @@ export async function listPosts(
     eq(postsTable.isArchived, false),
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
+    notArchivedGroupCondition(),
     authorStandingCondition(viewerId),
     eq(postsTable.distributionLimited, false),
   ];
@@ -386,6 +390,7 @@ export async function listPosts(
       const topicAffinityBoost = 1 + topicOverlap * 0.5;
       // Following creator bonus
       const followingBonus = followingIds.includes(p.authorId) ? 1.3 : 1.0;
+      const memberGroupBonus = p.groupId != null && memberGroupIds.includes(p.groupId) ? 1.25 : 1.0;
       // Diversity: penalise posts from same author to avoid flooding
       // Official post soft boost (20-30% range based on priority)
       const officialBoost = (p as { isOfficialPost?: boolean | null }).isOfficialPost
@@ -395,7 +400,7 @@ export async function listPosts(
       return calculateRankingScore({
         ageHours,
         engagementScore: 0,
-        relevanceScore: followingBonus * topicAffinityBoost,
+        relevanceScore: followingBonus * topicAffinityBoost * memberGroupBonus,
         authorTrustScore: at?.uti,
         visibilityMultiplier: at?.visibilityMultiplier,
         authorReachMultiplier: reachMult,
@@ -422,12 +427,21 @@ export async function listPosts(
       scored.map(({ p }) => p),
       limit,
       new Set(candidateIds.filter((id) => boostByPost.has(id))),
+      { groupCap: 2 },
     );
   }
   const sliced = ranked;
 
   const enrichedPosts = await enrichPosts(sliced, viewerId);
   const enriched = sliced.map((p, i) => {
+    if (p.groupId != null && memberGroupIds.includes(p.groupId)) {
+      return {
+        ...enrichedPosts[i],
+        reason: "from_your_group",
+        reasonLabel: "From your group",
+        reasonDetails: "From your group",
+      };
+    }
     const rawReason = getFeedReason(p as typeof postsTable.$inferSelect, followingIds);
     const reasonDetails = getFeedReasonDetails(p as typeof postsTable.$inferSelect, followingIds);
     return {
@@ -589,7 +603,13 @@ export async function createPost(
     .returning();
   // Keep series.post_count derived from actual assignments (creating a
   // post directly into a series previously never incremented it).
-  if (post.seriesId) await recomputeSeriesPostCounts([post.seriesId]);
+  if (post.seriesId) {
+    await recomputeSeriesPostCounts([post.seriesId]);
+    if (post.isPublished && !post.scheduledAt) {
+      const { notifySeriesFollowers } = await import("../series/seriesNotify");
+      void notifySeriesFollowers(post.seriesId, post.id);
+    }
+  }
   await linkPostTopics(post.id, tags);
   // Index fingerprint best-effort
   if (post.isPublished) {
@@ -625,7 +645,6 @@ export async function createPost(
   // Fire-and-forget: extract hashtags from title + content and upsert into topicsTable
   (async () => {
     try {
-      const { sql: _sql } = await import("drizzle-orm");
       const titleText = data.title ?? "";
       const combined = `${titleText} ${cleanContent}`;
       const hashtagRegex = /#([a-zA-Z0-9_]{2,50})/g;
@@ -633,14 +652,9 @@ export async function createPost(
       for (const m of combined.matchAll(hashtagRegex)) {
         found.add(m[1].toLowerCase());
       }
-      for (const tag of found) {
-        const slug = tag.replace(/[^a-z0-9_]/g, "");
-        if (slug.length < 2) continue;
-        await db
-          .insert(topicsTable)
-          .values({ name: `#${slug}`, slug, postCount: 1 })
-          .onConflictDoUpdate({ target: topicsTable.slug, set: { postCount: _sql`${topicsTable.postCount} + 1` } });
-      }
+      // Link + exact recompute (the old +1 increment double-counted
+      // hashtags already linked from merged tags and drifted on edit/delete).
+      await linkPostTopics(post.id, [...found].filter((tag) => tag.length >= 2));
     } catch { /* never block post creation */ }
   })();
 
@@ -729,8 +743,10 @@ export async function updatePost(id: number, authorId: number, data: Record<stri
 
   const [updated] = await db.update(postsTable).set(updates).where(eq(postsTable.id, id)).returning();
   if (updates.tags) {
+    const previousTags = JSON.parse(post.tags || "[]") as string[];
     await db.delete(postTopicsTable).where(eq(postTopicsTable.postId, id));
     await linkPostTopics(id, JSON.parse(String(updates.tags)));
+    await recomputeTopicCounts(previousTags);
   }
   return enrichPost(updated, authorId);
 }
@@ -762,7 +778,19 @@ async function removePostRows(executor: PostDeleteExecutor, postIds: number[]) {
   await executor.delete(postSharesTable).where(inArray(postSharesTable.postId, postIds));
   await executor.delete(repostsTable).where(inArray(repostsTable.postId, postIds));
   await executor.delete(savedPostsTable).where(inArray(savedPostsTable.postId, postIds));
+  const topicLinks = await executor.select({ topicId: postTopicsTable.topicId })
+    .from(postTopicsTable).where(inArray(postTopicsTable.postId, postIds));
   await executor.delete(postTopicsTable).where(inArray(postTopicsTable.postId, postIds));
+  if (topicLinks.length > 0) {
+    const topicIds = [...new Set(topicLinks.map((row) => row.topicId))];
+    for (const topicId of topicIds) {
+      const [{ count }] = await executor
+        .select({ count: sql<number>`count(*)::int` })
+        .from(postTopicsTable)
+        .where(eq(postTopicsTable.topicId, topicId));
+      await executor.update(topicsTable).set({ postCount: count ?? 0 }).where(eq(topicsTable.id, topicId));
+    }
+  }
   await executor.delete(postViewsTable).where(inArray(postViewsTable.postId, postIds));
   await executor.delete(postTrustScoresTable).where(inArray(postTrustScoresTable.postId, postIds));
   await executor.delete(paidPostAccessTable).where(inArray(paidPostAccessTable.postId, postIds));
@@ -900,7 +928,7 @@ export async function getComments(postId: number, viewerId: number | null) {
   const comments = await db
     .select()
     .from(commentsTable)
-    .where(eq(commentsTable.postId, postId))
+    .where(and(eq(commentsTable.postId, postId), eq(commentsTable.isDeleted, false)))
     .orderBy(desc(commentsTable.createdAt))
     .limit(500);
 
@@ -931,6 +959,7 @@ export async function getComments(postId: number, viewerId: number | null) {
 
   // Sort by author trust score (trusted contributors first), then chronological
   return enriched.sort((a, b) => {
+    if (Boolean(a.isPinned) !== Boolean(b.isPinned)) return a.isPinned ? -1 : 1;
     const tierOrder: Record<string, number> = { trusted: 3, normal: 2, restricted: 1, unknown: 0 };
     const aTier = tierOrder[(a.author as any)?.trustTier ?? "normal"] ?? 2;
     const bTier = tierOrder[(b.author as any)?.trustTier ?? "normal"] ?? 2;

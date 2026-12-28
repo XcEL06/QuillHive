@@ -26,6 +26,7 @@ import AdminGroups from "./components/AdminGroups";
 import AdminMaster from "./components/AdminMaster";
 import AdminSpamReview from "./components/AdminSpamReview";
 import AdminOpportunities from "./components/AdminOpportunities";
+import AdminInsights from "./components/AdminInsights";
 import AdminConsoleShell, { type AdminNavItem, type AdminTabKey } from "./components/AdminConsoleShell";
 import type { AdminProps } from "./components/types";
 
@@ -33,7 +34,7 @@ const ADMIN_GROUPS: readonly { label: string; items: readonly AdminNavItem[] }[]
   { label: "overview", items: [["dashboard", "dashboard", LayoutDashboard]] },
   { label: "peopleGrowth", items: [["users", "users", Users], ["referrals", "referrals", BarChart3]] },
   { label: "contentCommunity", items: [["content", "content", BookOpen], ["groups", "groups", Users], ["opportunities", "opportunities", ClipboardList]] },
-  { label: "trustSafety", items: [["trust", "trust", Shield], ["spamReview", "spamReview", SearchCheck]] },
+  { label: "trustSafety", items: [["trust", "trust", Shield], ["spamReview", "spamReview", SearchCheck], ["insights", "insights", ClipboardList]] },
   { label: "support", items: [["support", "supportTickets", MessageSquare], ["communications", "communications", Send]] },
   { label: "revenue", items: [["revenue", "revenuePayments", CircleDollarSign]] },
   { label: "publishing", items: [["chains", "chains", ListTodo], ["scheduled", "scheduled", Gauge]] },
@@ -42,7 +43,7 @@ const ADMIN_GROUPS: readonly { label: string; items: readonly AdminNavItem[] }[]
   { label: "restricted", items: [["master", "master", Crown]] },
 ];
 
-const VALID_ADMIN_TABS = new Set<AdminTabKey>(["dashboard", "users", "referrals", "content", "groups", "opportunities", "revenue", "trust", "chains", "scheduled", "features", "settings", "monitoring", "languages", "support", "communications", "spamReview", "master"]);
+const VALID_ADMIN_TABS = new Set<AdminTabKey>(["dashboard", "users", "referrals", "content", "groups", "opportunities", "revenue", "trust", "chains", "scheduled", "features", "settings", "monitoring", "languages", "support", "communications", "spamReview", "insights", "master"]);
 
 // Section visibility mirrors the API permission matrix: moderators only
 // get the moderation surfaces their permissions actually allow, instead
@@ -125,6 +126,7 @@ export default function Admin({ initialTab }: { initialTab?: AdminTabKey }) {
     communications: <AdminCommunications {...props} />,
     spamReview: <AdminSpamReview {...props} />,
     opportunities: <AdminOpportunities {...props} />,
+    insights: <AdminInsights {...props} />,
     master: <AdminMaster {...props} />,
   };
 

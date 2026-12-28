@@ -18,6 +18,8 @@ import { getStoredToken, apiFetch } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { BackButton } from "@/components/ui/BackButton";
 import { getInitials } from "@/lib/utils";
+import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
+import { EntryStatusBadge, ReportLibraryEntryButton, asEntryList } from "./LibraryPanels";
 import { format } from "date-fns";
 import { Timestamp } from "@/lib/postTimestamp";
 
@@ -48,6 +50,10 @@ interface LibraryEntryFull {
   authorAvatarUrl: string | null;
   authorHeadline: string | null;
   authorBio: string | null;
+  authorIsAi?: boolean;
+  status?: string;
+  approvalStatus?: string;
+  isApproved?: boolean;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -90,12 +96,14 @@ function ContentTypeIcon({ type }: { type: string }) {
 
 export default function LibraryEntry() {
   const { slug } = useParams<{ slug: string }>();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
   const { toast } = useToast();
   const t = useT();
   const [entry, setEntry] = useState<LibraryEntryFull | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const [saved, setSaved] = useState(false);
   const [savingToggle, setSavingToggle] = useState(false);
   const [moreEntries, setMoreEntries] = useState<LibraryEntryFull[]>([]);
@@ -103,6 +111,8 @@ export default function LibraryEntry() {
   useEffect(() => {
     if (!slug) return;
     setLoading(true);
+    setNotFound(false);
+    setLoadError("");
     const token = getStoredToken();
     apiFetch(`/api/library/${slug}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -125,9 +135,26 @@ export default function LibraryEntry() {
       })
       .catch(err => {
         if (err === 404) setNotFound(true);
+        else setLoadError("Could not load this entry. Check your connection and try again.");
       })
       .finally(() => setLoading(false));
-  }, [slug]);
+  }, [slug, reloadKey]);
+
+  // Initial saved state, so the button never claims "Save" for an entry
+  // that is already in My Saves.
+  useEffect(() => {
+    if (!entry || !isAuthenticated) return;
+    let cancelled = false;
+    apiFetch("/api/library/my/saved")
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (cancelled || !data) return;
+        const saves = asEntryList<{ entryId: number; slug?: string }>(data, ["saves", "entries", "items"]);
+        setSaved(saves.some(save => save.entryId === entry.id || save.slug === entry.slug));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [entry?.id, entry?.slug, isAuthenticated]);
 
   async function toggleSave() {
     if (!isAuthenticated) {
@@ -144,7 +171,9 @@ export default function LibraryEntry() {
     if (res?.ok) {
       const d = await res.json();
       setSaved(d.saved);
-      toast({ title: d.saved ? "Saved to library" : "Removed from saves" });
+      toast({ title: d.saved ? "Saved to My Saves" : "Removed from saves" });
+    } else {
+      toast({ title: "Could not update your saves. Please try again.", variant: "destructive" });
     }
     setSavingToggle(false);
   }
@@ -171,22 +200,29 @@ export default function LibraryEntry() {
     );
   }
 
-  if (notFound || !entry) {
+  if (notFound || loadError || !entry) {
     return (
       <AppLayout>
-        <div className="text-center py-24">
+        <div className="text-center py-24" role={loadError ? "alert" : undefined}>
           <BookOpen className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold">Entry not found</h2>
+          <h2 className="text-xl font-semibold">{loadError ? "Could not load this entry" : "Entry not found"}</h2>
           <p className="text-muted-foreground text-sm mt-1">
-            It may have been removed or made private.
+            {loadError || "It may have been removed, made private, or still be waiting for approval."}
           </p>
-          <Button asChild className="mt-4">
-            <Link href="/library">Browse Library</Link>
-          </Button>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {loadError && (
+              <Button className="min-h-11" onClick={() => setReloadKey(k => k + 1)}>Retry</Button>
+            )}
+            <Button asChild variant={loadError ? "outline" : "default"} className="min-h-11">
+              <Link href="/library">Browse Library</Link>
+            </Button>
+          </div>
         </div>
       </AppLayout>
     );
   }
+
+  const isOwnEntry = !!user && user.id === entry.authorId;
 
   return (
     <AppLayout>
@@ -225,6 +261,7 @@ export default function LibraryEntry() {
           <span className="text-xs font-mono bg-muted text-muted-foreground px-2 py-0.5 rounded border border-border">
             {LICENSE_LABELS[entry.license] ?? entry.license}
           </span>
+          <EntryStatusBadge entry={entry} />
         </div>
 
         {/* Thumbnail */}
@@ -247,7 +284,10 @@ export default function LibraryEntry() {
             </AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <p className="font-semibold">{entry.authorDisplayName || entry.authorUsername}</p>
+            <p className="flex flex-wrap items-center gap-1.5 font-semibold">
+              {entry.authorDisplayName || entry.authorUsername}
+              <AiBadge isAi={resolveIsAi(entry)} />
+            </p>
             {entry.authorHeadline && (
               <p className="text-sm text-muted-foreground truncate">{entry.authorHeadline}</p>
             )}
@@ -343,12 +383,13 @@ export default function LibraryEntry() {
         <Separator className="mb-6" />
 
         {/* Actions */}
-        <div className="flex items-center gap-3 mb-10">
+        <div className="flex flex-wrap items-center gap-3 mb-10">
           <Button
             onClick={toggleSave}
             disabled={savingToggle}
             variant={saved ? "default" : "outline"}
-            className="gap-2"
+            className="min-h-11 gap-2"
+            aria-pressed={saved}
           >
             {saved ? (
               <><BookMarked className="w-4 h-4" /> Saved ✓</>
@@ -356,9 +397,16 @@ export default function LibraryEntry() {
               <><Bookmark className="w-4 h-4" /> Save to Library</>
             )}
           </Button>
-          <Button onClick={handleShare} variant="outline" className="gap-2">
+          <Button onClick={handleShare} variant="outline" className="min-h-11 gap-2">
             <Share2 className="w-4 h-4" /> Share
           </Button>
+          {isOwnEntry ? (
+            <Button asChild variant="outline" className="min-h-11 gap-2">
+              <Link href="/library?tab=mine">Edit in My Entries</Link>
+            </Button>
+          ) : isAuthenticated ? (
+            <ReportLibraryEntryButton entryId={entry.id} entryTitle={entry.title} />
+          ) : null}
         </div>
 
         {/* More from this category */}

@@ -18,6 +18,7 @@ export const chainsTable = pgTable(
     coverImage: text("cover_image"),
     category: text("category"),
     totalViews: integer("total_views").default(0),
+    isHidden: boolean("is_hidden").notNull().default(false),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
@@ -37,11 +38,29 @@ export const chainEntriesTable = pgTable(
     authorId: integer("author_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
     position: integer("position").notNull(),
     addedAt: timestamp("added_at").defaultNow().notNull(),
+    isHidden: boolean("is_hidden").notNull().default(false),
   },
   (t) => ({
     uniqueChainPost: uniqueIndex("chain_entries_chain_post_idx").on(t.chainId, t.postId),
     idxChainEntriesChain: index("idx_chain_entries_chain_id").on(t.chainId),
     idxChainEntriesAuthor: index("idx_chain_entries_author_id").on(t.authorId),
+  }),
+);
+
+export const chainInvitesTable = pgTable(
+  "chain_invites",
+  {
+    id: serial("id").primaryKey(),
+    chainId: integer("chain_id").notNull().references(() => chainsTable.id, { onDelete: "cascade" }),
+    userId: integer("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+    invitedBy: integer("invited_by").notNull().references(() => usersTable.id),
+    status: text("status").notNull().default("invited"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    uniqueChainUser: uniqueIndex("chain_invites_chain_user_unique").on(t.chainId, t.userId),
+    idxChainInvitesUser: index("chain_invites_user_status_idx").on(t.userId, t.status),
   }),
 );
 

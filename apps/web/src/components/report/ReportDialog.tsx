@@ -6,7 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { apiUrl, getStoredToken, apiFetch } from '@/lib/api';
 
-type ReportTarget = 'post' | 'comment' | 'user' | 'message' | 'job' | 'other';
+type ReportTarget = 'post' | 'comment' | 'user' | 'message' | 'job' | 'group' | 'library_entry' | 'series' | 'chain' | 'service' | 'portfolio_item' | 'other';
 
 type ReportDialogProps = {
   targetType: ReportTarget;
@@ -70,7 +70,7 @@ export function ReportDialog({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Report {targetType === 'message' ? 'message' : targetType}</DialogTitle>
+            <DialogTitle>Report {targetType.replace(/_/g, ' ')}</DialogTitle>
             <DialogDescription>Choose a reason and add context if helpful.</DialogDescription>
           </DialogHeader>
           <label className="space-y-1.5 text-sm font-medium">

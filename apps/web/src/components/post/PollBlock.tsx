@@ -6,6 +6,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Loader2, BarChart3, Check, Users } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Link } from 'wouter';
+import { useAuthStore } from '@/store/auth';
 
 interface PollVoter {
   voteId: number;
@@ -21,9 +22,10 @@ interface PollOption {
   voteCount: number | null;
 }
 
-interface PollData {
+export interface PollData {
   id: number;
   postId: number;
+  authorId?: number;
   question: string;
   allowMultiple: boolean;
   closesAt: string | null;
@@ -60,7 +62,7 @@ export function samePollText(left: string, right: string): boolean {
     (normalizedLeft.length === 180 && normalizedRight.startsWith(normalizedLeft));
 }
 
-export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId: number; postTitle?: string | null; postContent?: string | null }) {
+export function PollBlock({ postId, postTitle = '', postContent = '', initialData = null, feed = false }: { postId: number; postTitle?: string | null; postContent?: string | null; initialData?: PollData | null; feed?: boolean }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data, isLoading, error } = useQuery<PollData | null>({
@@ -71,15 +73,25 @@ export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId
       return res.json();
     },
     retry: false,
+    // Feed payload may already carry the poll; seed it so voting is
+    // available immediately while the query refreshes counts/myVotes.
+    initialData: initialData ?? undefined,
   });
 
+  const { user } = useAuthStore();
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [extraVoters, setExtraVoters] = useState<PollVoter[]>([]);
+  const [votersHasMore, setVotersHasMore] = useState(true);
+  const [loadingMoreVoters, setLoadingMoreVoters] = useState(false);
+  const [pollGone, setPollGone] = useState(false);
   const [votersOption, setVotersOption] = useState<{ id: number; label: string } | null>(null);
 
   const { data: voters, isLoading: loadingVoters } = useQuery<PollVoter[]>({
     queryKey: ['/api/polls', data?.id, 'voters', votersOption?.id],
     queryFn: async () => {
-      const res = await apiRequest('GET', `/api/polls/${data!.id}/voters?optionId=${votersOption!.id}`);
+      const res = await apiRequest('GET', `/api/polls/${data!.id}/voters?optionId=${votersOption!.id}&limit=50&offset=0`);
+      setVotersHasMore(res.headers.get('x-has-more') === 'true');
+      setExtraVoters([]);
       return res.json();
     },
     enabled: !!votersOption && !!data,
@@ -102,7 +114,7 @@ export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId
     }),
   });
 
-  if (isLoading || error || !data) return null;
+  if (isLoading || error || !data || pollGone) return null;
 
   const hasVoted = data.myVotes.length > 0;
   const showResults = data.resultsVisible !== false && (hasVoted || data.isClosed);
@@ -126,7 +138,7 @@ export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId
   }
 
   return (
-    <div className="my-8 border border-border rounded-2xl p-5 bg-card/40">
+    <div className={feed ? "mt-3 border border-border rounded-2xl p-4 bg-card/40" : "my-8 border border-border rounded-2xl p-5 bg-card/40"}>
       {!samePollText(data.question, postTitle ?? '') && !samePollText(data.question, postContent ?? '') && (
         <div className="flex items-center gap-2 mb-3">
           <BarChart3 className="w-4 h-4 text-primary" />
@@ -190,6 +202,29 @@ export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId
           {data.isClosed && ' · closed'}
           {data.allowMultiple && ' · multi-select'}
         </span>
+        {user && data.authorId === user.id && (
+          <span className="flex items-center gap-2">
+            {!data.isClosed && (
+              <Button size="sm" variant="outline" onClick={async () => {
+                try {
+                  const res = await apiRequest('POST', `/api/polls/${data.id}/close`);
+                  if (!res.ok) throw new Error('close failed');
+                  toast({ title: 'Poll closed' });
+                  void qc.invalidateQueries({ queryKey: ['/api/polls/post', postId] });
+                } catch { toast({ title: 'Could not close poll', variant: 'destructive' }); }
+              }}>Close now</Button>
+            )}
+            <Button size="sm" variant="ghost" className="text-destructive" onClick={async () => {
+              if (!window.confirm('Delete this poll? It will be removed from the post.')) return;
+              try {
+                const res = await apiRequest('DELETE', `/api/polls/${data.id}`);
+                if (!res.ok) throw new Error('delete failed');
+                setPollGone(true);
+                toast({ title: 'Poll deleted' });
+              } catch { toast({ title: 'Could not delete poll', variant: 'destructive' }); }
+            }}>Delete poll</Button>
+          </span>
+        )}
         {!data.isClosed && (
           <Button size="sm" onClick={submit} disabled={selected.size === 0 || vote.isPending}>
             {vote.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin me-1" /> : null}
@@ -209,7 +244,7 @@ export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId
             <div className="py-6 text-center text-sm text-muted-foreground">No voters yet.</div>
           ) : (
             <ul className="max-h-80 overflow-y-auto divide-y divide-border">
-              {voters.map((v) => (
+              {[...voters, ...extraVoters].map((v) => (
                 <li key={v.voteId} className="py-2.5">
                   <Link href={`/profile/${v.user.username}`} className="flex items-center gap-3 hover:bg-muted/40 rounded-md px-2">
                     {v.user.avatarUrl ? (
@@ -227,6 +262,22 @@ export function PollBlock({ postId, postTitle = '', postContent = '' }: { postId
                 </li>
               ))}
             </ul>
+          )}
+          {voters && voters.length > 0 && votersHasMore && (
+            <div className="pt-3 text-center">
+              <Button size="sm" variant="outline" disabled={loadingMoreVoters} onClick={async () => {
+                setLoadingMoreVoters(true);
+                try {
+                  const offset = voters.length + extraVoters.length;
+                  const res = await apiRequest('GET', `/api/polls/${data.id}/voters?optionId=${votersOption!.id}&limit=50&offset=${offset}`);
+                  if (!res.ok) throw new Error('load failed');
+                  setVotersHasMore(res.headers.get('x-has-more') === 'true');
+                  const more = await res.json() as PollVoter[];
+                  setExtraVoters((prev) => [...prev, ...more]);
+                } catch { toast({ title: 'Could not load more voters', variant: 'destructive' }); }
+                finally { setLoadingMoreVoters(false); }
+              }}>{loadingMoreVoters ? 'Loading…' : 'Load more voters'}</Button>
+            </div>
           )}
         </DialogContent>
       </Dialog>

@@ -8,6 +8,7 @@ export type AuthUser = User & {
   followingCount?: number;
   headline?: string | null;
   identityType?: string | null;
+  sparksRailHidden?: boolean;
 };
 
 /**

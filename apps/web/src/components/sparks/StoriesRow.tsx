@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { Plus } from "lucide-react";
+import { Archive, Plus } from "lucide-react";
 import { apiUrl, getStoredToken, apiFetch } from "@/lib/api";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { sortSparkGroups } from "./sparksOrdering";
@@ -83,6 +83,18 @@ export function StoriesRow({
           <Plus className="h-5 w-5 text-muted-foreground" />
         </div>
         <span className="text-[11px] text-muted-foreground">Add</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => navigate("/sparks/archive")}
+        className="flex shrink-0 flex-col items-center gap-1"
+        aria-label="Your expired Sparks archive"
+      >
+        <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-muted/40">
+          <Archive className="h-5 w-5 text-muted-foreground" />
+        </div>
+        <span className="text-[11px] text-muted-foreground">Archive</span>
       </button>
 
       {orderedGroups.map((group) => (

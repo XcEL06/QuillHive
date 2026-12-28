@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PostCard } from '@/components/post/PostCard';
-import { Skeleton } from '@/components/ui/skeleton';
+import { PostCardSkeleton } from '@/components/skeletons';
 import { Bookmark, Inbox, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { apiUrl, getStoredToken, apiFetch } from '@/lib/api';
 import { useT } from '@/lib/i18n';
@@ -156,22 +156,7 @@ export default function Saved() {
           </div>
         )}
 
-        {loading && (
-          <div className="space-y-4">
-            {[1, 2, 3].map(i => (
-              <div key={i} className="bg-card border border-border/50 rounded-2xl p-5 space-y-4">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-10 w-10 rounded-full" />
-                  <div className="space-y-2">
-                    <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-3 w-24" />
-                  </div>
-                </div>
-                <Skeleton className="h-24 w-full" />
-              </div>
-            ))}
-          </div>
-        )}
+        {loading && <div>{[1, 2, 3].map(i => <PostCardSkeleton key={i} />)}</div>}
 
         {!loading && posts.length === 0 && !filtering && (
           <div className="flex flex-col items-center justify-center py-20 text-center" role={error ? 'alert' : undefined}>
@@ -201,9 +186,9 @@ export default function Saved() {
           </div>
         )}
 
-        <div className="space-y-4">
+        <div>
           {visiblePosts.map(post => (
-            <PostCard key={post.id} post={post} />
+            <PostCard key={post.id} post={post} feedStyle="row" />
           ))}
         </div>
 

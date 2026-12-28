@@ -10,12 +10,13 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { BookOpen, X, Plus, Info } from "lucide-react";
+import { BookOpen, X, Plus, Info, Clock3 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch, apiUrl, getApiErrorMessage, getStoredToken } from "@/lib/api";
 import { ImageUploadField } from "@/components/media/ImageUploadField";
 import { BackButton } from "@/components/ui/BackButton";
 import { useAuthStore } from "@/store/auth";
+import { libraryEntryStatus } from "./LibraryPanels";
 
 const CATEGORIES = [
   { key: "writing_literature", label: "📝 Writing & Literature" },
@@ -224,9 +225,21 @@ export default function AddToLibrary() {
     setSubmitting(false);
 
     if (res?.ok) {
-      const data = await res.json();
-      toast({ title: "Entry added to the Library!" });
-      setLocation(`/library/${data.entry.slug}`);
+      const data = await res.json().catch(() => null);
+      const entry = data?.entry ?? data ?? {};
+      const status = libraryEntryStatus(entry);
+      if (status === "approved" && entry.slug) {
+        toast({ title: "Entry approved and live in the Library!" });
+        setLocation(`/library/${entry.slug}`);
+      } else {
+        // Pending is the default for new submissions; never claim the entry
+        // is public before a reviewer has approved it.
+        toast({
+          title: "Submitted for review",
+          description: "Your entry is pending approval and is not public yet. We will notify you of the decision.",
+        });
+        setLocation("/library?tab=mine");
+      }
     } else {
       const err = await res?.json().catch(() => null);
       toast({
@@ -257,7 +270,7 @@ export default function AddToLibrary() {
           <div>
             <h1 className="text-2xl font-bold">Add to Library</h1>
             <p className="text-muted-foreground text-sm">
-              Your contribution will be publicly indexed and credited to you.
+              Once approved, your contribution is publicly indexed and credited to you.
             </p>
           </div>
         </div>
@@ -429,8 +442,8 @@ export default function AddToLibrary() {
                 <p className="text-sm font-medium">Public - indexed by search engines</p>
                 <p className="text-xs text-muted-foreground">
                   {form.isPublic
-                    ? "Google and other search engines can index this entry. Your name will be credited."
-                    : "This entry will NOT be indexed by search engines or visible to non-logged-in users."}
+                    ? "After approval, Google and other search engines can index this entry. Your name will be credited."
+                    : "This entry will NOT be indexed by search engines or visible to non-logged-in users, even after approval."}
                 </p>
               </div>
             </div>
@@ -442,8 +455,8 @@ export default function AddToLibrary() {
 
           {/* Submit */}
           <div className="flex items-center gap-3 pt-2">
-            <Button type="submit" disabled={submitting || sourceLoading} className="flex-1">
-              {submitting ? "Publishing..." : "Publish to Library"}
+            <Button type="submit" disabled={submitting || sourceLoading} className="min-h-11 flex-1">
+              {submitting ? "Submitting…" : "Submit for review"}
             </Button>
             <Button type="button" variant="outline" onClick={() => window.history.back()}>
               Cancel

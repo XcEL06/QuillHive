@@ -14,6 +14,7 @@ export const pollsTable = pgTable("polls", {
   // poll closes). Attached polls keep the historical show-always default.
   showResultsBeforeVoting: boolean("show_results_before_voting").notNull().default(true),
   closesAt: timestamp("closes_at"),
+  isDeleted: boolean("is_deleted").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

@@ -7,6 +7,7 @@ import {
   creatorProfilesTable,
   userTrustScoresTable,
   postsTable,
+  groupNotificationPrefsTable,
 } from "@workspace/db/schema";
 import { and, count, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import { emitToUser } from "../../lib/socket";
@@ -24,6 +25,7 @@ import {
 import { getBlockedByUser, getMutedByUser } from "../safety/blocks.service";
 import { getPublicAppUrl, sendEmail } from "../email/email.service";
 import { stripActorPrefix } from "./notificationText";
+import { groupNotificationAllowed, resolveGroupNotificationPrefs } from "../groups/groupCard";
 
 export { stripActorPrefix } from "./notificationText";
 
@@ -72,6 +74,7 @@ export type NotificationType =
   | "collaboration_request"
   | "collaboration_accepted"
   | "collaboration_declined"
+  | "workspace_review"
   | "post_approved"
   | "post_rejected"
   | "digest"
@@ -79,7 +82,8 @@ export type NotificationType =
   | "dormant_nudge"
   | "opportunity_insight"
   | "daily_prompt"
-  | "group_digest";
+  | "group_digest"
+  | "series_new_part";
 
 interface NotifyOpts {
   userId: number;
@@ -159,6 +163,7 @@ const NOTIFICATION_CATEGORY_MAP: Record<NotificationType, string> = {
   collaboration_request: "opportunity",
   collaboration_accepted: "opportunity",
   collaboration_declined: "opportunity",
+  workspace_review: "opportunity",
   post_approved: "system",
   post_rejected: "system",
   digest: "system",
@@ -167,6 +172,7 @@ const NOTIFICATION_CATEGORY_MAP: Record<NotificationType, string> = {
   opportunity_insight: "growth",
   daily_prompt: "growth",
   group_digest: "social",
+  series_new_part: "social",
 };
 
 const NOTIFICATION_TITLE_MAP: Partial<Record<NotificationType, string>> = {
@@ -191,6 +197,7 @@ const NOTIFICATION_TITLE_MAP: Partial<Record<NotificationType, string>> = {
   draft_reminder: "A draft is waiting for you",
   daily_prompt: "Today's Spark prompt",
   group_digest: "Your group this week",
+  series_new_part: "A new part is out",
 };
 
 /**
@@ -407,6 +414,23 @@ async function createNotification(
     // Banned accounts get no ordinary notifications; staff/official
     // notices still land so a banned user can read what happened.
     if (recipient.isBanned && !ALLOW_SELF_ACTOR_TYPES.has(opts.type)) return none;
+
+    // Per-group mute/toggles: a muted group sends no announcement or
+    // digest notifications to that member (other types, e.g. a warning
+    // about the member themselves, still land).
+    if (opts.groupId && (opts.type === "group_announcement" || opts.type === "group_digest")) {
+      try {
+        const [groupPrefs] = await db.select().from(groupNotificationPrefsTable)
+          .where(and(
+            eq(groupNotificationPrefsTable.groupId, opts.groupId),
+            eq(groupNotificationPrefsTable.userId, opts.userId),
+          ))
+          .limit(1);
+        if (!groupNotificationAllowed(resolveGroupNotificationPrefs(groupPrefs), opts.type)) return none;
+      } catch (err) {
+        logger.warn({ err, groupId: opts.groupId }, "group notification prefs unavailable");
+      }
+    }
 
     const prefs = resolveNotificationPrefs(recipient.notificationPrefs, opts.type);
     if (options.emailOverride !== undefined) prefs.email = options.emailOverride;

@@ -22,6 +22,7 @@ import { useI18n, useT, SUPPORTED_LANGS } from '@/lib/i18n';
 import { IDENTITY_VALUES, identityLabel } from '@/lib/identity';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { SessionsCard } from '@/components/settings/SessionsCard';
+import { WebhooksSection } from '@/components/settings/WebhooksSection';
 import QRCode from 'qrcode';
 import { enablePushNotifications } from '@/hooks/usePushNotifications';
 import { TrustBadge } from '@/components/trust/TrustBadge';
@@ -1484,6 +1485,7 @@ export default function Settings() {
                     <DirtyBadge dirty={creatorDirty} />
                     </div>
                   </div>
+                  <WebhooksSection />
                 </div>
               )}
 
@@ -3279,6 +3281,11 @@ function ApiKeysSection() {
         <h2 className="text-xl font-semibold mb-1">{t('settings.apiKeys')}</h2>
         <p className="text-sm text-muted-foreground">
           {t('settings.apiKeysDesc')}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          API keys are currently super-admin only — they are not per-user keys and
+          regular members cannot create them. For your own integrations, use
+          Webhooks under Creator tools instead.
         </p>
       </div>
       <Separator />

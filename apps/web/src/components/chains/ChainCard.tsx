@@ -1,7 +1,8 @@
 import { Link } from 'wouter';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Link2, Users, Eye, CheckCircle2, Clock } from 'lucide-react';
+import { Link2, Users, Eye, CheckCircle2, Clock, EyeOff, Lock } from 'lucide-react';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { Timestamp } from '@/lib/postTimestamp';
 
 export interface ChainSummary {
@@ -18,6 +19,10 @@ export interface ChainSummary {
   creatorName?: string | null;
   creatorUsername?: string | null;
   creatorAvatar?: string | null;
+  creatorIsAi?: boolean;
+  isPublic?: boolean;
+  isHidden?: boolean;
+  hidden?: boolean;
 }
 
 interface ChainCardProps {
@@ -56,6 +61,16 @@ export function ChainCard({ chain }: ChainCardProps) {
               {chain.category && (
                 <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${categoryColor}`}>
                   {chain.category}
+                </span>
+              )}
+              {chain.isPublic === false && (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                  <Lock className="w-3 h-3" aria-hidden="true" /> Private
+                </span>
+              )}
+              {(chain.isHidden || chain.hidden) && (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                  <EyeOff className="w-3 h-3" aria-hidden="true" /> Hidden
                 </span>
               )}
             </div>
@@ -97,6 +112,7 @@ export function ChainCard({ chain }: ChainCardProps) {
                     </AvatarFallback>
                   </Avatar>
                   {chain.creatorName ?? chain.creatorUsername}
+                  <AiBadge isAi={resolveIsAi(chain)} />
                 </span>
               )}
               <span className="flex items-center gap-1">

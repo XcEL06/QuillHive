@@ -8,7 +8,7 @@ import { search } from "./discovery.service";
 import { similarPosts, recommendedAuthors } from "./recommendations.service";
 import { recordRead, getStreak, getRecentActivity } from "./streaks.service";
 import { enrichPosts } from "../profiles/profile.service";
-import { accessiblePostCondition, publicPostCondition } from "../posts/postVisibility";
+import { accessiblePostCondition, notArchivedGroupCondition, publicPostCondition } from "../posts/postVisibility";
 import { peopleDiscoveryCondition } from "../profiles/peopleDiscovery";
 import { getMutualBlockSet, getMutedByUser } from "../safety/blocks.service";
 import { notInArray } from "drizzle-orm";
@@ -102,6 +102,7 @@ discoveryRouter.get("/new-voices", async (req, res) => {
     .where(and(
       inArray(postsTable.authorId, eligibleIds),
       accessiblePostCondition(viewerId),
+      notArchivedGroupCondition(),
       eq(postsTable.isPublished, true),
       eq(postsTable.distributionLimited, false),
       ...(hiddenAuthorIds.length > 0 ? [notInArray(postsTable.authorId, hiddenAuthorIds)] : []),

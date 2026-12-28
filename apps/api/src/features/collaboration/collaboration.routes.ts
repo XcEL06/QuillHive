@@ -24,7 +24,16 @@ collaborationRouter.get("/requests/sent", CollaborationController.getSentRequest
 collaborationRouter.patch("/requests/:requestId", CollaborationController.updateRequest);
 collaborationRouter.get("/rooms", CollaborationController.getRooms);
 collaborationRouter.post("/rooms", CollaborationController.createRoom);
+collaborationRouter.get("/rooms/:roomId", CollaborationController.getRoom);
 collaborationRouter.patch("/rooms/:roomId", CollaborationController.updateRoom);
+collaborationRouter.get("/rooms/:roomId/members", CollaborationController.getRoomMembers);
+collaborationRouter.post("/rooms/:roomId/members", preventSpam("room-members", { max: 20, windowMs: 60_000, contentField: "username" }), CollaborationController.addRoomMember);
+collaborationRouter.get("/rooms/:roomId/messages", CollaborationController.getRoomMessages);
+collaborationRouter.post("/rooms/:roomId/messages", preventSpam("room-messages", { max: 30, windowMs: 60_000 }), CollaborationController.postRoomMessage);
+collaborationRouter.get("/rooms/:roomId/tasks", CollaborationController.getRoomTasks);
+collaborationRouter.post("/rooms/:roomId/tasks", preventSpam("room-tasks", { max: 30, windowMs: 60_000 }), CollaborationController.createRoomTask);
+collaborationRouter.patch("/rooms/:roomId/tasks/:taskId", CollaborationController.updateRoomTask);
+collaborationRouter.post("/invite-to-job", preventSpam("job-invites", { max: 20, windowMs: 60_000 }), CollaborationController.inviteToJob);
 
 collaborationRouter.get("/project-drafts", CollaborationController.listProjectDrafts);
 collaborationRouter.post("/project-drafts", CollaborationController.createProjectDraft);

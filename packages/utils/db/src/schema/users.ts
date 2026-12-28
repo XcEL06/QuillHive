@@ -74,6 +74,9 @@ export const usersTable = pgTable("users", {
   /** True for AI-network persona accounts (also identifiable by the reserved @ai-agents.invalid email domain). */
   isAi: boolean("is_ai").notNull().default(false),
   hireMeEnabled: boolean("hire_me_enabled").notNull().default(false),
+  // Display preference: user hid the sticky Sparks rail on Home.
+  // localStorage mirrors it for instant paint; this is the cross-device copy.
+  sparksRailHidden: boolean("sparks_rail_hidden").notNull().default(false),
   emailDigestEnabled: boolean("email_digest_enabled").notNull().default(true),
   lastWeeklyDigestAt: timestamp("last_weekly_digest_at"),
   day3NurtureSentAt: timestamp("day3_nurture_sent_at"),

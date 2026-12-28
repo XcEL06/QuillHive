@@ -179,6 +179,9 @@
     "loadMoreFailed": "无法加载更多帖子。",
     "loadingMore": "正在加载更多…",
     "newPostPillMany": "{{count}} 条新帖子 — 点击查看",
+    "sparksHide": "隐藏 Sparks",
+    "sparksShow": "显示 Sparks",
+    "sparksHidden": "Sparks 已隐藏",
     "newPostPillOne": "1 条新帖子 — 点击查看",
     "suggestedLoadError": "无法加载推荐",
     "suggestedLoadErrorDesc": "请检查连接后重试。"

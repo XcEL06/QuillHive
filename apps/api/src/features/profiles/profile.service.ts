@@ -22,6 +22,7 @@ import { accessiblePostCondition } from "../posts/postVisibility";
 import { resolveTrustBadges, type TrustBadge } from "../trust/trustVisibility";
 import { isReactionType, summarizeReactionCounts } from "../posts/reactions";
 import { truncateCardContent } from "../posts/cardPayload";
+import { attachGroupCards } from "../groups/groupCard";
 export { CARD_CONTENT_LIMIT, truncateCardContent } from "../posts/cardPayload";
 
 export async function getUserWithCounts(userId: number, viewerId: number | null) {
@@ -109,6 +110,7 @@ export function sanitizeUserForViewer<T extends Record<string, unknown>>(
       "role",
       "notificationPrefs",
       "emailDigestEnabled",
+      "sparksRailHidden",
       "topicNotificationEnabled",
       "locationIntegrityStatus",
       "locationRiskScore",
@@ -359,7 +361,7 @@ export async function enrichPosts(posts: any[], viewerId: number | null) {
     total: Number(row.total), recent: Number(row.recent),
   }]));
 
-  return posts.map((rawPost) => {
+  const enriched = posts.map((rawPost) => {
     const post = truncateCardContent(rawPost);
     const authorWithCounts = authorById.get(post.authorId) ?? null;
     const author = toPublicPostAuthor(authorWithCounts);
@@ -432,6 +434,10 @@ export async function enrichPosts(posts: any[], viewerId: number | null) {
       featuredCreatorId: (post as { featuredCreatorId?: number | null }).featuredCreatorId ?? null,
     };
   });
+  // Batched group/groupPost card (constant queries per page, privacy
+  // re-checked) so feed/search/explore/trending/profile cards can show
+  // the group and vote inline without N+1 lookups.
+  return attachGroupCards(enriched, viewerId);
 }
 
 export async function enrichPost(

@@ -116,7 +116,7 @@ export default function ChainAnalytics() {
 
   const { data, isLoading, isError } = useQuery({
     queryKey: [`/api/chains/${chainId}/analytics`],
-    queryFn: () => (apiRequest('GET', `/api/chains/${chainId}/analytics`) as unknown) as Promise<AnalyticsData>,
+    queryFn: async () => (await apiRequest('GET', `/api/chains/${chainId}/analytics`)).json() as Promise<AnalyticsData>,
     enabled: !isNaN(chainId),
   });
 

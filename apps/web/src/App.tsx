@@ -66,6 +66,7 @@ const LibraryEntry = lazy(() => import("@/pages/library/LibraryEntry"));
 const AddToLibrary = lazy(() => import("@/pages/library/AddToLibrary"));
 const PollNew = lazy(() => import("@/pages/polls/PollNew"));
 const SparksNew = lazy(() => import("@/pages/sparks/SparksNew"));
+const SparksArchive = lazy(() => import("@/pages/sparks/SparksArchive"));
 const MotionUpload = lazy(() => import("@/pages/motion/MotionUpload"));
 const ChainDiscover = lazy(() => import("@/pages/chains/ChainDiscover"));
 const ChainNew = lazy(() => import("@/pages/chains/ChainNew"));
@@ -74,6 +75,7 @@ const ChainMine = lazy(() => import("@/pages/chains/ChainMine"));
 const ChainAnalytics = lazy(() => import("@/pages/chains/ChainAnalytics"));
 const CarouselGenerator = lazy(() => import("@/pages/carousel/CarouselGenerator"));
 const PaymentComplete = lazy(() => import("@/pages/payments/PaymentComplete"));
+const Highlights = lazy(() => import("@/pages/highlights/Highlights"));
 
 const PUBLIC_ROUTES = [
   "/about",
@@ -391,6 +393,9 @@ function Router() {
       <Route path="/groups/:id">
         <Groups />
       </Route>
+      <Route path="/g/:slug/members">
+        <AuthGuard><Groups /></AuthGuard>
+      </Route>
       <Route path="/g/:slug">
         <AuthGuard><Groups /></AuthGuard>
       </Route>
@@ -448,12 +453,15 @@ function Router() {
       <Route path="/trending">
         <AuthGuard><Trending /></AuthGuard>
       </Route>
+      <Route path="/sparks/archive">
+        <AuthGuard><FeatureRoute flag="quick_posts_enabled"><SparksArchive /></FeatureRoute></AuthGuard>
+      </Route>
       <Route path="/sparks/new">
         <AuthGuard><FeatureRoute flag="post_creation_enabled"><FeatureRoute flag="quick_posts_enabled"><SparksNew /></FeatureRoute></FeatureRoute></AuthGuard>
       </Route>
       <Route path="/challenges/:id"><Redirect to="/explore" /></Route>
       <Route path="/challenges"><Redirect to="/explore" /></Route>
-      <Route path="/highlights"><Redirect to="/trending" /></Route>
+      <Route path="/highlights"><AuthGuard><FeatureRoute flag="highlights_enabled"><Highlights /></FeatureRoute></AuthGuard></Route>
       <Route path="/inbox">
         <Redirect to="/workspace?tab=collaborate" />
       </Route>
@@ -492,18 +500,8 @@ function Router() {
       <Route path="/analytics">
         <Redirect to="/promotions" />
       </Route>
-      {/* No promotions/boost feature flag exists yet (checked API
-          DEFAULT_FEATURE_FLAGS + admin flags page), so this route and
-          the Boost entry points stay ungated rather than inventing a
-          client-only flag that would drift from the server. Proposal
-          for Part A: add `boost_enabled` (default true — Boost is
-          platform revenue, separate from creator earnings which stay
-          OFF) across API defaults, admin flags UI and web defaults,
-          then gate this route, the dropdown entry and BoostModal
-          entry points on it in both states. The income section inside
-          PromotionsPage already follows creator_income_enabled. */}
       <Route path="/promotions">
-        <AuthGuard><PromotionsPage /></AuthGuard>
+        <AuthGuard><FeatureRoute flag="boost_enabled"><PromotionsPage /></FeatureRoute></AuthGuard>
       </Route>
       <Route path="/ads">
         <AuthGuard><CreateAdPage /></AuthGuard>

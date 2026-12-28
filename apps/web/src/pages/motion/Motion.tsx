@@ -343,38 +343,42 @@ export default function Motion() {
   const [posts, setPosts] = useState<MotionPost[]>([]);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => { setPage(1); }, [feed]);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    const params = new URLSearchParams({ limit: "24" });
+    const isFirst = page === 1;
+    if (isFirst) { setLoading(true); setLoadError(null); } else setLoadingMore(true);
+    const params = new URLSearchParams({ limit: "24", page: String(page) });
     if (feed !== "fresh") params.set("feed", feed);
-    const url = `/api/feed/motion?${params}`;
-    apiFetch(url)
+    apiFetch(`/api/feed/motion?${params}`)
       .then(async (res) => {
-        if (!res.ok) throw new Error(`Failed (${res.status})`);
+        if (!res.ok) throw new Error(`Could not load Motion (${res.status}).`);
         const data = await res.json();
-        const items: MotionPost[] = Array.isArray(data?.posts)
-          ? data.posts
-          : Array.isArray(data)
-            ? data
-            : [];
+        const items: MotionPost[] = Array.isArray(data?.posts) ? data.posts : Array.isArray(data) ? data : [];
         const onlyVideos = items.filter((p) => !!pickVideoAttachment(p));
         if (!cancelled) {
-          setPosts(onlyVideos);
-          setLoading(false);
+          setPosts((prev) => isFirst ? onlyVideos : [...prev, ...onlyVideos.filter((p) => !prev.some((x) => x.id === p.id))]);
+          setHasMore(Boolean(data?.hasMore) || items.length >= 24);
         }
       })
-      .catch(() => {
-        if (!cancelled) {
+      .catch((err) => {
+        if (!cancelled && isFirst) {
           setPosts([]);
-          setLoading(false);
+          setLoadError(err instanceof Error ? err.message : 'Could not load Motion.');
+        } else if (!cancelled) {
+          toast({ title: 'Could not load more Motion', description: 'Your place is kept — try again.', variant: 'destructive' });
         }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [feed, token]);
+      })
+      .finally(() => { if (!cancelled) { setLoading(false); setLoadingMore(false); } });
+    return () => { cancelled = true; };
+  }, [feed, token, page, reloadKey]);
 
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
@@ -428,12 +432,17 @@ export default function Motion() {
       ),
     );
     try {
-      await apiFetch(`/api/posts/${postId}/like`, {
+      const res = await apiFetch(`/api/posts/${postId}/like`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
+      if (!res.ok) throw new Error('like failed');
     } catch {
-      /* optimistic update only */
+      // Roll the optimistic like back and say so — never fake it.
+      setPosts((prev) => prev.map((p) => p.id === postId
+        ? { ...p, isLiked: !p.isLiked, likeCount: p.likeCount + (p.isLiked ? -1 : 1) }
+        : p));
+      toast({ title: t('motion.likeFailed', 'Could not update your like'), description: t('motion.likeFailedDesc', 'Please try again.'), variant: 'destructive' });
     }
   };
 
@@ -511,6 +520,13 @@ export default function Motion() {
                   <Skeleton key={i} className="aspect-[4/5] w-full rounded-2xl" />
                 ))}
               </div>
+            ) : loadError ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/20 p-16 text-center" role="alert">
+                <Film className="mb-3 h-10 w-10 text-destructive opacity-70" />
+                <p className="text-base font-semibold">Couldn't load Motion</p>
+                <p className="mt-1 max-w-sm text-sm text-muted-foreground">{loadError}</p>
+                <Button className="mt-4 rounded-xl" onClick={() => setReloadKey((k) => k + 1)}>Retry</Button>
+              </div>
             ) : visiblePosts.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/20 p-16 text-center">
                 <Film className="mb-3 h-10 w-10 text-muted-foreground opacity-50" />
@@ -544,6 +560,13 @@ export default function Motion() {
                         <MotionShowcaseCard key={p.id} post={p} onLike={handleLike} onDelete={(id) => setPosts((prev) => prev.filter((post) => post.id !== id))} />
                       ))}
                     </div>
+                  </div>
+                )}
+                {hasMore && !activeTag && (
+                  <div className="pt-2 text-center">
+                    <Button variant="outline" className="rounded-xl" disabled={loadingMore} onClick={() => setPage((p) => p + 1)}>
+                      {loadingMore ? 'Loading…' : 'Load more'}
+                    </Button>
                   </div>
                 )}
               </>

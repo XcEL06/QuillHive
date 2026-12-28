@@ -3,13 +3,14 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useGetPosts, useGetGroups } from '@workspace/api-client-react';
 import { PostCard } from '@/components/post/PostCard';
+import { PostCardSkeleton } from '@/components/skeletons';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Search as SearchIcon, Users, FileText, Hash, SlidersHorizontal, X } from 'lucide-react';
+import { Search as SearchIcon, Users, FileText, Hash, SlidersHorizontal, X, BookOpen, Library, Link2 } from 'lucide-react';
 import { Link } from 'wouter';
 import { getStoredToken, apiFetch } from '@/lib/api';
 import { useT } from '@/lib/i18n';
@@ -18,7 +19,7 @@ import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { appendPage } from '@/lib/composerValidation';
 
 const PAGE = 20;
-const TABS = ['posts', 'people', 'groups', 'topics'] as const;
+const TABS = ['posts', 'people', 'groups', 'topics', 'library', 'series', 'chains'] as const;
 type SearchTab = (typeof TABS)[number];
 
 const COUNTRIES = ['United States', 'United Kingdom', 'Canada', 'Australia', 'Germany', 'France', 'India', 'Brazil', 'Japan', 'Nigeria'];
@@ -130,6 +131,58 @@ export default function Search() {
     }, 300);
     return () => { cancelled = true; clearTimeout(timeout); };
   }, [tab, trimmed, token, topicsOffset, retryCount]);
+
+  // Library / Series / Chains search through their own q endpoints.
+  type ExtraTab = 'library' | 'series' | 'chains';
+  const [extraRows, setExtraRows] = useState<Record<ExtraTab, any[]>>({ library: [], series: [], chains: [] });
+  const [extraLoading, setExtraLoading] = useState(false);
+  const [extraError, setExtraError] = useState(false);
+  const [extraHasMore, setExtraHasMore] = useState(false);
+  const [extraOffset, setExtraOffset] = useState(0);
+  useEffect(() => { setExtraOffset(0); setExtraRows({ library: [], series: [], chains: [] }); }, [trimmed, tab]);
+
+  useEffect(() => {
+    if (!(['library', 'series', 'chains'] as string[]).includes(tab) || trimmed.length < 2) {
+      setExtraError(false);
+      return;
+    }
+    const extraTab = tab as ExtraTab;
+    setExtraLoading(true);
+    let cancelled = false;
+    const timeout = setTimeout(async () => {
+      try {
+        const page = Math.floor(extraOffset / PAGE) + 1;
+        const path = extraTab === 'library'
+          ? `/api/library?q=${encodeURIComponent(trimmed)}&page=${page}&limit=${PAGE}`
+          : extraTab === 'series'
+            ? `/api/series/discover?q=${encodeURIComponent(trimmed)}&page=${page}&limit=${PAGE}`
+            : `/api/chains?q=${encodeURIComponent(trimmed)}&offset=${extraOffset}&limit=${PAGE}`;
+        const res = await apiFetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (cancelled) return;
+        const rows = (extraTab === 'library' ? data?.entries : extraTab === 'series' ? data?.series : data?.chains) ?? [];
+        const list = Array.isArray(rows) ? rows.filter(Boolean) : [];
+        setExtraRows(current => ({
+          ...current,
+          [extraTab]: extraOffset === 0 ? list : appendPage(current[extraTab], list).rows,
+        }));
+        setExtraHasMore(
+          typeof data?.hasMore === 'boolean'
+            ? data.hasMore
+            : typeof data?.total === 'number'
+              ? extraOffset + list.length < data.total
+              : list.length === PAGE,
+        );
+        setExtraError(false);
+      } catch {
+        if (!cancelled) setExtraError(true);
+      } finally {
+        if (!cancelled) setExtraLoading(false);
+      }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timeout); };
+  }, [tab, trimmed, token, extraOffset, retryCount]);
 
   const filteredPosts = trimmed.length >= 2
     ? (Array.isArray(serverPosts) ? serverPosts : [])
@@ -288,7 +341,7 @@ export default function Search() {
         )}
 
         <Tabs value={tab} onValueChange={(value) => setTab(value as SearchTab)}>
-          <TabsList className="w-full grid grid-cols-4 mb-6 bg-muted/50 rounded-xl p-1">
+          <TabsList className="w-full grid grid-cols-4 sm:grid-cols-7 mb-6 bg-muted/50 rounded-xl p-1 h-auto">
             <TabsTrigger value="posts" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
               <FileText className="w-4 h-4" /> {t('search.tabPosts')}
             </TabsTrigger>
@@ -301,9 +354,18 @@ export default function Search() {
             <TabsTrigger value="topics" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
               <Hash className="w-4 h-4" /> Topics
             </TabsTrigger>
+            <TabsTrigger value="library" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+              <Library className="w-4 h-4" /> Library
+            </TabsTrigger>
+            <TabsTrigger value="series" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+              <BookOpen className="w-4 h-4" /> Series
+            </TabsTrigger>
+            <TabsTrigger value="chains" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+              <Link2 className="w-4 h-4" /> Chains
+            </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="posts" className="space-y-5">
+          <TabsContent value="posts">
             {queryTooShort && (
               <p className="py-10 text-center text-sm text-muted-foreground">Type at least 2 characters to search.</p>
             )}
@@ -313,12 +375,7 @@ export default function Search() {
                 <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>Retry</Button>
               </div>
             )}
-            {(trimmed.length >= 2 ? serverPostsLoading && filteredPosts.length === 0 : postsLoading) && Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="bg-card border border-border/50 rounded-2xl p-5 space-y-3">
-                <div className="flex items-center gap-3"><Skeleton className="w-10 h-10 rounded-full" /><div className="space-y-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-24" /></div></div>
-                <Skeleton className="h-24 w-full" />
-              </div>
-            ))}
+            {(trimmed.length >= 2 ? serverPostsLoading && filteredPosts.length === 0 : postsLoading) && Array.from({ length: 3 }).map((_, i) => <PostCardSkeleton key={i} />)}
             {!queryTooShort && !postsError && !(trimmed.length >= 2 ? serverPostsLoading : postsLoading) && filteredPosts.length === 0 && (
               <div className="text-center py-16 text-muted-foreground">
                 <FileText className="w-12 h-12 mx-auto mb-3 opacity-30" />
@@ -326,9 +383,9 @@ export default function Search() {
                 <p className="text-sm mt-1">{t('search.tryDifferentTerm')}</p>
               </div>
             )}
-            {filteredPosts.map(post => <PostCard key={post.id} post={post} />)}
+            {filteredPosts.map(post => <PostCard key={post.id} post={post} feedStyle="row" />)}
             {trimmed.length >= 2 && postsHasMore && (
-              <div className="text-center">
+              <div className="py-4 text-center">
                 <Button variant="outline" size="sm" className="rounded-lg" disabled={serverPostsLoading}
                   onClick={() => setPostsOffset(o => o + PAGE)}>
                   {serverPostsLoading ? 'Loading…' : 'Load more posts'}
@@ -483,6 +540,78 @@ export default function Search() {
               </div>
             )}
           </TabsContent>
+
+          {(['library', 'series', 'chains'] as const).map(extraTab => (
+            <TabsContent key={extraTab} value={extraTab} className="space-y-3">
+              {trimmed.length < 2 && (
+                <p className="py-14 text-center text-sm text-muted-foreground">
+                  {queryTooShort
+                    ? `Type at least 2 characters to search ${extraTab}.`
+                    : `Search for a term to find matching ${extraTab}.`}
+                </p>
+              )}
+              {extraError && extraRows[extraTab].length === 0 && !extraLoading && (
+                <div className="py-14 text-center" role="alert">
+                  <p className="font-medium">{extraTab[0].toUpperCase() + extraTab.slice(1)} search could not be loaded.</p>
+                  <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>Retry</Button>
+                </div>
+              )}
+              {extraLoading && extraRows[extraTab].length === 0 && Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="p-4 bg-card rounded-2xl border border-border/50"><Skeleton className="h-5 w-40" /></div>
+              ))}
+              {!extraLoading && !extraError && trimmed.length >= 2 && extraRows[extraTab].length === 0 && (
+                <p className="py-14 text-center text-sm text-muted-foreground">No {extraTab} match “{trimmed}”.</p>
+              )}
+              {extraRows[extraTab].map(row => {
+                const href = extraTab === 'library'
+                  ? `/library/${row.slug}`
+                  : extraTab === 'series' ? `/series/${row.id}` : `/chains/${row.id}`;
+                const author = row.authorDisplayName || row.authorUsername
+                  || row.author?.displayName || row.author?.username
+                  || row.creatorName || row.creatorUsername;
+                const meta = extraTab === 'library'
+                  ? [row.category, row.contentType].filter(Boolean).join(' · ')
+                  : extraTab === 'series'
+                    ? `${row.postCount ?? 0} parts · ${row.followerCount ?? 0} followers`
+                    : `${row.entryCount ?? 0} links${row.isComplete ? ' · Complete' : ''}`;
+                return (
+                  <Link key={row.id} href={href}>
+                    <div className="flex items-center gap-4 p-4 bg-card border border-border/60 rounded-2xl hover:border-primary/30 hover:shadow-md transition-all cursor-pointer">
+                      {row.thumbnailUrl || row.coverImage ? (
+                        <img src={row.thumbnailUrl || row.coverImage} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />
+                      ) : (
+                        <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                          {extraTab === 'library' ? <Library className="w-5 h-5" />
+                            : extraTab === 'series' ? <BookOpen className="w-5 h-5" />
+                            : <Link2 className="w-5 h-5" />}
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                          <span className="truncate">{row.title}</span>
+                          <AiBadge isAi={resolveIsAi(row, row.author)} />
+                        </p>
+                        {(row.summary || row.description || row.prompt) && (
+                          <p className="text-xs text-muted-foreground truncate mt-0.5">{row.summary || row.description || row.prompt}</p>
+                        )}
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {author ? `by ${author} · ` : ''}{meta}
+                        </p>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+              {extraHasMore && extraRows[extraTab].length > 0 && (
+                <div className="text-center">
+                  <Button variant="outline" size="sm" className="rounded-lg" disabled={extraLoading}
+                    onClick={() => setExtraOffset(o => o + PAGE)}>
+                    {extraLoading ? 'Loading…' : `Load more ${extraTab}`}
+                  </Button>
+                </div>
+              )}
+            </TabsContent>
+          ))}
         </Tabs>
       </div>
     </AppLayout>

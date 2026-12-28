@@ -48,3 +48,4 @@ export * from "./spamReview";
 export * from "./coinLedger";
 export * from "./adCampaigns";
 export * from "./cvProfiles";
+export * from "./workspaceReviews";

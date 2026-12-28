@@ -10,12 +10,11 @@ vi.mock("@workspace/api-client-react", () => ({
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
 describe("slice B flag-off surfaces (web)", () => {
-  it("Portfolio hides gallery projects and series/chains per flag", () => {
+  it("Portfolio projects are core profile data; series/chains hide per flag", () => {
     const page = read("src/pages/portfolio/Portfolio.tsx");
-    expect(page).toContain('useFeature("gallery_enabled")');
+    expect(page).not.toContain('useFeature("gallery_enabled")');
     expect(page).toContain('useFeature("series_enabled")');
     expect(page).toContain('useFeature("chains_enabled")');
-    expect(page).toContain("{galleryEnabled && <section");
     expect(page).toContain("seriesEnabled && publishedSeries.map");
     expect(page).toContain("chainsEnabled && publicChains.map");
   });

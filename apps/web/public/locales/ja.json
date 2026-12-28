@@ -179,6 +179,9 @@
     "loadMoreFailed": "投稿をさらに読み込めませんでした。",
     "loadingMore": "読み込み中…",
     "newPostPillMany": "新しい投稿が{{count}}件 — タップして表示",
+    "sparksHide": "Sparksを非表示",
+    "sparksShow": "Sparksを表示",
+    "sparksHidden": "Sparksは非表示です",
     "newPostPillOne": "新しい投稿が1件 — タップして表示",
     "suggestedLoadError": "おすすめを読み込めませんでした",
     "suggestedLoadErrorDesc": "接続を確認して再試行してください。"

@@ -38,7 +38,7 @@ function makePost(overrides: Record<string, unknown> = {}) {
   } as never;
 }
 
-function renderCard(post: never, feedStyle = true) {
+function renderCard(post: never, feedStyle: boolean | 'row' | 'card' = true) {
   const queryClient = new QueryClient();
   return renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
@@ -64,14 +64,117 @@ describe("PostCard redesigned layout", () => {
     expect(html).toContain("cover.jpg");
   });
 
-  it("is a card surface in both feed and non-feed variants", () => {
-    for (const feedStyle of [true, false]) {
-      const html = renderCard(makePost(), feedStyle);
-      expect(html).toContain('data-variant="' + (feedStyle ? "feed" : "card") + '"');
-      expect(html).toContain("rounded-xl");
-      expect(html).toContain("bg-card");
-      expect(html).toContain("border-border/70");
+  it("row variant is a borderless py-4 row; card variant stays boxed", () => {
+    const row = renderCard(makePost(), "row");
+    expect(row).toContain('data-variant="row"');
+    expect(row).toContain("border-b border-border/60 py-4");
+    expect(row).not.toContain("rounded-xl border bg-card");
+    // Legacy boolean true still means row.
+    expect(renderCard(makePost(), true)).toContain('data-variant="row"');
+    const card = renderCard(makePost(), "card");
+    expect(card).toContain('data-variant="card"');
+    expect(card).toContain("rounded-xl");
+    expect(card).toContain("bg-card");
+    expect(card).toContain("border-border/70");
+    expect(renderCard(makePost(), false)).toContain('data-variant="card"');
+  });
+
+  it("row action bar has no hairline above and promotes Share as 5th button", () => {
+    const row = renderCard(makePost(), "row");
+    const footer = row.slice(row.indexOf("<footer"), row.indexOf("</footer>"));
+    expect(footer).not.toContain("border-t");
+    expect(footer).toContain('data-testid="button-share-42"');
+    expect(footer).toContain('aria-label="Share"');
+    expect(footer.indexOf('aria-label="Bookmark"')).toBeLessThan(footer.indexOf('data-testid="button-share-42"'));
+    const card = renderCard(makePost(), "card");
+    expect(card.slice(card.indexOf("<footer"))).toContain("border-t");
+    expect(card).not.toContain('data-testid="button-share-42"');
+  });
+
+  it("sponsored and official posts stay boxed inside a row feed", () => {
+    for (const extra of [{ isSponsored: true, sponsorName: "Acme" }, { isOfficialPost: true, postCategory: "announcement" }]) {
+      const html = renderCard(makePost(extra), "row");
+      expect(html).toContain("my-4 overflow-hidden rounded-2xl border bg-card px-4 py-4");
     }
+  });
+
+  it("renders group context from payload with slug link, lock and chips", () => {
+    const html = renderCard(makePost({
+      groupId: 5,
+      group: { id: 5, name: "Night Writers", slug: "night-writers", avatarUrl: null, privacy: "private" },
+      groupPost: { type: "question", pinned: true, isAnnouncement: false, authorRole: "admin" },
+    }), "row");
+    expect(html).toContain('data-testid="group-context-42"');
+    expect(html).toContain('href="/g/night-writers"');
+    expect(html).toContain("Night Writers");
+    expect(html).toContain("Pinned");
+    expect(html).toContain("Question");
+    expect(html).toContain("Group Admin");
+    expect(html).toContain("h-[18px] w-[18px]");
+    expect(html).toContain("mb-2 flex");
+  });
+
+  it("maps group roles correctly: member/unknown never render Moderator", () => {
+    const base = { groupId: 5, group: { id: 5, name: "G", slug: "g", avatarUrl: null, privacy: "public" } };
+    const member = renderCard(makePost({ ...base, groupPost: { type: "post", authorRole: "member" } }), "row");
+    expect(member).not.toContain("Moderator");
+    const unknown = renderCard(makePost({ ...base, groupPost: { type: "post", authorRole: "editor" } }), "row");
+    expect(unknown).not.toContain("Moderator");
+    const mod = renderCard(makePost({ ...base, groupPost: { type: "post", authorRole: "moderator" } }), "row");
+    expect(mod).toContain("Moderator");
+    const owner = renderCard(makePost({ ...base, groupPost: { type: "post", authorRole: "owner" } }), "row");
+    expect(owner).toContain("Owner");
+    expect(owner).not.toContain("Moderator");
+  });
+
+  it("falls back gracefully with only a groupId and no payload", () => {
+    const html = renderCard(makePost({ groupId: 5 }), "row");
+    expect(html).toContain('href="/g/5"');
+    expect(html).toContain("Group post");
+  });
+
+  it("long-form gets serif title + type eyebrow; short posts drop reading time", () => {
+    const poem = renderCard(makePost({ type: "poem", title: "Rain", content: "soft ".repeat(30) }), "row");
+    expect(poem).toContain('data-testid="post-type-eyebrow-42"');
+    expect(poem).toContain("poem");
+    expect(poem).toContain("min read");
+    expect(poem).toContain("font-serif text-lg");
+    const short = renderCard(makePost({ type: "post", title: null, content: "Short and sweet.", imageUrl: null }), "row");
+    expect(short).not.toContain("min read");
+    const spark = renderCard(makePost({ type: "spark", title: null, content: "word ".repeat(200), imageUrl: null }), "row");
+    expect(spark).not.toContain("min read");
+  });
+
+  it("renders inline poll voting from feed payload", () => {
+    const html = renderCard(makePost({
+      imageUrl: null,
+      hasPoll: true,
+      poll: {
+        id: 9, postId: 42, question: "Tea or coffee?", allowMultiple: false,
+        closesAt: null, isClosed: false, totalVotes: 4, myVotes: [],
+        options: [
+          { id: 1, label: "Tea", position: 0, voteCount: 3 },
+          { id: 2, label: "Coffee", position: 1, voteCount: 1 },
+        ],
+      },
+    }), "row");
+    expect(html).toContain("Tea or coffee?");
+    expect(html).toContain(">Tea<");
+    expect(html).toContain("mt-3 border border-border rounded-2xl p-4");
+  });
+
+  it("renders a stored link preview from payload only", () => {
+    const html = renderCard(makePost({
+      imageUrl: null,
+      linkPreview: { url: "https://example.com/story", title: "A story", description: "Desc", image: null },
+    }), "row");
+    expect(html).toContain('data-testid="post-link-preview-42"');
+    expect(html).toContain("example.com");
+    const bad = renderCard(makePost({
+      imageUrl: null,
+      linkPreview: { url: "javascript:alert(1)", title: "x" },
+    }), "row");
+    expect(bad).not.toContain("post-link-preview-42");
   });
 
   it("shows the full author name plus username and timestamp meta", () => {

@@ -18,6 +18,7 @@ import { postsRouter, feedRouter, commentsRouter, sparksRouter } from "../featur
 import { messagesRouter } from "../features/messaging/messaging.routes";
 import { galleryRouter } from "../features/gallery/gallery.routes";
 import { collaborationRouter } from "../features/collaboration/collaboration.routes";
+import { reviewsRouter } from "../features/reviews/review.routes";
 import { analyticsRouter } from "../features/analytics/analytics.routes";
 import { emailRouter } from "../features/email/email.routes";
 import { languagesRouter, userLanguageRouter } from "../features/languages/languages.routes";
@@ -78,8 +79,11 @@ router.use("/posts", postsRouter);
 router.use("/sparks", sparksRouter);
 router.use("/comments", commentsRouter);
 router.use("/messages", messagesRouter);
-router.use("/gallery", requireFeatureFlag("gallery_enabled"), galleryRouter);
+// Portfolio items are core profile data, decoupled from gallery_enabled
+// (that flag gates only the Gallery page surface).
+router.use("/gallery", galleryRouter);
 router.use("/collaboration", collaborationRouter);
+router.use("/reviews", reviewsRouter);
 router.use("/analytics", analyticsRouter);
 router.use("/email", emailRouter);
 router.use("/languages", languagesRouter);

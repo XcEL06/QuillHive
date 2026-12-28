@@ -36,7 +36,7 @@ import { createLoginEmailChallenge, verifyLoginEmailChallenge } from "./loginEma
 import { emitEvent, maskIp } from "../../lib/events";
 import { recordSignup } from "../../lib/alertEngine";
 import { visiblePostExpiryCondition } from "../posts/postExpiry";
-import { postVisibilityCondition } from "../posts/postVisibility";
+import { notArchivedGroupCondition, postVisibilityCondition } from "../posts/postVisibility";
 import { consumeInvite } from "../invites/invites.routes";
 import { isFeatureEnabled } from "../../lib/featureFlags";
 import { sendEmail } from "../email/email.service";
@@ -837,12 +837,23 @@ export const getUserByUsername = async (req: Request, res: Response) => {
     .where(eq(educationHistoryTable.userId, profileUser.id))
     .orderBy(desc(educationHistoryTable.startYear));
 
-  const recentPosts = await db
+  const recentPostRows = await db
     .select()
     .from(postsTable)
-    .where(and(eq(postsTable.authorId, profileUser.id), eq(postsTable.isPublished, true), visiblePostExpiryCondition(), postVisibilityCondition(viewerId)))
+    .where(and(
+      eq(postsTable.authorId, profileUser.id),
+      eq(postsTable.isPublished, true),
+      eq(postsTable.isDeleted, false),
+      eq(postsTable.isArchived, false),
+      sql`${postsTable.moderationHiddenAt} IS NULL`,
+      eq(postsTable.distributionLimited, false),
+      visiblePostExpiryCondition(),
+      postVisibilityCondition(viewerId),
+      notArchivedGroupCondition(),
+    ))
     .orderBy(desc(postsTable.createdAt))
     .limit(6);
+  const recentPosts = await enrichPosts(recentPostRows, viewerId);
 
   const creatorProfile = await getCreatorProfile(profileUser.id);
   const [publicUser] = await attachTrustBadges(
@@ -861,14 +872,7 @@ export const getUserByUsername = async (req: Request, res: Response) => {
     workHistory,
     educationHistory,
     creatorProfile,
-    recentPosts: recentPosts.map(p => ({
-      ...p,
-      author: userWithCounts,
-      tags: JSON.parse(p.tags || "[]"),
-      likesCount: 0,
-      commentsCount: 0,
-      isLiked: false,
-    })),
+    recentPosts,
   });
 };
 
@@ -915,9 +919,8 @@ export const getMyCvData = async (req: Request, res: Response) => {
       description: educationHistoryTable.description,
     }).from(educationHistoryTable).where(eq(educationHistoryTable.userId, userId)).orderBy(desc(educationHistoryTable.startYear)),
     getCreatorProfile(userId),
-    // Portfolio items are Gallery data: with gallery_enabled off they
-    // must not leak into the CV either.
-    isFeatureEnabled("gallery_enabled").then((on) => on ? getPortfolioItems(userId, userId) : []),
+    // Portfolio items are core profile data, decoupled from gallery_enabled.
+    getPortfolioItems(userId, userId),
     db.select({ skill: skillEndorsementsTable.skill }).from(skillEndorsementsTable).where(eq(skillEndorsementsTable.toUserId, userId)),
     db.select({ score: userTrustScoresTable.uti, level: userTrustScoresTable.creatorLevel }).from(userTrustScoresTable).where(eq(userTrustScoresTable.userId, userId)),
     db.select().from(cvProfilesTable).where(eq(cvProfilesTable.userId, userId)),
@@ -994,8 +997,10 @@ export const getUserPosts = async (req: Request, res: Response) => {
     eq(postsTable.isPublished, true),
     eq(postsTable.isDeleted, false),
     eq(postsTable.isArchived, false),
+    sql`${postsTable.moderationHiddenAt} IS NULL`,
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
+    notArchivedGroupCondition(),
   );
   const [countRow] = await db.select({ count: sql<number>`count(*)::int` }).from(postsTable).where(postFilter);
   const posts = await db
@@ -1524,6 +1529,7 @@ export const updateSettings = async (req: Request, res: Response) => {
   const allowed: Record<string, boolean> = {};
   if (typeof req.body.emailDigestEnabled === "boolean") allowed.emailDigestEnabled = req.body.emailDigestEnabled;
   if (typeof req.body.hireMeEnabled === "boolean") allowed.hireMeEnabled = req.body.hireMeEnabled;
+  if (typeof req.body.sparksRailHidden === "boolean") allowed.sparksRailHidden = req.body.sparksRailHidden;
   if (Object.keys(allowed).length === 0) return res.status(400).json({ error: "No valid settings provided" });
   await db.update(usersTable).set({ ...allowed, updatedAt: new Date() }).where(eq(usersTable.id, viewerId));
   if (typeof allowed.hireMeEnabled === "boolean") {
@@ -1589,22 +1595,20 @@ export const getUserPortfolio = async (req: Request, res: Response) => {
       likeCount: (postsTable as any).likeCount,
     })
     .from(postsTable)
-    .where(and(eq(postsTable.authorId, user.id), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false), visiblePostExpiryCondition(), postVisibilityCondition(viewerId)))
+    .where(and(eq(postsTable.authorId, user.id), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false), eq(postsTable.isArchived, false), sql`${postsTable.moderationHiddenAt} IS NULL`, visiblePostExpiryCondition(), postVisibilityCondition(viewerId), notArchivedGroupCondition()))
     .orderBy(desc((postsTable as any).likeCount), desc(postsTable.createdAt))
     .limit(6);
 
   const counts = await getUserWithCounts(user.id, null);
   const creatorProfile = await getCreatorProfile(user.id);
-  // Flag-off surfaces must not leak through Portfolio: gallery items,
-  // series and chains are each returned only while their flag is on
-  // (and the queries are skipped entirely while off).
-  const [galleryEnabled, seriesEnabled, chainsEnabled] = await Promise.all([
-    isFeatureEnabled("gallery_enabled"),
+  // Portfolio items are decoupled from gallery_enabled; series and
+  // chains still only return while their own flag is on.
+  const [seriesEnabled, chainsEnabled] = await Promise.all([
     isFeatureEnabled("series_enabled"),
     isFeatureEnabled("chains_enabled"),
   ]);
   const [portfolioItems, achievements, verifiedOutcomes, publishedSeries, publicChains] = await Promise.all([
-    galleryEnabled ? getPortfolioItems(user.id, viewerId) : Promise.resolve([]),
+    getPortfolioItems(user.id, viewerId),
     getUserAchievements(user.id),
     db.select({
       id: opportunityApplicationsTable.id,

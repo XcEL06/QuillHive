@@ -10,17 +10,26 @@
  * could invite anyone to any public chain, unthrottled.
  */
 export function canViewChain(
-  chain: { isPublic: boolean | null; creatorId: number },
+  chain: { isPublic: boolean | null; creatorId: number; isHidden?: boolean | null },
   viewerId: number | null,
+  opts: { isInvitee?: boolean; isAdmin?: boolean } = {},
 ): boolean {
-  return chain.isPublic === true || (viewerId !== null && chain.creatorId === viewerId);
+  if (opts.isAdmin) return true;
+  if (viewerId !== null && chain.creatorId === viewerId) return true;
+  // Moderation-hidden chains are invisible to everyone else, invitees
+  // included, until an admin unhides them.
+  if (chain.isHidden) return false;
+  if (chain.isPublic === true) return true;
+  // Private chains: creator + invitees (invited or accepted) only.
+  return Boolean(opts.isInvitee && viewerId !== null);
 }
 
 export function canAddChainLink(
-  chain: { isPublic: boolean | null; creatorId: number },
+  chain: { isPublic: boolean | null; creatorId: number; isHidden?: boolean | null },
   viewerId: number,
+  opts: { isInvitee?: boolean; isAdmin?: boolean } = {},
 ): boolean {
-  return canViewChain(chain, viewerId);
+  return canViewChain(chain, viewerId, opts);
 }
 
 /** Invites are creator-only, matching the share sheet UI ("creator only"). */

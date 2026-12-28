@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Briefcase, Users2, Handshake, Store, Inbox, X } from "lucide-react";
+import { Briefcase, Users2, Handshake, Store, Inbox, Star, X, DoorOpen } from "lucide-react";
 import { JobsPanel } from "./JobsPanel";
 import { TalentPanel } from "./TalentPanel";
 import { CollaboratePanel } from "./CollaboratePanel";
 import { ServicesPanel } from "./ServicesPanel";
 import { ApplicationsPanel } from "./ApplicationsPanel";
+import { RoomsPanel } from "./RoomsPanel";
+import { PendingReviews } from "@/components/reviews/PendingReviews";
 import { BackButton } from "@/components/ui/BackButton";
 import { useT } from "@/lib/i18n";
 import { useFeature } from "@/lib/features";
@@ -33,7 +35,7 @@ export default function Workspace() {
 
   useEffect(() => {
     const requestedTab = new URLSearchParams(search).get("tab") ?? "work";
-    const validTab = ["work", "applications", "talent", "collaborate", ...(creatorIncomeEnabled ? ["services"] : [])].includes(requestedTab);
+    const validTab = ["work", "applications", "talent", "collaborate", "reviews", "rooms", ...(creatorIncomeEnabled ? ["services"] : [])].includes(requestedTab);
     setTab(validTab ? requestedTab : "work");
   }, [search, creatorIncomeEnabled]);
 
@@ -83,7 +85,7 @@ export default function Workspace() {
         )}
 
         <Tabs value={tab} onValueChange={handleTabChange}>
-          <TabsList className={`w-full grid ${creatorIncomeEnabled ? "grid-cols-5" : "grid-cols-4"} mb-4`}>
+          <TabsList className={`w-full grid ${creatorIncomeEnabled ? "grid-cols-7" : "grid-cols-6"} mb-4`}>
             <TabsTrigger value="work" className="gap-1.5">
               <Briefcase className="w-4 h-4" />
               <span className="hidden sm:inline">{t("workspace.tabOpportunities", "Opportunities")}</span>
@@ -106,10 +108,19 @@ export default function Workspace() {
                 <span className="sm:hidden">{t("workspace.tabServicesShort", "Services")}</span>
               </TabsTrigger>
             )}
-            <TabsTrigger value="collaborate" className="gap-1.5">
+            <TabsTrigger value="reviews" className="gap-1.5">
+              <Star className="w-4 h-4" />
+              <span className="hidden sm:inline">Reviews</span>
+              <span className="sm:hidden">Reviews</span>
+            </TabsTrigger>
+            <TabsTrigger value="collaborate" className="min-h-11 gap-1.5">
               <Handshake className="w-4 h-4" />
               <span className="hidden sm:inline">{t("workspace.tabCollaborate", "Collaborate")}</span>
               <span className="sm:hidden">{t("workspace.tabCollabShort", "Collab")}</span>
+            </TabsTrigger>
+            <TabsTrigger value="rooms" className="min-h-11 gap-1.5">
+              <DoorOpen className="w-4 h-4" />
+              <span>{t("workspace.tabRooms", "Rooms")}</span>
             </TabsTrigger>
           </TabsList>
 
@@ -123,8 +134,14 @@ export default function Workspace() {
 
           {creatorIncomeEnabled && <TabsContent value="services"><ServicesPanel /></TabsContent>}
 
+          <TabsContent value="reviews"><PendingReviews /></TabsContent>
+
           <TabsContent value="collaborate">
             <CollaboratePanel />
+          </TabsContent>
+
+          <TabsContent value="rooms">
+            <RoomsPanel />
           </TabsContent>
         </Tabs>
       </div>

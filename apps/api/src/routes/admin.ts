@@ -1431,6 +1431,14 @@ router.patch("/reports/:id/resolve", requirePermission("resolve_reports"), async
       ? res.status(409).json({ error: "Report has already been reviewed" })
       : res.status(404).json({ error: "Report not found" });
   }
+  if (result.kind === "ok" && result.report.reporterId !== req.currentUser.id) {
+    void notify({
+      userId: result.report.reporterId, actorId: 0, type: "system",
+      title: "Your report was reviewed",
+      message: "Thanks for reporting. Our team reviewed it and took action where it was needed.",
+      url: "/support",
+    }).catch(() => {});
+  }
   if (result.kind === "target_missing") return res.status(404).json({ error: "Strike target user not found" });
   if (result.kind === "target_protected") return res.status(403).json({ error: "Moderation actions cannot be applied to this account" });
   return res.json({ report: result.report, strike: result.strike });
@@ -1449,6 +1457,14 @@ router.patch("/reports/:id/dismiss", requirePermission("dismiss_reports"), async
       : res.status(404).json({ error: "Report not found" });
   }
   await auditLog(req.currentUser.id, "report_dismissed", "report", id);
+  if (updated.reporterId !== req.currentUser.id) {
+    void notify({
+      userId: updated.reporterId, actorId: 0, type: "system",
+      title: "Your report was reviewed",
+      message: "Thanks for reporting. Our team reviewed it and did not find a rule break this time.",
+      url: "/support",
+    }).catch(() => {});
+  }
   return res.json(updated);
 });
 

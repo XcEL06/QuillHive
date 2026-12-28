@@ -17,19 +17,23 @@ export interface DiversityItem {
   id: number;
   authorId: number;
   isOfficialPost?: boolean | null;
+  groupId?: number | null;
 }
 
 export function applyFeedDiversity<T extends DiversityItem>(
   ranked: T[],
   limit: number,
   boostedIds: ReadonlySet<number>,
+  opts: { groupCap?: number } = {},
 ): T[] {
+  const groupCap = opts.groupCap && opts.groupCap > 0 ? Math.floor(opts.groupCap) : null;
   const safeLimit = Math.max(1, Math.floor(limit));
   const boostCap = boostCapForLimit(safeLimit);
   const officialCap = Math.max(1, Math.ceil(safeLimit / 15));
   const page: T[] = [];
   const softOverflow: T[] = [];
   const authorCount = new Map<number, number>();
+  const groupCount = new Map<number, number>();
   let boostedCount = 0;
   let officialCount = 0;
 
@@ -39,12 +43,18 @@ export function applyFeedDiversity<T extends DiversityItem>(
     if (isBoosted && boostedCount >= boostCap) continue; // hard cap: dropped
     const authorSeen = authorCount.get(item.authorId) ?? 0;
     if (authorSeen >= 2) { softOverflow.push(item); continue; }
+    // Soft per-group cap (home feed: ~2 per group per page) so one
+    // busy group cannot flood the page; overflow only fills a short page.
+    if (groupCap !== null && item.groupId != null && (groupCount.get(item.groupId) ?? 0) >= groupCap) {
+      softOverflow.push(item); continue;
+    }
     if (item.isOfficialPost && officialCount >= officialCap) {
       softOverflow.push(item);
       continue;
     }
     page.push(item);
     authorCount.set(item.authorId, authorSeen + 1);
+    if (item.groupId != null) groupCount.set(item.groupId, (groupCount.get(item.groupId) ?? 0) + 1);
     if (isBoosted) boostedCount++;
     if (item.isOfficialPost) officialCount++;
   }

@@ -88,6 +88,9 @@ export const commentsTable = pgTable("comments", {
   depth: integer("depth").notNull().default(0),
   replyCount: integer("reply_count").notNull().default(0),
   likeCount: integer("like_count").notNull().default(0),
+  isDeleted: boolean("is_deleted").notNull().default(false),
+  isPinned: boolean("is_pinned").notNull().default(false),
+  editedAt: timestamp("edited_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => ({
   idxCommentsPostId: index("idx_comments_post_id").on(t.postId),

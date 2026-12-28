@@ -526,6 +526,41 @@
       "when": 1797690911015,
       "tag": "0078_post_search_vector",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797690912015,
+      "tag": "0079_group_backend",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797690913015,
+      "tag": "0080_reviews",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1797690914015,
+      "tag": "0081_comment_poll_soft_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797690915015,
+      "tag": "0082_room_activity_dm_actions",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797690916015,
+      "tag": "0083_sparks_rail_hidden",
+      "breakpoints": true
     }
   ]
 }

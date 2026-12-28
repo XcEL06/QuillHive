@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import { getSessionUserId } from "../../lib/auth";
 import * as PostService from "./post.service";
 import { activeSparkCondition, SPARK_LIFETIME_MS, visiblePostExpiryCondition } from "./postExpiry";
-import { accessiblePostCondition, authorStandingCondition, interactablePostCondition, postVisibilityCondition, publicPostCondition, } from "./postVisibility";
+import { accessiblePostCondition, authorStandingCondition, interactablePostCondition, notArchivedGroupCondition, postVisibilityCondition, publicPostCondition, } from "./postVisibility";
 import { db } from "@workspace/db";
 import {
   postsTable, likesTable, commentsTable, followsTable,
@@ -82,9 +82,10 @@ async function checkGroupCommentPermission(postId: number, userId: number): Prom
   if (!post) return "Post not found";
   if (post.groupId === null) return null;
 
-  const [group] = await db.select({ minPostReputation: groupsTable.minPostReputation })
+  const [group] = await db.select({ minPostReputation: groupsTable.minPostReputation, isArchived: groupsTable.isArchived, isDeleted: groupsTable.isDeleted })
     .from(groupsTable).where(eq(groupsTable.id, post.groupId));
-  if (!group) return "Group not found";
+  if (!group || group.isDeleted) return "Group not found";
+  if (group.isArchived) return "This group is archived and its posts are locked for comments";
   const [membership] = await db.select({ status: groupMembersTable.status })
     .from(groupMembersTable)
     .where(and(eq(groupMembersTable.groupId, post.groupId), eq(groupMembersTable.userId, userId)));
@@ -814,6 +815,7 @@ export const getFeed = async (req: Request, res: Response) => {
     eq(postsTable.distributionLimited, false),
     visiblePostExpiryCondition(),
     postVisibilityCondition(viewerId),
+    notArchivedGroupCondition(),
     authorStandingCondition(viewerId),
     ...([...new Set([...mutedIds, ...blockedIds])].length > 0
       ? [notInArray(postsTable.authorId, [...new Set([...mutedIds, ...blockedIds])])]
@@ -864,7 +866,7 @@ export const getFeed = async (req: Request, res: Response) => {
     return res.json(result);
   }
 
-  const [followedTopicRows, followingRows, creatorProfileRows] = await Promise.all([
+  const [followedTopicRows, followingRows, creatorProfileRows, memberGroupRows] = await Promise.all([
     viewerId
       ? optionalRankingQuery(
           db.select({ topicId: topicFollowsTable.topicId }).from(topicFollowsTable).where(eq(topicFollowsTable.userId, viewerId)),
@@ -886,7 +888,16 @@ export const getFeed = async (req: Request, res: Response) => {
           "creator skills",
         )
       : Promise.resolve([] as Array<{ skills: string }>),
+    viewerId
+      ? optionalRankingQuery(
+          db.select({ groupId: groupMembersTable.groupId }).from(groupMembersTable)
+            .where(and(eq(groupMembersTable.userId, viewerId), inArray(groupMembersTable.status, ["active", "muted"]))),
+          [] as Array<{ groupId: number }>,
+          "member groups",
+        )
+      : Promise.resolve([] as Array<{ groupId: number }>),
   ]);
+  const memberGroupIdSet = new Set(memberGroupRows.map((row) => row.groupId));
   const followedTopicIds = followedTopicRows.map(row => row.topicId);
   const followingIdSet = new Set(followingRows.map(row => row.userId));
   let viewerSkills = new Set<string>();
@@ -1049,10 +1060,11 @@ export const getFeed = async (req: Request, res: Response) => {
       + (followedTopicMatches.has(post.id) ? 0.25 : 0)
       + (expertiseMatches.has(post.id) ? 0.15 : 0);
     const followingRelevance = followingIdSet.has(post.authorId) ? 1.2 : 1;
+    const memberGroupRelevance = post.groupId != null && memberGroupIdSet.has(post.groupId) ? 1.25 : 1;
     const score = calculateRankingScore({
       ageHours,
       engagementScore,
-      relevanceScore: topicRelevance * followingRelevance,
+      relevanceScore: topicRelevance * followingRelevance * memberGroupRelevance,
       authorTrustScore: trust?.uti ?? undefined,
       visibilityMultiplier: vm,
       authorReachMultiplier: Number(author?.reachMultiplier ?? 1),
@@ -1073,9 +1085,14 @@ export const getFeed = async (req: Request, res: Response) => {
   const rankedPosts = scored.map(s => s.post);
   const boostedIdSet = new Set(postIds.filter(id => boostMap.has(id)));
   const topPosts = page === 1
-    ? applyFeedDiversity(rankedPosts, limit, boostedIdSet)
+    ? applyFeedDiversity(rankedPosts, limit, boostedIdSet, { groupCap: 2 })
     : selectRankedPage(scored, page, limit).map(s => s.post);
-  const enriched = await enrichPosts(topPosts, viewerId);
+  const enrichedRaw = await enrichPosts(topPosts, viewerId);
+  const enriched = enrichedRaw.map((post: any) => (
+    post.groupId != null && memberGroupIdSet.has(post.groupId)
+      ? { ...post, reason: "from_your_group", reasonLabel: "From your group", reasonDetails: "From your group" }
+      : post
+  ));
   const feedResult = { posts: enriched, total: enriched.length, page, limit, type };
   if (cacheable) await setCache(cacheKey, feedResult, 30);
   return res.json(feedResult);
@@ -1306,7 +1323,7 @@ export const getCommentReplies = async (req: Request, res: Response) => {
   const replies = await db
     .select()
     .from(commentsTable)
-    .where(eq(commentsTable.parentCommentId, commentId))
+    .where(and(eq(commentsTable.parentCommentId, commentId), eq(commentsTable.isDeleted, false)))
     .orderBy(desc(commentsTable.createdAt))
     .limit(50);
 

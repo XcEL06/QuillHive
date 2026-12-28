@@ -267,8 +267,16 @@ export async function calculateCIS(postId: number): Promise<number> {
  * applications with real (non-AI, non-self) counterparties, capped at
  * 3 counted outcomes per counterparty. Earnings toggle state is
  * irrelevant: completed work counts whether or not money features are
- * on. There is no ratings/challenge table in the schema, so none is
- * invented here.
+ * on.
+ *
+ * Workspace reviews (0080) feed the same component without
+ * double-counting: the job/commission already counts for the
+ * worker/creator side above, so a visible >=4-star review adds an
+ * outcome only for the side not already counted (employer, client, or
+ * either side of a completed collaboration room), capped at 3 per
+ * reviewer. Hidden reviews and AI reviewers never count. The pure
+ * mirror of this rule is trustCountedReviewOutcomes in
+ * features/reviews/review.logic.ts.
  */
 async function trustInputs(
   userId: number,
@@ -317,10 +325,28 @@ async function trustInputs(
       WHERE oa.applicant_id = ${userId} AND oa.status = 'completed'
         AND j.author_id <> ${userId} AND u.is_ai = false
       GROUP BY j.author_id
+    ),
+    review_outcomes AS (
+      SELECT wr.reviewer_id AS cp, COUNT(*) AS c
+      FROM workspace_reviews wr
+      JOIN users u ON u.id = wr.reviewer_id
+      WHERE wr.reviewee_id = ${userId} AND wr.status = 'visible'
+        AND wr.stars >= 4 AND wr.reviewer_id <> ${userId} AND u.is_ai = false
+        AND (
+          wr.transaction_type = 'collaboration_room'
+          OR (wr.transaction_type = 'application' AND EXISTS (
+            SELECT 1 FROM opportunity_applications oa
+            WHERE oa.id = wr.transaction_id AND oa.applicant_id = wr.reviewer_id))
+          OR (wr.transaction_type = 'commission' AND EXISTS (
+            SELECT 1 FROM commission_requests cr
+            WHERE cr.id = wr.transaction_id AND cr.to_creator_id = wr.reviewer_id))
+        )
+      GROUP BY wr.reviewer_id
     )
     SELECT
       (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM commission_outcomes)
-        + (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM job_outcomes) AS verified_outcomes,
+        + (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM job_outcomes)
+        + (SELECT COALESCE(SUM(LEAST(c, 3)), 0) FROM review_outcomes) AS verified_outcomes,
       (SELECT COUNT(DISTINCT DATE_TRUNC('week', created_at)) FROM activity) AS active_weeks,
       (SELECT COUNT(DISTINCT DATE_TRUNC('week', created_at)) FROM activity
         WHERE created_at >= now() - interval '90 days') AS active_weeks_90,

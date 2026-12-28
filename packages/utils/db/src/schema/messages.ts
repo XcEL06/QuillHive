@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, boolean, numeric } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, boolean, numeric, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { usersTable } from "./users";
@@ -49,7 +49,23 @@ export const messagesTable = pgTable("messages", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   deliveredAt: timestamp("delivered_at"),
   seenAt: timestamp("seen_at"),
+  editedAt: timestamp("edited_at"),
+  // Soft delete: row + content stay for reports/appeals; the API stops
+  // returning the content once deletedAt is set.
+  deletedAt: timestamp("deleted_at"),
 });
+
+export const messageReactionsTable = pgTable("message_reactions", {
+  id: serial("id").primaryKey(),
+  messageId: integer("message_id").notNull().references(() => messagesTable.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => usersTable.id),
+  reaction: text("reaction").notNull().default("heart"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  messageUserReactionUnique: uniqueIndex("message_reactions_message_user_reaction_unique")
+    .on(table.messageId, table.userId, table.reaction),
+  messageIdx: index("message_reactions_message_idx").on(table.messageId),
+}));
 
 export const insertConversationSchema = createInsertSchema(conversationsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertMessageSchema = createInsertSchema(messagesTable).omit({ id: true, createdAt: true });
@@ -58,3 +74,4 @@ export type Conversation = typeof conversationsTable.$inferSelect;
 export type Message = typeof messagesTable.$inferSelect;
 export type PaymentProposal = typeof paymentProposalsTable.$inferSelect;
 export type InsertMessage = z.infer<typeof insertMessageSchema>;
+export type MessageReaction = typeof messageReactionsTable.$inferSelect;

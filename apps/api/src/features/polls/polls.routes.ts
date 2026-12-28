@@ -50,6 +50,7 @@ async function loadAccessiblePoll(
     .innerJoin(postsTable, eq(postsTable.id, pollsTable.postId))
     .where(and(
       where,
+      eq(pollsTable.isDeleted, false),
       mode === "vote"
         ? interactablePostCondition(viewerId)
         : and(accessiblePostCondition(viewerId), eq(postsTable.isPublished, true)),
@@ -58,7 +59,8 @@ async function loadAccessiblePoll(
 }
 
 async function loadPollWithResults(pollId: number, viewerId: number | null) {
-  const [poll] = await db.select().from(pollsTable).where(eq(pollsTable.id, pollId));
+  const [poll] = await db.select().from(pollsTable)
+    .where(and(eq(pollsTable.id, pollId), eq(pollsTable.isDeleted, false)));
   if (!poll) return null;
 
   const options = await db
@@ -384,6 +386,7 @@ pollsRouter.get("/:id/voters", async (req, res) => {
   }
   const optionId = req.query.optionId ? Number(req.query.optionId) : null;
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+  const offset = Math.min(100_000, Math.max(0, Number(req.query.offset) || 0));
   const viewerId = getViewerId(req);
   const poll = await loadAccessiblePoll(eq(pollsTable.id, pollId), viewerId, "read");
   if (!poll) return res.status(404).json({ error: "Poll not found" });
@@ -422,14 +425,71 @@ pollsRouter.get("/:id/voters", async (req, res) => {
     ))
     .where(whereClause)
     .orderBy(desc(pollVotesTable.createdAt))
-    .limit(limit);
+    .limit(limit + 1)
+    .offset(offset);
 
+  res.setHeader("X-Has-More", String(rows.length > limit));
   return res.json(
-    rows.map((r) => ({
+    rows.slice(0, limit).map((r) => ({
       voteId: r.voteId,
       optionId: r.optionId,
       votedAt: r.createdAt,
       user: { id: r.userId, username: r.username, displayName: r.displayName, avatarUrl: r.avatarUrl, isAi: r.isAi === true },
     })),
   );
+});
+
+/** Close your own poll now (results become visible, voting stops). */
+pollsRouter.post("/:id/close", async (req, res) => {
+  const userId = getViewerId(req);
+  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+  const pollId = Number(req.params.id);
+  if (!Number.isInteger(pollId) || pollId <= 0) return res.status(400).json({ error: "Invalid poll id" });
+  const [poll] = await db.select().from(pollsTable)
+    .where(and(eq(pollsTable.id, pollId), eq(pollsTable.isDeleted, false)));
+  if (!poll) return res.status(404).json({ error: "Poll not found" });
+  if (poll.authorId !== userId) return res.status(403).json({ error: "Forbidden" });
+  if (poll.closesAt && poll.closesAt.getTime() <= Date.now()) {
+    return res.json(await loadPollWithResults(pollId, userId));
+  }
+  await db.update(pollsTable).set({ closesAt: new Date() }).where(eq(pollsTable.id, pollId));
+  // Poll-ended notification to voters (not the author who closed it).
+  // Capped and deduped per poll forever, so a retried close cannot
+  // re-notify. Natural expiry has no scheduler hook yet — voters of a
+  // poll that simply runs out its clock are not notified (reported).
+  try {
+    const voters = await db.selectDistinct({ userId: pollVotesTable.userId })
+      .from(pollVotesTable)
+      .where(eq(pollVotesTable.pollId, pollId))
+      .limit(500);
+    await Promise.all(voters
+      .filter((voter) => voter.userId !== userId)
+      .map((voter) => notify({
+        userId: voter.userId,
+        actorId: userId,
+        type: "system",
+        title: "Poll ended",
+        message: `The poll "${poll.question.slice(0, 120)}" has ended. See the final results.`,
+        url: `/post/${poll.postId}`,
+        digestGroup: `poll_ended:${pollId}`,
+        dedupeWindowMs: 0,
+      }).catch(() => undefined)));
+  } catch {
+    // Notification failure must not fail the close.
+  }
+  return res.json(await loadPollWithResults(pollId, userId));
+});
+
+/** Soft-delete your own poll. Rows stay for reports/appeals evidence. */
+pollsRouter.delete("/:id", async (req, res) => {
+  const userId = getViewerId(req);
+  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+  const pollId = Number(req.params.id);
+  if (!Number.isInteger(pollId) || pollId <= 0) return res.status(400).json({ error: "Invalid poll id" });
+  const [poll] = await db.select().from(pollsTable)
+    .where(and(eq(pollsTable.id, pollId), eq(pollsTable.isDeleted, false)));
+  if (!poll) return res.status(404).json({ error: "Poll not found" });
+  if (poll.authorId !== userId) return res.status(403).json({ error: "Forbidden" });
+  await db.update(pollsTable).set({ isDeleted: true }).where(eq(pollsTable.id, pollId));
+  return res.json({ ok: true });
 });

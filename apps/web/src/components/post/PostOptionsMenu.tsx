@@ -15,12 +15,14 @@ import {
   Send,
   Share2,
   ShieldBan,
+  Sparkles,
   Trash2,
   UserMinus,
   UserPlus,
 } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useFeature } from '@/lib/features';
+import { apiFetch, getApiErrorMessage } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import {
@@ -62,6 +64,7 @@ export type PostOptionPost = {
 export type PostOptionAction =
   | 'edit'
   | 'boost'
+  | 'highlight'
   | 'archive'
   | 'restore'
   | 'delete'
@@ -116,6 +119,8 @@ export function PostOptionsMenu({
 }: PostOptionsMenuProps) {
   const isMobile = useIsMobile();
   const embedEnabled = useFeature('embed_enabled');
+  const boostEnabled = useFeature('boost_enabled');
+  const highlightsEnabled = useFeature('highlights_enabled');
   const { toast } = useToast();
   const [open, setOpen] = React.useState(false);
   const [confirmation, setConfirmation] = React.useState<'archive' | 'delete' | null>(null);
@@ -124,6 +129,12 @@ export function PostOptionsMenu({
   const runAction = React.useCallback(async (action: PostOptionAction) => {
     setOpen(false);
     try {
+      if (action === 'highlight') {
+        const res = await apiFetch(`/api/highlights/posts/${post.id}/highlight`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not highlight this post.'));
+        toast({ title: 'Post highlighted', description: 'It will appear in Highlights for 24 hours and stays published afterwards.' });
+        return;
+      }
       await onAction(action, post);
     } catch (error) {
       toast({
@@ -161,7 +172,8 @@ export function PostOptionsMenu({
       label: 'Management',
       items: [
         { label: 'Edit Post', action: 'edit', icon: Edit3 },
-        ...(post.type !== 'job' && !hideBoost ? [{ label: 'Boost Post', action: 'boost' as const, icon: CircleDollarSign }] : []),
+        ...(post.type !== 'job' && !hideBoost && boostEnabled ? [{ label: 'Boost Post', action: 'boost' as const, icon: CircleDollarSign }] : []),
+        ...(post.type !== 'job' && highlightsEnabled ? [{ label: 'Highlight for 24h', action: 'highlight' as const, icon: Sparkles }] : []),
       ],
     },
     ...(post.type !== 'job' ? [{

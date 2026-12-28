@@ -2,7 +2,7 @@ import { db } from "@workspace/db";
 import { postsTable, postFingerprintsTable, followsTable, usersTable, postTopicsTable, userTopicAffinityTable, userTrustScoresTable } from "@workspace/db/schema";
 import { and, desc, eq, gt, inArray, isNull, lte, ne, sql, notInArray, or } from "drizzle-orm";
 import { getMutualBlockSet, getMutedByUser } from "../safety/blocks.service";
-import { accessiblePostCondition } from "../posts/postVisibility";
+import { accessiblePostCondition, notArchivedGroupCondition } from "../posts/postVisibility";
 import { peopleDiscoveryCondition, shapeDiscoveredPerson } from "../profiles/peopleDiscovery";
 import { calculateRankingScore } from "../posts/ranking.service";
 import { fetchActiveBoostMap } from "../boost/activeBoosts";
@@ -18,6 +18,7 @@ export async function similarPosts(postId: number, viewerId: number | null, limi
   const [source] = await db.select().from(postsTable).where(and(
     eq(postsTable.id, postId),
     accessiblePostCondition(viewerId),
+      notArchivedGroupCondition(),
     eq(postsTable.isPublished, true),
   ));
   if (!source) return [];
@@ -79,6 +80,7 @@ export async function similarPosts(postId: number, viewerId: number | null, limi
     .where(and(
       inArray(postsTable.id, ids),
       accessiblePostCondition(viewerId),
+      notArchivedGroupCondition(),
       eq(postsTable.isPublished, true),
       eq(postsTable.distributionLimited, false),
       ...(hiddenAuthorIds.length > 0 ? [notInArray(postsTable.authorId, hiddenAuthorIds)] : []),

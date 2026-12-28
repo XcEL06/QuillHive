@@ -3,6 +3,8 @@ import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import * as PostController from "./post.controller";
+import { deleteComment, editComment, pinComment } from "./commentActions";
+import { listMyExpiredSparks } from "./sparksMine";
 import { preventSpam } from "../../middleware/abuseProtection";
 import { validateBody, validateParams, validateQuery } from "../../middleware/validate";
 import { optionalAuth, requireAdmin, requireAuth } from "../../middleware/admin";
@@ -151,6 +153,7 @@ postsRouter.delete("/:id/save", rateLimit({ windowMs: 60_000, max: 60, prefix: "
 export const sparksRouter = Router();
 sparksRouter.param("id", resolvePostPublicId);
 sparksRouter.get("/active", requireAuth, PostController.listRecentSparks);
+sparksRouter.get("/mine/expired", requireAuth, listMyExpiredSparks);
 sparksRouter.post("/:id/view", requireAuth, validateParams(idParamsSchema), PostController.viewSpark);
 
 const abClickParamsSchema = z.object({
@@ -164,6 +167,10 @@ commentsRouter.get("/:id/replies", validateParams(commentIdParamsSchema), PostCo
 commentsRouter.post("/:id/reply", validateParams(commentIdParamsSchema), validateBody(replyBodySchema), PostController.replyToComment);
 commentsRouter.post("/:id/like", validateParams(commentIdParamsSchema), PostController.likeComment);
 commentsRouter.delete("/:id/like", validateParams(commentIdParamsSchema), PostController.likeComment);
+commentsRouter.patch("/:id", requireAuth, validateParams(commentIdParamsSchema), validateBody(commentBodySchema), editComment);
+commentsRouter.delete("/:id", requireAuth, validateParams(commentIdParamsSchema), deleteComment);
+commentsRouter.post("/:id/pin", requireAuth, validateParams(commentIdParamsSchema), pinComment);
+commentsRouter.delete("/:id/pin", requireAuth, validateParams(commentIdParamsSchema), pinComment);
 
 const motionQuerySchema = z.object({
   page: z.coerce.number().int().positive().max(10_000).optional(),

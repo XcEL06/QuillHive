@@ -69,6 +69,7 @@ export const NOTIFICATION_REGISTRY: readonly NotificationTypeDef[] = [
   { key: "group_invite", label: "Group invitations", group: "Community", defaults: on(true, true) },
   { key: "group_announcement", label: "Group announcements", group: "Community", defaults: on(false, false) },
   { key: "group_digest", label: "Weekly group digest", group: "Community", defaults: on(false, false) },
+  { key: "series_new_part", label: "New parts in series you follow", group: "Community", defaults: on(true, false) },
   // Library
   { key: "library_save", label: "Someone saved your entry", group: "Library", defaults: on(false, false) },
   { key: "library_feature", label: "Entry featured by admin", group: "Library", defaults: on(true, true) },
@@ -77,6 +78,7 @@ export const NOTIFICATION_REGISTRY: readonly NotificationTypeDef[] = [
   // on the generic "system" type, so they could not be tuned separately.
   { key: "application_update", label: "Opportunity application updates", group: "Workspace & Opportunities", defaults: on(true, true) },
   { key: "workspace_update", label: "Workspace updates", group: "Workspace & Opportunities", defaults: on(true, false) },
+  { key: "workspace_review", label: "Reviews of your completed work", group: "Workspace & Opportunities", defaults: on(true, false) },
   { key: "collaboration_request", label: "Collaboration requests", group: "Workspace & Opportunities", defaults: on(true, true) },
   { key: "collaboration_accepted", label: "Collaboration accepted", group: "Workspace & Opportunities", defaults: on(true, true) },
   { key: "collaboration_declined", label: "Collaboration declined", group: "Workspace & Opportunities", defaults: on(true, false) },

@@ -130,12 +130,11 @@ describe("Studio server gate matches the admin-only UI", () => {
 });
 
 describe("flag-off leaks are closed", () => {
-  it("Portfolio API filters gallery/series/chains by flag", () => {
+  it("Portfolio API filters series/chains by flag; portfolio decoupled from gallery", () => {
     const controller = read("src/features/profiles/profile.controller.ts");
-    expect(controller).toContain('isFeatureEnabled("gallery_enabled")');
+    expect(controller).toContain("Portfolio items are decoupled from gallery_enabled");
     expect(controller).toContain('isFeatureEnabled("series_enabled")');
     expect(controller).toContain('isFeatureEnabled("chains_enabled")');
-    expect(controller).toContain("galleryEnabled ? getPortfolioItems");
     expect(controller).toContain("seriesEnabled ? db.selectDistinct");
     expect(controller).toContain("chainsEnabled ? db.select");
   });
@@ -195,7 +194,7 @@ describe("private chains, invite throttle, entryCount privacy", () => {
     expect(CHAIN_INVITE_LIMIT.max).toBe(10);
     const routes = read("src/features/chains/chains.routes.ts");
     expect(routes).toContain('preventSpam("chain-invites"');
-    expect(routes).toContain("canAddChainLink(chain, viewerId)");
+    expect(routes).toContain("canAddChainLink(chain, viewerId, { isInvitee: access.isInvitee, isAdmin: access.isAdmin })");
     expect(routes).toContain("canInviteToChain(chain, viewerId)");
     expect(routes).toContain("visibleEntryCountSql(viewerId)");
     expect(routes).not.toContain("count(*)::int from chain_entries where chain_id");

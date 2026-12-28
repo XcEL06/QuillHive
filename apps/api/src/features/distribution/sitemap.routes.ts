@@ -1,8 +1,8 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { db } from "@workspace/db";
-import { postsTable, usersTable, libraryEntriesTable } from "@workspace/db/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { postsTable, usersTable, libraryEntriesTable, groupsTable } from "@workspace/db/schema";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { publicPostCondition } from "../posts/postVisibility";
 
 const SITEMAP_LIMIT = 5000;
@@ -132,6 +132,26 @@ sitemapRouter.get("/sitemap.xml", async (req: Request, res: Response) => {
     for (const e of libraryEntries) {
       const last = e.updatedAt instanceof Date ? e.updatedAt.toISOString().split("T")[0] : new Date().toISOString().split("T")[0];
       urls.push(`<url><loc>${escapeXml(`${origin}/library/${e.slug}`)}</loc><lastmod>${last}</lastmod><changefreq>monthly</changefreq><priority>${e.isFeatured ? "0.9" : "0.7"}</priority></url>`);
+    }
+
+    // Public groups only: private/secret/archived/deleted groups are
+    // never listed for crawlers.
+    const publicGroups = await db
+      .select({ slug: groupsTable.slug, createdAt: groupsTable.createdAt })
+      .from(groupsTable)
+      .where(and(
+        ne(groupsTable.privacy, "private"),
+        ne(groupsTable.type, "secret"),
+        eq(groupsTable.isArchived, false),
+        eq(groupsTable.isDeleted, false),
+        sql`${groupsTable.slug} <> ''`,
+      ))
+      .orderBy(desc(groupsTable.createdAt))
+      .limit(SITEMAP_LIMIT);
+    for (const group of publicGroups) {
+      urls.push(
+        `<url><loc>${escapeXml(`${origin}/g/${encodeURIComponent(group.slug)}`)}</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>`,
+      );
     }
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>`;

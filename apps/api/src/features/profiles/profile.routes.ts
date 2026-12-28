@@ -168,6 +168,7 @@ usersRouter.patch("/me/profile", validateBody(profileSchema), ProfileController.
 usersRouter.patch("/me/settings", validateBody(z.object({
   emailDigestEnabled: z.boolean().optional(),
   hireMeEnabled: z.boolean().optional(),
+  sparksRailHidden: z.boolean().optional(),
 })), ProfileController.updateSettings);
 usersRouter.post("/me/verification", validateBody(z.object({ kind: z.enum(["phone", "identity"]) })), ProfileController.requestVerification);
 usersRouter.patch("/me/creator", validateBody(creatorSchema), ProfileController.updateMyCreatorProfile);

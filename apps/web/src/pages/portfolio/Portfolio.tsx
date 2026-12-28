@@ -97,7 +97,6 @@ export default function Portfolio() {
   const { toast } = useToast();
   // Flag-off surfaces stay hidden here even if a stale payload contains
   // them (the API also filters them out server-side).
-  const galleryEnabled = useFeature("gallery_enabled");
   const seriesEnabled = useFeature("series_enabled");
   const chainsEnabled = useFeature("chains_enabled");
   const username = (params?.username ?? viewer?.username ?? "").trim().replace(/^@+/, "").toLowerCase();
@@ -105,6 +104,7 @@ export default function Portfolio() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
+  const [editingItemId, setEditingItemId] = useState<number | null>(null);
   const [itemForm, setItemForm] = useState({ title: "", description: "", mediaUrl: "", evidenceUrl: "", category: "project", visibility: "public" });
 
   useEffect(() => {
@@ -142,22 +142,23 @@ export default function Portfolio() {
     if (!token) return;
     setSavingItem(true);
     try {
-      const response = await apiFetch("/api/gallery", {
-        method: "POST",
+      const response = await apiFetch(editingItemId ? `/api/gallery/${editingItemId}` : "/api/gallery", {
+        method: editingItemId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(itemForm),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Could not save portfolio item");
+      const saved = { ...result, evidenceStatus: result.evidenceUrl ? "evidence_attached" : "self_reported" };
       setData(current => current ? {
         ...current,
-        portfolioItems: [{
-          ...result,
-          evidenceStatus: result.evidenceUrl ? "evidence_attached" : "self_reported",
-        }, ...current.portfolioItems],
+        portfolioItems: editingItemId
+          ? current.portfolioItems.map(item => item.id === editingItemId ? saved : item)
+          : [saved, ...current.portfolioItems],
       } : current);
       setItemForm({ title: "", description: "", mediaUrl: "", evidenceUrl: "", category: "project", visibility: "public" });
-      toast({ title: "Portfolio project added" });
+      setEditingItemId(null);
+      toast({ title: editingItemId ? "Portfolio project updated" : "Portfolio project added" });
     } catch (error) {
       toast({ title: "Could not add portfolio project", description: error instanceof Error ? error.message : undefined, variant: "destructive" });
     } finally {
@@ -315,7 +316,7 @@ export default function Portfolio() {
             </section>
           )}
 
-          {galleryEnabled && <section className="mt-10" aria-labelledby="portfolio-projects-heading">
+          <section className="mt-10" aria-labelledby="portfolio-projects-heading">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
                 <h2 id="portfolio-projects-heading" className="text-2xl font-semibold">Projects</h2>
@@ -324,7 +325,7 @@ export default function Portfolio() {
             </div>
             {isMe && (
               <div className="mb-5 space-y-3 rounded-2xl border border-border bg-card p-4">
-                <h3 className="font-semibold">Add a portfolio project</h3>
+                <h3 className="font-semibold">{editingItemId ? "Edit portfolio project" : "Add a portfolio project"}</h3>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1"><Label htmlFor="portfolio-title">Title</Label><Input id="portfolio-title" value={itemForm.title} onChange={event => setItemForm(form => ({ ...form, title: event.target.value }))} maxLength={200} /></div>
                   <div className="space-y-1"><Label htmlFor="portfolio-category">Category</Label><Input id="portfolio-category" value={itemForm.category} onChange={event => setItemForm(form => ({ ...form, category: event.target.value }))} maxLength={80} /></div>
@@ -337,7 +338,8 @@ export default function Portfolio() {
                   <select id="portfolio-visibility" className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={itemForm.visibility} onChange={event => setItemForm(form => ({ ...form, visibility: event.target.value }))}>
                     <option value="public">Public</option><option value="followers">Followers</option><option value="private">Only me</option>
                   </select>
-                  <Button type="button" onClick={() => void addPortfolioItem()} disabled={savingItem}>{savingItem ? "Saving…" : "Add project"}</Button>
+                  <Button type="button" onClick={() => void addPortfolioItem()} disabled={savingItem}>{savingItem ? "Saving…" : editingItemId ? "Save changes" : "Add project"}</Button>
+                  {editingItemId && <Button type="button" variant="ghost" onClick={() => { setEditingItemId(null); setItemForm({ title: "", description: "", mediaUrl: "", evidenceUrl: "", category: "project", visibility: "public" }); }}>Cancel edit</Button>}
                 </div>
               </div>
             )}
@@ -351,13 +353,33 @@ export default function Portfolio() {
                       <h3 className="font-semibold">{item.title}</h3>
                       {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}
                       {isMe && item.evidenceUrl && <a href={item.evidenceUrl} target="_blank" rel="noreferrer" className="text-xs text-primary underline">View your supporting evidence</a>}
+                      {isMe && (
+                        <div className="flex gap-2 pt-1">
+                          <Button type="button" size="sm" variant="outline" onClick={() => {
+                            setEditingItemId(item.id);
+                            setItemForm({ title: item.title, description: item.description ?? "", mediaUrl: item.mediaUrl, evidenceUrl: item.evidenceUrl ?? "", category: item.category, visibility: item.visibility });
+                            document.getElementById("portfolio-projects-heading")?.scrollIntoView({ behavior: "smooth" });
+                          }}>Edit</Button>
+                          <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={async () => {
+                            if (!window.confirm("Delete this portfolio project?")) return;
+                            try {
+                              const response = await apiFetch(`/api/gallery/${item.id}`, { method: "DELETE" });
+                              if (!response.ok) throw new Error("Could not delete portfolio project");
+                              setData(current => current ? { ...current, portfolioItems: current.portfolioItems.filter(row => row.id !== item.id) } : current);
+                              toast({ title: "Portfolio project deleted" });
+                            } catch (error) {
+                              toast({ title: "Could not delete portfolio project", description: error instanceof Error ? error.message : undefined, variant: "destructive" });
+                            }
+                          }}>Delete</Button>
+                        </div>
+                      )}
                       {!isMe && viewer && <Button asChild size="sm" variant="outline"><Link href={`/messages?userId=${user.id}&contextType=project&contextId=${item.id}`}>Discuss this project</Link></Button>}
                     </div>
                   </article>
                 ))}
               </div>
             )}
-          </section>}
+          </section>
 
           {(verifiedOutcomes.length > 0 || achievements.length > 0) && (
             <section className="mt-10 grid gap-6 md:grid-cols-2">

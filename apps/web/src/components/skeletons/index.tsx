@@ -6,7 +6,7 @@ function Bone({ className }: { className?: string }) {
 
 export function PostCardSkeleton() {
   return (
-    <div className="p-4 border-b border-border/50 space-y-3">
+    <div className="py-4 border-b border-border/60 space-y-3" aria-hidden="true">
       <div className="flex items-center gap-3">
         <Bone className="w-10 h-10 rounded-full shrink-0" />
         <div className="space-y-1.5 flex-1">
@@ -18,11 +18,12 @@ export function PostCardSkeleton() {
       <Bone className="h-3 w-full" />
       <Bone className="h-3 w-full" />
       <Bone className="h-3 w-2/3" />
-      <div className="flex items-center gap-6 pt-1">
-        <Bone className="h-4 w-10" />
-        <Bone className="h-4 w-10" />
-        <Bone className="h-4 w-10" />
-        <Bone className="h-4 w-10" />
+      <div className="flex items-center pt-1">
+        <Bone className="h-4 flex-1 max-w-16 mx-3" />
+        <Bone className="h-4 flex-1 max-w-16 mx-3" />
+        <Bone className="h-4 flex-1 max-w-16 mx-3" />
+        <Bone className="h-4 flex-1 max-w-16 mx-3" />
+        <Bone className="h-4 flex-1 max-w-16 mx-3" />
       </div>
     </div>
   );
@@ -30,7 +31,7 @@ export function PostCardSkeleton() {
 
 export function FeedSkeleton() {
   return (
-    <div className="divide-y divide-border/50">
+    <div>
       <PostCardSkeleton />
       <PostCardSkeleton />
       <PostCardSkeleton />

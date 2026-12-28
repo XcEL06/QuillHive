@@ -34,6 +34,7 @@ export function postVisibilityCondition(viewerId: number | null, isSuperAdmin = 
           WHERE visibility_group.id = ${postsTable.groupId}
             AND visibility_group.is_deleted = false
             AND visibility_group.privacy <> 'private'
+            AND visibility_group.type <> 'secret'
         )
       )`
     : sql`(
@@ -42,7 +43,7 @@ export function postVisibilityCondition(viewerId: number | null, isSuperAdmin = 
           WHERE visibility_group.id = ${postsTable.groupId}
             AND visibility_group.is_deleted = false
             AND (
-              visibility_group.privacy <> 'private' OR EXISTS (
+              (visibility_group.privacy <> 'private' AND visibility_group.type <> 'secret') OR EXISTS (
                 SELECT 1 FROM group_members visibility_member
                 WHERE visibility_member.group_id = visibility_group.id
                   AND visibility_member.user_id = ${viewerId}
@@ -83,6 +84,23 @@ export function postVisibilityCondition(viewerId: number | null, isSuperAdmin = 
   const audienceVisibility = or(sql`${postsTable.groupId} IS NOT NULL`, authorAudienceVisibility)!;
   return and(postTypeVisibility, groupVisibility, audienceVisibility)!;
 }
+/**
+ * Distribution surfaces (feed/search/explore/trending/profile) never
+ * carry posts from an archived or deleted group. Direct/member reads
+ * inside the group keep working, so this is deliberately NOT part of
+ * postVisibilityCondition/accessiblePostCondition.
+ */
+export function notArchivedGroupCondition() {
+  return sql`(
+    ${postsTable.groupId} IS NULL OR EXISTS (
+      SELECT 1 FROM groups distribution_group
+      WHERE distribution_group.id = ${postsTable.groupId}
+        AND distribution_group.is_deleted = false
+        AND distribution_group.is_archived = false
+    )
+  )`;
+}
+
 /**
  * The full main-read-path condition for a viewer: published (or own
  * draft), not deleted/archived, not expired, and audience-visible.
@@ -164,6 +182,7 @@ export function publicPostCondition() {
     or(isNull(postsTable.scheduledAt), lte(postsTable.scheduledAt, new Date())),
     visiblePostExpiryCondition(),
     postVisibilityCondition(null),
+    notArchivedGroupCondition(),
     sql`EXISTS (
       SELECT 1 FROM users public_author
       WHERE public_author.id = ${postsTable.authorId}

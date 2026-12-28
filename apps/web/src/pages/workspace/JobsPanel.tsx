@@ -13,6 +13,7 @@ import { Link, useLocation } from 'wouter';
 import { Timestamp } from '@/lib/postTimestamp';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { apiFetch, apiUrl, getStoredToken } from '@/lib/api';
+import { InviteToThisJobButton } from './InviteToJob';
 import { PostJobDialog, type EditableJob } from './PostJobDialog';
 import { Input } from '@/components/ui/input';
 import { useAuthStore } from '@/store/auth';
@@ -389,9 +390,10 @@ export function JobsPanel() {
                   {isOwner ? (
                     <span className="flex items-center gap-2">
                       <span className="text-xs font-medium text-muted-foreground">Your opportunity</span>
-                      <Button asChild size="sm" variant="outline" className="h-8">
+                      <Button asChild size="sm" variant="outline" className="min-h-11">
                         <Link href={`/workspace?tab=applications&jobId=${job.id}`}>Applications</Link>
                       </Button>
+                      <InviteToThisJobButton jobId={job.id} jobTitle={job.title} />
                     </span>
                   ) : (
                     <ApplyOpportunityActions jobId={job.id} title={job.title} compact externalHref={j.applyUrl || undefined} />

@@ -13,7 +13,7 @@ import { useFeature } from "@/lib/features";
 import {
   Handshake, Check, X, Inbox as InboxIcon, Send, Briefcase,
   DollarSign, Calendar, MessageSquare, ChevronDown, ChevronUp, Loader2,
-  Clock, CheckCircle2, XCircle, AlertCircle, RefreshCw,
+  Clock, CheckCircle2, XCircle, AlertCircle, RefreshCw, DoorOpen,
 } from "lucide-react";
 import { getInitials } from "@/lib/utils";
 
@@ -218,7 +218,8 @@ function CommissionCard({ commission, mode, onRespond, onAction }: {
               )}
               {mode === "sent" && commission.status === "delivered" && (
                 <>
-                  <Button size="sm" className="text-xs bg-emerald-600 hover:bg-emerald-700" onClick={() => void onAction(commission.id, "completed")}>Complete &amp; release payment</Button>
+                  <Button size="sm" className="text-xs bg-emerald-600 hover:bg-emerald-700" onClick={() => void onAction(commission.id, "completed")}>Mark complete &amp; release pending earnings</Button>
+                  <span className="w-full text-xs text-muted-foreground">No third-party escrow is held. Completing moves the creator's earnings from pending to available in QuillHive's ledger; payout is then processed manually.</span>
                   <Button size="sm" variant="outline" className="text-xs" onClick={() => void onAction(commission.id, "accepted")}>Request revisions</Button>
                 </>
               )}
@@ -386,6 +387,18 @@ export function CollaboratePanel() {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3">
+        <p className="flex items-center gap-2 text-sm">
+          <DoorOpen className="h-4 w-4 text-primary" aria-hidden="true" />
+          <span>
+            <span className="font-medium">Collaboration rooms</span>{" "}
+            <span className="text-muted-foreground">— shared brief, members, tasks and messages for accepted collaborations.</span>
+          </span>
+        </p>
+        <Button asChild size="sm" variant="outline" className="min-h-11">
+          <Link href="/workspace?tab=rooms">Open rooms</Link>
+        </Button>
+      </div>
       {totalPending > 0 && (
         <div className="flex items-center gap-2 p-3 bg-primary/5 border border-primary/20 rounded-xl text-sm">
           <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-xs font-bold">{totalPending}</span>

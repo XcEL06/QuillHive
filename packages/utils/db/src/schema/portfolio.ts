@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { usersTable } from "./users";
@@ -12,6 +12,7 @@ export const portfolioItemsTable = pgTable("portfolio_items", {
   evidenceUrl: text("evidence_url"),
   category: text("category").notNull().default("general"),
   visibility: text("visibility").notNull().default("public"),
+  isDeleted: boolean("is_deleted").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

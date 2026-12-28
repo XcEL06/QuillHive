@@ -7,6 +7,9 @@ import { useGetUserByUsername, useFollowUser } from '@workspace/api-client-react
 import { useAuthStore } from '@/store/auth';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PostCard } from '@/components/post/PostCard';
+import { PostCardSkeleton } from '@/components/skeletons';
+import { ReviewSection } from '@/components/reviews/ReviewSection';
+import { FollowListDialog } from '@/components/profile/FollowListDialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -51,6 +54,7 @@ interface ProfilePost {
   content?: string | null;
   excerpt?: string | null;
   imageUrl?: string | null;
+  attachments?: Array<{ url: string; mimeType: string; filename?: string }> | string | null;
   createdAt: string;
   likesCount?: number;
   commentsCount?: number;
@@ -231,6 +235,7 @@ export default function Profile() {
   // Collaboration state
   const [isCollaborateOpen, setIsCollaborateOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
+  const [followList, setFollowList] = useState<'followers' | 'following' | null>(null);
   const [collaborateMsg, setCollaborateMsg] = useState('');
   const [isSendingCollab, setIsSendingCollab] = useState(false);
   const [isOpeningMessage, setIsOpeningMessage] = useState(false);
@@ -762,8 +767,9 @@ export default function Profile() {
           )}
 
           <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-            <div className="flex flex-col"><span className="text-lg font-bold text-foreground">{user.followersCount}</span><span className="text-sm text-muted-foreground">{t('profile.followers', 'Followers')}</span></div>
-            <div className="flex flex-col"><span className="text-lg font-bold text-foreground">{user.followingCount}</span><span className="text-sm text-muted-foreground">{t('profile.following', 'Following')}</span></div>
+            <button type="button" className="flex flex-col text-start hover:underline" onClick={() => setFollowList('followers')} aria-label="View followers"><span className="text-lg font-bold text-foreground">{user.followersCount}</span><span className="text-sm text-muted-foreground">{t('profile.followers', 'Followers')}</span></button>
+            <button type="button" className="flex flex-col text-start hover:underline" onClick={() => setFollowList('following')} aria-label="View following"><span className="text-lg font-bold text-foreground">{user.followingCount}</span><span className="text-sm text-muted-foreground">{t('profile.following', 'Following')}</span></button>
+            <Link href={`/portfolio/${encodeURIComponent(user.username)}`} className="flex flex-col hover:underline" aria-label="View portfolio"><span className="text-lg font-bold text-foreground">Portfolio</span><span className="text-sm text-muted-foreground">Projects &amp; work</span></Link>
           </div>
         </div>
         <div className="mb-6 flex w-full max-w-md items-center gap-2">
@@ -856,6 +862,14 @@ export default function Profile() {
           <ProfileAchievements username={user.username} />
         </div>
 
+        <div className="mb-4">
+          <ReviewSection userId={user.id} />
+        </div>
+
+        {followList && (
+          <FollowListDialog username={user.username} direction={followList} open onOpenChange={(open) => { if (!open) setFollowList(null); }} />
+        )}
+
         {/* Profile Tabs */}
         <Tabs value={profileTab} onValueChange={(tab) => {
           setProfileTab(tab);
@@ -883,9 +897,7 @@ export default function Profile() {
                 <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setProfileContentRetryCount(count => count + 1)}>{t('common.tryAgain', 'Try again')}</Button>
               </div>
             ) : profileContentLoading && profileContentPosts.length === 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-48 rounded-2xl" />)}
-              </div>
+              <div>{Array.from({ length: 3 }).map((_, i) => <PostCardSkeleton key={i} />)}</div>
             ) : allUserPosts.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border bg-muted/20 px-5 py-10 text-center">
                 <p className="font-medium text-foreground">{profileContentHasMore ? 'No posts on this page yet.' : isMe ? 'Your voice starts with a post.' : t('profile.noPostsYet', 'No posts here yet.')}</p>
@@ -893,23 +905,21 @@ export default function Profile() {
                 {isMe && !profileContentHasMore && <Button asChild className="mt-4 rounded-lg"><Link href="/write"><Pencil className="me-2 h-4 w-4" />{t('profile.writePost', 'Write a post')}</Link></Button>}
               </div>
             ) : (
-              <div className="space-y-6">
-                {allUserPosts.map((post) => <PostCard key={post.id} post={post as import('@workspace/api-client-react').Post & { authorTrustTier?: string; authorCreatorLevel?: string | null; authorHireEnabled?: boolean }} feedStyle hideAnalytics hideBoost hideReputation />)}
+              <div>
+                {allUserPosts.map((post) => <PostCard key={post.id} post={post as import('@workspace/api-client-react').Post & { authorTrustTier?: string; authorCreatorLevel?: string | null; authorHireEnabled?: boolean }} feedStyle="row" hideAnalytics hideBoost hideReputation />)}
               </div>
             )}
             {profileContentHasMore && <div className="text-center"><Button variant="outline" onClick={() => void loadMoreProfilePosts()} disabled={profileContentLoadingMore}>{profileContentLoadingMore ? 'Loading…' : 'Load more posts'}</Button></div>}
           </TabsContent>
 
-          <TabsContent value="sparks" className="space-y-6 focus-visible:outline-none">
+          <TabsContent value="sparks" className="focus-visible:outline-none">
             {profileContentError ? (
               <div className="rounded-xl border border-border/60 bg-card px-4 py-8 text-center">
                 <p className="text-sm text-muted-foreground">{t('profile.sparksLoadFailed', 'Sparks could not be loaded. Nothing has been changed.')}</p>
                 <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setProfileContentRetryCount(count => count + 1)}>{t('common.tryAgain', 'Try again')}</Button>
               </div>
             ) : profileContentLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-48 rounded-2xl" />)}
-              </div>
+              <div>{Array.from({ length: 3 }).map((_, i) => <PostCardSkeleton key={i} />)}</div>
             ) : sparkPosts.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border bg-muted/20 px-5 py-10 text-center">
                 <p className="font-medium text-foreground">{profileContentHasMore ? 'No Sparks on this page yet.' : isMe ? 'A small spark can start something big.' : 'No Sparks here yet.'}</p>
@@ -917,11 +927,11 @@ export default function Profile() {
                 {isMe && !profileContentHasMore && <Button asChild className="mt-4 rounded-lg"><Link href="/write?type=spark"><Sparkles className="me-2 h-4 w-4" />{t('profile.shareSpark', 'Share a Spark')}</Link></Button>}
               </div>
             ) : (
-              <div className="space-y-6">
+              <div>
                 {sparkPosts.map(post => (
                   <div key={post.id} className="min-w-0">
                     {isMe && post.visibility && <p className="mb-2 text-xs font-medium text-muted-foreground">Visibility: {post.visibility}</p>}
-                    <PostCard post={post as import('@workspace/api-client-react').Post & { authorTrustTier?: string; authorCreatorLevel?: string | null; authorHireEnabled?: boolean }} feedStyle hideAnalytics hideBoost hideReputation />
+                    <PostCard post={post as import('@workspace/api-client-react').Post & { authorTrustTier?: string; authorCreatorLevel?: string | null; authorHireEnabled?: boolean }} feedStyle="row" hideAnalytics hideBoost hideReputation />
                   </div>
                 ))}
               </div>
@@ -931,8 +941,20 @@ export default function Profile() {
 
           <TabsContent value="media" className="space-y-4 focus-visible:outline-none">
             {(() => {
-              // Media comes only from posts this viewer may already see.
-              const mediaPosts = profileContentPosts.filter(post => post.imageUrl);
+              // Media comes only from posts this viewer may already see:
+              // cover image plus image/video attachments.
+              const mediaItems = profileContentPosts.flatMap(post => {
+                const items: Array<{ key: string; postId: number; url: string; kind: 'image' | 'video'; title?: string | null }> = [];
+                if (post.imageUrl) items.push({ key: `${post.id}-cover`, postId: post.id, url: post.imageUrl, kind: 'image', title: post.title });
+                let attachments: Array<{ url: string; mimeType: string }> = [];
+                try { attachments = Array.isArray(post.attachments) ? post.attachments : JSON.parse(post.attachments || '[]'); } catch { attachments = []; }
+                attachments.forEach((attachment, index) => {
+                  if (attachment.mimeType?.startsWith('image/')) items.push({ key: `${post.id}-att-${index}`, postId: post.id, url: attachment.url, kind: 'image', title: post.title });
+                  else if (attachment.mimeType?.startsWith('video/')) items.push({ key: `${post.id}-att-${index}`, postId: post.id, url: attachment.url, kind: 'video', title: post.title });
+                });
+                return items;
+              });
+              const mediaPosts = mediaItems;
               if (profileContentError) return (
                 <div className="rounded-xl border border-border/60 bg-card px-4 py-8 text-center">
                   <p className="text-sm text-muted-foreground">Media could not be loaded.</p>
@@ -947,10 +969,16 @@ export default function Profile() {
               );
               return (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {mediaPosts.map(post => (
-                    <Link key={post.id} href={`/post/${post.id}`} className="group overflow-hidden rounded-xl border border-border/60">
-                      <img src={mediaUrl(post.imageUrl)} alt={post.title || 'Post media'} loading="lazy"
-                        className="aspect-square w-full object-cover transition-transform group-hover:scale-[1.03]" />
+                  {mediaPosts.map(item => (
+                    <Link key={item.key} href={`/post/${item.postId}`} className="group relative overflow-hidden rounded-xl border border-border/60">
+                      {item.kind === 'video' ? (
+                        <video src={mediaUrl(item.url)} muted playsInline preload="metadata" aria-label={item.title || 'Post video'}
+                          className="aspect-square w-full object-cover" />
+                      ) : (
+                        <img src={mediaUrl(item.url)} alt={item.title || 'Post media'} loading="lazy"
+                          className="aspect-square w-full object-cover transition-transform group-hover:scale-[1.03]" />
+                      )}
+                      {item.kind === 'video' && <span className="absolute bottom-2 start-2 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">Video</span>}
                     </Link>
                   ))}
                 </div>

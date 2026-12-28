@@ -1,0 +1,62 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
+const groups = read("src/pages/groups/Groups.tsx");
+const members = read("src/components/groups/GroupMembersList.tsx");
+const postDetail = read("src/pages/post/PostDetail.tsx");
+
+describe("group web UI (slice C)", () => {
+  it("labels plain members as Member, never Moderator", () => {
+    expect(groups).toContain("authorGroupRole: undefined");
+    expect(groups).toContain(">Member</Badge>");
+    expect(postDetail).toContain("member: 'Member'");
+  });
+
+  it("delete copy is honest about soft delete", () => {
+    expect(groups).toContain("soft delete");
+    expect(groups).not.toContain("Permanently delete this group?");
+    expect(groups).not.toContain("Group permanently deleted");
+  });
+
+  it("privacy tiers are plain words in create and edit", () => {
+    expect(groups).toContain("Public — anyone can read, joining needs approval");
+    expect(groups).toContain("Private — members only, hidden");
+    expect(groups.match(/GROUP_PRIVACY_COPY/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("canonical slug links with id redirects", () => {
+    expect(groups).toContain("path === `/groups/${id}`");
+    expect(groups).toContain("setLocation(`/g/${slug}");
+    expect(postDetail).toContain("groupContext.slug || groupContext.id");
+  });
+
+  it("announcement/question/poll chips on group page and post detail", () => {
+    for (const src of [groups, postDetail]) {
+      expect(src).toContain("Announcement</Badge>");
+      expect(src).toContain("Question");
+      expect(src).toContain("Poll</Badge>");
+    }
+  });
+
+  it("notification prefs, in-group search, suggested + activity sort, slug edit", () => {
+    expect(groups).toContain("/notification-prefs");
+    expect(groups).toContain("/search?q=");
+    expect(groups).toContain("/api/groups/suggested");
+    expect(groups).toContain("sort: 'activity'");
+    expect(groups).toContain('id="group-slug"');
+  });
+
+  it("member search, pagination and warn UI", () => {
+    expect(members).toContain('params.set("q"');
+    expect(members).toContain("Member pages");
+    expect(members).toContain("/warn`");
+  });
+
+  it("post detail join-to-comment instead of a 403 surprise", () => {
+    expect(postDetail).toContain("needsJoinToComment");
+    expect(postDetail).toContain("Join to comment");
+    expect(postDetail).toContain("commentsEnabled={canComment}");
+  });
+});

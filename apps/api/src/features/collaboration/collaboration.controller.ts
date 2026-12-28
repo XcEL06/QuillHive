@@ -212,3 +212,155 @@ export const deleteProjectDraft = async (req: Request, res: Response) => {
   if (deleted.length === 0) return res.status(404).json({ error: "Draft not found" });
   return res.json({ ok: true });
 };
+
+export const getRoom = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  const roomId = parseInt(req.params.roomId);
+  if (!Number.isInteger(roomId) || roomId <= 0) return res.status(400).json({ error: "Invalid room id" });
+  const result = await CollaborationService.getRoom(viewerId, roomId);
+  if (result.kind === "missing") return res.status(404).json({ error: "Room not found" });
+  if (result.kind === "forbidden") return res.status(403).json({ error: "Forbidden" });
+  return res.json(result.room);
+};
+
+export const inviteToJob = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  const { jobId, userId, username, message } = req.body ?? {};
+  if (!Number.isInteger(jobId) || jobId <= 0) return res.status(400).json({ error: "jobId is required" });
+  if (!Number.isInteger(userId) && !(typeof username === "string" && username.trim())) {
+    return res.status(400).json({ error: "userId or username is required" });
+  }
+  if (message !== undefined && (typeof message !== "string" || message.length > 500)) {
+    return res.status(400).json({ error: "message must be 500 characters or fewer" });
+  }
+  const result = await CollaborationService.inviteToJob(viewerId, {
+    jobId,
+    ...(Number.isInteger(userId) ? { userId } : {}),
+    ...(typeof username === "string" ? { username } : {}),
+    ...(typeof message === "string" ? { message } : {}),
+  });
+  switch (result.kind) {
+    case "job_missing": return res.status(404).json({ error: "Job not found" });
+    case "user_missing": return res.status(404).json({ error: "User not found" });
+    case "forbidden": return res.status(403).json({ error: "Only the job author can invite people to it" });
+    case "job_unavailable": return res.status(409).json({ error: "This job is not open for applications" });
+    case "self": return res.status(400).json({ error: "You cannot invite yourself" });
+    case "already_applied": return res.status(409).json({ error: "That user has already applied", status: result.status });
+    default: return res.status(201).json({ ok: true, job: result.job, invitedUser: result.invitedUser });
+  }
+};
+
+/* ── Room activity: members / messages / tasks ─────────────────────────── */
+
+function roomAccessError(res: Response, kind: string) {
+  if (kind === "missing") return res.status(404).json({ error: "Room not found" });
+  if (kind === "conflict") return res.status(409).json({ error: "This room is closed" });
+  return res.status(403).json({ error: "Forbidden" });
+}
+
+function parseRoomId(req: Request, res: Response): number | null {
+  const roomId = parseInt(req.params.roomId);
+  if (!Number.isInteger(roomId) || roomId <= 0) {
+    res.status(400).json({ error: "Invalid room id" });
+    return null;
+  }
+  return roomId;
+}
+
+export const getRoomMembers = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  const roomId = parseRoomId(req, res);
+  if (roomId === null) return;
+  const result = await CollaborationService.getRoomMembers(viewerId, roomId);
+  if (result.kind !== "ok") return roomAccessError(res, result.kind);
+  return res.json({ members: result.members });
+};
+
+export const addRoomMember = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  const roomId = parseRoomId(req, res);
+  if (roomId === null) return;
+  const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
+  if (!username) return res.status(400).json({ error: "username is required" });
+  const result = await CollaborationService.addRoomMember(viewerId, roomId, username);
+  switch (result.kind) {
+    case "user_missing": return res.status(404).json({ error: "User not found" });
+    case "full": return res.status(409).json({ error: "This room is full" });
+    case "blocked": return res.status(403).json({ error: "You cannot add this user" });
+    case "exists": return res.json({ ok: true, alreadyMember: true, member: result.member });
+    case "added": return res.status(201).json({ ok: true, member: result.member, members: result.members });
+    default: return roomAccessError(res, result.kind);
+  }
+};
+
+export const getRoomMessages = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  const roomId = parseRoomId(req, res);
+  if (roomId === null) return;
+  const result = await CollaborationService.listRoomMessages(viewerId, roomId, {
+    before: req.query.before,
+    limit: req.query.limit,
+  });
+  if (result.kind !== "ok") return roomAccessError(res, result.kind);
+  return res.json({ messages: result.messages, hasMore: result.hasMore, nextCursor: result.nextCursor });
+};
+
+export const postRoomMessage = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  const roomId = parseRoomId(req, res);
+  if (roomId === null) return;
+  const result = await CollaborationService.postRoomMessage(viewerId, roomId, req.body?.content);
+  if (result.kind === "invalid") return res.status(400).json({ error: result.error });
+  if (result.kind !== "created") return roomAccessError(res, result.kind);
+  return res.status(201).json({ message: result.message });
+};
+
+export const getRoomTasks = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  const roomId = parseRoomId(req, res);
+  if (roomId === null) return;
+  const result = await CollaborationService.listRoomTasks(viewerId, roomId);
+  if (result.kind !== "ok") return roomAccessError(res, result.kind);
+  return res.json({ tasks: result.tasks });
+};
+
+export const createRoomTask = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  const roomId = parseRoomId(req, res);
+  if (roomId === null) return;
+  const result = await CollaborationService.createRoomTask(viewerId, roomId, {
+    title: req.body?.title,
+    assigneeId: req.body?.assigneeId,
+  });
+  if (result.kind === "invalid") return res.status(400).json({ error: result.error });
+  if (result.kind === "full") return res.status(409).json({ error: "This room has reached its task limit" });
+  if (result.kind !== "created") return roomAccessError(res, result.kind);
+  return res.status(201).json({ task: result.task });
+};
+
+export const updateRoomTask = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  const roomId = parseRoomId(req, res);
+  if (roomId === null) return;
+  const taskId = parseInt(req.params.taskId);
+  if (!Number.isInteger(taskId) || taskId <= 0) return res.status(400).json({ error: "Invalid task id" });
+  const result = await CollaborationService.updateRoomTask(viewerId, roomId, taskId, {
+    title: req.body?.title,
+    status: req.body?.status,
+    done: req.body?.done,
+    assigneeId: req.body?.assigneeId,
+  });
+  if (result.kind === "invalid") return res.status(400).json({ error: result.error });
+  if (result.kind === "task_missing") return res.status(404).json({ error: "Task not found" });
+  if (result.kind !== "updated") return roomAccessError(res, result.kind);
+  return res.json({ task: result.task });
+};

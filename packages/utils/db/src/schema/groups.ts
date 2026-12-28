@@ -131,6 +131,39 @@ export const groupActivityLogsTable = pgTable("group_activity_logs", {
   groupCreatedIdx: index("group_activity_logs_group_created_idx").on(t.groupId, t.createdAt),
 }));
 
+export const groupNotificationPrefsTable = pgTable("group_notification_prefs", {
+  groupId: integer("group_id").notNull().references(() => groupsTable.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  muted: boolean("muted").notNull().default(false),
+  announcements: boolean("announcements").notNull().default(true),
+  digest: boolean("digest").notNull().default(true),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => ({
+  groupUserUnique: uniqueIndex("group_notification_prefs_group_user_unique").on(t.groupId, t.userId),
+  userIdx: index("group_notification_prefs_user_idx").on(t.userId),
+}));
+
+export const groupSlugHistoryTable = pgTable("group_slug_history", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull(),
+  groupId: integer("group_id").notNull().references(() => groupsTable.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => ({
+  slugUnique: uniqueIndex("group_slug_history_slug_unique").on(t.slug),
+  groupIdx: index("group_slug_history_group_idx").on(t.groupId),
+}));
+
+export const groupMemberWarningsTable = pgTable("group_member_warnings", {
+  id: serial("id").primaryKey(),
+  groupId: integer("group_id").notNull().references(() => groupsTable.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  warnedBy: integer("warned_by").notNull().references(() => usersTable.id),
+  reason: text("reason").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => ({
+  groupUserCreatedIdx: index("group_member_warnings_group_user_created_idx").on(t.groupId, t.userId, t.createdAt),
+}));
+
 export const insertGroupSchema = createInsertSchema(groupsTable).omit({ id: true, publicId: true, createdAt: true });
 export const insertGroupMemberSchema = createInsertSchema(groupMembersTable).omit({ id: true, joinedAt: true });
 

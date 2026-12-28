@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Heart, MessageCircle, Share2, Bookmark, Copy, Check, Repeat2, ShieldCheck, AlertTriangle, HelpCircle, Code2, Clock, Zap, History, Pin, Rocket, Loader2, TrendingUp, BadgeCheck, Eye, Megaphone, Star, Lightbulb, Trophy, Sparkles, Bell, Users, Globe, Lock, ExternalLink, Quote as QuoteIcon } from 'lucide-react';
+import { Heart, MessageCircle, Share2, Bookmark, Copy, Check, Repeat2, ShieldCheck, AlertTriangle, HelpCircle, Code2, Clock, Zap, History, Pin, Rocket, Loader2, TrendingUp, BadgeCheck, Eye, Megaphone, Star, Lightbulb, Trophy, Sparkles, Bell, Users, Globe, Lock, ExternalLink, Quote as QuoteIcon, BarChart3 } from 'lucide-react';
 import { EditHistoryModal } from './EditHistoryModal';
 import type { TrustTier } from './TrustIndicator';
 import { TrustBadge as TrustScoreBadge, type TrustBadgeData } from '@/components/trust/TrustBadge';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { AttachmentList } from './AttachmentList';
 import { readingTimeLabel } from '@/lib/readingTime';
-import { useDeletePost, useGetGroup, type Post } from '@workspace/api-client-react';
+import { useDeletePost, type Post } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/auth';
 import { apiFetch, apiUrl, mediaUrl, copyTextToClipboard, getPostShareUrl } from '@/lib/api';
@@ -24,7 +24,8 @@ import { safeHtml } from '@/lib/sanitize';
 import { linkifyHashtags } from '@/lib/hashtags';
 import { getStoredToken } from '@/lib/api';
 import { useI18n, useT } from '@/lib/i18n';
-import { PollBlock, samePollText } from '@/components/post/PollBlock';
+import { PollBlock, samePollText, type PollData } from '@/components/post/PollBlock';
+import { ShareSheet } from './ShareSheet';
 import { PostOptionsMenu, type PostOptionAction, type PostOptionPost, type PostOptionsMenuProps } from './PostOptionsMenu';
 import { ReportDialog } from '@/components/report/ReportDialog';
 import { ImageLightbox } from './ImageLightbox';
@@ -32,12 +33,14 @@ import { formatPostTimestamp } from '@/lib/postTimestamp';
 import { InlineTranslateButton, useInlineTranslation } from './InlineTranslate';
 import { ReactionPicker } from './ReactionPicker';
 import { BoostModal } from '@/components/boost/BoostModal';
+import { useFeature } from '@/lib/features';
 import { isReactionType, optimisticReaction, reactionEmoji, topReactionEmojis, REACTIONS, type ReactionType } from './reactions';
 
 type CtaButton = { label: string; url: string; style: 'primary' | 'secondary' | 'outline' };
 
 type EnrichedPost = Post & {
   repostsCount?: number;
+  sharesCount?: number;
   isReposted?: boolean;
   viewerReaction?: string | null;
   reactionCounts?: Partial<Record<ReactionType, number>> | null;
@@ -59,6 +62,13 @@ type EnrichedPost = Post & {
   isEdited?: boolean;
   trustScore?: { cis: number; retention: number; tier: TrustTier } | null;
   groupId?: number | null;
+  /** Feed payload group context (no per-card fetch). */
+  group?: { id: number; name: string; slug?: string | null; avatarUrl?: string | null; privacy?: string | null } | null;
+  groupPost?: { type?: string | null; pinned?: boolean; isAnnouncement?: boolean; authorRole?: string | null } | null;
+  /** Inline poll payload when the feed provides it. */
+  poll?: PollData | null;
+  /** Stored link unfurl when the payload provides it (never fetched per row). */
+  linkPreview?: { url: string; title?: string | null; description?: string | null; image?: string | null } | null;
   isArchived?: boolean;
   archiveType?: string;
   authorGroupRole?: 'owner' | 'admin' | 'moderator' | 'member' | null;
@@ -131,19 +141,38 @@ function OfficialBadge({ isOfficial }: { isOfficial?: boolean }) {
   );
 }
 
-function GroupPostAttribution({ groupId }: { groupId: number }) {
-  const { data: group } = useGetGroup(groupId);
-  if (!group) return null;
-
+function GroupContextLine({ post }: { post: EnrichedPost }) {
+  const t = useT();
+  const group = post.group ?? null;
+  const groupPost = post.groupPost ?? null;
+  if (!group && post.groupId == null && !groupPost) return null;
+  const href = group?.slug ? `/g/${encodeURIComponent(group.slug)}` : `/g/${group?.id ?? post.groupId}`;
+  const isPrivate = group?.privacy === 'private' || group?.privacy === 'secret';
+  const chips: Array<{ key: string; label: string; icon: React.ReactNode }> = [];
+  if (groupPost?.pinned) chips.push({ key: 'pinned', label: t('post.pinned', 'Pinned'), icon: <Pin className="h-3 w-3" aria-hidden="true" /> });
+  if (groupPost?.isAnnouncement || groupPost?.type === 'announcement') chips.push({ key: 'announcement', label: t('post.categoryAnnouncement', 'Announcement'), icon: <Megaphone className="h-3 w-3" aria-hidden="true" /> });
+  if (groupPost?.type === 'question') chips.push({ key: 'question', label: t('post.question', 'Question'), icon: <HelpCircle className="h-3 w-3" aria-hidden="true" /> });
+  if (groupPost?.type === 'poll') chips.push({ key: 'poll', label: t('post.poll', 'Poll'), icon: <BarChart3 className="h-3 w-3" aria-hidden="true" /> });
   return (
-    <div className="mb-3 flex items-center gap-2 text-[13px] text-muted-foreground">
-      <Link href={`/g/${groupId}`} className="flex min-w-0 items-center gap-2 hover:text-primary">
-        <Avatar className="h-5 w-5 shrink-0">
-          <AvatarImage src={group.avatarUrl ? mediaUrl(group.avatarUrl) : undefined} alt="" />
-          <AvatarFallback className="text-[10px]">{group.name.slice(0, 1)}</AvatarFallback>
+    <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground" data-testid={`group-context-${post.id}`}>
+      <Link href={href} className="flex min-w-0 items-center gap-1.5 rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Avatar className="h-[18px] w-[18px] shrink-0">
+          <AvatarImage src={group?.avatarUrl ? mediaUrl(group.avatarUrl) : undefined} alt="" />
+          <AvatarFallback className="text-[9px]">{(group?.name ?? 'G').slice(0, 1)}</AvatarFallback>
         </Avatar>
-        <span className="truncate font-semibold text-foreground/90">{group.name}</span>
+        <span className="truncate font-semibold text-foreground/90">{group?.name ?? t('post.groupPost', 'Group post')}</span>
+        {isPrivate && (
+          <>
+            <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span className="sr-only">{t('collections.private', 'Private')}</span>
+          </>
+        )}
       </Link>
+      {chips.map((chip) => (
+        <span key={chip.key} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-1.5 py-px text-[11px] font-medium text-muted-foreground">
+          {chip.icon}{chip.label}
+        </span>
+      ))}
     </div>
   );
 }
@@ -254,11 +283,11 @@ const CATEGORY_CONFIG: Record<string, { label: string; labelKey: string; icon: R
   },
 };
 
-function OfficialPostBanner({ category }: { category: string | null | undefined }) {
+function OfficialPostBanner({ category, boxedRow = false }: { category: string | null | undefined; boxedRow?: boolean }) {
   const t = useT();
   const cfg = CATEGORY_CONFIG[category ?? ""] ?? CATEGORY_CONFIG["announcement"];
   return (
-    <div className={`-mx-3.5 -mt-3 mb-3 px-3.5 py-2.5 sm:-mx-4 sm:px-4 bg-gradient-to-r ${cfg.gradient} border-b ${cfg.borderColor} flex items-center justify-between`}>
+    <div className={`${boxedRow ? '-mx-4 -mt-4 px-4' : '-mx-3.5 -mt-3 px-3.5 sm:-mx-4 sm:px-4'} mb-3 py-2.5 bg-gradient-to-r ${cfg.gradient} border-b ${cfg.borderColor} flex items-center justify-between`}>
       <div className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-wider ${cfg.textColor}`}>
         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${cfg.accent}`}>
           {cfg.icon}
@@ -385,8 +414,12 @@ function TrustBadge({ tier, isAdmin }: { tier?: string; isAdmin?: boolean }) {
   return null;
 }
 
-export function PostCard({ post: initialPost, compact = false, feedStyle = false, hideBoost = false, hideReputation = false, extraActions = [] }: { post: EnrichedPost; compact?: boolean; feedStyle?: boolean; hideAnalytics?: boolean; hideBoost?: boolean; hideReputation?: boolean; extraActions?: PostOptionsMenuProps['extraActions'] }) {
-  const [, setLocation] = useLocation();
+export function PostCard({ post: initialPost, compact = false, feedStyle = false, hideBoost = false, hideReputation = false, hideGroupContext = false, extraActions = [] }: { post: EnrichedPost; compact?: boolean; feedStyle?: boolean | 'row' | 'card'; hideAnalytics?: boolean; hideBoost?: boolean; hideReputation?: boolean; hideGroupContext?: boolean; extraActions?: PostOptionsMenuProps['extraActions'] }) {
+  const [location, setLocation] = useLocation();
+  // Real variant switch: 'row' (or legacy true) = borderless feed row,
+  // 'card' (or false) = boxed card (Explore, pinned, detail rails).
+  const variant: 'row' | 'card' = feedStyle === true || feedStyle === 'row' ? 'row' : 'card';
+  const isRow = variant === 'row';
   const { user: currentUser } = useAuthStore();
   const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
   const { toast } = useToast();
@@ -404,6 +437,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   const [reportOpen, setReportOpen] = useState(false);
   const [isFollowingAuthor, setIsFollowingAuthor] = useState(Boolean(initialPost.author.isFollowing));
   const [boostOpen, setBoostOpen] = useState(false);
+  const boostEnabled = useFeature('boost_enabled');
   const [boostTimeLeft, setBoostTimeLeft] = useState('');
   const [isBoostActive, setIsBoostActive] = useState(() => Boolean(
     post.isBoosted && post.boostEndsAt && new Date(post.boostEndsAt as string).getTime() > Date.now(),
@@ -843,13 +877,44 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   };
 
   const isSpark = (post.type as string) === 'spark';
-  const duplicatePollCopy = Boolean(post.hasPoll && samePollText(post.title || '', post.content || ''));
+  const isLongForm = ['article', 'story', 'novel', 'poem'].includes(post.type as string);
+  const hasPoll = Boolean(post.hasPoll || post.poll);
+  const duplicatePollCopy = Boolean(hasPoll && samePollText(post.title || '', post.content || ''));
   const postBodyTextLength = (post.content || post.excerpt || '')
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .length;
   const canExpandPostBody = !isSpark && postBodyTextLength > 220;
+  // Reading time lives in the long-form eyebrow; Sparks/short posts drop it.
+  const showMetaReadingTime = !isSpark && !isLongForm && postBodyTextLength > 600;
+  const readingLabel = readingTimeLabel(post.content || post.excerpt || '') || t('post.minRead', '{{count}} min read', { count: 1 });
+  const authorGroupRole = post.groupPost?.authorRole ?? post.authorGroupRole;
+  // Explicit role -> label map: member (and any unknown role) gets no chip,
+  // never a Moderator label.
+  const groupRoleLabel = authorGroupRole === 'owner'
+    ? t('post.groupOwner', 'Owner')
+    : authorGroupRole === 'admin'
+      ? t('post.groupAdmin', 'Group Admin')
+      : authorGroupRole === 'moderator'
+        ? t('post.moderator', 'Moderator')
+        : null;
+  // Suppress the group context line inside that group's own feed.
+  const groupRouteKey = location.match(/^\/g\/([^/]+)/)?.[1];
+  const inOwnGroupFeed = Boolean(groupRouteKey && (
+    groupRouteKey === post.group?.slug || groupRouteKey === String(post.group?.id ?? post.groupId ?? '')
+  ));
+  const showGroupContext = !hideGroupContext && !inOwnGroupFeed && (post.group != null || post.groupId != null || post.groupPost != null);
+  const boxedInRow = isRow && Boolean(post.isSponsored || post.isOfficialPost);
+  const linkPreview = (() => {
+    const preview = post.linkPreview;
+    if (!preview?.url) return null;
+    try {
+      const parsed = new URL(preview.url);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      return { ...preview, hostname: parsed.hostname };
+    } catch { return null; }
+  })();
   const isFirst24h = (Date.now() - new Date(post.createdAt).getTime()) < 24 * 60 * 60 * 1000;
   const postTimestamp = formatPostTimestamp(post.createdAt);
   const feelingTag = (post.tags || []).find((t: string) => typeof t === 'string' && t.startsWith('feeling:'));
@@ -879,22 +944,32 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         data-card
-        data-variant={feedStyle ? 'feed' : 'card'}
-        className={`overflow-hidden rounded-xl border bg-card px-3.5 py-3 text-card-foreground transition-colors duration-200 sm:px-4 ${
-          post.isOfficialPost
-            ? 'border-blue-500/30 bg-blue-500/[0.025]'
-            : 'border-border/70 hover:border-primary/25'
-        }`}
+        data-variant={variant}
+        className={boxedInRow
+          ? `my-4 overflow-hidden rounded-2xl border bg-card px-4 py-4 text-card-foreground ${post.isOfficialPost ? 'border-blue-500/30 bg-blue-500/[0.025]' : 'border-border/70'}`
+          : isRow
+            ? 'border-b border-border/60 py-4 text-foreground'
+            : `overflow-hidden rounded-xl border bg-card px-3.5 py-3 text-card-foreground transition-colors duration-200 sm:px-4 ${
+                post.isOfficialPost
+                  ? 'border-blue-500/30 bg-blue-500/[0.025]'
+                  : 'border-border/70 hover:border-primary/25'
+              }`}
       >
         {/* Official Post Banner */}
-        {post.isOfficialPost && <OfficialPostBanner category={post.postCategory} />}
+        {post.isOfficialPost && <OfficialPostBanner category={post.postCategory} boxedRow={boxedInRow} />}
 
         {/* Context lines: group, then who reshared this into the feed */}
-        {post.groupId != null && <GroupPostAttribution groupId={post.groupId} />}
+        {showGroupContext && <GroupContextLine post={post} />}
 
         {post.repostedBy && (
-          <div className="mb-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="mb-2 flex items-center gap-1.5 text-[13px] text-muted-foreground">
             <Repeat2 className="h-3.5 w-3.5 shrink-0 text-primary/70" aria-hidden="true" />
+            {post.repostedBy.avatarUrl && (
+              <Avatar className="h-[18px] w-[18px] shrink-0">
+                <AvatarImage src={post.repostedBy.avatarUrl} alt="" />
+                <AvatarFallback className="text-[9px]">{(post.repostedBy.displayName || post.repostedBy.username).slice(0, 1)}</AvatarFallback>
+              </Avatar>
+            )}
             <Link href={`/u/${encodeURIComponent(post.repostedBy.username)}`} className="min-w-0 break-words font-medium hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
               {post.repostedBy.displayName || `@${post.repostedBy.username}`}
             </Link>
@@ -937,9 +1012,9 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               {!hideReputation && post.authorTrustTier === 'restricted' && (
                 <TrustBadge tier={post.authorTrustTier} isAdmin={isAdmin} />
               )}
-              {post.groupId != null && post.authorGroupRole && (
+              {(post.groupId != null || post.group != null) && groupRoleLabel && (
                 <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px]">
-                  {post.authorGroupRole === 'owner' || post.authorGroupRole === 'admin' ? t('post.groupAdmin', 'Group Admin') : t('post.moderator', 'Moderator')}
+                  {groupRoleLabel}
                 </Badge>
               )}
               {feeling && (
@@ -960,10 +1035,12 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                   <time className="shrink-0 whitespace-nowrap" dateTime={postTimestamp.dateTime} title={postTimestamp.title}>{postTimestamp.label}</time>
                 </>
               )}
-              <span aria-hidden="true" className="shrink-0 text-accent">·</span>
-              <span className="shrink-0 whitespace-nowrap">
-                {readingTimeLabel(post.content || post.excerpt || '') || t('post.minRead', '{{count}} min read', { count: 1 })}
-              </span>
+              {showMetaReadingTime && (
+                <>
+                  <span aria-hidden="true" className="shrink-0 text-accent">·</span>
+                  <span className="shrink-0 whitespace-nowrap">{readingLabel}</span>
+                </>
+              )}
               {post.visibility && (
                 <>
                   <span aria-hidden="true" className="shrink-0 text-accent">·</span>
@@ -1060,8 +1137,13 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         {/* Body: title, text, See more/less, Translate, tags */}
         <div className="mt-3">
           <Link href={`/post/${post.id}`} className="group block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={handleAbClickTrack}>
+            {isLongForm && (
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground" data-testid={`post-type-eyebrow-${post.id}`}>
+                {t(`post.type.${post.type}`, String(post.type))} · {readingLabel}
+              </p>
+            )}
             {!isSpark && (post.title || abDisplayedTitle) && (
-              <h2 className="mb-1 line-clamp-2 text-base font-bold leading-snug text-foreground transition-colors group-hover:text-primary">
+              <h2 className={`mb-1 line-clamp-2 font-bold leading-snug text-foreground transition-colors group-hover:text-primary ${isLongForm ? 'font-serif text-lg' : 'text-base'}`}>
                 {abDisplayedTitle || post.title}
               </h2>
             )}
@@ -1111,7 +1193,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                 event.stopPropagation();
                 setBodyExpanded((expanded) => !expanded);
               }}
-              className="-ms-1 mt-1 inline-flex min-h-8 items-center rounded-md px-1 text-sm font-semibold text-primary transition-colors hover:text-primary/80 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="-ms-2 mt-0.5 inline-flex min-h-11 items-center rounded-md px-2 text-sm font-semibold text-primary transition-colors hover:text-primary/80 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               data-testid={`button-post-body-expand-${post.id}`}
             >
               {bodyExpanded ? t('post.seeLess', 'See less') : t('post.seeMore', 'See more')}
@@ -1159,10 +1241,12 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         {/* Media block: cover image, attachments, poll, quoted post.
             Kept outside the post link so lightbox/attachment/poll/quote
             clicks do their own thing instead of also navigating. */}
-        {(post.imageUrl || parsedAttachments.length > 0 || post.hasPoll || post.quotedPost) && (
-          <div className="mt-3 space-y-3" data-testid={`post-media-${post.id}`}>
+        {(post.imageUrl || parsedAttachments.length > 0 || hasPoll || post.quotedPost || linkPreview) && (
+          <div data-testid={`post-media-${post.id}`}>
             {post.imageUrl && (
-              <div className="relative -mx-1.5 aspect-[16/9] overflow-hidden rounded-xl bg-muted ring-1 ring-inset ring-border/50 sm:-mx-2">
+              <div className={isRow
+                ? 'relative mt-3 aspect-[16/9] w-full overflow-hidden rounded-2xl bg-muted ring-1 ring-inset ring-border/50'
+                : 'relative -mx-1.5 mt-3 aspect-[16/9] overflow-hidden rounded-xl bg-muted ring-1 ring-inset ring-border/50 sm:-mx-2'}>
                 <ImageLightbox
                   src={post.imageUrl}
                   alt={post.title || t('post.imageAlt', 'Post image')}
@@ -1179,20 +1263,41 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             )}
 
             {parsedAttachments.length > 0 && (
-              <AttachmentList attachments={parsedAttachments} />
+              <div className="mt-3">
+                <AttachmentList attachments={parsedAttachments} row={isRow} />
+              </div>
             )}
 
-            {post.hasPoll && (
+            {hasPoll && (
               <div onClick={e => e.stopPropagation()}>
-                <PollBlock postId={post.id} postTitle={post.title} postContent={post.content} />
+                <PollBlock postId={post.id} postTitle={post.title} postContent={post.content} initialData={post.poll ?? null} feed />
               </div>
+            )}
+
+            {linkPreview && (
+              <a
+                href={linkPreview.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="group mt-3 flex min-h-24 items-stretch overflow-hidden rounded-2xl border border-border/70 bg-muted/25 no-underline transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                data-testid={`post-link-preview-${post.id}`}
+              >
+                {linkPreview.image && <img src={linkPreview.image} alt="" loading="lazy" className="hidden w-28 shrink-0 object-cover sm:block" />}
+                <span className="min-w-0 flex-1 p-4">
+                  <span className="line-clamp-2 text-sm font-semibold text-foreground group-hover:text-primary">{linkPreview.title || linkPreview.hostname}</span>
+                  {linkPreview.description && <span className="mt-1 line-clamp-2 text-xs text-muted-foreground">{linkPreview.description}</span>}
+                  <span className="mt-2 block truncate text-[11px] text-muted-foreground">{linkPreview.hostname}</span>
+                </span>
+                <ExternalLink className="m-4 h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+              </a>
             )}
 
             {post.quotedPost && (
               <Link
                 href={`/post/${post.quotedPost.id}`}
                 onClick={(e) => e.stopPropagation()}
-                className="block rounded-xl border border-border/70 bg-muted/25 p-3 transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="mt-3 block rounded-xl border border-border/70 bg-muted/25 p-3 transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="mb-2 flex items-center gap-2">
                   <QuoteIcon className="h-3.5 w-3.5 shrink-0 text-primary/60" aria-hidden="true" />
@@ -1247,7 +1352,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         )}
 
         {/* Action row: hairline-separated, evenly distributed icon actions */}
-        <footer className="mt-3 border-t border-border/60 pt-1">
+        <footer className={isRow ? 'mt-1' : 'mt-3 border-t border-border/60 pt-1'}>
           <div className="flex items-stretch gap-1 text-muted-foreground">
             {post.likesEnabled !== false && (
               <div className="relative flex-1">
@@ -1370,19 +1475,41 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             >
               <Bookmark className={`h-[18px] w-[18px] ${post.isSaved ? 'fill-current' : ''}`} aria-hidden="true" />
             </button>
+
+            {isRow && post.sharingEnabled !== false && (
+              <ShareSheet
+                postId={post.id}
+                title={post.title || undefined}
+                isReposted={Boolean(post.isReposted)}
+                repostingEnabled={post.repostsEnabled !== false}
+                trigger={(
+                  <button
+                    type="button"
+                    onClick={(event) => event.stopPropagation()}
+                    title={t('post.share', 'Share')}
+                    aria-label={`${t('post.share', 'Share')}${(post.sharesCount ?? 0) > 0 ? ` (${post.sharesCount})` : ''}`}
+                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-medium tabular-nums transition-colors hover:text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    data-testid={`button-share-${post.id}`}
+                  >
+                    <Share2 className="h-[18px] w-[18px]" aria-hidden="true" />
+                    {(post.sharesCount ?? 0) > 0 && <span>{post.sharesCount}</span>}
+                  </button>
+                )}
+              />
+            )}
           </div>
         </footer>
 
         {/* Visibility signal (owner only or if viewsCount available) */}
         {((isOwner && isFirst24h && !hideBoost) || (post.viewsCount ?? 0) > 0) && (
-          <div className="mt-2 flex items-center gap-2 border-t border-border/50 pt-2.5">
+          <div className={isRow ? 'mt-1 flex items-center gap-2 pb-1' : 'mt-2 flex items-center gap-2 border-t border-border/50 pt-2.5'}>
             <Eye className="w-3.5 h-3.5 text-muted-foreground" />
             {(post.viewsCount ?? 0) > 0 ? (
               <span className="text-xs text-muted-foreground">
                 {t('post.seenBy', 'Seen by {{count}} people', { count: (post.viewsCount ?? 0).toLocaleString(lang) })}
               </span>
             ) : isFirst24h && isOwner && !hideBoost ? (
-              <span className="text-xs text-muted-foreground">{t('post.first24hBoost', 'Your first 24h - posts get extra reach right now.')} <button onClick={() => setBoostOpen(true)} className="text-primary hover:underline font-medium">{t('post.boostToGrowFaster', 'Boost to grow faster →')}</button></span>
+              <span className="text-xs text-muted-foreground">{t('post.first24hBoost', 'Your first 24h - posts get extra reach right now.')}{boostEnabled && <> <button onClick={() => setBoostOpen(true)} className="text-primary hover:underline font-medium">{t('post.boostToGrowFaster', 'Boost to grow faster →')}</button></>}</span>
             ) : null}
           </div>
         )}
@@ -1394,9 +1521,9 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              className="mt-3 border-t border-border/50 pt-3"
+              className={isRow ? 'mt-1' : 'mt-3 border-t border-border/50 pt-3'}
             >
-              <Link href={`/post/${post.id}`} className="block text-center py-3 text-sm text-primary hover:underline">
+              <Link href={`/post/${post.id}`} className="flex min-h-11 items-center justify-center text-sm text-primary hover:underline">
                 View all {post.commentsCount} comment{post.commentsCount !== 1 ? 's' : ''} →
               </Link>
             </motion.div>
@@ -1412,7 +1539,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
       />
 
       {/* Boost Dialog: shared modal so both Flutterwave and Stripe work here */}
-      {!hideBoost && boostOpen && (
+      {!hideBoost && boostEnabled && boostOpen && (
         <BoostModal
           postId={post.id}
           postTitle={post.title || 'Untitled post'}

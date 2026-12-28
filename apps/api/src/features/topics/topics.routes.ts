@@ -13,7 +13,7 @@ import { parseLimit } from "../../lib/pagination";
 import { enrichPosts } from "../posts/post.service";
 import { calculateRankingScore } from "../posts/ranking.service";
 import { visiblePostExpiryCondition } from "../posts/postExpiry";
-import { postVisibilityCondition } from "../posts/postVisibility";
+import { notArchivedGroupCondition, postVisibilityCondition } from "../posts/postVisibility";
 import { usersTable, userTrustScoresTable } from "@workspace/db/schema";
 import { fetchActiveBoostMap } from "../boost/activeBoosts";
 
@@ -109,6 +109,7 @@ topicsRouter.get("/:slug", async (req, res) => {
         eq(postsTable.distributionLimited, false),
         visiblePostExpiryCondition(),
         postVisibilityCondition(viewerId),
+        notArchivedGroupCondition(),
       ));
     const authorIds = [...new Set(rawPosts.map(p => p.authorId))];
     const [authors, trustScores, activeBoosts] = await Promise.all([
@@ -231,6 +232,7 @@ topicFeedRouter.get("/feed/topic/:slug", async (req, res) => {
       eq(postsTable.distributionLimited, false),
       visiblePostExpiryCondition(),
       postVisibilityCondition(viewerId),
+        notArchivedGroupCondition(),
     ));
 
   const authorIds = [...new Set(rawPosts.map(p => p.authorId))];

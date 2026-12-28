@@ -154,3 +154,41 @@ export function validateReportTarget(input: {
   }
   return { ok: true };
 }
+
+/** Reactions a DM message can carry (mirrors the 0082 DB check). */
+export const MESSAGE_REACTIONS = ["heart", "like", "laugh", "wow", "sad", "thanks"] as const;
+export type MessageReactionKind = (typeof MESSAGE_REACTIONS)[number];
+
+export function validateMessageReaction(value: unknown): MessageReactionKind | null {
+  return typeof value === "string" && (MESSAGE_REACTIONS as readonly string[]).includes(value)
+    ? (value as MessageReactionKind)
+    : null;
+}
+
+/** Edit/delete are sender-only and impossible once soft-deleted. */
+export function canModifyOwnMessage(input: {
+  senderId: number;
+  actorId: number;
+  deletedAt: Date | string | null | undefined;
+}): boolean {
+  return input.senderId === input.actorId && !input.deletedAt;
+}
+
+/** Conversation-list paging: legacy callers keep the 200 cap. */
+export const CONVERSATION_LIST_LEGACY_LIMIT = 200;
+export const CONVERSATION_LIST_PAGE_MAX = 100;
+
+export function parseConversationPage(query: { limit?: unknown; offset?: unknown }): {
+  limit: number;
+  offset: number;
+  paginated: boolean;
+} {
+  const paginated = query.limit !== undefined || query.offset !== undefined;
+  if (!paginated) return { limit: CONVERSATION_LIST_LEGACY_LIMIT, offset: 0, paginated };
+  const offsetRaw = Number(query.offset);
+  return {
+    limit: clampPageLimit(query.limit, 50, CONVERSATION_LIST_PAGE_MAX),
+    offset: Number.isInteger(offsetRaw) && offsetRaw > 0 ? Math.min(offsetRaw, 100_000) : 0,
+    paginated,
+  };
+}

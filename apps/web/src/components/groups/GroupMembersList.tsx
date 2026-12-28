@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Timestamp } from '@/lib/postTimestamp';
-import { ArrowRightLeft, Ban, Check, Shield, ShieldCheck, User as UserIcon, UserMinus, Volume2, VolumeX } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Ban, Check, Search, UserMinus, Volume2, VolumeX } from "lucide-react";
 import { Link } from "wouter";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { AiBadge } from "@/components/trust/AiBadge";
 import { useAuthStore } from "@/store/auth";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api";
@@ -27,6 +30,8 @@ interface Member {
   mutedUntil: string | null;
   trustScoreAtJoin: number | null;
   trustScore: number | null;
+  isAi?: boolean;
+  isAiUser?: boolean;
 }
 
 interface JoinRequest {
@@ -64,17 +69,33 @@ export function GroupMembersList({ groupId }: GroupMembersListProps) {
   const [loading, setLoading] = useState(true);
   const [deletePosts, setDeletePosts] = useState(false);
   const [muteDuration, setMuteDuration] = useState("24h");
+  const [memberQuery, setMemberQuery] = useState("");
+  const [memberPage, setMemberPage] = useState(1);
+  const [memberTotal, setMemberTotal] = useState<number | null>(null);
+  const [warnTarget, setWarnTarget] = useState<Member | null>(null);
+  const [warnReason, setWarnReason] = useState("");
+  const [warning, setWarning] = useState(false);
   const [customMuteUntil, setCustomMuteUntil] = useState("");
 
   const load = async () => {
     try {
+      const params = new URLSearchParams({ page: String(memberPage), limit: "20" });
+      if (memberQuery.trim()) params.set("q", memberQuery.trim());
       const [membersResponse, roleResponse] = await Promise.all([
-        apiFetch(`/api/groups/${groupId}/members`),
+        apiFetch(`/api/groups/${groupId}/members?${params}`),
         token ? apiFetch(`/api/groups/${groupId}/my-role`) : Promise.resolve(null),
       ]);
       if (membersResponse.ok) {
-        const data = await membersResponse.json() as { members?: Member[] };
-        setMembers(Array.isArray(data.members) ? data.members : []);
+        const data = await membersResponse.json() as { members?: Member[]; total?: number };
+        let rows = Array.isArray(data.members) ? data.members : [];
+        // Older backends ignore q/page and return everyone: filter here
+        // so search still works, and only paginate when total is known.
+        if (typeof data.total !== "number" && memberQuery.trim()) {
+          const q = memberQuery.trim().toLowerCase();
+          rows = rows.filter(member => member.username.toLowerCase().includes(q) || (member.displayName || "").toLowerCase().includes(q));
+        }
+        setMembers(rows);
+        setMemberTotal(typeof data.total === "number" ? data.total : null);
       }
       if (roleResponse?.ok) {
         const data = await roleResponse.json() as { role: GroupRole | null };
@@ -85,7 +106,11 @@ export function GroupMembersList({ groupId }: GroupMembersListProps) {
     }
   };
 
-  useEffect(() => { void load(); }, [groupId, token]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, memberQuery ? 300 : 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupId, token, memberQuery, memberPage]);
 
   useEffect(() => {
     const canReviewRequests = myRole === "admin" || myRole === "owner";
@@ -156,6 +181,23 @@ export function GroupMembersList({ groupId }: GroupMembersListProps) {
     setMembers(current => current.filter(item => item.userId !== member.userId));
   };
 
+  const warnMember = async () => {
+    if (!warnTarget || !warnReason.trim()) return;
+    setWarning(true);
+    try {
+      const response = await apiFetch(`/api/groups/${groupId}/members/${warnTarget.userId}/warn`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: warnReason.trim() }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error ?? "Could not warn this member.");
+      toast({ title: `Warning sent to @${warnTarget.username}` });
+      setWarnTarget(null);
+      setWarnReason("");
+    } catch (error) {
+      toast({ title: "Could not warn member", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+    } finally { setWarning(false); }
+  };
+
   const transferOwnership = async (member: Member) => {
     if (!window.confirm(`Transfer ownership of this group to @${member.username}? You will become an administrator.`)) return;
     const response = await apiFetch(`/api/groups/${groupId}/transfer-ownership`, {
@@ -177,7 +219,7 @@ export function GroupMembersList({ groupId }: GroupMembersListProps) {
     : <div className="divide-y divide-border">{list.map(member => <div key={member.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-center gap-3">
         <Link href={`/u/${encodeURIComponent(member.username)}`} aria-label={`View ${member.displayName || member.username}'s profile`} className="shrink-0"><Avatar className="h-10 w-10"><AvatarImage src={member.avatarUrl ?? undefined} /><AvatarFallback>{(member.displayName || member.username || "?").slice(0, 1).toUpperCase()}</AvatarFallback></Avatar></Link>
-        <div className="min-w-0"><Link href={`/u/${encodeURIComponent(member.username)}`} className="block truncate text-sm font-semibold hover:underline">{member.displayName || member.username}</Link><Link href={`/u/${encodeURIComponent(member.username)}`} className="block truncate text-xs text-muted-foreground hover:underline">@{member.username}</Link></div>
+        <div className="min-w-0"><span className="flex items-center gap-1.5"><Link href={`/u/${encodeURIComponent(member.username)}`} className="block truncate text-sm font-semibold hover:underline">{member.displayName || member.username}</Link><AiBadge isAi={Boolean(member.isAi ?? member.isAiUser)} /></span><Link href={`/u/${encodeURIComponent(member.username)}`} className="block truncate text-xs text-muted-foreground hover:underline">@{member.username}</Link></div>
         <TrustBadge score={member.trustScore} />
         <Badge variant="secondary">{member.role === "owner" ? "Group Admin" : member.role === "admin" ? "Admin" : member.role === "moderator" ? "Moderator" : "Member"}</Badge>
       </div>
@@ -188,6 +230,7 @@ export function GroupMembersList({ groupId }: GroupMembersListProps) {
           <Select value={muteDuration} onValueChange={setMuteDuration}><SelectTrigger className="h-9 w-28"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="24h">24 hours</SelectItem><SelectItem value="7d">7 days</SelectItem><SelectItem value="30d">30 days</SelectItem><SelectItem value="custom">Custom</SelectItem></SelectContent></Select>
           {muteDuration === "custom" && <Input aria-label="Mute until" type="datetime-local" className="h-9 w-44" value={customMuteUntil} onChange={event => setCustomMuteUntil(event.target.value)} />}
           <Button size="sm" variant="outline" onClick={() => void updateMemberStatus(member, member.status === "muted" ? "active" : "muted")} title={member.status === "muted" ? "Unmute member" : "Mute member"}>{member.status === "muted" ? <Volume2 className="me-1.5 h-4 w-4" /> : <VolumeX className="me-1.5 h-4 w-4" />}{member.status === "muted" ? "Unmute" : "Mute"}</Button>
+          <Button size="sm" variant="ghost" onClick={() => { setWarnTarget(member); setWarnReason(""); }}><AlertTriangle className="me-1.5 h-4 w-4" />Warn</Button>
           {(myRole === "owner" || myRole === "admin" && ["member", "moderator"].includes(member.role)) && <><Button size="sm" variant="ghost" onClick={() => void removeMember(member, false)}><UserMinus className="me-1.5 h-4 w-4" />Remove</Button><Button size="sm" variant="ghost" className="text-destructive" onClick={() => void removeMember(member, true)}><Ban className="me-1.5 h-4 w-4" />Ban</Button></>}
         </> : null}
       </div>}
@@ -195,7 +238,12 @@ export function GroupMembersList({ groupId }: GroupMembersListProps) {
 
   const pendingMembers = members.filter(member => member.status === "pending");
   const tabs = ["all", "admins", "pending", "muted", "banned"] as const;
+  const totalPages = memberTotal != null ? Math.max(1, Math.ceil(memberTotal / 20)) : 1;
   return <section className="space-y-4" data-testid="group-members-list">
+    <div className="relative max-w-md">
+      <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <Input value={memberQuery} onChange={event => { setMemberQuery(event.target.value); setMemberPage(1); }} placeholder="Search members by name or username" aria-label="Search members" className="h-9 ps-9" />
+    </div>
     {canManage && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={deletePosts} onChange={event => setDeletePosts(event.target.checked)} />Delete all group posts when removing or banning a member</label>}
     <Tabs defaultValue="all">
       <TabsList className="w-full justify-start overflow-x-auto">{tabs.map(tab => <TabsTrigger key={tab} value={tab} className="capitalize">{tab}{tab === "pending" && requests.length > 0 ? ` (${requests.length})` : ""}</TabsTrigger>)}</TabsList>
@@ -214,5 +262,25 @@ export function GroupMembersList({ groupId }: GroupMembersListProps) {
       <TabsContent value="muted">{memberRows(members.filter(member => member.status === "muted"))}</TabsContent>
       <TabsContent value="banned">{memberRows(members.filter(member => member.status === "banned"))}</TabsContent>
     </Tabs>
+    {totalPages > 1 && <nav className="flex items-center justify-between border-t border-border pt-3" aria-label="Member pages">
+      <span className="text-sm text-muted-foreground">Page {memberPage} of {totalPages}</span>
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={memberPage <= 1} onClick={() => setMemberPage(page => page - 1)}>Previous</Button>
+        <Button type="button" variant="outline" size="sm" disabled={memberPage >= totalPages} onClick={() => setMemberPage(page => page + 1)}>Next</Button>
+      </div>
+    </nav>}
+    <Dialog open={Boolean(warnTarget)} onOpenChange={open => { if (!open) setWarnTarget(null); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Warn @{warnTarget?.username}</DialogTitle>
+          <DialogDescription>They will be told why. A warning does not mute or remove them.</DialogDescription>
+        </DialogHeader>
+        <Textarea value={warnReason} onChange={event => setWarnReason(event.target.value)} maxLength={500} placeholder="Reason for this warning" aria-label="Warning reason" />
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setWarnTarget(null)}>Cancel</Button>
+          <Button disabled={warning || !warnReason.trim()} onClick={() => void warnMember()}>{warning ? "Sending…" : "Send warning"}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   </section>;
 }

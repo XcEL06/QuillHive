@@ -60,6 +60,18 @@ export default function SupportHub() {
       .catch(() => undefined);
   }, []);
 
+  const setTicketStatus = async (status: "open" | "closed") => {
+    if (!selectedTicket) return;
+    const res = await apiFetch(`/api/support/tickets/${selectedTicket.id}/status`, {
+      method: "PATCH", headers: authHeaders(), body: JSON.stringify({ status }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { toast.error(data.error || "Could not update ticket"); return; }
+    setSelectedTicket(data.ticket);
+    toast.success(status === "closed" ? "Ticket closed" : "Ticket reopened");
+    void loadTickets();
+  };
+
   const createTicket = async () => {
     let fileId: number | undefined;
     if (attachment) {
@@ -248,11 +260,17 @@ export default function SupportHub() {
           <CardContent className="space-y-3">
             {ticketMessages.map(item => <div key={item.id} className="rounded-xl border border-border/60 p-3"><p className="whitespace-pre-wrap text-sm">{item.message}</p>{item.fileId ? <div><SupportAttachment fileId={item.fileId} /></div> : null}<p className="mt-2 text-xs text-muted-foreground">{item.senderLabel || (item.userId === selectedTicket.userId ? "You" : "QuillHive Support")} · <Timestamp value={item.createdAt} mode="datetime" /></p></div>)}
             {selectedTicket.status === "closed"
-              ? <p className="text-sm text-muted-foreground">This ticket is closed. Create a new ticket above if you still need help.</p>
+              ? <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">This ticket is closed. Reopen it if you still need help with the same issue.</p>
+                  <Button variant="outline" onClick={() => void setTicketStatus("open")}>Reopen ticket</Button>
+                </div>
               : <>
                   <Textarea value={ticketReply} onChange={event => setTicketReply(event.target.value)} placeholder="Reply to support..." rows={3} />
                   <Input type="file" className="rounded-xl" onChange={e => setReplyAttachment(e.target.files?.[0] ?? null)} />
-                  <Button onClick={() => void replyToTicket()} disabled={sendingReply || !ticketReply.trim()}>Send Reply</Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={() => void replyToTicket()} disabled={sendingReply || !ticketReply.trim()}>Send Reply</Button>
+                    <Button variant="outline" onClick={() => void setTicketStatus("closed")}>Close ticket</Button>
+                  </div>
                 </>}
           </CardContent>
         </Card>}

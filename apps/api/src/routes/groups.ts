@@ -1,7 +1,7 @@
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { db } from "@workspace/db";
-import { groupsTable, groupMembersTable, groupJoinRequestsTable, groupBansTable, groupPostDetailsTable, groupPinnedPostsTable, groupActivityLogsTable, postsTable, jobsTable, userTrustScoresTable, commentsTable, reportsTable, usersTable } from "@workspace/db/schema";
+import { groupsTable, groupMembersTable, groupJoinRequestsTable, groupBansTable, groupPostDetailsTable, groupPinnedPostsTable, groupActivityLogsTable, groupSlugHistoryTable, postsTable, jobsTable, userTrustScoresTable, commentsTable, reportsTable, usersTable } from "@workspace/db/schema";
 import { eq, and, sql, ilike, desc, inArray, gte, ne, or } from "drizzle-orm";
 import { getSessionUserId } from "../lib/auth";
 import { loadCurrentUser } from "../lib/auth-types";
@@ -17,15 +17,31 @@ import { assessGroupReputation, readTrustScoreAtJoin } from "../features/groups/
 import { isValidMediaUrl } from "../features/uploads/upload.logic";
 import { assertOwnedMediaUrls } from "../features/uploads/upload.ownership";
 import { evaluateGroupPostReview, requiresManualJoinReview } from "../features/groups/groupPermissions";
+import { canViewGroupMetadata, isPrivateGroup } from "../features/groups/groupCard";
 
 const router = Router();
+// Canonical resolution: numeric id, publicId, current slug and old
+// (renamed) slugs all resolve to the same group. Responses carry the
+// current slug so clients can redirect to the canonical URL.
 router.param("id", async (req: Request, res: Response, next: NextFunction, id: string) => {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return next();
+  if (/^\d+$/.test(id)) return next();
   try {
-    const [group] = await db.select({ id: groupsTable.id }).from(groupsTable).where(eq(groupsTable.publicId, id));
-    if (!group) return res.status(404).json({ error: "Group not found" });
-    req.params.id = String(group.id);
-    return next();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+    const [group] = await db.select({ id: groupsTable.id }).from(groupsTable)
+      .where(isUuid ? eq(groupsTable.publicId, id) : eq(groupsTable.slug, id.toLowerCase()));
+    if (group) {
+      req.params.id = String(group.id);
+      return next();
+    }
+    if (!isUuid) {
+      const [historical] = await db.select({ groupId: groupSlugHistoryTable.groupId })
+        .from(groupSlugHistoryTable).where(eq(groupSlugHistoryTable.slug, id.toLowerCase()));
+      if (historical) {
+        req.params.id = String(historical.groupId);
+        return next();
+      }
+    }
+    return res.status(404).json({ error: "Group not found" });
   } catch (error) {
     return next(error);
   }
@@ -271,16 +287,61 @@ router.get("/", async (req, res) => {
   const [{ total } = { total: 0 }] = await db.select({ total: sql<number>`count(*)::int` })
     .from(groupsTable)
     .where(and(...conditions));
+  const sort = ["activity", "members", "newest"].includes(String(req.query.sort)) ? String(req.query.sort) : "newest";
+  const activityOrder = sql`(SELECT count(*) FROM posts browse_post WHERE browse_post.group_id = ${groupsTable.id} AND browse_post.is_published = true AND browse_post.is_deleted = false AND browse_post.is_archived = false AND browse_post.created_at > now() - interval '30 days') DESC`;
+  const membersOrder = sql`(SELECT count(*) FROM group_members browse_member WHERE browse_member.group_id = ${groupsTable.id} AND browse_member.status IN ('active', 'muted')) DESC`;
   const groups = await db.select().from(groupsTable).where(and(...conditions))
     .orderBy(
       sql`(case when ${groupsTable.isPromoted} = true and (${groupsTable.promotedUntil} is null or ${groupsTable.promotedUntil} > now()) then 0 else 1 end)`,
+      ...(sort === "activity" ? [activityOrder] : sort === "members" ? [membersOrder] : []),
       desc(groupsTable.createdAt),
     )
     .limit(limit)
     .offset((page - 1) * limit);
   const enriched = await enrichGroups(groups, viewerId, viewer?.role === "super_admin");
 
-  return res.json({ groups: enriched, total, page, limit });
+  return res.json({ groups: enriched, total, page, limit, sort });
+});
+
+// Suggested groups: public, active groups the viewer has not joined,
+// ranked by shared category/tags with their groups, then recent
+// activity. Anonymous viewers get active public groups. Capped page.
+router.get("/suggested", async (req, res) => {
+  const viewer = await loadCurrentUser(req);
+  const viewerId = viewer?.id ?? null;
+  const limit = Math.min(20, Math.max(1, Number.parseInt(req.query.limit as string, 10) || 8));
+  let categories: string[] = [];
+  let tags: string[] = [];
+  if (viewerId) {
+    const mine = await db.select({ category: groupsTable.category, tags: groupsTable.tags })
+      .from(groupsTable)
+      .innerJoin(groupMembersTable, eq(groupMembersTable.groupId, groupsTable.id))
+      .where(and(eq(groupMembersTable.userId, viewerId), inArray(groupMembersTable.status, ["active", "muted"])))
+      .limit(50);
+    categories = [...new Set(mine.map((g) => g.category).filter(Boolean))].slice(0, 10);
+    tags = [...new Set(mine.flatMap((g) => g.tags ?? []))].slice(0, 20);
+  }
+  const notJoined = viewerId
+    ? sql`NOT EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${groupsTable.id} AND gm.user_id = ${viewerId} AND gm.status IN ('active', 'muted', 'pending', 'invited', 'banned')) AND ${groupsTable.creatorId} <> ${viewerId}`
+    : sql`TRUE`;
+  const affinity = categories.length || tags.length
+    ? sql`(case when ${groupsTable.category} IN (${sql.join(categories.length ? categories.map((c) => sql`${c}`) : [sql`''`], sql`, `)}) then 2 else 0 end)
+        + (case when ${groupsTable.tags} && ARRAY[${sql.join(tags.length ? tags.map((t) => sql`${t}`) : [sql`''`], sql`, `)}]::text[] then 1 else 0 end)`
+    : sql`0`;
+  const groups = await db.select().from(groupsTable).where(and(
+    eq(groupsTable.isDeleted, false),
+    eq(groupsTable.isArchived, false),
+    ne(groupsTable.privacy, "private"),
+    ne(groupsTable.type, "secret"),
+    notJoined,
+  )).orderBy(
+    sql`${affinity} DESC`,
+    sql`(SELECT count(*) FROM posts suggested_post WHERE suggested_post.group_id = ${groupsTable.id} AND suggested_post.is_published = true AND suggested_post.is_deleted = false AND suggested_post.is_archived = false AND suggested_post.created_at > now() - interval '30 days') DESC`,
+    sql`(SELECT count(*) FROM group_members suggested_member WHERE suggested_member.group_id = ${groupsTable.id} AND suggested_member.status IN ('active', 'muted')) DESC`,
+    desc(groupsTable.createdAt),
+  ).limit(limit);
+  const enriched = await enrichGroups(groups, viewerId, viewer?.role === "super_admin");
+  return res.json({ groups: enriched, limit });
 });
 
 router.post("/", async (req, res) => {
@@ -854,14 +915,20 @@ router.get("/:id", async (req, res) => {
   ));
   if (!group) return res.status(404).json({ error: "Group not found" });
 
-  if ((group.type === "secret" || group.isArchived) && group.creatorId !== viewerId && viewer?.role !== "super_admin") {
+  // Plain privacy semantics: private/secret and archived groups are
+  // invisible (404, no metadata) to non-members and logged-out
+  // viewers. Open/public groups are readable by anyone.
+  if ((isPrivateGroup(group) || group.isArchived) && group.creatorId !== viewerId && viewer?.role !== "super_admin") {
     const [membership] = viewerId ? await db.select({ id: groupMembersTable.id, status: groupMembersTable.status })
       .from(groupMembersTable).where(and(eq(groupMembersTable.groupId, group.id), eq(groupMembersTable.userId, viewerId))) : [];
-    if (!membership || !["active", "muted"].includes(membership.status)) return res.status(404).json({ error: "Group not found" });
+    const isMember = Boolean(membership && ["active", "muted"].includes(membership.status));
+    if (!canViewGroupMetadata(group, { isMember, isCreator: false })) {
+      return res.status(404).json({ error: "Group not found" });
+    }
   }
 
   const enriched = await enrichGroup(group, viewerId, viewer?.role === "super_admin");
-  return res.json(enriched);
+  return res.json({ ...enriched, slug: group.slug, canonicalSlug: group.slug, canonicalPath: `/g/${group.slug}` });
 });
 
 router.delete("/:id", async (req, res) => {
@@ -1070,23 +1137,23 @@ router.get("/:id/posts", async (req, res) => {
   const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const limit = 20;
 
-  const [group] = await db.select({ privacy: groupsTable.privacy, type: groupsTable.type, creatorId: groupsTable.creatorId }).from(groupsTable).where(eq(groupsTable.id, id));
-  if (!group) return res.status(404).json({ error: "Group not found" });
-  if (group.type === "secret" && group.creatorId !== viewerId && !isSuperAdmin) {
+  const [group] = await db.select({ privacy: groupsTable.privacy, type: groupsTable.type, creatorId: groupsTable.creatorId, isArchived: groupsTable.isArchived, isDeleted: groupsTable.isDeleted }).from(groupsTable).where(eq(groupsTable.id, id));
+  if (!group || group.isDeleted) return res.status(404).json({ error: "Group not found" });
+  if ((group.type === "secret" || group.isArchived) && group.creatorId !== viewerId && !isSuperAdmin) {
     const [secretMembership] = viewerId ? await db.select({ status: groupMembersTable.status }).from(groupMembersTable)
       .where(and(eq(groupMembersTable.groupId, id), eq(groupMembersTable.userId, viewerId))) : [];
     if (!secretMembership || !["active", "muted"].includes(secretMembership.status)) return res.status(404).json({ error: "Group not found" });
   }
   if (!canViewGroupPosts(group.privacy, false, isSuperAdmin)) {
-    if (!viewerId) return res.status(403).json({ error: "Join this private group to view its posts" });
+    if (!viewerId) return res.status(404).json({ error: "Group not found" });
     const [membership] = await db.select({ id: groupMembersTable.id }).from(groupMembersTable)
       .where(and(eq(groupMembersTable.groupId, id), eq(groupMembersTable.userId, viewerId), inArray(groupMembersTable.status, ["active", "muted"])));
     if (!canViewGroupPosts(group.privacy, Boolean(membership), isSuperAdmin)) {
-      return res.status(403).json({ error: "Join this private group to view its posts" });
+      return res.status(404).json({ error: "Group not found" });
     }
   }
 
-  const visibility = and(eq(postsTable.groupId, id), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false), eq(postsTable.isArchived, false), postVisibilityCondition(viewerId, isSuperAdmin));
+  const visibility = and(eq(postsTable.groupId, id), eq(postsTable.isPublished, true), eq(postsTable.isDeleted, false), eq(postsTable.isArchived, false), sql`${postsTable.moderationHiddenAt} IS NULL`, postVisibilityCondition(viewerId, isSuperAdmin));
   const [totalResult] = await db.select({ count: sql<number>`count(*)::int` }).from(postsTable).where(visibility);
   const posts = await db.select({ post: postsTable, groupDetails: groupPostDetailsTable }).from(postsTable)
     .leftJoin(groupPostDetailsTable, eq(groupPostDetailsTable.postId, postsTable.id))

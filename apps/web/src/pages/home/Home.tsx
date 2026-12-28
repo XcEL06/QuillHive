@@ -2,6 +2,7 @@ import { Fragment, useState, useEffect, useRef, useCallback } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { PostCard } from '@/components/post/PostCard';
+import { PostCardSkeleton } from '@/components/skeletons';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -17,7 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useT } from '@/lib/i18n';
 import { reportCaughtError } from '@/lib/reportCaughtError';
 import { StreakChip } from '@/components/profile/StreakWidget';
-import { StoriesRow } from '@/components/sparks/StoriesRow';
+import { SparksRail } from '@/components/sparks/SparksRail';
 import { StoryViewer } from '@/components/sparks/StoryViewer';
 import { AdSlot, isAdSenseConfigured } from '@/components/ads/AdSlot';
 import { SponsoredAdCard, type SponsoredAd } from '@/components/ads/SponsoredAdCard';
@@ -540,6 +541,7 @@ function AuthenticatedHome() {
   })();
   const [feedSource, setFeedSource] = useState<FeedSource>(initialSource);
   const adsFeatureEnabled = useFeature('ads_enabled');
+  const quickPostsEnabled = useFeature('quick_posts_enabled');
   const showFeedAds = feedSource === 'explore' && adsFeatureEnabled && isAdSenseConfigured;
   const [feedPosts, setFeedPosts] = useState<FeedPost[] | null>(null);
   const [feedPage, setFeedPage] = useState(1);
@@ -552,6 +554,7 @@ function AuthenticatedHome() {
   const [storyViewer, setStoryViewer] = useState<{ groups: any[]; startIndex: number } | null>(null);
   const [watchedSparkAuthorIds, setWatchedSparkAuthorIds] = useState<ReadonlySet<number>>(new Set());
   const [deletedSparkIds, setDeletedSparkIds] = useState<ReadonlySet<number>>(new Set());
+  const [sparksRailHidden, setSparksRailHidden] = useState(false);
   const [sponsoredAds, setSponsoredAds] = useState<SponsoredAd[]>([]);
   const [latestSeenTimestamp, setLatestSeenTimestamp] = useState<string | null>(null);
   const [newPostsAvailable, setNewPostsAvailable] = useState(0);
@@ -678,7 +681,9 @@ function AuthenticatedHome() {
     ? getSponsoredAdPlacements(displayPosts.length, sponsoredAds.length)
     : { afterPostIndex: new Map<number, number>(), trailingAdIndexes: [] as number[] };
   const trailingSponsoredAds = sponsoredPlacements.trailingAdIndexes.map((adIndex) => (
-    <SponsoredAdCard key={`sponsored-trailing-${sponsoredAds[adIndex].id}`} ad={sponsoredAds[adIndex]} />
+    <div key={`sponsored-trailing-${sponsoredAds[adIndex].id}`} className="my-4">
+      <SponsoredAdCard ad={sponsoredAds[adIndex]} />
+    </div>
   ));
   const isDisplayLoading = feedLoading || feedPosts === null;
   const feedLoadFailed = Boolean(feedError);
@@ -758,25 +763,25 @@ function AuthenticatedHome() {
 
         </div>
 
-        {(feedSource === 'explore' || feedSource === 'following') && (
-          <div className="sticky top-16 z-50 -mx-4 sm:-mx-6 border-b border-border/50 bg-background/95 px-4 sm:px-6 backdrop-blur">
-            <StoriesRow
-              watchedAuthorIds={watchedSparkAuthorIds}
-              deletedSparkIds={deletedSparkIds}
-              onOpenViewer={(group, orderedGroups) => setStoryViewer({
-                groups: orderedGroups,
-                startIndex: Math.max(0, orderedGroups.findIndex((g) => g.authorId === group.authorId)),
-              })}
-            />
-          </div>
-        )}
+        {/* Sticky Sparks rail: stays under the app header for the whole
+            scroll; user can hide it to a slim bar (see SparksRail).
+            Renders nothing when quick_posts_enabled is off. */}
+        <SparksRail
+          watchedAuthorIds={watchedSparkAuthorIds}
+          deletedSparkIds={deletedSparkIds}
+          onHiddenChange={setSparksRailHidden}
+          onOpenViewer={(group, orderedGroups) => setStoryViewer({
+            groups: orderedGroups,
+            startIndex: Math.max(0, orderedGroups.findIndex((g) => g.authorId === group.authorId)),
+          })}
+        />
 
-        <div className="space-y-3">
+        <div>
           {feedSource === 'explore' && newPostsAvailable > 0 && !isDisplayLoading && (
             <button
               type="button"
               onClick={() => void handleRefreshFeed()}
-              className="sticky top-16 z-10 mx-auto block rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-lg"
+              className={`sticky z-10 mx-auto my-3 block rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-lg ${!quickPostsEnabled ? 'top-16' : sparksRailHidden ? 'top-[calc(4rem+3.25rem)]' : 'top-[calc(4rem+5.75rem)]'}`}
             >
               {newPostsAvailable === 1
                 ? t('home.newPostPillOne', '1 new post — tap to view')
@@ -785,23 +790,11 @@ function AuthenticatedHome() {
           )}
 
           {isDisplayLoading && (
-            Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="rounded-xl border border-border/70 bg-card p-3.5 space-y-3">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="w-10 h-10 rounded-full" />
-                  <div className="space-y-2">
-                    <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-3 w-24" />
-                  </div>
-                </div>
-                <Skeleton className="h-6 w-3/4" />
-                <Skeleton className="h-24 w-full" />
-              </div>
-            ))
+            Array.from({ length: 3 }).map((_, i) => <PostCardSkeleton key={i} />)
           )}
 
           {feedLoadFailed && !isDisplayLoading && (
-            <div className="text-center py-10 text-destructive bg-destructive/10 rounded-xl border border-destructive/20">
+            <div className="my-4 text-center py-10 text-destructive bg-destructive/10 rounded-xl border border-destructive/20">
               <p>{feedError || t('home.failedToLoad', 'Failed to load feed. Please try again.')}</p>
               <Button type="button" variant="outline" className="mt-4" onClick={() => void handleRefreshFeed()}>
                 {t('common.retry', 'Retry')}
@@ -810,7 +803,7 @@ function AuthenticatedHome() {
           )}
 
           {displayPosts.length === 0 && !isDisplayLoading && !feedLoadFailed && (
-            <div className="text-center py-10 bg-muted/20 rounded-xl border border-dashed border-border">
+            <div className="my-4 text-center py-10 bg-muted/20 rounded-xl border border-dashed border-border">
               <div className="bg-gradient-to-br from-primary/10 to-violet-500/10 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3">
                 {feedSource === 'following' ? <UserPlus className="w-8 h-8 text-primary" /> : <Rocket className="w-8 h-8 text-primary" />}
               </div>
@@ -833,10 +826,14 @@ function AuthenticatedHome() {
             const sponsoredAd = sponsoredIndex === undefined ? undefined : sponsoredAds[sponsoredIndex];
             return (
               <Fragment key={post.id}>
-                <PostCard post={post} feedStyle />
-                {sponsoredAd && <SponsoredAdCard ad={sponsoredAd} />}
+                <PostCard post={post} feedStyle="row" />
+                {sponsoredAd && (
+                  <div className="my-4"><SponsoredAdCard ad={sponsoredAd} /></div>
+                )}
                 {adPlacementPostIds.has(post.id) && (
-                  <AdSlot key={`home-explore-${post.id}`} placementId={`home-explore-${post.id}`} />
+                  <div className="my-4">
+                    <AdSlot key={`home-explore-${post.id}`} placementId={`home-explore-${post.id}`} />
+                  </div>
                 )}
               </Fragment>
             );

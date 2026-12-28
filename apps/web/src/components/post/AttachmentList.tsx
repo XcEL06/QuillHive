@@ -4,9 +4,11 @@ import { apiUrl, mediaThumb } from '@/lib/api';
 
 interface AttachmentListProps {
   attachments: Attachment[];
+  /** Row-feed treatment: square cells, capped single image, 16:9 video. */
+  row?: boolean;
 }
 
-export function AttachmentList({ attachments }: AttachmentListProps) {
+export function AttachmentList({ attachments, row = false }: AttachmentListProps) {
   if (!attachments || attachments.length === 0) return null;
   const resolveUrl = (url: string) => {
     if (!url) return '#';
@@ -22,16 +24,16 @@ export function AttachmentList({ attachments }: AttachmentListProps) {
   return (
     <div className="space-y-3">
       {images.length > 0 && (
-        <div className={`grid gap-2 ${images.length === 1 ? 'grid-cols-1' : images.length === 2 ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-3'}`}>
+        <div className={`grid gap-2 ${images.length === 1 ? 'grid-cols-1' : images.length === 2 ? 'grid-cols-2' : row ? (images.length === 3 ? 'grid-cols-3' : 'grid-cols-2') : 'grid-cols-2 md:grid-cols-3'}`}>
           {images.map((a, i) => (
-            <a key={`img-${i}`} href={resolveUrl(a.url)} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-2xl bg-muted ring-1 ring-inset ring-border/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <img src={mediaThumb(a.url, 800)} alt={a.filename || 'attachment'} loading="lazy" decoding="async" className="w-full h-full object-cover max-h-96" />
+            <a key={`img-${i}`} href={resolveUrl(a.url)} target="_blank" rel="noopener noreferrer" className={`block overflow-hidden rounded-2xl bg-muted ring-1 ring-inset ring-border/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${row && images.length > 1 ? 'aspect-square' : ''}`}>
+              <img src={mediaThumb(a.url, 800)} alt={a.filename || 'attachment'} loading="lazy" decoding="async" className={row ? (images.length === 1 ? 'w-full max-h-[420px] object-cover' : 'h-full w-full object-cover') : 'w-full h-full object-cover max-h-96'} />
             </a>
           ))}
         </div>
       )}
       {videos.map((a, i) => (
-        <video key={`vid-${i}`} controls preload="none" className="max-h-96 w-full rounded-2xl bg-black ring-1 ring-inset ring-border/50">
+        <video key={`vid-${i}`} controls preload="none" className={row ? 'aspect-video w-full rounded-2xl bg-black object-cover ring-1 ring-inset ring-border/50' : 'max-h-96 w-full rounded-2xl bg-black ring-1 ring-inset ring-border/50'}>
           <source src={resolveUrl(a.url)} type={a.mimeType} />
         </video>
       ))}

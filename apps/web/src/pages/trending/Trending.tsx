@@ -1,13 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PostCard } from '@/components/post/PostCard';
-import { Skeleton } from '@/components/ui/skeleton';
+import { PostCardSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { Flame, TrendingUp } from 'lucide-react';
 import { getStoredToken, apiFetch, getApiErrorMessage } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { useT } from '@/lib/i18n';
 import { appendPage } from '@/lib/composerValidation';
+import { TrendingStrips } from '@/components/trending/TrendingStrips';
 
 const TRENDING_PAGE = 20;
 
@@ -84,22 +85,9 @@ export default function Trending() {
           </div>
         </div>
 
-        {loading && (
-          <div className="space-y-4">
-            {[1, 2, 3, 4].map(i => (
-              <div key={i} className="bg-card border border-border/50 rounded-2xl p-5 space-y-4">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-10 w-10 rounded-full" />
-                  <div className="space-y-2">
-                    <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-3 w-24" />
-                  </div>
-                </div>
-                <Skeleton className="h-24 w-full" />
-              </div>
-            ))}
-          </div>
-        )}
+        <TrendingStrips />
+
+        {loading && <div>{[1, 2, 3, 4].map(i => <PostCardSkeleton key={i} />)}</div>}
 
         {!loading && loadError && (
           <div className="flex flex-col items-center justify-center py-20 text-center" role="alert">
@@ -126,17 +114,17 @@ export default function Trending() {
           </div>
         )}
 
-        <div className="space-y-4">
+        <div>
           {visiblePosts.map((post, idx) => (
             <div key={post.id} className="relative">
               {idx < 3 && (
-                <div className={`absolute -start-1 -top-1 z-10 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-md ${
+                <div className={`absolute -start-2 top-2 z-10 w-6 h-6 rounded-full ring-2 ring-background flex items-center justify-center text-xs font-bold text-white shadow-md ${
                   idx === 0 ? 'bg-orange-500' : idx === 1 ? 'bg-orange-400' : 'bg-orange-300'
                 }`}>
                   {idx + 1}
                 </div>
               )}
-              <PostCard post={post} />
+              <PostCard post={post} feedStyle="row" />
             </div>
           ))}
         </div>

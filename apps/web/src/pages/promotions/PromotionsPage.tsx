@@ -157,6 +157,7 @@ export default function PromotionsPage() {
   const [highlightedId, setHighlightedId] = useState<number | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const campaignRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   // Parse ?highlight=<id> from URL and auto-scroll + pulse that row
@@ -189,11 +190,12 @@ export default function PromotionsPage() {
 
   useEffect(() => {
     setLoading(true);
+    setLoadError(null);
     void apiFetch(`/api/analytics/creator/spending?range=${range}`, {
       credentials: "include",
       headers: { ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}) },
     })
-      .then(r => r.json())
+      .then(async r => { if (!r.ok) throw new Error(`Could not load promotions (${r.status}).`); return r.json(); })
       .then((data: {
         overview?: Overview;
         campaigns?: CampaignRow[];
@@ -209,7 +211,7 @@ export default function PromotionsPage() {
         setSpendByCurrency(Array.isArray(data.spendByCurrency) ? data.spendByCurrency : []);
         setTransactions(Array.isArray(data.transactions) ? data.transactions : []);
       })
-      .catch(() => {})
+      .catch((err) => setLoadError(err instanceof Error ? err.message : 'Could not load promotions.'))
       .finally(() => setLoading(false));
   }, [range, storedToken, refreshKey]);
 
@@ -307,6 +309,12 @@ export default function PromotionsPage() {
         </div>
       </div>
 
+      {loadError && !loading && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300" role="alert">
+          <span>{loadError} This is a loading problem, not empty promotions.</span>
+          <button type="button" className="font-semibold underline" onClick={() => setRefreshKey(k => k + 1)}>Retry</button>
+        </div>
+      )}
       {actionError && (
         <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{actionError}</div>
       )}

@@ -179,6 +179,9 @@
     "loadMoreFailed": "게시물을 더 불러올 수 없습니다.",
     "loadingMore": "더 불러오는 중…",
     "newPostPillMany": "새 게시물 {{count}}개 — 눌러서 보기",
+    "sparksHide": "Sparks 숨기기",
+    "sparksShow": "Sparks 표시",
+    "sparksHidden": "Sparks 숨김",
     "newPostPillOne": "새 게시물 1개 — 눌러서 보기",
     "suggestedLoadError": "추천을 불러올 수 없습니다",
     "suggestedLoadErrorDesc": "연결을 확인하고 다시 시도하세요."

@@ -1,26 +1,53 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ChainCard, type ChainSummary } from '@/components/chains/ChainCard';
-import { apiRequest } from '@/lib/api';
-import { Link2, Plus, Globe } from 'lucide-react';
+import { apiFetch, apiRequest } from '@/lib/api';
+import { useToast } from '@/hooks/use-toast';
+import { Link2, Plus, Globe, Trash2, Loader2 } from 'lucide-react';
 
 interface MineChainsResponse {
   created: ChainSummary[];
   participated: ChainSummary[];
+  invited?: Array<ChainSummary & { inviteStatus?: string; isPublic?: boolean }>;
 }
 
 export default function ChainMine() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  async function deleteChain(chain: ChainSummary) {
+    if (!window.confirm(`Delete "${chain.title}"? The chain leaves discovery and can no longer be joined. Links already added stay on their authors' profiles.`)) return;
+    setDeletingId(chain.id);
+    try {
+      const res = await apiFetch(`/api/chains/${chain.id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error ?? `Could not delete this chain (${res.status}).`);
+      }
+      toast({ title: 'Chain deleted.' });
+      await queryClient.invalidateQueries({ queryKey: ['/api/chains/mine'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/chains'] });
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : 'Could not delete this chain.', variant: 'destructive' });
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   const { data, isLoading } = useQuery({
     queryKey: ['/api/chains/mine'],
-    queryFn: () => (apiRequest('GET', '/api/chains/mine') as unknown) as Promise<MineChainsResponse>,
+    queryFn: async () => (await apiRequest('GET', '/api/chains/mine')).json() as Promise<MineChainsResponse>,
   });
 
   const created = Array.isArray(data?.created) ? data.created : [];
   const participated = Array.isArray(data?.participated) ? data.participated : [];
-  const hasAny = created.length > 0 || participated.length > 0;
+  const invited = Array.isArray(data?.invited) ? data.invited : [];
+  const hasAny = created.length > 0 || participated.length > 0 || invited.length > 0;
 
   return (
     <AppLayout>
@@ -70,7 +97,40 @@ export default function ChainMine() {
                   Started by me ({created.length})
                 </h2>
                 <div className="space-y-3">
-                  {created.map((chain) => <ChainCard key={chain.id} chain={chain} />)}
+                  {created.map((chain) => (
+                    <div key={chain.id} className="space-y-1">
+                      <ChainCard chain={chain} />
+                      <div className="flex justify-end">
+                        <Button
+                          type="button" variant="ghost" size="sm"
+                          className="min-h-11 gap-1.5 rounded-xl text-xs text-destructive hover:text-destructive"
+                          disabled={deletingId === chain.id}
+                          onClick={() => void deleteChain(chain)}
+                          aria-label={`Delete chain: ${chain.title}`}
+                        >
+                          {deletingId === chain.id
+                            ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                            : <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                          Delete chain
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {invited.length > 0 && (
+              <section>
+                <h2 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+                  <span className="w-2 h-2 bg-amber-500 rounded-full" />
+                  Invited to ({invited.length})
+                </h2>
+                <p className="text-xs text-muted-foreground mb-3">
+                  Private chains you were invited to. Open one to accept the invite and add your link.
+                </p>
+                <div className="space-y-3">
+                  {invited.map((chain) => <ChainCard key={chain.id} chain={chain} />)}
                 </div>
               </section>
             )}

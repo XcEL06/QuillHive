@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
@@ -7,8 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ChainCard, type ChainSummary } from '@/components/chains/ChainCard';
+import { ChainInvitesPanel } from '@/components/chains/ChainModeration';
 import { apiRequest } from '@/lib/api';
-import { Link2, Plus, Sparkles, BookOpen, Feather, Mic2, Laugh } from 'lucide-react';
+import { Link2, Plus, Sparkles, BookOpen, Feather, Mic2, Laugh, Search } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 
 const CATEGORIES = [
   { label: 'All', value: '' },
@@ -19,21 +21,55 @@ const CATEGORIES = [
   { label: 'Humor', value: 'humor', icon: Laugh },
 ];
 
+const PAGE_SIZE = 20;
+
 export default function ChainDiscover() {
   const t = useT();
   const [category, setCategory] = useState('');
   const [tab, setTab] = useState('recent');
+  const [searchInput, setSearchInput] = useState('');
+  const [query, setQuery] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [allChains, setAllChains] = useState<ChainSummary[]>([]);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['/api/chains', { category, tab }],
+  // Debounce search; any filter change restarts paging from page one.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(searchInput.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+  useEffect(() => { setOffset(0); setAllChains([]); }, [category, tab, query]);
+
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+    queryKey: ['/api/chains', { category, tab, query, offset }],
     queryFn: async () => {
-      const params = new URLSearchParams({ tab, limit: '30' });
+      const params = new URLSearchParams({ tab, limit: String(PAGE_SIZE), offset: String(offset) });
       if (category) params.set('category', category);
-      return (apiRequest('GET', `/api/chains?${params}`) as unknown) as Promise<{ chains: ChainSummary[] }>;
+      if (query) params.set('q', query);
+      return (await apiRequest('GET', `/api/chains?${params}`)).json() as Promise<{
+        chains: ChainSummary[]; hasMore?: boolean; nextOffset?: number | null;
+      }>;
     },
   });
 
-  const chains = Array.isArray(data?.chains) ? data.chains : [];
+  const pageChains = Array.isArray(data?.chains) ? data.chains : [];
+  const pageKey = pageChains.map((chain) => chain.id).join(',');
+  useEffect(() => {
+    if (isLoading) return;
+    if (offset === 0) {
+      setAllChains(pageChains);
+    } else if (pageChains.length) {
+      setAllChains((prev) => {
+        const seen = new Set(prev.map((chain) => chain.id));
+        const fresh = pageChains.filter((chain) => !seen.has(chain.id));
+        return fresh.length ? [...prev, ...fresh] : prev;
+      });
+    }
+    // Keyed on the fetched page's ids, not array identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offset, pageKey, isLoading]);
+
+  const chains = allChains;
+  const hasMore = Boolean(data?.hasMore);
   const active = chains.filter((c) => !c.isComplete);
   const complete = chains.filter((c) => c.isComplete);
   const displayed = tab === 'active' ? active : tab === 'complete' ? complete : chains;
@@ -76,6 +112,18 @@ export default function ChainDiscover() {
           ))}
         </div>
 
+        {/* Search */}
+        <div className="relative">
+          <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+          <Input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder={t('chains.searchPlaceholder', 'Search chains by title, prompt or description…')}
+            aria-label={t('chains.searchLabel', 'Search chains')}
+            className="ps-9 rounded-xl"
+          />
+        </div>
+
         {/* Tab selector */}
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="bg-muted/50 rounded-xl">
@@ -84,6 +132,9 @@ export default function ChainDiscover() {
             <TabsTrigger value="complete" className="rounded-lg text-xs">Complete</TabsTrigger>
           </TabsList>
         </Tabs>
+
+        {/* Private-chain invites addressed to the viewer */}
+        <ChainInvitesPanel />
 
         {/* My Chains shortcut */}
         <div className="flex gap-2">
@@ -99,12 +150,21 @@ export default function ChainDiscover() {
               <Skeleton key={i} className="h-32 w-full rounded-2xl" />
             ))}
           </div>
+        ) : isError ? (
+          <div role="alert" className="text-center py-16 bg-muted/20 rounded-3xl border border-dashed border-border">
+            <Link2 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+            <h3 className="font-semibold text-foreground mb-1">Could not load chains</h3>
+            <p className="text-sm text-muted-foreground mb-5">Check your connection and try again.</p>
+            <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void refetch()}>
+              {t('common.retry', 'Retry')}
+            </Button>
+          </div>
         ) : displayed.length === 0 ? (
           <div className="text-center py-16 bg-muted/20 rounded-3xl border border-dashed border-border">
             <Link2 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-            <h3 className="font-semibold text-foreground mb-1">No chains yet</h3>
+            <h3 className="font-semibold text-foreground mb-1">{query ? 'No chains match your search' : 'No chains yet'}</h3>
             <p className="text-sm text-muted-foreground mb-5">
-              Be the first to start a collaborative chain!
+              {query ? 'Try a different search term or category.' : 'Be the first to start a collaborative chain!'}
             </p>
             <Button asChild className="rounded-xl gap-2"><Link href="/chains/new">
                 <Plus className="w-4 h-4" /> Start a Chain
@@ -115,6 +175,17 @@ export default function ChainDiscover() {
             {displayed.map((chain) => (
               <ChainCard key={chain.id} chain={chain} />
             ))}
+            {hasMore && (
+              <div className="text-center">
+                <Button
+                  type="button" variant="outline" size="sm" className="min-h-11 rounded-xl"
+                  disabled={isFetching}
+                  onClick={() => setOffset((current) => data?.nextOffset ?? current + PAGE_SIZE)}
+                >
+                  {isFetching ? 'Loading…' : 'Load more chains'}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>

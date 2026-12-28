@@ -179,6 +179,9 @@
     "loadMoreFailed": "Não foi possível carregar mais publicações.",
     "loadingMore": "Carregando mais…",
     "newPostPillMany": "{{count}} novas publicações — toque para ver",
+    "sparksHide": "Ocultar Sparks",
+    "sparksShow": "Mostrar Sparks",
+    "sparksHidden": "Sparks ocultos",
     "newPostPillOne": "1 nova publicação — toque para ver",
     "suggestedLoadError": "Não foi possível carregar sugestões",
     "suggestedLoadErrorDesc": "Verifique sua conexão e tente novamente."

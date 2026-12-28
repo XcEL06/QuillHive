@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useRoute, Link } from 'wouter';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PostCard } from '@/components/post/PostCard';
+import { PostCardSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Users, BookOpen, Check, ChevronLeft } from 'lucide-react';
@@ -79,7 +80,7 @@ export default function TopicFeed() {
       <AppLayout>
         <div className="max-w-3xl mx-auto py-6 space-y-4">
           <Skeleton className="h-32 w-full rounded-2xl" />
-          {[1,2,3].map(i => <Skeleton key={i} className="h-48 w-full rounded-2xl" />)}
+          {[1,2,3].map(i => <PostCardSkeleton key={i} />)}
         </div>
       </AppLayout>
     );
@@ -132,7 +133,7 @@ export default function TopicFeed() {
           </div>
         </div>
 
-        <div className="space-y-4">
+        <div>
           {posts.length === 0 && (
             <div className="text-center py-16 text-muted-foreground">
               <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-20" />
@@ -142,7 +143,7 @@ export default function TopicFeed() {
             </div>
           )}
           {posts.map((post: any) => (
-            <PostCard key={post.id} post={post} />
+            <PostCard key={post.id} post={post} feedStyle="row" />
           ))}
         </div>
       </div>

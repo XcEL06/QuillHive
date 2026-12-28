@@ -93,6 +93,8 @@ export function groupInviteCodeCandidates(code: string): string[] {
 /** Activity actions that reveal moderation/enforcement details. */
 const MODERATION_ACTIVITY_ACTIONS = new Set([
   "member_muted",
+  "member_warned",
+  "group_slug_changed",
   "member_unmuted",
   "member_banned",
   "member_removed",

@@ -2,7 +2,8 @@ import { db } from "@workspace/db";
 import { postsTable, usersTable, topicsTable, followsTable, userTrustScoresTable } from "@workspace/db/schema";
 import { and, desc, eq, ilike, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import { getMutualBlockSet, getMutedByUser } from "../safety/blocks.service";
-import { accessiblePostCondition } from "../posts/postVisibility";
+import { accessiblePostCondition, notArchivedGroupCondition } from "../posts/postVisibility";
+import { attachGroupCards } from "../groups/groupCard";
 import { peopleDiscoveryCondition, shapeDiscoveredPerson } from "../profiles/peopleDiscovery";
 import { calculateRankingScore } from "../posts/ranking.service";
 import { fetchActiveBoostMap } from "../boost/activeBoosts";
@@ -52,6 +53,7 @@ export async function search(opts: SearchOptions) {
           excerpt: postsTable.excerpt,
           content: postsTable.content,
           authorId: postsTable.authorId,
+          groupId: postsTable.groupId,
           createdAt: postsTable.createdAt,
           imageUrl: postsTable.imageUrl,
           isSponsored: postsTable.isSponsored,
@@ -66,6 +68,7 @@ export async function search(opts: SearchOptions) {
           // moderation-hidden, future-scheduled or banned-author posts,
           // and nothing from blocked/muted authors.
           accessiblePostCondition(viewerId),
+          notArchivedGroupCondition(),
           eq(postsTable.isPublished, true),
           eq(postsTable.distributionLimited, false),
           isNull(postsTable.moderationHiddenAt),
@@ -187,7 +190,7 @@ export async function search(opts: SearchOptions) {
     .slice(offset, offset + limit + 1);
 
   return {
-    posts: posts.slice(0, limit),
+    posts: await attachGroupCards(posts.slice(0, limit), viewerId),
     users: await attachTrustBadges((users as any[]).slice(0, limit), opts.viewerId ?? null),
     topics: (topics as any[]).slice(0, limit),
     hasMore: {

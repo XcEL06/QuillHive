@@ -13,6 +13,8 @@ import { getInitials } from "@/lib/utils";
 import { ApplyOpportunityActions } from "@/components/opportunities/ApplyOpportunityActions";
 import { OpportunityShareDialog } from "@/components/opportunities/OpportunityShareDialog";
 import { ReportDialog } from "@/components/report/ReportDialog";
+import { InviteToThisJobButton } from "./InviteToJob";
+import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 import { Briefcase, Calendar, Clock, DollarSign, Flag, MapPin } from "lucide-react";
 
 interface Opportunity {
@@ -108,6 +110,7 @@ export default function OpportunityDetail() {
                   <AvatarFallback className="text-[10px]">{getInitials(job.author.displayName || job.author.username)}</AvatarFallback>
                 </Avatar>
                 {job.author.displayName}
+                <AiBadge isAi={resolveIsAi(job.author)} />
                 {job.author.trustTier && <span className="text-xs font-normal text-muted-foreground">· Trust: {job.author.trustTier}</span>}
                 {job.author.trustTier === "new" && <span className="text-xs font-medium text-amber-500">New trust profile — verify before paying anything</span>}
               </Link>
@@ -138,9 +141,10 @@ export default function OpportunityDetail() {
               {isOwner ? (
                 <>
                   <span className="text-xs font-medium text-muted-foreground">Your opportunity</span>
-                  <Button asChild size="sm" variant="outline">
+                  <Button asChild size="sm" variant="outline" className="min-h-11">
                     <Link href={`/workspace?tab=applications&jobId=${job.id}`}>View applications</Link>
                   </Button>
+                  <InviteToThisJobButton jobId={job.id} jobTitle={job.title} />
                 </>
               ) : (
                 <ApplyOpportunityActions jobId={job.id} title={job.title} closed={!job.isActive} externalHref={job.applyUrl || undefined} />

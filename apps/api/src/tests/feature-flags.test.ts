@@ -219,7 +219,9 @@ describe("flag wiring: every flag is enforced on the server", () => {
     chains_enabled: ["src/routes/index.ts", 'requireFeatureFlag("chains_enabled")'],
     series_enabled: ["src/routes/index.ts", 'requireFeatureFlag("series_enabled")'],
     highlights_enabled: ["src/routes/index.ts", 'requireFeatureFlag("highlights_enabled")'],
-    gallery_enabled: ["src/routes/index.ts", 'requireFeatureFlag("gallery_enabled")'],
+    // Gallery flag gates the Gallery surface + gallery uploads; portfolio
+    // items are core profile data, decoupled from the flag.
+    gallery_enabled: ["src/features/uploads/upload.routes.ts", 'isFeatureEnabled("gallery_enabled")'],
     embed_enabled: ["src/routes/index.ts", 'requireFeatureFlag("embed_enabled")'],
     creator_income_enabled: ["src/middleware/creatorIncome.ts", 'isFeatureEnabled("creator_income_enabled")'],
     magic_link_enabled: ["src/routes/index.ts", 'requireFeatureFlag("magic_link_enabled")'],

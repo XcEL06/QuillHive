@@ -179,6 +179,9 @@
     "loadMoreFailed": "Weitere Beiträge konnten nicht geladen werden.",
     "loadingMore": "Mehr wird geladen…",
     "newPostPillMany": "{{count}} neue Beiträge — zum Ansehen tippen",
+    "sparksHide": "Sparks ausblenden",
+    "sparksShow": "Sparks anzeigen",
+    "sparksHidden": "Sparks ausgeblendet",
     "newPostPillOne": "1 neuer Beitrag — zum Ansehen tippen",
     "suggestedLoadError": "Vorschläge konnten nicht geladen werden",
     "suggestedLoadErrorDesc": "Prüfe deine Verbindung und versuche es erneut."

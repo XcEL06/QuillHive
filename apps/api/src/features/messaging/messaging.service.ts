@@ -12,6 +12,7 @@ import {
   chainEntriesTable,
   portfolioItemsTable,
   uploadedFilesTable,
+  messageReactionsTable,
 } from "@workspace/db/schema";
 import { eq, and, desc, ne, isNull, inArray, lt, sql } from "drizzle-orm";
 import { getUserWithCounts } from "../profiles/profile.service";
@@ -24,8 +25,11 @@ import { canViewProfile } from "../profiles/profileAccess.service";
 import { resolveNotificationPrefs } from "../notifications/notificationPrefs";
 import { isFeatureEnabled } from "../../lib/featureFlags";
 import {
+  canModifyOwnMessage,
   canTransitionPaymentProposal,
   clampPageLimit,
+  parseConversationPage,
+  validateMessageReaction,
   directPairKey,
   parseMessageCursor,
   pendingRequestLimit,
@@ -126,17 +130,29 @@ function participantFields() {
  * per participant, last message, sender). Ordering is by conversation
  * updatedAt desc, matching the previous sort.
  */
-export async function getConversations(viewerId: number) {
-  const rows = await db
+export async function getConversations(
+  viewerId: number,
+  query: { limit?: unknown; offset?: unknown } = {},
+) {
+  const page = parseConversationPage(query);
+  // Fetch one extra row so hasMore is exact, not guessed from page size.
+  const fetched = await db
     .select({ conversation: conversationsTable, unreadCount: conversationParticipantsTable.unreadCount })
     .from(conversationParticipantsTable)
     .innerJoin(conversationsTable, eq(conversationsTable.id, conversationParticipantsTable.conversationId))
     .where(eq(conversationParticipantsTable.userId, viewerId))
-    .orderBy(desc(conversationsTable.updatedAt))
-    .limit(200);
+    .orderBy(desc(conversationsTable.updatedAt), desc(conversationsTable.id))
+    .limit(page.limit + 1)
+    .offset(page.offset);
+  const hasMore = fetched.length > page.limit;
+  const rows = hasMore ? fetched.slice(0, page.limit) : fetched;
   const visible = rows.filter(({ conversation }) =>
     !(conversation.requestRecipientId === viewerId && conversation.requestStatus !== "accepted"));
-  if (visible.length === 0) return [];
+  if (visible.length === 0) {
+    return page.paginated
+      ? { conversations: [], hasMore, nextOffset: hasMore ? page.offset + page.limit : null }
+      : [];
+  }
   const convIds = visible.map(({ conversation }) => conversation.id);
 
   const [allParticipants, blockedIds, lastMessages] = await Promise.all([
@@ -147,7 +163,9 @@ export async function getConversations(viewerId: number) {
       const result: any = await db.execute(sql`
         SELECT DISTINCT ON (conversation_id)
           id, conversation_id AS "conversationId", sender_id AS "senderId",
-          content, created_at AS "createdAt", delivered_at AS "deliveredAt", seen_at AS "seenAt"
+          CASE WHEN deleted_at IS NULL THEN content ELSE '' END AS content,
+          deleted_at AS "deletedAt",
+          created_at AS "createdAt", delivered_at AS "deliveredAt", seen_at AS "seenAt"
         FROM messages
         WHERE conversation_id IN (${sql.join(convIds.map((id) => sql`${id}`), sql`, `)})
         ORDER BY conversation_id, id DESC
@@ -208,7 +226,9 @@ export async function getConversations(viewerId: number) {
       contextCard,
     });
   }
-  return result;
+  return page.paginated
+    ? { conversations: result, hasMore, nextOffset: hasMore ? page.offset + page.limit : null }
+    : result;
 }
 
 export async function getMessageRequests(viewerId: number) {
@@ -413,7 +433,24 @@ export async function getConversationMessages(
     ? await db.select(participantFields()).from(usersTable).where(inArray(usersTable.id, senderIds))
     : [];
   const senderById = new Map(senders.map((u) => [u.id, u]));
-  const enriched = page.map((m) => ({ ...m, sender: senderById.get(m.senderId) ?? null }));
+  const reactionRows = page.length
+    ? await db.select().from(messageReactionsTable)
+        .where(inArray(messageReactionsTable.messageId, page.map((m) => m.id)))
+    : [];
+  const reactionsByMessage = new Map<number, Array<{ userId: number; reaction: string }>>();
+  for (const row of reactionRows) {
+    reactionsByMessage.set(row.messageId, [
+      ...(reactionsByMessage.get(row.messageId) ?? []),
+      { userId: row.userId, reaction: row.reaction },
+    ]);
+  }
+  const enriched = page.map((m) => ({
+    ...m,
+    // Soft-deleted: content stays in the DB for evidence, never ships.
+    content: m.deletedAt ? "" : m.content,
+    sender: senderById.get(m.senderId) ?? null,
+    reactions: reactionsByMessage.get(m.id) ?? [],
+  }));
   if (!before) {
     // Opening the latest page clears unread; loading older pages does not
     // (and mark-seen remains the explicit, idempotent seen signal).
@@ -835,4 +872,106 @@ export async function updatePaymentProposal(
   if (!updated) throw new Error("InvalidTransition");
   emitToConversation(proposal.conversationId, "payment:proposal-updated", updated);
   return updated;
+}
+
+/* ── Message actions: edit / soft-delete / react (0082) ─────────────────── */
+
+async function loadParticipantMessage(conversationId: number, messageId: number, viewerId: number) {
+  const participation = await db.select().from(conversationParticipantsTable)
+    .where(and(eq(conversationParticipantsTable.conversationId, conversationId),
+      eq(conversationParticipantsTable.userId, viewerId)));
+  if (participation.length === 0) throw new Error("Forbidden");
+  const [conversation] = await db.select().from(conversationsTable)
+    .where(eq(conversationsTable.id, conversationId));
+  if (conversation?.requestRecipientId === viewerId && conversation.requestStatus !== "accepted") {
+    throw new Error("RequestPending");
+  }
+  if (conversation && await hasBlockedConversationParticipant(viewerId, conversationId, conversation.isGroup)) {
+    throw new Error("Forbidden");
+  }
+  const [message] = await db.select().from(messagesTable)
+    .where(and(eq(messagesTable.id, messageId), eq(messagesTable.conversationId, conversationId)));
+  if (!message) throw new Error("Not found");
+  return message;
+}
+
+function publicMessage(message: typeof messagesTable.$inferSelect) {
+  return { ...message, content: message.deletedAt ? "" : message.content };
+}
+
+export async function editMessage(
+  conversationId: number,
+  messageId: number,
+  viewerId: number,
+  content: unknown,
+) {
+  const validated = validateMessageContent(content);
+  if (!validated.ok) throw new Error("InvalidContent");
+  const message = await loadParticipantMessage(conversationId, messageId, viewerId);
+  if (!canModifyOwnMessage({ senderId: message.senderId, actorId: viewerId, deletedAt: message.deletedAt })) {
+    throw new Error("Forbidden");
+  }
+  const [updated] = await db.update(messagesTable)
+    .set({ content: validated.content, editedAt: new Date() })
+    .where(and(eq(messagesTable.id, messageId), isNull(messagesTable.deletedAt)))
+    .returning();
+  if (!updated) throw new Error("Not found");
+  emitToConversation(conversationId, "message:updated", publicMessage(updated));
+  return publicMessage(updated);
+}
+
+export async function deleteMessage(conversationId: number, messageId: number, viewerId: number) {
+  const message = await loadParticipantMessage(conversationId, messageId, viewerId);
+  if (!canModifyOwnMessage({ senderId: message.senderId, actorId: viewerId, deletedAt: message.deletedAt })) {
+    throw new Error("Forbidden");
+  }
+  const [updated] = await db.update(messagesTable)
+    .set({ deletedAt: new Date() })
+    .where(and(eq(messagesTable.id, messageId), isNull(messagesTable.deletedAt)))
+    .returning();
+  if (!updated) throw new Error("Not found");
+  const shaped = publicMessage(updated);
+  emitToConversation(conversationId, "message:updated", shaped);
+  return shaped;
+}
+
+/** Toggle one reaction kind for the viewer on a message. */
+export async function toggleMessageReaction(
+  conversationId: number,
+  messageId: number,
+  viewerId: number,
+  reaction: unknown,
+) {
+  const kind = validateMessageReaction(reaction ?? "heart");
+  if (!kind) throw new Error("InvalidReaction");
+  const message = await loadParticipantMessage(conversationId, messageId, viewerId);
+  if (message.deletedAt) throw new Error("Not found");
+  const [existing] = await db.select({ id: messageReactionsTable.id })
+    .from(messageReactionsTable)
+    .where(and(
+      eq(messageReactionsTable.messageId, messageId),
+      eq(messageReactionsTable.userId, viewerId),
+      eq(messageReactionsTable.reaction, kind),
+    ));
+  if (existing) {
+    await db.delete(messageReactionsTable).where(eq(messageReactionsTable.id, existing.id));
+  } else {
+    await db.insert(messageReactionsTable)
+      .values({ messageId, userId: viewerId, reaction: kind })
+      .onConflictDoNothing({
+        target: [
+          messageReactionsTable.messageId,
+          messageReactionsTable.userId,
+          messageReactionsTable.reaction,
+        ],
+      });
+  }
+  const reactions = await db.select({
+    userId: messageReactionsTable.userId,
+    reaction: messageReactionsTable.reaction,
+  }).from(messageReactionsTable)
+    .where(eq(messageReactionsTable.messageId, messageId));
+  const result = { messageId, conversationId, reactions, reacted: !existing };
+  emitToConversation(conversationId, "message:reaction", result);
+  return result;
 }

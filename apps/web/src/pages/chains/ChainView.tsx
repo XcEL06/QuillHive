@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { useRoute, Link } from 'wouter';
 import { ChainShareSheet } from '@/components/chains/ChainShareSheet';
+import {
+  AdminChainControls, AdminChainEntryControls, PrivateChainInviteGate,
+  ReportChainButton, ReportChainEntryButton,
+} from '@/components/chains/ChainModeration';
+import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
@@ -14,7 +19,7 @@ import { apiRequest, apiFetch } from '@/lib/api';
 import { Timestamp } from '@/lib/postTimestamp';
 import {
   Link2, ArrowLeft, Plus, CheckCircle2, Eye, Users,
-  ExternalLink, Lock, BarChart3, Loader2, ChevronRight, Share2
+  ExternalLink, Lock, BarChart3, Loader2, ChevronRight, Share2, Trash2
 } from 'lucide-react';
 
 interface ChainEntry {
@@ -30,6 +35,8 @@ interface ChainEntry {
   authorName?: string | null;
   authorUsername?: string | null;
   authorAvatar?: string | null;
+  authorIsAi?: boolean;
+  isHidden?: boolean;
 }
 
 interface ChainDetail {
@@ -47,6 +54,9 @@ interface ChainDetail {
   creatorName?: string | null;
   creatorUsername?: string | null;
   creatorAvatar?: string | null;
+  creatorIsAi?: boolean;
+  isHidden?: boolean;
+  hidden?: boolean;
   entries: ChainEntry[];
   hasJoined: boolean;
   entryCount: number;
@@ -58,7 +68,7 @@ interface UserPost {
   excerpt?: string | null;
 }
 
-function EntryCard({ entry, index }: { entry: ChainEntry; index: number }) {
+function EntryCard({ entry, index, chainId, viewerId, onModerated }: { entry: ChainEntry; index: number; chainId: number; viewerId?: number; onModerated: () => void }) {
   return (
     <div className="relative flex gap-4">
       {/* Connector line */}
@@ -80,8 +90,9 @@ function EntryCard({ entry, index }: { entry: ChainEntry; index: number }) {
                   {(entry.authorName ?? entry.authorUsername ?? '?')[0]?.toUpperCase()}
                 </AvatarFallback>
               </Avatar>
-              <span className="text-xs font-medium text-foreground">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
                 {entry.authorName ?? entry.authorUsername}
+                <AiBadge isAi={resolveIsAi(entry)} />
               </span>
               <span className="text-xs text-muted-foreground ms-auto">
                 <Timestamp value={entry.addedAt} />
@@ -100,6 +111,19 @@ function EntryCard({ entry, index }: { entry: ChainEntry; index: number }) {
             </div>
           </div>
         </Link>
+        {/* Entry-level moderation, outside the post link */}
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          {viewerId !== entry.authorId && (
+            <ReportChainEntryButton chainId={chainId} entryId={entry.id} entryTitle={entry.postTitle} />
+          )}
+          <AdminChainEntryControls
+            chainId={chainId}
+            entryId={entry.id}
+            entryTitle={entry.postTitle}
+            isHidden={entry.isHidden}
+            onHiddenChange={onModerated}
+          />
+        </div>
       </div>
     </div>
   );
@@ -210,10 +234,32 @@ export default function ChainView() {
   const { user } = useAuthStore();
   const [addOpen, setAddOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const { toast } = useToast();
 
-  const { data: chain, isLoading } = useQuery({
+  async function deleteChain() {
+    if (!chain) return;
+    if (!window.confirm(`Delete "${chain.title}"? The chain leaves discovery and can no longer be joined. Links already added stay on their authors' profiles.`)) return;
+    setDeleting(true);
+    try {
+      const res = await apiFetch(`/api/chains/${chain.id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error ?? `Could not delete this chain (${res.status}).`);
+      }
+      toast({ title: 'Chain deleted.' });
+      queryClient.invalidateQueries({ queryKey: ['/api/chains'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/chains/mine'] });
+      window.location.href = '/chains/mine';
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : 'Could not delete this chain.', variant: 'destructive' });
+      setDeleting(false);
+    }
+  }
+
+  const { data: chain, isLoading, isError, refetch } = useQuery({
     queryKey: [`/api/chains/${chainId}`],
-    queryFn: () => (apiRequest('GET', `/api/chains/${chainId}`) as unknown) as Promise<ChainDetail>,
+    queryFn: async () => (await apiRequest('GET', `/api/chains/${chainId}`)).json() as Promise<ChainDetail>,
     enabled: !isNaN(chainId),
   });
 
@@ -230,11 +276,26 @@ export default function ChainView() {
     );
   }
 
-  if (!chain) {
+  if (!chain || isError) {
     return (
       <AppLayout>
-        <div className="max-w-2xl mx-auto py-16 text-center text-muted-foreground">
-          Chain not found.
+        <div className="max-w-2xl mx-auto py-16 text-center" role={isError ? 'alert' : undefined}>
+          <p className="text-muted-foreground">
+            {isError
+              ? 'This chain could not be loaded. It may be private, hidden, or no longer exist.'
+              : 'Chain not found.'}
+          </p>
+          {/* Private chains 404 for non-invitees; an invitee gets an
+              accept-then-view path instead of a dead end. */}
+          <PrivateChainInviteGate chainId={chainId} onAccepted={() => void refetch()} />
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void refetch()}>
+              Retry
+            </Button>
+            <Button asChild variant="ghost" className="min-h-11 rounded-xl">
+              <Link href="/chains">All Chains</Link>
+            </Button>
+          </div>
         </div>
       </AppLayout>
     );
@@ -272,6 +333,11 @@ export default function ChainView() {
                     <Lock className="w-3 h-3" /> Private
                   </Badge>
                 )}
+                {(chain.isHidden || chain.hidden) && (
+                  <Badge className="border border-amber-500/30 bg-amber-500/15 text-xs text-amber-700 dark:text-amber-300">
+                    Hidden by admin
+                  </Badge>
+                )}
                 {chain.category && (
                   <Badge variant="secondary" className="text-xs capitalize">{chain.category}</Badge>
                 )}
@@ -289,6 +355,7 @@ export default function ChainView() {
                     <Link href={`/profile/${chain.creatorUsername}`} className="hover:underline">
                       {chain.creatorName ?? chain.creatorUsername}
                     </Link>
+                    <AiBadge isAi={resolveIsAi(chain)} />
                   </span>
                 )}
                 <span className="flex items-center gap-1"><Eye className="w-3 h-3" /> {(chain.totalViews ?? 0).toLocaleString()}</span>
@@ -328,7 +395,7 @@ export default function ChainView() {
           )}
 
           {/* Action buttons */}
-          <div className="flex gap-2 pt-1">
+          <div className="flex flex-wrap gap-2 pt-1">
             {canJoin && (
               <Button onClick={() => setAddOpen(true)} className="rounded-xl gap-2 flex-1">
                 <Plus className="w-4 h-4" /> Add Your Link
@@ -354,11 +421,36 @@ export default function ChainView() {
               <Share2 className="w-3 h-3" /> Share
             </Button>
             {isOwner && (
-              <Button asChild variant="outline" size="sm" className="rounded-xl gap-1.5 text-xs"><Link href={`/chains/${chain.id}/analytics`}>
+              <Button asChild variant="outline" size="sm" className="min-h-11 rounded-xl gap-1.5 text-xs"><Link href={`/chains/${chain.id}/analytics`}>
                   <BarChart3 className="w-3 h-3" /> Analytics
                 </Link></Button>
             )}
+            {!isOwner && <ReportChainButton chainId={chain.id} chainTitle={chain.title} />}
+            {isOwner && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={deleting}
+                onClick={() => void deleteChain()}
+                className="min-h-11 rounded-xl gap-1.5 text-xs text-destructive hover:text-destructive"
+                aria-label={`Delete chain: ${chain.title}`}
+              >
+                {deleting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+                Delete chain
+              </Button>
+            )}
           </div>
+
+          <AdminChainControls
+            chainId={chain.id}
+            chainTitle={chain.title}
+            isHidden={!!(chain.isHidden || chain.hidden)}
+            onHiddenChange={() => void refetch()}
+            onDeleted={() => {
+              queryClient.invalidateQueries({ queryKey: ['/api/chains'] });
+              window.location.href = '/chains';
+            }}
+          />
         </div>
 
         {/* Entries */}
@@ -381,7 +473,7 @@ export default function ChainView() {
           ) : (
             <div>
               {chain.entries.map((entry, i) => (
-                <EntryCard key={entry.id} entry={entry} index={i} />
+                <EntryCard key={entry.id} entry={entry} index={i} chainId={chain.id} viewerId={user?.id} onModerated={() => void refetch()} />
               ))}
               {/* Final node */}
               <div className="flex gap-4 items-center">

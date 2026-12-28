@@ -14,8 +14,8 @@ import { sitemapRouter } from "./features/distribution/sitemap.routes";
 import { rssRouter } from "./features/distribution/rss.routes";
 import { activityPubRouter } from "./features/distribution/activitypub.routes";
 import { db } from "@workspace/db";
-import { postsTable, usersTable } from "@workspace/db/schema";
-import { eq, and, isNull } from "drizzle-orm";
+import { groupsTable, groupSlugHistoryTable, postsTable, usersTable } from "@workspace/db/schema";
+import { eq, and, isNull, ne } from "drizzle-orm";
 import { emitEvent, recordRequest } from "./lib/events";
 import { recordError, recordRequestForAnomaly } from "./lib/alertEngine";
 import { getApiErrorMessage } from "./lib/api-errors";
@@ -250,6 +250,69 @@ app.get("/post/:id", async (req, res, next) => {
     next();
   }
 });
+
+
+// ── Public group SEO (/g/:slug and /groups/:slug) ─────────────────────────
+// Public groups only: private/secret/archived/deleted groups get the
+// plain SPA shell with no group metadata in OG tags.
+async function groupOgHandler(req: Request, res: Response, next: NextFunction) {
+  if (!req.accepts("html")) return next();
+  const html = getIndexHtml();
+  if (!html) return next();
+  try {
+    const identifier = String(req.params.identifier ?? "");
+    const numericId = /^\d+$/.test(identifier) ? Number(identifier) : null;
+    let [group] = await db
+      .select({
+        name: groupsTable.name,
+        slug: groupsTable.slug,
+        description: groupsTable.description,
+        avatarUrl: groupsTable.avatarUrl,
+        iconImage: groupsTable.iconImage,
+        coverUrl: groupsTable.coverUrl,
+      })
+      .from(groupsTable)
+      .where(and(
+        numericId !== null ? eq(groupsTable.id, numericId) : eq(groupsTable.slug, identifier.toLowerCase()),
+        ne(groupsTable.privacy, "private"),
+        ne(groupsTable.type, "secret"),
+        eq(groupsTable.isArchived, false),
+        eq(groupsTable.isDeleted, false),
+      ))
+      .limit(1);
+    if (!group && numericId === null) {
+      const [historical] = await db.select({ groupId: groupSlugHistoryTable.groupId })
+        .from(groupSlugHistoryTable).where(eq(groupSlugHistoryTable.slug, identifier.toLowerCase()));
+      if (historical) {
+        [group] = await db.select({
+          name: groupsTable.name, slug: groupsTable.slug, description: groupsTable.description,
+          avatarUrl: groupsTable.avatarUrl, iconImage: groupsTable.iconImage, coverUrl: groupsTable.coverUrl,
+        }).from(groupsTable).where(and(
+          eq(groupsTable.id, historical.groupId),
+          ne(groupsTable.privacy, "private"),
+          ne(groupsTable.type, "secret"),
+          eq(groupsTable.isArchived, false),
+          eq(groupsTable.isDeleted, false),
+        )).limit(1);
+      }
+    }
+    if (!group) return next();
+    const origin = getAppUrl();
+    const pageUrl = `${origin}/g/${encodeURIComponent(group.slug)}`;
+    const description = (group.description || `${group.name} on QuillHive.`).slice(0, 160);
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+    return res.send(injectOgMeta(html, {
+      title: `${group.name} - QuillHive`,
+      description,
+      image: group.coverUrl || group.avatarUrl || group.iconImage || "",
+      url: pageUrl,
+    }));
+  } catch {
+    return next();
+  }
+}
+app.get("/g/:identifier", groupOgHandler);
+app.get("/groups/:identifier", groupOgHandler);
 
 app.get("/profile/:username", async (req, res, next) => {
   if (!req.accepts("html")) return next();

@@ -11,8 +11,14 @@ function getViewerId(req: Request): number | null {
 export const getConversations = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-  const conversations = await MessagingService.getConversations(viewerId);
-  return res.json(conversations);
+  const paginated = req.query.limit !== undefined || req.query.offset !== undefined;
+  const result = await MessagingService.getConversations(viewerId,
+    paginated ? { limit: req.query.limit, offset: req.query.offset } : {});
+  if (paginated && !Array.isArray(result)) {
+    res.setHeader("X-Has-More", String(result.hasMore));
+    return res.json(result);
+  }
+  return res.json(result);
 };
 
 export const getMessageRequests = async (req: Request, res: Response) => {
@@ -159,4 +165,44 @@ export const updatePaymentProposal = async (req: Request, res: Response) => {
     if (error?.message === "InvalidTransition") return res.status(409).json({ error: "This proposal has already been resolved." });
     throw error;
   }
+};
+
+
+function messageActionError(res: Response, error: any) {
+  if (error?.message === "Forbidden") return res.status(403).json({ error: "Forbidden" });
+  if (error?.message === "RequestPending") return res.status(403).json({ error: "Accept this message request first." });
+  if (error?.message === "Not found") return res.status(404).json({ error: "Message not found" });
+  if (error?.message === "InvalidContent") return res.status(400).json({ error: "Message cannot be empty or over 5,000 characters." });
+  if (error?.message === "InvalidReaction") return res.status(400).json({ error: "Unsupported reaction" });
+  throw error;
+}
+
+export const editMessage = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  try {
+    return res.json(await MessagingService.editMessage(
+      Number(req.params.conversationId), Number(req.params.messageId), viewerId, req.body?.content,
+    ));
+  } catch (error: any) { return messageActionError(res, error); }
+};
+
+export const deleteMessage = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  try {
+    return res.json(await MessagingService.deleteMessage(
+      Number(req.params.conversationId), Number(req.params.messageId), viewerId,
+    ));
+  } catch (error: any) { return messageActionError(res, error); }
+};
+
+export const reactToMessage = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  try {
+    return res.json(await MessagingService.toggleMessageReaction(
+      Number(req.params.conversationId), Number(req.params.messageId), viewerId, req.body?.reaction,
+    ));
+  } catch (error: any) { return messageActionError(res, error); }
 };

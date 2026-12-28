@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Timestamp, formatPostTimestamp } from '@/lib/postTimestamp';
-import { Heart, Send, Share2, MessageCircle, ChevronDown, ChevronRight, CornerDownRight, ShieldCheck, Clock, BarChart3, BadgeCheck, Award, BookOpen, Zap, Bookmark } from 'lucide-react';
+import { Heart, Send, Share2, MessageCircle, ChevronDown, ChevronRight, CornerDownRight, ShieldCheck, Clock, BarChart3, BadgeCheck, Award, BookOpen, Zap, Bookmark, Users, Megaphone, HelpCircle } from 'lucide-react';
 import { BoostModal } from '@/components/boost/BoostModal';
 import { safeHtml } from '@/lib/sanitize';
 import { linkifyHashtags } from '@/lib/hashtags';
@@ -140,6 +140,8 @@ type CommentWithReplies = {
   parentCommentId?: number | null;
   replies?: CommentWithReplies[];
   trustTier?: string;
+  isPinned?: boolean;
+  editedAt?: string | null;
 };
 
 function CommentNode({
@@ -151,6 +153,7 @@ function CommentNode({
   targetAncestors,
   commentsEnabled,
   likesEnabled,
+  postAuthorId,
 }: {
   comment: CommentWithReplies;
   postId: number;
@@ -160,6 +163,7 @@ function CommentNode({
   targetAncestors: ReadonlySet<number>;
   commentsEnabled: boolean;
   likesEnabled: boolean;
+  postAuthorId?: number;
 }) {
   const { user } = useAuthStore();
   const { toast } = useToast();
@@ -176,6 +180,24 @@ function CommentNode({
   );
   const [loadingReplies, setLoadingReplies] = useState(false);
   const [repliesLoaded, setRepliesLoaded] = useState(Array.isArray(comment.replies));
+  const [content, setContent] = useState(comment.content);
+  const [edited, setEdited] = useState(Boolean(comment.editedAt));
+  const [pinned, setPinned] = useState(Boolean(comment.isPinned));
+  const [gone, setGone] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editText, setEditText] = useState(comment.content);
+  const isOwnComment = Boolean(user && user.id === comment.author.id);
+  const isPostAuthor = Boolean(user && postAuthorId != null && user.id === postAuthorId);
+  const commentAction = async (path: string, method: string, body?: unknown) => {
+    const res = await apiFetch(path, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error || 'Action failed. Please try again.');
+    return data;
+  };
   const targetLoadStarted = useRef(false);
 
   useEffect(() => setLiked(Boolean(comment.isLiked)), [comment.isLiked]);
@@ -272,6 +294,7 @@ function CommentNode({
 
   const indentClass = depth === 0 ? '' : depth === 1 ? 'ms-8' : 'ms-14';
   const hasReplies = (comment.replyCount ?? 0) > 0 || replies.length > 0;
+  if (gone) return null;
 
   return (
     <div id={`comment-${comment.id}`} className={clsx(indentClass, depth > 0 && 'border-s-2 border-border/40 ps-4 mt-3')}>
@@ -296,8 +319,27 @@ function CommentNode({
               </span>
               <Timestamp value={comment.createdAt} className="text-xs text-muted-foreground" />
             </div>
-            <p className="text-sm text-foreground/90 whitespace-pre-wrap">{comment.content}</p>
-            <InlineTranslate entityType="comment" entityId={comment.id} text={comment.content} className="mt-1" />
+            {pinned && <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-primary">Pinned by post author</p>}
+            {editing ? (
+              <div>
+                <MentionInput value={editText} onChange={setEditText} className="text-sm min-h-[70px]" rows={2} />
+                <div className="mt-2 flex gap-2">
+                  <Button size="sm" variant="ghost" className="rounded-xl text-xs" onClick={() => { setEditing(false); setEditText(content); }}>Cancel</Button>
+                  <Button size="sm" className="rounded-xl text-xs" disabled={!editText.trim()} onClick={async () => {
+                    try {
+                      const data = await commentAction(`/api/comments/${comment.id}`, 'PATCH', { content: editText.trim() });
+                      setContent(data.content ?? editText.trim()); setEdited(true); setEditing(false);
+                      toast({ title: 'Comment updated' });
+                    } catch (error) { toast({ title: 'Could not edit comment', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
+                  }}>Save</Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="text-sm text-foreground/90 whitespace-pre-wrap">{content}{edited && <span className="ms-1.5 text-[11px] text-muted-foreground">(edited)</span>}</p>
+                <InlineTranslate entityType="comment" entityId={comment.id} text={content} className="mt-1" />
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-3 mt-1.5 ms-1">
@@ -337,6 +379,26 @@ function CommentNode({
 
             {user && user.id !== comment.author.id && (
               <ReportDialog targetType="comment" targetId={comment.id} label="Report" className="text-xs" />
+            )}
+
+            {isOwnComment && !editing && (
+              <button type="button" className="text-xs font-medium text-muted-foreground hover:text-primary" onClick={() => { setEditText(content); setEditing(true); }}>Edit</button>
+            )}
+            {(isOwnComment || isPostAuthor) && (
+              <button type="button" className="text-xs font-medium text-muted-foreground hover:text-destructive" onClick={async () => {
+                if (!window.confirm(isOwnComment ? 'Delete your comment?' : 'Remove this comment from your post?')) return;
+                try { await commentAction(`/api/comments/${comment.id}`, 'DELETE'); setGone(true); toast({ title: 'Comment removed' }); }
+                catch (error) { toast({ title: 'Could not remove comment', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
+              }}>{isOwnComment ? 'Delete' : 'Remove'}</button>
+            )}
+            {isPostAuthor && depth === 0 && (
+              <button type="button" className="text-xs font-medium text-muted-foreground hover:text-primary" onClick={async () => {
+                try {
+                  const data = await commentAction(`/api/comments/${comment.id}/pin`, pinned ? 'DELETE' : 'POST');
+                  setPinned(Boolean(data.isPinned));
+                  toast({ title: data.isPinned ? 'Comment pinned' : 'Comment unpinned' });
+                } catch (error) { toast({ title: 'Could not update pin', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
+              }}>{pinned ? 'Unpin' : 'Pin'}</button>
             )}
 
             {showReplies && replies.length > 0 && (
@@ -380,12 +442,68 @@ function CommentNode({
               targetAncestors={targetAncestors}
               commentsEnabled={commentsEnabled}
               likesEnabled={likesEnabled}
+              postAuthorId={postAuthorId}
             />
           ))}
         </div>
       </div>
     </div>
   );
+}
+
+type GroupContext = {
+  id: number; name: string; slug?: string | null;
+  privacy?: string; type?: string; isMember?: boolean;
+  hasPendingJoinRequest?: boolean; memberRole?: string | null;
+};
+type GroupPostContext = {
+  type?: string;
+  authorRole?: string | null;
+  question?: { isAnswered: boolean; bestAnswerId: number | null } | null;
+  poll?: { options: string[]; endsAt: string | null; allowMultiple: boolean; voteCounts: number[]; myVotes: number[] } | null;
+};
+
+function GroupPollDetail({ groupId, postId, poll, canVote }: { groupId: number; postId: number; poll: NonNullable<GroupPostContext['poll']>; canVote: boolean }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [choices, setChoices] = useState<number[]>(poll.myVotes ?? []);
+  const [voting, setVoting] = useState(false);
+  const total = poll.voteCounts.reduce((sum, count) => sum + count, 0);
+  const ended = Boolean(poll.endsAt && Date.parse(poll.endsAt) <= Date.now());
+  useEffect(() => setChoices(poll.myVotes ?? []), [poll]);
+  const vote = async () => {
+    if (!canVote || !choices.length || ended) return;
+    setVoting(true);
+    try {
+      const res = await apiFetch(`/api/groups/${groupId}/posts/${postId}/vote`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ optionIndexes: choices }),
+      });
+      const result = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(result?.error ?? 'Could not save your vote.');
+      void queryClient.invalidateQueries({ queryKey: [`/api/posts/${postId}`] });
+    } catch (error) {
+      toast({ title: 'Could not vote', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+    } finally { setVoting(false); }
+  };
+  return <section className="mb-8 space-y-2 rounded-xl border border-border p-4" aria-label="Group poll">
+    <h2 className="flex items-center gap-2 text-sm font-semibold"><BarChart3 className="h-4 w-4" />Group poll</h2>
+    {poll.options.map((option, index) => {
+      const count = poll.voteCounts[index] ?? 0;
+      const pct = total ? Math.round(count / total * 100) : 0;
+      return <button key={`${index}-${option}`} type="button" disabled={!canVote || ended || voting}
+        aria-pressed={choices.includes(index)}
+        onClick={() => setChoices(current => poll.allowMultiple ? current.includes(index) ? current.filter(c => c !== index) : [...current, index] : [index])}
+        className={`relative flex min-h-10 w-full items-center justify-between overflow-hidden rounded-md border px-3 text-start text-sm disabled:cursor-default ${choices.includes(index) ? 'border-primary' : 'border-border'}`}>
+        <span className="absolute inset-y-0 start-0 bg-primary/10" style={{ width: `${pct}%` }} />
+        <span className="relative min-w-0 truncate">{option}</span>
+        <span className="relative shrink-0 text-xs text-muted-foreground">{pct}% · {count}</span>
+      </button>;
+    })}
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-xs text-muted-foreground">{total} votes{ended ? ' · Poll ended' : ''}{!canVote && !ended ? ' · Join the group to vote' : ''}</span>
+      {canVote && !ended && <Button type="button" size="sm" variant="outline" disabled={voting || !choices.length} onClick={() => void vote()}>{voting ? 'Saving…' : 'Vote'}</Button>}
+    </div>
+  </section>;
 }
 
 export default function PostDetail() {
@@ -410,6 +528,8 @@ export default function PostDetail() {
   const [isReacting, setIsReacting] = useState(false);
   const [reportPostOpen, setReportPostOpen] = useState(false);
   const { user } = useAuthStore();
+  const [fetchedGroup, setFetchedGroup] = useState<GroupContext | null>(null);
+  const [joiningGroup, setJoiningGroup] = useState(false);
 
   const { data: post, isLoading: isLoadingPost, isError: postError, refetch: refetchPost } = useGetPost(postId);
   useEffect(() => {
@@ -431,6 +551,42 @@ export default function PostDetail() {
   const likesEnabled = interactionPost?.likesEnabled !== false;
   const repostsEnabled = interactionPost?.repostsEnabled !== false;
   const sharingEnabled = interactionPost?.sharingEnabled !== false;
+  const postGroup = (post as any)?.group as GroupContext | undefined;
+  const groupPost = ((post as any)?.groupPost ?? (post as any)?.groupDetails) as GroupPostContext | undefined;
+  const groupId = postGroup?.id ?? (post as any)?.groupId ?? null;
+  const groupContext: GroupContext | null = postGroup ?? fetchedGroup;
+  const isGroupPost = groupId != null;
+  const isGroupMember = Boolean(groupContext?.isMember || groupContext?.memberRole);
+  const needsJoinToComment = isGroupPost && Boolean(groupContext) && !isGroupMember;
+  const canComment = commentsEnabled && !needsJoinToComment;
+
+  // Older payloads carry only groupId: fetch the group so the breadcrumb
+  // and join state are honest instead of a surprise 403 on commenting.
+  useEffect(() => {
+    if (!groupId || postGroup) { setFetchedGroup(null); return; }
+    let active = true;
+    void apiFetch(`/api/groups/${groupId}`)
+      .then(async res => res.ok ? await res.json().catch(() => null) : null)
+      .then(data => { if (active && data?.id) setFetchedGroup(data as GroupContext); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [groupId, postGroup?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const joinGroupFromPost = async () => {
+    if (!groupId || joiningGroup) return;
+    setJoiningGroup(true);
+    try {
+      const res = await apiFetch(`/api/groups/${groupId}/join`, { method: 'POST' });
+      const result = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(result?.error ?? 'Could not join this group.');
+      const pending = Boolean(result?.pending || result?.status === 'pending' || result?.hasPendingJoinRequest);
+      setFetchedGroup(current => current ? { ...current, isMember: !pending, hasPendingJoinRequest: pending } : current);
+      void refetchPost();
+      toast({ title: pending ? 'Join request sent' : 'You joined the group', description: pending ? 'A group manager needs to approve you before you can comment.' : undefined });
+    } catch (error) {
+      toast({ title: 'Could not join group', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+    } finally { setJoiningGroup(false); }
+  };
   const progress = useReadingProgress(postId, { enabled: !!post });
   const { isSaved: postIsSaved, saving: savingPost, toggleSave: toggleSavePost } = useSavePost(
     post?.id,
@@ -642,6 +798,39 @@ export default function PostDetail() {
       <div className={`${widthClass} mx-auto px-4 md:px-0 pb-20 pt-6 transition-all`}>
         <BackButton />
 
+        {isGroupPost && groupContext && (
+          <nav aria-label="Group" className="mb-5 flex flex-wrap items-center gap-2 text-sm">
+            <Link href="/groups" className="text-muted-foreground hover:text-foreground hover:underline">Groups</Link>
+            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+            <Link href={`/g/${groupContext.slug || groupContext.id}`} className="inline-flex min-w-0 items-center gap-1.5 font-semibold hover:text-primary hover:underline">
+              <Users className="h-4 w-4 shrink-0" /><span className="truncate">{groupContext.name}</span>
+            </Link>
+            {groupPost?.type === 'announcement' && <Badge className="gap-1 border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300"><Megaphone className="h-3 w-3" />Announcement</Badge>}
+            {groupPost?.type === 'question' && <Badge variant="outline" className="gap-1 text-[11px]"><HelpCircle className="h-3 w-3" />Question{groupPost.question?.isAnswered ? ' · Answered' : ' · Open'}</Badge>}
+            {groupPost?.type === 'poll' && <Badge variant="outline" className="gap-1 text-[11px]"><BarChart3 className="h-3 w-3" />Poll</Badge>}
+            {isGroupMember && <Badge variant="secondary" className="text-[11px]">Joined</Badge>}
+          </nav>
+        )}
+        {needsJoinToComment && groupContext && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 px-4 py-3">
+            <p className="min-w-0 text-sm">
+              <span className="font-semibold">This post is in {groupContext.name}.</span>{' '}
+              <span className="text-muted-foreground">{groupContext.privacy === 'private' || groupContext.type === 'secret'
+                ? 'This group is private — members only. You need an invite to join.'
+                : groupContext.privacy === 'public'
+                  ? 'Anyone can read, but joining needs approval before you can comment.'
+                  : 'Join the group to comment and take part.'}</span>
+            </p>
+            {groupContext.hasPendingJoinRequest
+              ? <Button size="sm" variant="outline" disabled>Request pending</Button>
+              : groupContext.privacy === 'private' || groupContext.type === 'secret'
+                ? <Badge variant="outline">Invite-only</Badge>
+                : !user
+                  ? <Button asChild size="sm"><Link href="/login">Sign in to join</Link></Button>
+                  : <Button size="sm" disabled={joiningGroup} onClick={() => void joinGroupFromPost()}>{joiningGroup ? 'Joining…' : groupContext.privacy === 'public' ? 'Request to join' : 'Join group'}</Button>}
+          </div>
+        )}
+
         {/* Post Header */}
         <div className="mb-8">
           {postTypeLabel && (
@@ -661,6 +850,11 @@ export default function PostDetail() {
                 <h3 className="font-semibold text-base text-foreground group-hover:text-primary transition-colors flex items-center gap-1">
                   {post.author.displayName}
                   <AiBadge isAi={resolveIsAi(post, post.author)} />
+                  {isGroupPost && (groupPost?.authorRole ?? (post as any).authorGroupRole) && (
+                    <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                      {{ owner: 'Owner', admin: 'Admin', moderator: 'Moderator', member: 'Member' }[String(groupPost?.authorRole ?? (post as any).authorGroupRole)] ?? 'Member'}
+                    </Badge>
+                  )}
                   {(post as any).authorIsOfficial && (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -863,7 +1057,9 @@ export default function PostDetail() {
                 <AttachmentList attachments={parseAttachments((post as any).attachments)} />
               </div>
             )}
-            <PollBlock postId={post.id} postTitle={post.title} postContent={post.content} />
+            {groupPost?.type === 'poll' && groupPost.poll && groupId != null
+              ? <GroupPollDetail groupId={groupId} postId={post.id} poll={groupPost.poll} canVote={Boolean(user) && isGroupMember} />
+              : <PollBlock postId={post.id} postTitle={post.title} postContent={post.content} />}
             <SeriesNavigation postId={post.id} />
             <MoreLikeThis postId={post.id} />
           </div>
@@ -898,13 +1094,25 @@ export default function PostDetail() {
             Comments ({post.commentsCount})
           </h3>
 
-          {commentsEnabled && !user && (
+          {commentsEnabled && needsJoinToComment && groupContext && (
+            <div className="mb-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm">
+              <span className="text-muted-foreground">Join {groupContext.name} to comment on this post.</span>
+              {groupContext.hasPendingJoinRequest
+                ? <Button size="sm" variant="outline" disabled>Request pending</Button>
+                : groupContext.privacy === 'private' || groupContext.type === 'secret'
+                  ? <Badge variant="outline">Invite-only</Badge>
+                  : !user
+                    ? <Button asChild size="sm" className="rounded-lg"><Link href="/login">Sign in to join</Link></Button>
+                    : <Button size="sm" className="rounded-lg" disabled={joiningGroup} onClick={() => void joinGroupFromPost()}>{joiningGroup ? 'Joining…' : groupContext.privacy === 'public' ? 'Request to join' : 'Join to comment'}</Button>}
+            </div>
+          )}
+          {commentsEnabled && !needsJoinToComment && !user && (
             <div className="mb-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm">
               <span className="text-muted-foreground">Sign in to join the conversation.</span>
               <Button asChild size="sm" className="rounded-lg"><Link href="/login">Sign in</Link></Button>
             </div>
           )}
-          {commentsEnabled && user && <div className="bg-card border border-border/50 rounded-2xl p-4 mb-10 shadow-sm focus-within:border-primary/50 focus-within:shadow-md transition-all">
+          {canComment && user && <div className="bg-card border border-border/50 rounded-2xl p-4 mb-10 shadow-sm focus-within:border-primary/50 focus-within:shadow-md transition-all">
             <MentionInput
               placeholder="Share your thoughts on this piece... (@mention someone)"
               className="min-h-[100px] border-0 focus-visible:ring-0 bg-transparent p-2 text-base"
@@ -943,8 +1151,9 @@ export default function PostDetail() {
                   onReplyPosted={handleReplyPosted}
                   targetCommentId={targetCommentId}
                   targetAncestors={targetAncestors}
-                  commentsEnabled={commentsEnabled}
+                  commentsEnabled={canComment}
                   likesEnabled={likesEnabled}
+                  postAuthorId={post.author.id}
                 />
               ))
             )}

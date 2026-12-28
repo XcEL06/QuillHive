@@ -13,6 +13,12 @@ import {
 import { useT } from "@/lib/i18n";
 import { getInitials } from "@/lib/utils";
 import { getStoredToken, apiFetch } from "@/lib/api";
+import { useAuthStore } from "@/store/auth";
+import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
+import {
+  LibraryAdminQueue, LibraryAdminReports, MyLibraryEntries, MyLibrarySaves,
+  isLibraryAdmin, useLibraryQueueCount,
+} from "./LibraryPanels";
 
 interface LibraryEntryCard {
   id: number;
@@ -32,7 +38,10 @@ interface LibraryEntryCard {
   authorUsername: string;
   authorDisplayName: string;
   authorAvatarUrl: string | null;
+  authorIsAi?: boolean;
 }
+
+type LibraryTab = "browse" | "saves" | "mine" | "queue";
 
 const CATEGORIES = [
   { key: "all", label: "📖 All" },
@@ -93,6 +102,25 @@ function LicenseBadge({ license }: { license: string }) {
 export default function Library() {
   const t = useT();
   const [, setLocation] = useLocation();
+  const { user, isAuthenticated } = useAuthStore();
+  const isAdmin = isLibraryAdmin(user?.role);
+  const [tab, setTab] = useState<LibraryTab>(() => {
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    return requested === "saves" || requested === "mine" || requested === "queue"
+      ? requested
+      : "browse";
+  });
+  const [queueCount, setQueueCount] = useState<number | null>(null);
+  const fetchedQueueCount = useLibraryQueueCount(isAdmin);
+  const pendingCount = queueCount ?? fetchedQueueCount;
+
+  function selectTab(next: LibraryTab) {
+    setTab(next);
+    const params = new URLSearchParams(window.location.search);
+    if (next === "browse") params.delete("tab");
+    else params.set("tab", next);
+    setLocation(params.toString() ? `/library?${params.toString()}` : "/library");
+  }
   const [entries, setEntries] = useState<LibraryEntryCard[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -102,6 +130,7 @@ export default function Library() {
   const [contentType, setContentType] = useState("all");
   const [q, setQ] = useState("");
   const [searchInput, setSearchInput] = useState("");
+  const [loadError, setLoadError] = useState("");
 
   async function fetchEntries(opts: {
     page?: number;
@@ -127,9 +156,18 @@ export default function Library() {
 
     if (res?.ok) {
       const data = await res.json();
+      setLoadError("");
       setTotal(data.total ?? 0);
       const entries = Array.isArray(data?.entries) ? data.entries : [];
       setEntries(prev => isAppend ? [...prev, ...entries] : entries);
+    } else if (!isAppend) {
+      setLoadError(
+        res
+          ? `Could not load the Library (${res.status}). Please try again.`
+          : "Could not load the Library. Check your connection and try again.",
+      );
+      setEntries([]);
+      setTotal(0);
     }
     if (isAppend) setLoadingMore(false);
     else setLoading(false);
@@ -187,6 +225,56 @@ export default function Library() {
           </div>
         </div>
 
+        {/* Section tabs: browse / my saves / my entries / admin review queue */}
+        <div className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label={t("library.sections", "Library sections")}>
+          {([
+            { key: "browse", label: t("library.tabBrowse", "Browse") },
+            ...(isAuthenticated
+              ? [
+                  { key: "saves", label: t("library.tabSaves", "My Saves") },
+                  { key: "mine", label: t("library.tabMine", "My Entries") },
+                ]
+              : []),
+            ...(isAdmin
+              ? [{ key: "queue", label: t("library.tabQueue", "Review queue") }]
+              : []),
+          ] as Array<{ key: LibraryTab; label: string }>).map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.key}
+              onClick={() => selectTab(item.key)}
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                tab === item.key
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {item.label}
+              {item.key === "queue" && pendingCount !== null && pendingCount > 0 && (
+                <span
+                  className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+                  aria-label={t("library.pendingCount", "{{count}} pending", { count: pendingCount })}
+                >
+                  {pendingCount}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {tab === "saves" && (isAuthenticated
+          ? <MyLibrarySaves />
+          : <p className="py-12 text-center text-sm text-muted-foreground">{t("library.signInSaves", "Sign in to see your saved entries.")}</p>)}
+        {tab === "mine" && (isAuthenticated
+          ? <MyLibraryEntries />
+          : <p className="py-12 text-center text-sm text-muted-foreground">{t("library.signInMine", "Sign in to see your entries.")}</p>)}
+        {tab === "queue" && (isAdmin
+          ? <><LibraryAdminQueue onCountChange={setQueueCount} /><LibraryAdminReports /></>
+          : <p className="py-12 text-center text-sm text-muted-foreground">{t("library.queueAdminOnly", "The review queue is for Library admins.")}</p>)}
+
+        {tab === "browse" && (<>
         {/* Category Tabs */}
         <div className="flex gap-2 overflow-x-auto pb-2 mb-4 hide-scrollbar">
           {CATEGORIES.map(cat => (
@@ -236,6 +324,17 @@ export default function Library() {
             {Array.from({ length: 6 }).map((_, i) => (
               <Skeleton key={i} className="h-64 rounded-2xl" />
             ))}
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="text-center py-24">
+            <BookOpen className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+            <p className="text-lg font-medium">{loadError}</p>
+            <Button
+              className="mt-4 min-h-11"
+              onClick={() => fetchEntries({ page: 1, category, contentType, q })}
+            >
+              {t("common.retry", "Retry")}
+            </Button>
           </div>
         ) : entries.length === 0 ? (
           <div className="text-center py-24">
@@ -302,6 +401,7 @@ export default function Library() {
                         <span className="text-xs text-muted-foreground truncate max-w-[100px]">
                           {entry.authorDisplayName || entry.authorUsername}
                         </span>
+                        <AiBadge isAi={resolveIsAi(entry)} />
                       </div>
 
                       {/* Stats */}
@@ -336,6 +436,7 @@ export default function Library() {
             )}
           </>
         )}
+        </>)}
       </div>
     </AppLayout>
   );

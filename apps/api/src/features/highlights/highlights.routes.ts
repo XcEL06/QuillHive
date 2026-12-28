@@ -7,6 +7,7 @@ import { getViewerId } from "../../lib/auth-types";
 import { logger } from "../../lib/logger";
 import { activeHighlightExpiryCondition } from "../posts/postExpiry";
 import { postVisibilityCondition } from "../posts/postVisibility";
+import { notify } from "../notifications/notification.service";
 
 export const highlightsRouter: Router = Router();
 
@@ -34,6 +35,7 @@ highlightsRouter.get("/", async (_req, res) => {
       authorUsername: usersTable.username,
       authorDisplayName: usersTable.displayName,
       authorAvatarUrl: usersTable.avatarUrl,
+      authorIsAi: usersTable.isAi,
     })
     .from(postsTable)
     .leftJoin(usersTable, eq(usersTable.id, postsTable.authorId))
@@ -65,6 +67,7 @@ highlightsRouter.get("/", async (_req, res) => {
         username: r.authorUsername,
         displayName: r.authorDisplayName,
         avatarUrl: r.authorAvatarUrl,
+        isAi: r.authorIsAi,
       },
     })),
   );
@@ -96,6 +99,15 @@ highlightsRouter.post("/posts/:id/highlight", async (req, res) => {
     .where(eq(postsTable.id, postId))
     .returning();
 
+  void notify({
+    userId: viewerId,
+    actorId: 0,
+    type: "highlight",
+    title: "Your post is highlighted",
+    message: "Your post is now in Highlights for the next 24 hours. It stays published after the highlight ends.",
+    url: `/post/${postId}`,
+    postId,
+  }).catch(() => {});
   return res.json({ ok: true, expiresAt: updated.expiresAt });
 });
 
@@ -114,19 +126,19 @@ highlightsRouter.delete("/posts/:id/highlight", async (req, res) => {
 
   await db
     .update(postsTable)
-    .set({ isHighlight: false, expiresAt: null, updatedAt: new Date() })
+    .set({ isHighlight: false, ...(post.type === "spark" ? {} : { expiresAt: null }), updatedAt: new Date() })
     .where(eq(postsTable.id, postId));
 
   return res.json({ ok: true });
 });
 
-/** Cron-style cleanup: soft-delete highlights past their expiresAt. */
+/** Cron-style cleanup: end highlights past expiresAt. The post itself stays published. */
 export async function expireHighlights(): Promise<void> {
   try {
     const now = new Date();
     const expired = await db
       .update(postsTable)
-      .set({ isHighlight: false, isPublished: false, updatedAt: new Date() })
+      .set({ isHighlight: false, updatedAt: new Date() })
       .where(
         and(
           eq(postsTable.isHighlight, true),

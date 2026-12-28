@@ -179,6 +179,9 @@
     "loadMoreFailed": "और पोस्ट लोड नहीं हो सके।",
     "loadingMore": "और लोड हो रहा है…",
     "newPostPillMany": "{{count}} नई पोस्ट — देखने के लिए टैप करें",
+    "sparksHide": "Sparks छिपाएँ",
+    "sparksShow": "Sparks दिखाएँ",
+    "sparksHidden": "Sparks छिपे हैं",
     "newPostPillOne": "1 नई पोस्ट — देखने के लिए टैप करें",
     "suggestedLoadError": "सुझाव लोड नहीं हो सके",
     "suggestedLoadErrorDesc": "अपना कनेक्शन जांचें और फिर से प्रयास करें।"

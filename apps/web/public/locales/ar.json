@@ -179,6 +179,9 @@
     "loadMoreFailed": "تعذّر تحميل المزيد من المنشورات.",
     "loadingMore": "جارٍ تحميل المزيد…",
     "newPostPillMany": "{{count}} منشورات جديدة — اضغط للعرض",
+    "sparksHide": "إخفاء الشرارات",
+    "sparksShow": "إظهار الشرارات",
+    "sparksHidden": "الشرارات مخفية",
     "newPostPillOne": "منشور جديد واحد — اضغط للعرض",
     "suggestedLoadError": "تعذّر تحميل الاقتراحات",
     "suggestedLoadErrorDesc": "تحقق من اتصالك وحاول مرة أخرى."

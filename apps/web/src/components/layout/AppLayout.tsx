@@ -53,6 +53,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
   const chainsEnabled = useFeature("chains_enabled");
   const galleryEnabled = useFeature("gallery_enabled");
   const adsEnabled = useFeature("ads_enabled");
+  const boostEnabled = useFeature("boost_enabled");
   const seriesEnabled = useFeature("series_enabled");
   const referralProgramEnabled = useFeature("referral_program_enabled");
   const profileCvEnabled = useFeature("profile_cv_enabled");
@@ -406,11 +407,13 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                       </Link>
                     </DropdownMenuItem>
                   )}
+                  {boostEnabled && (
                   <DropdownMenuItem asChild>
                     <Link href="/promotions" className="cursor-pointer w-full flex items-center gap-2">
                       <Sparkles className="w-4 h-4" /> {t("nav.promotions", "Promotions")}
                     </Link>
                   </DropdownMenuItem>
+                  )}
                   {adsEnabled && (
                     <DropdownMenuItem asChild>
                       <Link href="/ads/new" className="cursor-pointer w-full flex items-center gap-2">

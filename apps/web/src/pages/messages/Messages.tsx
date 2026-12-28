@@ -9,7 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { ArrowLeft, Send, Users, Search, MessageCircle, PenSquare, Check, CheckCheck, BadgeCheck } from 'lucide-react';
+import { ArrowLeft, Send, Users, Search, MessageCircle, PenSquare, Check, CheckCheck, BadgeCheck, Heart, Pencil, Trash2 } from 'lucide-react';
 import NewConversationModal from '@/components/messages/NewConversationModal';
 import { ReportDialog } from '@/components/report/ReportDialog';
 import { Timestamp, formatPostTimestamp } from '@/lib/postTimestamp';
@@ -94,6 +94,9 @@ interface LocalMessage {
   };
   pending?: boolean;
   clientMessageId?: string;
+  editedAt?: string | null;
+  deletedAt?: string | null;
+  reactions?: Array<{ userId: number; reaction: string }>;
 }
 
 interface MessageRequest {
@@ -154,7 +157,37 @@ export default function Messages() {
   }, [activeConvId]);
 
   const { data: conversations, isLoading: isConvsLoading } = useGetConversations();
-  const conversationList = Array.isArray(conversations) ? conversations : [];
+  const [extraConversations, setExtraConversations] = useState<any[]>([]);
+  const [convNextOffset, setConvNextOffset] = useState<number | null>(null);
+  const [loadingMoreConvs, setLoadingMoreConvs] = useState(false);
+  const baseConversations = Array.isArray(conversations) ? conversations : [];
+  const conversationList = [
+    ...baseConversations,
+    ...extraConversations.filter(extra => !baseConversations.some(base => base.id === extra.id)),
+  ];
+  // Legacy first page caps at 200; only then can more exist.
+  const hasMoreConversations = convNextOffset === -1 ? false : convNextOffset !== null || baseConversations.length >= 200;
+  const loadMoreConversations = async () => {
+    if (loadingMoreConvs) return;
+    setLoadingMoreConvs(true);
+    try {
+      const offset = convNextOffset ?? conversationList.length;
+      const response = await apiFetch(`/api/messages/conversations?limit=100&offset=${offset}`);
+      if (!response.ok) throw new Error('Could not load more conversations.');
+      const data = await response.json() as { conversations?: any[]; hasMore?: boolean; nextOffset?: number | null };
+      const rows = Array.isArray(data.conversations) ? data.conversations : [];
+      setExtraConversations(prev => {
+        const seen = new Set(prev.map(row => row.id));
+        return [...prev, ...rows.filter(row => !seen.has(row.id))];
+      });
+      setConvNextOffset(data.hasMore ? (data.nextOffset ?? offset + rows.length) : null);
+      if (!data.hasMore) setConvNextOffset(-1);
+    } catch {
+      toast({ title: 'Could not load more conversations', variant: 'destructive' });
+    } finally {
+      setLoadingMoreConvs(false);
+    }
+  };
   const { data: messageRequests = [], isLoading: isRequestsLoading, isError: requestsFailed } = useQuery<MessageRequest[]>({
     queryKey: ['/api/messages/requests'],
     queryFn: async () => {
@@ -420,6 +453,94 @@ export default function Messages() {
       toast({ title: 'Could not load older messages', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setLoadingOlder(false);
+    }
+  };
+
+  const [editingMessageId, setEditingMessageId] = useState<number | null>(null);
+  const [editingDraft, setEditingDraft] = useState('');
+  const [messageActingId, setMessageActingId] = useState<number | null>(null);
+
+  const applyMessageUpdate = useCallback((updated: LocalMessage) => {
+    setLocalMessages(prev => prev.map(msg => msg.id === updated.id ? { ...msg, ...updated } : msg));
+  }, []);
+
+  useSocketEvent<LocalMessage & { conversationId: number }>('message:updated', useCallback((msg) => {
+    if (msg.conversationId !== activeConvId) return;
+    applyMessageUpdate(msg);
+  }, [activeConvId, applyMessageUpdate]));
+
+  useSocketEvent<{ messageId: number; conversationId: number; reactions: Array<{ userId: number; reaction: string }> }>(
+    'message:reaction',
+    useCallback((data) => {
+      if (data.conversationId !== activeConvId) return;
+      setLocalMessages(prev => prev.map(msg =>
+        msg.id === data.messageId ? { ...msg, reactions: data.reactions } : msg));
+    }, [activeConvId]),
+  );
+
+  const saveMessageEdit = async (msg: LocalMessage) => {
+    if (!activeConvId || !editingDraft.trim()) return;
+    setMessageActingId(msg.id);
+    try {
+      const response = await apiFetch(`/api/messages/conversations/${activeConvId}/messages/${msg.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: editingDraft.trim() }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error ?? 'Could not edit this message.');
+      applyMessageUpdate(data as LocalMessage);
+      setEditingMessageId(null);
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : 'Could not edit this message.', variant: 'destructive' });
+    } finally {
+      setMessageActingId(null);
+    }
+  };
+
+  const deleteOwnMessage = async (msg: LocalMessage) => {
+    if (!activeConvId) return;
+    if (!window.confirm('Delete this message for everyone? It will show as deleted in the conversation.')) return;
+    setMessageActingId(msg.id);
+    try {
+      const response = await apiFetch(`/api/messages/conversations/${activeConvId}/messages/${msg.id}`, {
+        method: 'DELETE',
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error ?? 'Could not delete this message.');
+      applyMessageUpdate(data as LocalMessage);
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : 'Could not delete this message.', variant: 'destructive' });
+    } finally {
+      setMessageActingId(null);
+    }
+  };
+
+  const toggleReaction = async (msg: LocalMessage) => {
+    if (!activeConvId || msg.deletedAt) return;
+    // Optimistic toggle; server response (and socket echo) reconciles.
+    const mine = (msg.reactions ?? []).some(r => r.userId === currentUser?.id && r.reaction === 'heart');
+    setLocalMessages(prev => prev.map(row => row.id === msg.id
+      ? {
+          ...row,
+          reactions: mine
+            ? (row.reactions ?? []).filter(r => !(r.userId === currentUser?.id && r.reaction === 'heart'))
+            : [...(row.reactions ?? []), { userId: currentUser?.id ?? 0, reaction: 'heart' }],
+        }
+      : row));
+    try {
+      const response = await apiFetch(`/api/messages/conversations/${activeConvId}/messages/${msg.id}/react`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reaction: 'heart' }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error ?? 'Could not react to this message.');
+      setLocalMessages(prev => prev.map(row =>
+        row.id === msg.id ? { ...row, reactions: data.reactions ?? row.reactions } : row));
+    } catch (error) {
+      void refetchMessages();
+      toast({ title: error instanceof Error ? error.message : 'Could not react to this message.', variant: 'destructive' });
     }
   };
 
@@ -812,7 +933,7 @@ export default function Messages() {
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground truncate">
-                      {partner && mutedIds.has(partner.id) ? 'Muted · ' : ''}{conv.lastMessage?.content || t('messages.sayHi', 'Say hi!')}
+                      {partner && mutedIds.has(partner.id) ? 'Muted · ' : ''}{(conv.lastMessage as { deletedAt?: string | null } | null)?.deletedAt ? 'Message deleted' : conv.lastMessage?.content || t('messages.sayHi', 'Say hi!')}
                     </p>
                     {(conv as { requestStatus?: string }).requestStatus === 'pending_request' && (
                       <p className="mt-1 text-[10px] font-medium text-primary">{t('messages.requestSent', 'Message request sent')}</p>
@@ -826,6 +947,14 @@ export default function Messages() {
                 </div>
               );
             })}
+            {conversationFolder === 'inbox' && hasMoreConversations && conversationList.length > 0 && (
+              <div className="p-3 text-center">
+                <Button type="button" variant="outline" size="sm" className="min-h-11 rounded-xl"
+                  disabled={loadingMoreConvs} onClick={() => void loadMoreConversations()}>
+                  {loadingMoreConvs ? 'Loading…' : 'Load more conversations'}
+                </Button>
+              </div>
+            )}
           </ScrollArea>
         </div>
 
@@ -970,7 +1099,35 @@ export default function Messages() {
                               <BadgeCheck className="h-3.5 w-3.5" /> {t('messages.officialAccount', 'Official QuillHive account')} · @{sender.username}
                             </p>
                           )}
-                          <p className="whitespace-pre-wrap break-words">{renderMessageContent(msg.content)}</p>
+                          {msg.deletedAt ? (
+                            <p className="italic opacity-70">Message deleted</p>
+                          ) : editingMessageId === msg.id ? (
+                            <div className="space-y-2">
+                              <textarea
+                                value={editingDraft}
+                                onChange={e => setEditingDraft(e.target.value)}
+                                rows={3}
+                                maxLength={5000}
+                                aria-label="Edit message"
+                                className="w-full min-w-48 rounded-lg bg-background px-2 py-1.5 text-sm text-foreground"
+                              />
+                              <div className="flex justify-end gap-1.5">
+                                <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs"
+                                  onClick={() => setEditingMessageId(null)}>Cancel</Button>
+                                <Button type="button" size="sm" className="h-8 px-2 text-xs"
+                                  disabled={messageActingId === msg.id || !editingDraft.trim()}
+                                  onClick={() => void saveMessageEdit(msg)}>Save</Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="whitespace-pre-wrap break-words">{renderMessageContent(msg.content)}</p>
+                          )}
+                          {!msg.deletedAt && (msg.reactions?.length ?? 0) > 0 && (
+                            <p className="mt-1 flex items-center gap-1 text-[11px]" aria-label={`${msg.reactions?.length} heart reactions`}>
+                              <Heart className="h-3 w-3 fill-current" aria-hidden="true" />
+                              {msg.reactions?.length}
+                            </p>
+                          )}
                           <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] opacity-80">
                             {msg.pending ? <span>Sending…</span> : <Timestamp value={msg.createdAt} />}
                             {isMine && (
@@ -990,7 +1147,47 @@ export default function Messages() {
                               {t('messages.seen', 'Seen')} <Timestamp value={messageSeenAt} />
                             </div>
                           )}
-                          {!isMine && <ReportDialog targetType="message" targetId={msg.id} label={t('messages.report', 'Report')} className="mt-1 h-5 px-1 text-[10px]" />}
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            {!msg.deletedAt && !msg.pending && msg.id > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => void toggleReaction(msg)}
+                                aria-pressed={(msg.reactions ?? []).some(r => r.userId === currentUser?.id && r.reaction === 'heart')}
+                                aria-label="React with a heart"
+                                className="inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-[11px] opacity-80 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <Heart
+                                  className={`h-3.5 w-3.5 ${(msg.reactions ?? []).some(r => r.userId === currentUser?.id && r.reaction === 'heart') ? 'fill-current' : ''}`}
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            )}
+                            {isMine && !msg.deletedAt && !msg.pending && msg.id > 0 && editingMessageId !== msg.id && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => { setEditingMessageId(msg.id); setEditingDraft(msg.content); }}
+                                  aria-label="Edit message"
+                                  className="inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-[11px] opacity-80 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={messageActingId === msg.id}
+                                  onClick={() => void deleteOwnMessage(msg)}
+                                  aria-label="Delete message"
+                                  className="inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-[11px] opacity-80 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete
+                                </button>
+                              </>
+                            )}
+                            {msg.editedAt && !msg.deletedAt && (
+                              <span className="text-[10px] opacity-70">edited</span>
+                            )}
+                            {!isMine && !msg.deletedAt && <ReportDialog targetType="message" targetId={msg.id} label={t('messages.report', 'Report')} className="h-5 px-1 text-[10px]" />}
+                          </div>
                         </div>
                       </div>
                     );

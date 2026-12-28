@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { useGetPosts, useCreatePost, useLikePost } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -50,7 +50,17 @@ export default function Gallery() {
     }
   };
 
-  const { data, isLoading } = useGetPosts({ type: typeFilter as any, limit: 50 });
+  const [page, setPage] = useState(1);
+  const [accumulated, setAccumulated] = useState<Post[]>([]);
+  const { data, isLoading, isError, isFetching, refetch } = useGetPosts({ type: typeFilter as any, limit: 24, page });
+  useEffect(() => { setPage(1); setAccumulated([]); }, [typeFilter]);
+  useEffect(() => {
+    if (!data?.posts) return;
+    setAccumulated((prev) => {
+      const seen = new Set(prev.map((p) => p.id));
+      return [...prev, ...data.posts.filter((p: Post) => !seen.has(p.id))];
+    });
+  }, [data]);
 
   const { mutate: createPost, isPending: isUploading } = useCreatePost({
     mutation: {
@@ -89,7 +99,9 @@ export default function Gallery() {
     });
   };
 
-  const galleryPosts = Array.isArray(data?.posts) ? data.posts : [];
+  // Blank text-only tiles don't belong in a visual gallery.
+  const galleryPosts = accumulated.filter((p) => Boolean(p.imageUrl));
+  const hasMore = Boolean((data as { hasMore?: boolean } | undefined)?.hasMore);
 
   return (
     <AppLayout>
@@ -119,7 +131,14 @@ export default function Gallery() {
         </div>
 
         {/* Gallery Grid */}
-        {isLoading ? (
+        {isError && galleryPosts.length === 0 ? (
+          <div className="text-center py-24 bg-muted/20 rounded-3xl border border-dashed border-border" role="alert">
+            <ImageOff className="w-16 h-16 mx-auto mb-4 text-destructive/60" />
+            <h3 className="text-xl font-medium mb-2">Couldn't load the gallery</h3>
+            <p className="text-muted-foreground mb-6">This is a loading problem, not an empty gallery. Please try again.</p>
+            <Button onClick={() => void refetch()} className="rounded-xl">Retry</Button>
+          </div>
+        ) : isLoading && galleryPosts.length === 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
             {Array.from({ length: 8 }).map((_, i) => (
               <Skeleton key={i} className="aspect-square rounded-2xl" />
@@ -166,6 +185,14 @@ export default function Gallery() {
                 </div>
               </button>
             ))}
+          </div>
+        )}
+        {galleryPosts.length > 0 && hasMore && (
+          <div className="py-8 text-center">
+            <Button variant="outline" className="rounded-xl" disabled={isFetching} onClick={() => setPage((p) => p + 1)}>
+              {isFetching ? 'Loading…' : 'Load more'}
+            </Button>
+            {isError && <p className="mt-2 text-xs text-destructive" role="alert">Couldn't load more. Your place is kept — try again.</p>}
           </div>
         )}
       </div>

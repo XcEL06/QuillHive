@@ -23,6 +23,13 @@ export function canTransitionStatus(from: string, to: string): boolean {
   return (TRANSITIONS[from as SupportStatus] ?? []).includes(to as SupportStatus);
 }
 
+/** Owner-driven transitions: close own ticket, or reopen a closed/resolved one. */
+export function canOwnerTransitionStatus(from: string, to: string): boolean {
+  if (to === "closed") return ["open", "pending", "resolved"].includes(from);
+  if (to === "open") return ["closed", "resolved"].includes(from);
+  return false;
+}
+
 /** Status after the ticket owner replies: resolved reopens, closed is final. */
 export function statusAfterOwnerReply(status: string): SupportStatus | null {
   if (status === "closed") return null; // caller rejects with 409

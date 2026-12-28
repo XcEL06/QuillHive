@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Archive as ArchiveIcon, ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PostCard } from '@/components/post/PostCard';
-import { Skeleton } from '@/components/ui/skeleton';
+import { PostCardSkeleton } from '@/components/skeletons';
 import { apiUrl, getStoredToken, apiFetch } from '@/lib/api';
 
 export default function Archive() {
@@ -52,14 +52,14 @@ export default function Archive() {
           </div>
         </header>
 
-        {loading && <div className="space-y-4">{[0, 1, 2].map(item => <Skeleton key={item} className="h-48 rounded-2xl" />)}</div>}
+        {loading && <div>{[0, 1, 2].map(item => <PostCardSkeleton key={item} />)}</div>}
         {!loading && error && <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm text-destructive" role="alert">{error}</div>}
         {!loading && !error && posts.length === 0 && <div className="flex flex-col items-center rounded-2xl border border-dashed border-border py-16 text-center">
           <Inbox className="mb-3 h-10 w-10 text-muted-foreground/50" />
           <h2 className="font-semibold">Your archive is empty</h2>
           <p className="mt-1 text-sm text-muted-foreground">When you archive a post, it will be kept here until you restore or delete it.</p>
         </div>}
-        {!loading && !error && <div className="space-y-4">{posts.map(post => <PostCard key={post.id} post={post} />)}</div>}
+        {!loading && !error && <div>{posts.map(post => <PostCard key={post.id} post={post} feedStyle="row" />)}</div>}
         {!loading && !error && posts.length > 0 && (page > 1 || hasMore) && <nav className="flex items-center justify-center gap-3 pb-8" aria-label="Archived post pages">
           <button type="button" onClick={() => setPage(value => Math.max(1, value - 1))} disabled={page === 1} className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2 text-sm disabled:opacity-40"><ChevronLeft className="h-4 w-4" />Previous</button>
           <span className="text-sm text-muted-foreground">Page {page}</span>
