@@ -38,7 +38,7 @@ import {
   User, Lock, Bell, Palette, Shield, Trash2, Moon, Sun, ChevronRight, Save, Loader2, Eye, Globe, Link2,
   MessageCircle, GraduationCap, Briefcase, Plus, Pencil, X, Upload, Camera, Facebook, Linkedin,
   Twitter, Instagram, KeyRound, Smartphone, Download, AlertTriangle, CreditCard, Rocket, Coins, Copy,
-  CheckCircle2, Clock, XCircle, MonitorSmartphone, VolumeX, RotateCcw, BellRing,
+  CheckCircle2, Clock, XCircle, MonitorSmartphone, VolumeX, RotateCcw, BellRing, Search, ArrowLeft, Database,
 } from 'lucide-react';
 
 const SECTION_IDS: Section[] = ['profile', 'account', 'security', 'privacy', 'experience', 'education', 'notifications', 'appearance', 'connectedApps', 'language', 'invites', 'warnings', 'blocked', 'billing', 'apiKeys', 'sessions', 'creatorTools', 'danger', 'muted'];
@@ -147,12 +147,19 @@ export default function Settings() {
   const queryClient = useQueryClient();
   const token = getStoredToken();
   const [activeSection, setActiveSectionState] = useState<Section>(() => sectionFromHash());
+  // Mobile is list -> detail (Facebook/LinkedIn pattern); a hash deep-link
+  // (#profile, #privacy, ...) opens straight into that section's detail.
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(
+    () => typeof window !== 'undefined' && window.location.hash.length > 1,
+  );
+  const [settingsQuery, setSettingsQuery] = useState('');
   const setActiveSection = (section: Section) => {
     setActiveSectionState(section);
     window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}#${section}`);
   };
+  const openSection = (section: Section) => { setActiveSection(section); setMobileDetailOpen(true); };
   useEffect(() => {
-    const onHashChange = () => setActiveSectionState(sectionFromHash());
+    const onHashChange = () => { setActiveSectionState(sectionFromHash()); setMobileDetailOpen(true); };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
@@ -1144,39 +1151,60 @@ export default function Settings() {
     }
   };
 
-  const sections = [
-    { id: 'profile' as Section, icon: User, label: t('settings.profile') },
-    { id: 'account' as Section, icon: Lock, label: t('settings.account') },
-    { id: 'connectedApps' as Section, icon: Link2, label: t('settings.connectedApps', 'Connected Accounts') },
-    { id: 'appearance' as Section, icon: Palette, label: t('settings.appearance') },
-    { id: 'language' as Section, icon: Globe, label: t('settings.language') },
-    { id: 'privacy' as Section, icon: Shield, label: t('settings.privacy') },
-    { id: 'blocked' as Section, icon: Eye, label: t('settings.blockedUsers') },
-    { id: 'muted' as Section, icon: VolumeX, label: 'Muted users' },
-    { id: 'security' as Section, icon: KeyRound, label: t('settings.security', 'Security') },
-    { id: 'sessions' as Section, icon: Smartphone, label: t('settings.groupSessions', 'Sessions') },
-    { id: 'warnings' as Section, icon: AlertTriangle, label: t('settings.warnings') },
-    { id: 'notifications' as Section, icon: Bell, label: t('settings.notifications') },
-    { id: 'creatorTools' as Section, icon: Briefcase, label: t('settings.creatorTools', 'Creator tools') },
-    { id: 'experience' as Section, icon: Briefcase, label: t('settings.workExperience') },
-    { id: 'education' as Section, icon: GraduationCap, label: t('settings.educationSection') },
-    { id: 'billing' as Section, icon: CreditCard, label: t('settings.billingBoosts', 'Billing & Boosts') },
-    { id: 'invites' as Section, icon: User, label: t('settings.inviteFriends') },
-    ...((user as { role?: string } | null)?.role === 'super_admin' ? [{ id: 'apiKeys' as Section, icon: KeyRound, label: t('settings.apiKeys') }] : []),
-    { id: 'danger' as Section, icon: Trash2, label: t('settings.deleteAccount'), danger: true },
+  // Settings shell (restored original grouped-nav feel, upgraded to the
+  // Facebook/LinkedIn pattern): categories on the left, clean rows with a
+  // description, current value and chevron, search across every section.
+  // Every row opens the existing section below — no new/fake controls.
+  const languageName = SUPPORTED_LANGS.find((l) => l.code === language)?.name;
+  const sections: Array<{
+    id: Section; icon: typeof User; label: string; description: string;
+    keywords: string; value?: string; danger?: boolean;
+  }> = [
+    { id: 'profile', icon: User, label: t('settings.profile'), description: 'Photo, cover, bio and links people see', keywords: 'avatar cover photo bio headline location website birthday name', value: user?.username ? `@${user.username}` : undefined },
+    { id: 'account', icon: Lock, label: t('settings.account'), description: 'Username, email and sign-in details', keywords: 'username email change email display name', value: user?.email || undefined },
+    { id: 'connectedApps', icon: Link2, label: t('settings.connectedApps', 'Connected Accounts'), description: 'Google and other accounts linked to you', keywords: 'google oauth link unlink sign in providers' },
+    { id: 'creatorTools', icon: Briefcase, label: t('settings.creatorTools', 'Creator tools'), description: 'Hire-me, email digest and webhooks', keywords: 'hire me digest webhooks creator discoverability' },
+    { id: 'experience', icon: Briefcase, label: t('settings.workExperience'), description: 'Jobs and roles on your profile', keywords: 'work job career history' },
+    { id: 'education', icon: GraduationCap, label: t('settings.educationSection'), description: 'Schools and qualifications', keywords: 'school degree university study' },
+    { id: 'invites', icon: User, label: t('settings.inviteFriends'), description: 'Invite friends and track rewards', keywords: 'invite referral rewards friends link' },
+    { id: 'privacy', icon: Eye, label: t('settings.privacy'), description: 'Who can see you, message you and your Trust Score', keywords: 'trust score visibility public followers mutuals private discoverable messages' },
+    { id: 'blocked', icon: Eye, label: t('settings.blockedUsers'), description: 'People you have blocked', keywords: 'block unblock' },
+    { id: 'muted', icon: VolumeX, label: 'Muted users', description: 'People whose posts you muted', keywords: 'mute unmute silence' },
+    { id: 'notifications', icon: Bell, label: t('settings.notifications'), description: 'In-app, push and email alerts, quiet hours', keywords: 'push email alerts quiet hours digest mentions likes follows', value: quietHoursSaved?.enabled ? 'Quiet hours on' : undefined },
+    { id: 'security', icon: KeyRound, label: t('settings.security', 'Security'), description: 'Password, two-factor authentication and passkeys', keywords: 'password 2fa two factor authenticator passkey recovery codes', value: twofaStatus ? (twofaStatus.enabled ? '2FA on' : '2FA off') : undefined },
+    { id: 'sessions', icon: Smartphone, label: t('settings.groupSessions', 'Sessions'), description: 'Devices signed in to your account', keywords: 'devices logged in sign out revoke' },
+    { id: 'warnings', icon: AlertTriangle, label: t('settings.warnings'), description: 'Strikes and account warnings', keywords: 'strikes warnings moderation' },
+    ...((user as { role?: string } | null)?.role === 'super_admin'
+      ? [{ id: 'apiKeys' as Section, icon: KeyRound, label: t('settings.apiKeys'), description: 'API keys for integrations', keywords: 'api keys tokens developer' }]
+      : []),
+    { id: 'appearance', icon: Palette, label: t('settings.appearance'), description: 'Light, dark or follow your system', keywords: 'theme dark light mode system display', value: themePreference ? themePreference[0].toUpperCase() + themePreference.slice(1) : undefined },
+    { id: 'language', icon: Globe, label: t('settings.language'), description: 'The language QuillHive speaks with you', keywords: 'language locale translate', value: languageName },
+    { id: 'billing', icon: CreditCard, label: t('settings.billingBoosts', 'Billing & Boosts'), description: 'Boosts, earnings and creator payouts', keywords: 'payments payout withdraw earnings balance boosts billing money' },
+    { id: 'danger', icon: Trash2, label: 'Your data', description: 'Export your data, deactivate or delete your account', keywords: 'export download data deactivate delete account danger', danger: true },
   ];
-  const sectionGroups = [
-    { id: 'account', icon: User, label: t('settings.account', 'Account'), description: t('settings.groupAccountDesc', 'Your profile, sign-in accounts, appearance and language.'), sections: ['profile', 'account', 'connectedApps', 'appearance', 'language'] as Section[] },
-    { id: 'privacy', icon: Eye, label: t('settings.groupPrivacy', 'Privacy'), description: t('settings.groupPrivacyDesc', 'Choose what your hive can see and how people can reach you.'), sections: ['privacy', 'blocked', 'muted'] as Section[] },
-    { id: 'security', icon: Shield, label: t('settings.groupSecurity', 'Security'), description: t('settings.groupSecurityDesc', 'Keep the keys to your voice in your hands.'), sections: ['security', 'sessions', 'warnings'] as Section[] },
-    { id: 'notifications', icon: Bell, label: t('settings.notifications', 'Notifications'), description: t('settings.groupNotificationsDesc', 'Choose which signals are worth a tap, and where they should land.'), sections: ['notifications'] as Section[] },
-    { id: 'creator', icon: Briefcase, label: t('settings.groupCreator', 'Creator'), description: t('settings.groupCreatorDesc', 'Shape how your work is discovered and where it can grow.'), sections: ['creatorTools', 'experience', 'education', 'billing', 'invites', 'apiKeys'] as Section[] },
-    { id: 'danger', icon: Trash2, label: t('settings.groupDanger', 'Danger zone'), description: t('settings.groupDangerDesc', 'Take your data with you, deactivate, or delete your QuillHive account.'), sections: ['danger'] as Section[] },
+  const sectionGroups: Array<{ id: string; icon: typeof User; label: string; description: string; sections: Section[] }> = [
+    { id: 'account', icon: User, label: t('settings.account', 'Account'), description: 'Your profile, sign-in accounts and how your work is presented.', sections: ['profile', 'account', 'connectedApps', 'creatorTools', 'experience', 'education', 'invites'] },
+    { id: 'privacy', icon: Eye, label: t('settings.groupPrivacy', 'Privacy'), description: 'Choose what your hive can see and how people can reach you.', sections: ['privacy', 'blocked', 'muted'] },
+    { id: 'notifications', icon: Bell, label: t('settings.notifications', 'Notifications'), description: 'Choose which signals are worth a tap, and where they should land.', sections: ['notifications'] },
+    { id: 'security', icon: Shield, label: t('settings.groupSecurity', 'Security'), description: 'Keep the keys to your voice in your hands.', sections: ['security', 'sessions', 'warnings', 'apiKeys'] },
+    { id: 'appearance', icon: Palette, label: t('settings.appearance', 'Appearance'), description: 'How QuillHive looks on this device.', sections: ['appearance'] },
+    { id: 'language', icon: Globe, label: t('settings.language', 'Language'), description: 'The language QuillHive speaks with you.', sections: ['language'] },
+    { id: 'payments', icon: CreditCard, label: 'Payments', description: 'Boosts, earnings and where your payouts go.', sections: ['billing'] },
+    { id: 'data', icon: Database, label: 'Data', description: 'Take your data with you, deactivate, or delete your QuillHive account.', sections: ['danger'] },
   ];
   const getGroupId = (section: Section) =>
     sectionGroups.find((group) => group.sections.includes(section))?.id ?? 'account';
   const activeGroup = sectionGroups.find((group) => group.id === getGroupId(activeSection)) ?? sectionGroups[0];
   const groupedSections = sections.filter((section) => activeGroup.sections.includes(section.id));
+  const normalizedQuery = settingsQuery.trim().toLowerCase();
+  const visibleGroups = sectionGroups
+    .map((group) => ({
+      ...group,
+      rows: sections.filter((section) => group.sections.includes(section.id)
+        && (!normalizedQuery
+          || `${section.label} ${section.description} ${section.keywords} ${group.label}`.toLowerCase().includes(normalizedQuery))),
+    }))
+    .filter((group) => group.rows.length > 0);
 
   // Dirty indicators: compare editable forms against the saved user.
   const profileDirty = Boolean(user) && (
@@ -1205,50 +1233,82 @@ export default function Settings() {
 
   return (
     <AppLayout>
-      <div className="max-w-5xl mx-auto px-4 md:px-0 py-4">
+      <div className="max-w-6xl mx-auto px-4 md:px-0 py-4">
         <BackButton />
-        <h1 className="text-2xl font-bold mb-2">{t('settings.title')}</h1>
+        <h1 className="text-3xl font-serif font-bold mb-2">{t('settings.title')}</h1>
         <p className="text-sm text-muted-foreground mb-6">Your quill is your voice. Your hive is where it grows.</p>
 
-        <div className="grid grid-cols-2 gap-2 mb-5 md:hidden">
-          {sectionGroups.map((group) => {
-            const Icon = group.icon;
-            const isActive = activeGroup.id === group.id;
-            return (
-              <button key={group.id} onClick={() => setActiveSection(group.sections[0])} aria-current={isActive ? 'page' : undefined}
-                className={`min-h-11 flex items-center gap-2 rounded-xl border px-3 py-2 text-start text-sm font-medium ${isActive ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border/60 bg-card text-muted-foreground'}`}>
-                <Icon className="w-4 h-4 shrink-0" />{group.label}
-              </button>
-            );
-          })}
-        </div>
+        <div className="flex flex-col md:flex-row gap-6 items-start">
+          {/* Left settings nav: profile header, search, grouped row cards.
+              On mobile this is the list; tapping a row opens the detail. */}
+          <nav aria-label="Settings sections" data-testid="settings-nav"
+            className={`w-full shrink-0 md:w-72 lg:w-80 md:sticky md:top-4 md:max-h-[calc(100vh-2rem)] md:overflow-y-auto md:pe-1 ${mobileDetailOpen ? 'hidden md:block' : 'block'}`}>
+            <button type="button" onClick={() => openSection('profile')} data-testid="settings-profile-header"
+              className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3 text-start transition-colors hover:bg-muted/40">
+              <Avatar className="h-12 w-12 border border-border">
+                <AvatarImage src={mediaUrl(profileForm.avatarUrl)} />
+                <AvatarFallback className="font-serif bg-primary/10 text-primary">{(profileForm.displayName || user?.username || 'QH').substring(0, 2).toUpperCase()}</AvatarFallback>
+              </Avatar>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{profileForm.displayName || user?.displayName || user?.username || 'Your profile'}</span>
+                <span className="block truncate text-sm text-muted-foreground">{user?.username ? `@${user.username}` : 'View and edit your profile'}</span>
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+            </button>
 
-        <div className="flex flex-col md:flex-row gap-6">
-          <nav aria-label="Settings sections" className="hidden md:block md:w-60 shrink-0">
-            <div className="space-y-1">
-              {sectionGroups.map((group) => {
-                const Icon = group.icon;
-                const isActive = activeGroup.id === group.id;
-                return (
-                  <button key={group.id} onClick={() => setActiveSection(group.sections[0])} aria-current={isActive ? 'page' : undefined}
-                    className={`w-full min-h-10 flex items-center gap-3 rounded-lg px-3 py-2 text-start transition-colors ${isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}>
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="font-medium text-sm">{group.label}</span>
-                    <ChevronRight className={`w-3 h-3 ms-auto ${isActive ? 'opacity-100' : 'opacity-40'}`} />
-                  </button>
-                );
-              })}
+            <div className="relative mb-5">
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={settingsQuery} onChange={(e) => setSettingsQuery(e.target.value)}
+                placeholder="Search settings" aria-label="Search settings" data-testid="settings-search"
+                className="min-h-11 rounded-xl ps-9" />
             </div>
+
+            {visibleGroups.length === 0 ? (
+              <div className="rounded-2xl border border-border/60 bg-card px-4 py-6 text-center">
+                <p className="text-sm text-muted-foreground">No settings match “{settingsQuery.trim()}”.</p>
+                <Button type="button" variant="outline" className="mt-3 min-h-10 rounded-xl" onClick={() => setSettingsQuery('')}>Clear search</Button>
+              </div>
+            ) : visibleGroups.map((group) => (
+              <div key={group.id} className="mb-5">
+                <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{group.label}</h2>
+                <div className="overflow-hidden rounded-2xl border border-border/60 bg-card">
+                  {group.rows.map((section, index) => {
+                    const Icon = section.icon;
+                    const isActive = activeSection === section.id;
+                    return (
+                      <button key={section.id} type="button" onClick={() => openSection(section.id)}
+                        aria-current={isActive ? 'page' : undefined} data-testid={`settings-row-${section.id}`}
+                        className={`flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-start transition-colors ${index > 0 ? 'border-t border-border/50' : ''} ${isActive ? 'bg-primary/10' : 'hover:bg-muted/40'}`}>
+                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${section.danger ? 'bg-destructive/10 text-destructive' : isActive ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className={`block truncate text-sm font-medium ${section.danger ? 'text-destructive' : ''}`}>{section.label}</span>
+                          <span className="block truncate text-xs text-muted-foreground">{section.description}</span>
+                        </span>
+                        {section.value && <span className="max-w-28 shrink-0 truncate text-xs text-muted-foreground">{section.value}</span>}
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/70 rtl:rotate-180" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
 
-          <div className="flex-1 min-w-0">
+          {/* Detail column: the existing section controls, unchanged. */}
+          <div data-testid="settings-detail" className={`min-w-0 flex-1 ${mobileDetailOpen ? 'block' : 'hidden md:block'}`}>
+            <button type="button" onClick={() => setMobileDetailOpen(false)}
+              className="mb-4 flex min-h-10 items-center gap-1.5 text-sm font-medium text-primary md:hidden">
+              <ArrowLeft className="h-4 w-4 rtl:rotate-180" /> All settings
+            </button>
             <header className="mb-5">
               <h2 className="text-xl font-semibold mb-1">{activeGroup.label}</h2>
               <p className="text-sm text-muted-foreground">{activeGroup.description}</p>
               {groupedSections.length > 1 && (
                 <nav aria-label={`${activeGroup.label} settings`} className="flex flex-wrap gap-2 mt-4">
                   {groupedSections.map((section) => (
-                    <button key={section.id} onClick={() => setActiveSection(section.id)} aria-current={activeSection === section.id ? 'page' : undefined}
+                    <button key={section.id} onClick={() => openSection(section.id)} aria-current={activeSection === section.id ? 'page' : undefined}
                       className={`min-h-10 rounded-lg border px-3 py-2 text-sm ${activeSection === section.id ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border/60 bg-card text-muted-foreground hover:text-foreground'}`}>
                       {section.label}
                     </button>
@@ -1256,7 +1316,7 @@ export default function Settings() {
                 </nav>
               )}
             </header>
-            <div className="min-w-0">
+            <div className="min-w-0 rounded-2xl border border-border/60 bg-card p-4 sm:p-6">
 
               {/* PROFILE SECTION */}
               {activeSection === 'profile' && (

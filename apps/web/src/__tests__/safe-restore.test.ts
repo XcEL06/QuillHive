@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
@@ -40,19 +40,33 @@ describe("safe restore plan (original Dec 10 behaviour reference)", () => {
     expect(dash).not.toContain("creatorIncomeEnabled && <OpportunitySignals");
   });
 
-  it("appreciation taxonomy restored alongside reactions", () => {
-    const picker = read("src/components/post/AppreciationPicker.tsx");
-    for (const label of ["Inspiring", "Beautiful", "Insightful", "Brave", "Masterpiece", "Helpful", "Energizing", "Heartfelt"]) {
-      expect(picker).toContain(label);
-    }
-    expect(read("src/components/post/PostCard.tsx")).toContain("<AppreciationPicker");
+  it("appreciation taxonomy UI removed; reactions remain", () => {
+    // Emmanuel: no Inspiring/Beautiful/Insightful-style appreciation
+    // picker on posts or post detail. Reactions stay; the appreciations
+    // API/data are preserved (no deletion) for trust scoring.
+    expect(existsSync(join(process.cwd(), "src/components/post/AppreciationPicker.tsx"))).toBe(false);
+    const postCard = read("src/components/post/PostCard.tsx");
+    expect(postCard).not.toContain("AppreciationPicker");
+    expect(postCard).toContain("<ReactionPicker");
+    const detail = read("src/pages/post/PostDetail.tsx");
+    expect(detail).not.toContain("AppreciationPicker");
+    expect(detail).not.toMatch(/appreciat/i);
+    expect(detail).toContain("<ReactionPicker");
   });
 
-  it("inline Spark composer restored on Home, flag-gated", () => {
-    expect(read("src/pages/home/Home.tsx")).toContain("<InlineSparkComposer");
-    const composer = read("src/components/sparks/InlineSparkComposer.tsx");
-    expect(composer).toContain("quick_posts_enabled");
-    expect(composer).toContain("type: 'spark'");
+  it("no inline Spark composer on Home; Sparks rail plus opens creation", () => {
+    // Emmanuel: the plus button on the Sparks rail is enough.
+    expect(existsSync(join(process.cwd(), "src/components/sparks/InlineSparkComposer.tsx"))).toBe(false);
+    const home = read("src/pages/home/Home.tsx");
+    expect(home).not.toContain("InlineSparkComposer");
+    expect(home).toContain("<SparksRail");
+    // SparksRail renders StoriesRow, whose plus ("Add spark") button
+    // navigates to the spark creation route.
+    expect(read("src/components/sparks/SparksRail.tsx")).toContain("<StoriesRow");
+    const row = read("src/components/sparks/StoriesRow.tsx");
+    expect(row).toContain('aria-label="Add spark"');
+    expect(row).toContain('onClick={() => navigate("/sparks/new")}');
+    expect(read("src/App.tsx")).toContain('<Route path="/sparks/new">');
   });
 
   it("profile three-dot labels are unambiguous", () => {

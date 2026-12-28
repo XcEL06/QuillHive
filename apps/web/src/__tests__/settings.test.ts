@@ -70,3 +70,40 @@ describe("settings surface wiring", () => {
     expect(settings).toContain("anonymised form");
   });
 });
+
+describe("settings shell (original feel, Facebook/LinkedIn pattern)", () => {
+  it("has the eight categories mapping every existing section exactly once", () => {
+    for (const cat of ["'account'", "'privacy'", "'notifications'", "'security'", "'appearance'", "'language'", "'payments'", "'data'"]) {
+      expect(settings).toContain(`id: ${cat},`);
+    }
+    const groupsBlock = [...settings.matchAll(/sections: \[([^\]]+)\]/g)].map((m) => m[1]).join(",");
+    for (const id of ["profile", "account", "connectedApps", "creatorTools", "experience", "education", "invites",
+      "privacy", "blocked", "muted", "notifications", "security", "sessions", "warnings", "apiKeys",
+      "appearance", "language", "billing", "danger"]) {
+      expect(groupsBlock.split(`'${id}'`).length - 1, id).toBe(1);
+    }
+  });
+
+  it("restores serif title/tagline and adds profile header, search, rows, mobile list-to-detail", () => {
+    expect(settings).toContain('text-3xl font-serif font-bold');
+    expect(settings).toContain("Your quill is your voice. Your hive is where it grows.");
+    expect(settings).toContain('data-testid="settings-profile-header"');
+    expect(settings).toContain('data-testid="settings-search"');
+    expect(settings).toContain("visibleGroups");
+    expect(settings).toContain("No settings match");
+    expect(settings).toContain("settings-row-${section.id}");
+    expect(settings).toContain("mobileDetailOpen");
+    expect(settings).toContain("All settings");
+    // Hash deep-links preserved, and opening one lands in the detail.
+    expect(settings).toContain("sectionFromHash()");
+    expect(settings).toContain("window.location.hash.length > 1");
+    expect(settings).toContain("}#${section}`");
+  });
+
+  it("row values are real state, not fake toggles", () => {
+    expect(settings).toContain("value: user?.email || undefined");
+    expect(settings).toContain("twofaStatus.enabled ? '2FA on' : '2FA off'");
+    expect(settings).toContain("quietHoursSaved?.enabled ? 'Quiet hours on' : undefined");
+    expect(settings).toContain("value: languageName");
+  });
+});

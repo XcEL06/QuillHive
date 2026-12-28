@@ -32,7 +32,6 @@ import { ImageLightbox } from './ImageLightbox';
 import { formatPostTimestamp } from '@/lib/postTimestamp';
 import { InlineTranslateButton, useInlineTranslation } from './InlineTranslate';
 import { ReactionPicker } from './ReactionPicker';
-import { AppreciationPicker } from './AppreciationPicker';
 import { BoostModal } from '@/components/boost/BoostModal';
 import { useFeature } from '@/lib/features';
 import { isReactionType, optimisticReaction, reactionEmoji, topReactionEmojis, REACTIONS, type ReactionType } from './reactions';
@@ -1455,8 +1454,6 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                 </button>
               </div>
             )}
-
-            <AppreciationPicker postId={post.id} />
 
             {post.commentsEnabled !== false && <button
               type="button"
