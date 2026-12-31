@@ -14,11 +14,14 @@ describe("safe restore plan (original Dec 10 behaviour reference)", () => {
     expect(profile.match(/\/settings#profile/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("desktop dropdown does not duplicate sidebar Trending/Groups/Library/Saved/Archive/Studio", () => {
+  it("desktop dropdown does not duplicate sidebar Trending/Library/Saved/Archive/Studio; Groups is bottom-nav only on mobile", () => {
     const layout = read("src/components/layout/AppLayout.tsx");
-    for (const href of ["/trending", "/groups", "/library", "/saved", "/archive", "/motion"]) {
+    for (const href of ["/trending", "/library", "/saved", "/archive", "/motion"]) {
       expect(layout).toMatch(new RegExp(`className="md:hidden">\\s*<Link href="${href}"`));
     }
+    // Groups lives in the mobile bottom nav (MOBILE_PRIMARY), not dropdown.
+    expect(layout).not.toMatch(/className="md:hidden">\s*<Link href="\/groups"/);
+    expect(layout).toContain('href: "/groups"');
   });
 
   it("/ads is canonical, /ads/new redirects", () => {

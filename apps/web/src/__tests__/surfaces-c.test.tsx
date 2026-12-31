@@ -151,7 +151,8 @@ describe("route + dropdown gating", () => {
     expect(layout).toContain('nav.myProfile');
     expect(layout).toContain("onClick={toggleTheme}");
     expect(layout).toContain('href="/trending"');
-    expect(layout).toContain('href="/groups"');
+    // Groups is in the mobile bottom nav, not the dropdown.
+    expect(layout).toContain('href: "/groups"');
   });
 
   it("new-user chip uses creator level, never Restricted", () => {

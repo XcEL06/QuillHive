@@ -39,12 +39,22 @@ interface AppLayoutProps {
   publicPage?: boolean;
 }
 
-const MOBILE_PRIMARY = [
+// Mobile bottom nav (Emmanuel: navigation down shown well;
+// Profile is already in the dropdown and Notifications are in
+// the top header, so neither duplicates here — Groups takes the
+// slot): Home, Network, Create (centre), Groups, Workspace.
+// Explore stays reachable via header search and the account
+// menu on phones; desktop sidebar keeps Explore.
+const MOBILE_PRIMARY: Array<{
+  href: string;
+  icon: typeof Home;
+  labelKey: string;
+  label: string;
+}> = [
   { href: "/", icon: Home, labelKey: "nav.home", label: "Home" },
-  { href: "/explore", icon: Compass, labelKey: "nav.explore", label: "Explore" },
-  { href: "__create__", icon: PenLine, labelKey: "nav.create", label: "Create" },
   { href: "/network", icon: NetworkIcon, labelKey: "nav.network", label: "Network" },
-  { href: "/notifications", icon: Bell, labelKey: "nav.alerts", label: "Alerts", badge: true },
+  { href: "__create__", icon: PenLine, labelKey: "nav.create", label: "Create" },
+  { href: "/groups", icon: Users, labelKey: "nav.groups", label: "Groups" },
   { href: "/workspace", icon: Briefcase, labelKey: "nav.workspace", label: "Workspace" },
 ];
 
@@ -173,7 +183,8 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
     ...(galleryEnabled ? [{ href: "/gallery", icon: Images, label: t("nav.gallery", "Gallery") }] : []),
     ...(seriesEnabled ? [{ href: "/series", icon: Layers, label: t("nav.series", "Series") }] : []),
     { href: "/network", icon: NetworkIcon, label: t("nav.network", "Network") },
-    { href: "/notifications", icon: Bell, label: t("nav.alerts", "Alerts"), showBadge: "notif" as const },
+    // Notifications: header bell beside Messages only — not sidebar,
+    // not dropdown, not bottom nav (Emmanuel).
     { href: "__create__", icon: PenLine, label: t("nav.create", "Create"), primary: true },
     ...(canAccessStudio ? [{ href: "/motion", icon: Film, label: t("nav.studio", "Studio") }] : []),
     ...(isAdminUser ? [{ href: "/carousel", icon: LayoutTemplate, label: t("nav.carousel", "Carousel") }] : []),
@@ -189,7 +200,6 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
   const SidebarNavItem = ({ item }: { item: (typeof NAV_ITEMS)[0] }) => {
     const Icon = item.icon;
     const active = isActive(item.href, item.exact);
-    const badge = item.showBadge === "notif" ? unreadNotifCount : 0;
     const isCreate = item.href === "__create__";
 
     if (isCreate) {
@@ -213,11 +223,6 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
       >
         <Icon className="w-5 h-5 shrink-0" />
         <span className="text-sm">{item.label}</span>
-        {badge > 0 && (
-          <span className="ms-auto w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
-            {badge > 9 ? "9+" : badge}
-          </span>
-        )}
       </Link>
     );
   };
@@ -261,9 +266,28 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
           {/* Search - fills centre */}
           <GlobalSearch />
 
-          {/* Right: Language + Messages + Theme + Avatar */}
+          {/* Right: Language + Notifications bell immediately beside
+              Messages (all widths) + Avatar. Notifications live here
+              only — not dropdown, not bottom nav, not sidebar. */}
           <div className="flex items-center gap-1 shrink-0">
             <LanguageSwitcher saveToBackend={!!user} />
+            {user && (
+              <Link
+                href="/notifications"
+                className="relative flex h-10 w-10 items-center justify-center text-muted-foreground hover:text-foreground rounded-full hover:bg-muted transition-colors"
+                aria-label={unreadNotifCount > 0
+                  ? t("nav.unreadAlerts", "{{count}} unread alerts", { count: unreadNotifCount })
+                  : t("nav.notifications", "Notifications")}
+                title={t("nav.notifications", "Notifications")}
+              >
+                <Bell className="w-5 h-5" />
+                {unreadNotifCount > 0 && (
+                  <span className="absolute top-0.5 end-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                    {unreadNotifCount > 9 ? "9+" : unreadNotifCount}
+                  </span>
+                )}
+              </Link>
+            )}
             <Link
               href="/messages"
               onClick={() => { setLiveMessageCount(0); setBaseMessageCount(0); }}
@@ -355,16 +379,18 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                       </Link>
                     </DropdownMenuItem>
                   )}
-                  {/* Trending/Groups have no mobile bottom-nav slot; the
-                      account menu keeps them reachable on phones. */}
+                  {/* Explore/Trending have no mobile bottom-nav
+                      slot; header search + account menu keep them
+                      reachable on phones. Groups is in the bottom
+                      nav, so no duplicate entry here. */}
                   <DropdownMenuItem asChild className="md:hidden">
-                    <Link href="/trending" className="cursor-pointer w-full flex items-center gap-2">
-                      <TrendingUp className="w-4 h-4" /> {t("nav.trending", "Trending")}
+                    <Link href="/explore" className="cursor-pointer w-full flex items-center gap-2">
+                      <Compass className="w-4 h-4" /> {t("nav.explore", "Explore")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild className="md:hidden">
-                    <Link href="/groups" className="cursor-pointer w-full flex items-center gap-2">
-                      <Users className="w-4 h-4" /> {t("nav.groups", "Groups")}
+                    <Link href="/trending" className="cursor-pointer w-full flex items-center gap-2">
+                      <TrendingUp className="w-4 h-4" /> {t("nav.trending", "Trending")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
@@ -490,9 +516,8 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
         <div className="flex items-center px-0.5 py-1">
           {MOBILE_PRIMARY.map(item => {
             const Icon = item.icon;
-            const active = isActive(item.href, item.href === "/");
             const isCreate = item.href === "__create__";
-            const showAlertBadge = item.href === "/notifications" && unreadNotifCount > 0;
+            const active = isActive(item.href, item.href === "/");
 
             return (
               <button
@@ -505,28 +530,18 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                   handleNavClick(item.href);
                   navigate(item.href);
                 }}
-                className="flex min-w-0 flex-1 flex-col items-center justify-center p-1"
+                className="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center px-0.5 py-1"
               >
                 <div className={`relative flex items-center justify-center rounded-xl transition-all duration-200 ${
                   isCreate
-                    ? "w-11 h-11 bg-primary text-primary-foreground shadow-md shadow-primary/30 -translate-y-2 rounded-xl"
-                    : active ? "p-2.5 bg-primary/10 text-primary" : "p-2.5 text-muted-foreground"
+                    ? "w-10 h-10 bg-primary text-primary-foreground shadow-md shadow-primary/30 -translate-y-1 rounded-xl"
+                    : active ? "p-2 bg-primary/10 text-primary" : "p-2 text-muted-foreground"
                 }`}>
                   <Icon className="w-5 h-5" />
-                  {showAlertBadge && (
-                    <span
-                      className="absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white ring-2 ring-background"
-                      aria-label={t("nav.unreadAlerts", "{{count}} unread alerts", { count: unreadNotifCount })}
-                    >
-                      {unreadNotifCount > 9 ? "9+" : unreadNotifCount}
-                    </span>
-                  )}
                 </div>
-                {!isCreate && (
-                  <span className={`max-w-full truncate text-[10px] mt-0.5 font-medium ${active ? "text-primary" : "text-muted-foreground"}`}>
-                    {t(item.labelKey, item.label)}
-                  </span>
-                )}
+                <span className={`max-w-full truncate text-[10px] leading-tight mt-0.5 font-medium ${active || isCreate ? "text-primary" : "text-muted-foreground"}`}>
+                  {t(item.labelKey, item.label)}
+                </span>
               </button>
             );
           })}
