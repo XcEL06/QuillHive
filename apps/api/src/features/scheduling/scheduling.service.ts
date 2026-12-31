@@ -1,9 +1,11 @@
 import { db } from "@workspace/db";
 import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { postsTable, usersTable, boostRequestsTable, jobsTable, systemSettingsTable, adCampaignsTable, creatorPaymentTransactionsTable, commissionRequestsTable, opportunityApplicationsTable, sessionsTable, revokedTokensTable, emailVerificationTokensTable, magicLinkTokensTable, loginEmailChallengesTable } from "@workspace/db/schema";
-import { and, eq, lte, isNotNull, lt, isNull, or, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, lte, isNotNull, lt, isNull, or, inArray, sql } from "drizzle-orm";
 import { logger } from "../../lib/logger";
-import { runScheduledJob } from "./scheduledJobRunner";
+import { runScheduledJob, SCHEDULING_BATCH_LIMITS } from "./scheduledJobRunner";
+
+export { SCHEDULING_BATCH_LIMITS };
 import { addJob } from "../../lib/queue/queue";
 import { expireHighlights } from "../highlights/highlights.routes";
 import { SPARK_LIFETIME_MS } from "../posts/postExpiry";
@@ -153,7 +155,9 @@ export async function publishDuePosts(): Promise<void> {
     const duePosts = await db
       .select({ id: postsTable.id, type: postsTable.type })
       .from(postsTable)
-      .where(and(eq(postsTable.isPublished, false), eq(postsTable.isDeleted, false), isNotNull(postsTable.scheduledAt), lte(postsTable.scheduledAt, now)));
+      .where(and(eq(postsTable.isPublished, false), eq(postsTable.isDeleted, false), isNotNull(postsTable.scheduledAt), lte(postsTable.scheduledAt, now)))
+      .orderBy(asc(postsTable.scheduledAt))
+      .limit(SCHEDULING_BATCH_LIMITS.publishDuePosts);
 
     if (duePosts.length === 0) return;
 
@@ -314,7 +318,9 @@ export async function sendBirthdayNotifications(now = new Date()): Promise<void>
         eq(usersTable.isBanned, false),
         isNotNull(usersTable.dateOfBirth),
         inArray(sql<string>`to_char(${usersTable.dateOfBirth}, 'MM-DD')`, monthDays),
-      ));
+      ))
+      .orderBy(asc(usersTable.id))
+      .limit(SCHEDULING_BATCH_LIMITS.sendBirthdayNotifications);
 
     const dateParts = (date: Date, timezone: string) => {
       const parts = new Intl.DateTimeFormat("en", {
@@ -389,7 +395,9 @@ export async function sendWeeklyDigests(): Promise<void> {
         eq(usersTable.isDeleted, false),
         eq(usersTable.isBanned, false),
         or(isNull(usersTable.lastWeeklyDigestAt), lt(usersTable.lastWeeklyDigestAt, cutoff)),
-      ));
+      ))
+      .orderBy(asc(usersTable.id))
+      .limit(SCHEDULING_BATCH_LIMITS.sendWeeklyDigests);
 
     for (const user of users) {
       await addJob("send_digest_email", { userId: user.id });
@@ -503,7 +511,9 @@ async function updateUserTopicAffinity(): Promise<void> {
   const activeUserRows = await _db
     .selectDistinct({ userId: readingProgressTable.userId })
     .from(readingProgressTable)
-    .where(gte(readingProgressTable.lastReadAt, cutoff));
+    .where(gte(readingProgressTable.lastReadAt, cutoff))
+    .orderBy(asc(readingProgressTable.userId))
+    .limit(SCHEDULING_BATCH_LIMITS.updateUserTopicAffinity);
 
   const activeUserIds = activeUserRows.map(r => r.userId).filter(Boolean) as number[];
   if (activeUserIds.length === 0) return;
@@ -1085,7 +1095,9 @@ async function sendProfileViewNotifications(): Promise<void> {
       .from(profileViewsTable)
       .where(_gte(profileViewsTable.viewedAt, twoWeeksAgo))
       .groupBy(profileViewsTable.profileUserId)
-      .having(_sql`count(case when viewed_at >= ${weekAgo.toISOString()} then 1 end) > 0`);
+      .having(_sql`count(case when viewed_at >= ${weekAgo.toISOString()} then 1 end) > 0`)
+      .orderBy(asc(profileViewsTable.profileUserId))
+      .limit(SCHEDULING_BATCH_LIMITS.sendProfileViewNotifications);
 
     for (const row of viewsByUser) {
       const [recipient] = await db

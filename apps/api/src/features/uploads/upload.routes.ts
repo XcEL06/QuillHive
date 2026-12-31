@@ -6,7 +6,6 @@ import { Router, type Request, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
 import sharp from "sharp";
-import { v2 as cloudinary } from "cloudinary";
 import { db } from "@workspace/db";
 import { conversationParticipantsTable, conversationsTable, messagesTable, uploadedFilesTable } from "@workspace/db/schema";
 import { and, eq, gte, like, or, sql } from "drizzle-orm";
@@ -14,83 +13,50 @@ import { requireAuth } from "../../middleware/admin";
 import { validateBody, validateParams, validateQuery } from "../../middleware/validate";
 import { logger } from "../../lib/logger";
 import { rateLimit } from "../../middleware/rateLimit";
-import { withTimeout } from "../../lib/resilience";
 import { isFeatureEnabled } from "../../lib/featureFlags";
 import {
   MAX_UPLOAD_SIZE,
-  PRIVATE_UPLOAD_CATEGORIES,
   canAccessPrivateUpload,
-  isPrivateUpload,
-  UPLOAD_CATEGORIES,
-  cloudinaryResourceType,
   extensionForMimeType,
+  initialModerationStatus,
+  isPrivateUpload,
   normalizeCategory,
+  parseOwnCloudinaryUrl,
   resolveStorageConfig,
+  UPLOAD_CATEGORIES,
   uploadGate,
   validateUpload,
   type UploadCategory,
 } from "./upload.logic";
+import { createCloudinaryGateway } from "./upload.cloudinary";
+import { finaliseUpload, signUpload, sweepExpiredUploadIntents, type UploadDeps } from "./upload.service";
+import { drizzleUploadStore } from "./upload.store";
 
-// Cloudinary is configured per upload from the current env (not once at
-// import time), so a missing/rotated variable is reported accurately
-// instead of the SDK silently using stale or empty credentials.
-async function uploadToCloudinary(
-  config: { cloudName: string; apiKey: string; apiSecret: string },
-  buffer: Buffer,
-  mimeType: string,
-  category: string,
-): Promise<{ url: string; publicId: string; resourceType: string; variants?: Record<number, string> }> {
-  cloudinary.config({
-    cloud_name: config.cloudName,
-    api_key: config.apiKey,
-    api_secret: config.apiSecret,
-    secure: true,
-  });
-  const resourceType = cloudinaryResourceType(mimeType);
+const uploadDeps: UploadDeps = {
+  store: drizzleUploadStore,
+  gateway: createCloudinaryGateway,
+};
 
-  const result = await withTimeout(new Promise<{ secure_url: string; public_id: string }>((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      {
-        resource_type: resourceType,
-        folder: `quillhive/${category}`,
-        use_filename: false,
-        unique_filename: true,
-        // quality/fetch_format are image/video transformations; passing them
-        // for raw documents makes Cloudinary reject the upload.
-        ...(resourceType === "raw" ? {} : { quality: "auto", fetch_format: "auto" }),
-      },
-      (err, res) => {
-        if (err) return reject(err);
-        if (!res?.secure_url) return reject(new Error("Cloudinary returned no file URL"));
-        resolve(res as { secure_url: string; public_id: string });
-      },
+// Orphan sweep: expired intents (uploaded-never-finalised or never
+// uploaded) are destroyed in Cloudinary in bounded batches. Guarded so
+// hot reloads / multiple imports never stack intervals; unref'd so it
+// never keeps the process alive. No-ops unless Cloudinary is configured.
+const sweepGlobal = globalThis as { __quillhiveUploadSweep?: NodeJS.Timeout };
+if (!sweepGlobal.__quillhiveUploadSweep && process.env.NODE_ENV !== "test") {
+  sweepGlobal.__quillhiveUploadSweep = setInterval(() => {
+    void sweepExpiredUploadIntents(uploadDeps).catch((err) =>
+      logger.warn({ err }, "upload_intent_sweep_failed"),
     );
-    stream.end(buffer);
-  }), 60_000, "cloudinary");
-
-  const isImgVariant = mimeType.startsWith("image/") && mimeType !== "image/gif";
-  const variants: Record<number, string> | undefined = isImgVariant
-    ? {
-        400: cloudinary.url(result.public_id, { width: 400, crop: "scale", quality: "auto", fetch_format: "auto", secure: true }),
-        800: cloudinary.url(result.public_id, { width: 800, crop: "scale", quality: "auto", fetch_format: "auto", secure: true }),
-        1600: cloudinary.url(result.public_id, { width: 1600, crop: "scale", quality: "auto", fetch_format: "auto", secure: true }),
-      }
-    : undefined;
-
-  return { url: result.secure_url, publicId: result.public_id, resourceType, variants };
+  }, 15 * 60_000);
+  sweepGlobal.__quillhiveUploadSweep.unref?.();
 }
+export { sweepExpiredUploadIntents };
 
-async function deleteFromCloudinary(publicId: string, resourceType: string): Promise<void> {
-  try {
-    await cloudinary.uploader.destroy(publicId, {
-      resource_type: resourceType as "image" | "video" | "raw",
-    });
-  } catch (err) {
-    logger.warn({ err, publicId }, "cloudinary_orphan_cleanup_failed");
-  }
-}
+// ─── Local (development-only) storage helpers ─────────────────────────────────
+// The multipart/base64 path below exists ONLY for local development with
+// ALLOW_LOCAL_UPLOADS=true. In production file bytes go browser ->
+// Cloudinary directly (sign/finalise); this API never receives them.
 
-// ─── Local storage helpers ────────────────────────────────────────────────────
 const IMAGE_VARIANT_WIDTHS = [400, 800, 1600] as const;
 type VariantWidth = (typeof IMAGE_VARIANT_WIDTHS)[number];
 
@@ -127,7 +93,14 @@ async function removeLocalFile(storagePath: string): Promise<void> {
   ]);
 }
 
-// ─── Upload processing ────────────────────────────────────────────────────────
+async function uploadGateFlags() {
+  const [motionEnabled, quickPostsEnabled, galleryEnabled] = await Promise.all([
+    isFeatureEnabled("motion_enabled"),
+    isFeatureEnabled("quick_posts_enabled"),
+    isFeatureEnabled("gallery_enabled"),
+  ]);
+  return { motionEnabled, quickPostsEnabled, galleryEnabled };
+}
 
 const uploadSchema = z.object({
   filename: z.string().min(1).max(180),
@@ -141,15 +114,8 @@ const uploadMemory = multer({
   limits: { fileSize: MAX_UPLOAD_SIZE, files: 1, fields: 4 },
 });
 
-interface StoredUpload {
-  url: string;
-  variants?: Record<number, string>;
-  provider: "cloudinary" | "local";
-  storagePath: string;
-  cleanup: () => Promise<void>;
-}
-
-async function processUpload({
+/** Development-only local upload; production never reaches this. */
+async function processLocalUpload({
   fileName,
   mimeType: declaredMimeType,
   buffer,
@@ -177,23 +143,12 @@ async function processUpload({
   }
   const mimeType = validation.mimeType;
 
-  // Feature/role gates are enforced server-side, not just hidden in the
-  // UI: Spark media follows quick_posts_enabled (25MB video cap, separate
-  // from Motion), Motion/public video requires motion_enabled + admin
-  // (matching the admin-only Studio UI), Gallery uploads require
-  // gallery_enabled. See uploadGate for the full matrix.
-  const [motionEnabled, quickPostsEnabled, galleryEnabled] = await Promise.all([
-    isFeatureEnabled("motion_enabled"),
-    isFeatureEnabled("quick_posts_enabled"),
-    isFeatureEnabled("gallery_enabled"),
-  ]);
-  const gate = uploadGate({ category, mimeType, role, motionEnabled, quickPostsEnabled, galleryEnabled });
+  const flags = await uploadGateFlags();
+  const gate = uploadGate({ category, mimeType, role, ...flags });
   if (!gate.ok) {
     return res.status(gate.status).json({ error: gate.error, ...(gate.feature ? { feature: gate.feature } : {}) });
   }
 
-  // Per-user daily quota (files + bytes) so one account cannot exhaust
-  // storage/bandwidth. Counts come from the upload records table.
   const maxFiles = Number.parseInt(process.env.UPLOAD_DAILY_MAX_FILES ?? "100", 10);
   const maxBytes = Number.parseInt(process.env.UPLOAD_DAILY_MAX_BYTES ?? String(500 * 1024 * 1024), 10);
   const since = new Date(Date.now() - 24 * 60 * 60_000);
@@ -212,54 +167,25 @@ async function processUpload({
   }
 
   const storage = resolveStorageConfig();
-  if (storage.kind === "unconfigured") {
-    // Fail loudly with the exact missing variables; never save a record
-    // pointing at a file that was not stored durably.
-    logger.error({ missing: storage.missing }, "upload_storage_unconfigured");
-    return res.status(503).json({ error: storage.error, missing: storage.missing });
-  }
-
-  const moderationStatus =
-    mimeType.startsWith("image/") || mimeType.startsWith("text/") || mimeType === "application/pdf"
-      ? "approved"
-      : "pending_review";
-
-  let stored: StoredUpload;
-  try {
-    if (storage.kind === "cloudinary") {
-      // Every allowed type goes to Cloudinary (documents/audio included).
-      // Previously only image/video did, so attachments 503'd in production
-      // even with Cloudinary configured, and a Cloudinary failure silently
-      // fell back to ephemeral local disk.
-      const uploaded = await uploadToCloudinary(storage, buffer, mimeType, category);
-      stored = {
-        url: uploaded.url,
-        variants: uploaded.variants,
-        provider: "cloudinary",
-        storagePath: uploaded.url,
-        cleanup: () => deleteFromCloudinary(uploaded.publicId, uploaded.resourceType),
-      };
-    } else {
-      const dir = path.resolve(storage.uploadsDir || path.join(process.cwd(), "uploads"));
-      await mkdir(dir, { recursive: true });
-      const storedName = `${Date.now()}-${randomBytes(8).toString("hex")}${extensionForMimeType(mimeType)}`;
-      const storagePath = path.join(dir, storedName);
-      await writeFile(storagePath, buffer);
-      await generateImageVariants(storagePath, mimeType);
-      stored = {
-        url: "",
-        provider: "local",
-        storagePath,
-        cleanup: () => removeLocalFile(storagePath),
-      };
-    }
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : "unknown storage error";
-    logger.error({ err, provider: storage.kind }, "upload_storage_failed");
-    return res.status(502).json({
-      error: `File storage failed (${storage.kind}): ${reason}. Please try again; if this persists, check the storage configuration.`,
+  if (storage.kind !== "local") {
+    // Reached only if config changed mid-request; fail loudly.
+    const missing = storage.kind === "unconfigured" ? storage.missing : [];
+    return res.status(503).json({
+      error:
+        storage.kind === "unconfigured"
+          ? storage.error
+          : "Direct upload is required: request a signature from POST /api/upload/sign.",
+      code: "storage_unconfigured",
+      missing,
     });
   }
+
+  const dir = path.resolve(storage.uploadsDir || path.join(process.cwd(), "uploads"));
+  await mkdir(dir, { recursive: true });
+  const storedName = `${Date.now()}-${randomBytes(8).toString("hex")}${extensionForMimeType(mimeType)}`;
+  const storagePath = path.join(dir, storedName);
+  await writeFile(storagePath, buffer);
+  await generateImageVariants(storagePath, mimeType);
 
   let file: typeof uploadedFilesTable.$inferSelect;
   try {
@@ -268,31 +194,21 @@ async function processUpload({
       .values({
         ownerId: userId,
         originalName: fileName.slice(0, 180),
-        storagePath: stored.storagePath,
+        storagePath,
         mimeType,
         sizeBytes: buffer.byteLength,
         category,
-        moderationStatus,
+        moderationStatus: initialModerationStatus(mimeType),
       })
       .returning();
     if (!file) throw new Error("upload record was not created");
   } catch (err) {
-    // No orphan bytes without a record, and no record without bytes.
-    await stored.cleanup();
+    await removeLocalFile(storagePath);
     logger.error({ err }, "upload_record_insert_failed");
     return res.status(500).json({ error: "The file was stored but could not be recorded. Please upload it again." });
   }
 
-  const isPrivateFile = PRIVATE_UPLOAD_CATEGORIES.has(category) || moderationStatus !== "approved";
-  const url = stored.provider === "local" || isPrivateFile ? `/api/file/${file.id}` : stored.url;
   const isImage = mimeType.startsWith("image/") && mimeType !== "image/gif";
-  const variants =
-    stored.variants ??
-    (stored.provider === "local" && isImage
-      ? Object.fromEntries(IMAGE_VARIANT_WIDTHS.map((w) => [w, `/api/file/${file.id}?w=${w}`]))
-      : undefined);
-
-  // Explicit response shape: never leak the server filesystem path.
   return res.status(201).json({
     id: file.id,
     ownerId: file.ownerId,
@@ -302,15 +218,88 @@ async function processUpload({
     category: file.category,
     moderationStatus: file.moderationStatus,
     createdAt: file.createdAt,
-    url,
-    variants,
-    provider: stored.provider,
+    url: `/api/file/${file.id}`,
+    variants: isImage
+      ? Object.fromEntries(IMAGE_VARIANT_WIDTHS.map((w) => [w, `/api/file/${file.id}?w=${w}`]))
+      : undefined,
+    provider: "local",
   });
 }
 
 export const uploadRouter = Router();
 
+const signSchema = z.object({
+  filename: z.string().min(1).max(180),
+  mimeType: z.string().min(3).max(180),
+  sizeBytes: z.number().int().positive().max(MAX_UPLOAD_SIZE),
+  category: z.enum(UPLOAD_CATEGORIES).optional(),
+});
+
+uploadRouter.post(
+  "/sign",
+  requireAuth,
+  rateLimit({ windowMs: 60_000, max: 60, prefix: "upload-sign" }),
+  validateBody(signSchema),
+  async (req: any, res: Response) => {
+    try {
+      const flags = await uploadGateFlags();
+      const result = await signUpload(uploadDeps, {
+        userId: req.currentUser.id,
+        role: req.currentUser.role,
+        filename: req.body.filename,
+        mimeType: req.body.mimeType,
+        sizeBytes: req.body.sizeBytes,
+        category: normalizeCategory(req.body.category),
+        ...flags,
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      logger.error({ err }, "upload_sign_failed");
+      return res.status(500).json({ error: "Could not start the upload. Please try again." });
+    }
+  },
+);
+
+const finaliseSchema = z.object({
+  publicId: z.string().min(1).max(300),
+});
+
+uploadRouter.post(
+  "/finalise",
+  requireAuth,
+  rateLimit({ windowMs: 60_000, max: 120, prefix: "upload-finalise" }),
+  validateBody(finaliseSchema),
+  async (req: any, res: Response) => {
+    try {
+      const result = await finaliseUpload(uploadDeps, {
+        userId: req.currentUser.id,
+        publicId: req.body.publicId,
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      logger.error({ err }, "upload_finalise_failed");
+      return res.status(500).json({ error: "Could not finish the upload. Please try again." });
+    }
+  },
+);
+
 uploadRouter.post("/", requireAuth, rateLimit({ windowMs: 60_000, max: 60, prefix: "upload" }), async (req: any, res: Response) => {
+  // Byte-carrying uploads exist only for explicit local development.
+  // Production (and any Cloudinary-configured deploy) must use
+  // sign -> direct-to-Cloudinary -> finalise, so file bytes never
+  // transit this API host.
+  const storage = resolveStorageConfig();
+  if (storage.kind === "unconfigured") {
+    logger.error({ missing: storage.missing }, "upload_storage_unconfigured");
+    return res.status(503).json({ error: storage.error, code: "storage_unconfigured", missing: storage.missing });
+  }
+  if (storage.kind !== "local") {
+    return res.status(400).json({
+      error: "Direct upload is required: request a signature from POST /api/upload/sign, upload to Cloudinary, then POST /api/upload/finalise.",
+      code: "direct_upload_required",
+    });
+  }
+
   const contentType = String(req.headers["content-type"] ?? "");
 
   if (contentType.includes("multipart/form-data")) {
@@ -333,7 +322,7 @@ uploadRouter.post("/", requireAuth, rateLimit({ windowMs: 60_000, max: 60, prefi
           return res.status(400).json({ error: 'No file uploaded. Send the file in the "file" field.' });
         }
 
-        return await processUpload({
+        return await processLocalUpload({
           fileName: file.originalname || "upload.bin",
           mimeType: file.mimetype || "application/octet-stream",
           buffer: file.buffer,
@@ -359,7 +348,7 @@ uploadRouter.post("/", requireAuth, rateLimit({ windowMs: 60_000, max: 60, prefi
         return res.status(400).json({ error: "dataBase64 is not valid base64." });
       }
       const buffer = Buffer.from(cleaned, "base64");
-      return await processUpload({
+      return await processLocalUpload({
         fileName: filename,
         mimeType,
         buffer,
@@ -390,10 +379,10 @@ uploadRouter.get(
       .where(eq(uploadedFilesTable.id, Number(req.params.id)));
     if (!file) return res.status(404).json({ error: "File not found" });
 
-    // Support/moderation uploads and files still pending review are not
-    // public: ids are sequential, so an unauthenticated GET would let
-    // anyone enumerate private/unreviewed attachments.
-    const isPrivateFile = isPrivateUpload(file);
+    // Support/moderation/message uploads and files still pending review
+    // are not public: ids are sequential, so an unauthenticated GET
+    // would let anyone enumerate private/unreviewed attachments.
+    const isPrivateFile = isPrivateUpload(file) || file.deliveryType === "authenticated";
     if (isPrivateFile) {
       let authorized = false;
       await new Promise<void>((resolve) => {
@@ -448,35 +437,76 @@ uploadRouter.get(
 
     res.setHeader("X-Content-Type-Options", "nosniff");
 
-    if (/^https:\/\//i.test(file.storagePath)) {
-      if (isPrivateFile) {
-        // Never redirect a private file: the redirect target is a public
-        // CDN URL that anyone holding it could reuse forever, bypassing
-        // the owner/staff check above. Proxy the bytes instead (support
-        // attachments are capped at 10 MB) and keep them uncacheable.
-        try {
-          const upstream = await fetch(file.storagePath, { signal: AbortSignal.timeout(30_000) });
-          if (!upstream.ok || !upstream.body) {
-            return res.status(502).json({ error: "File is temporarily unavailable." });
-          }
-          res.setHeader("Content-Type", file.mimeType);
-          res.setHeader("Cache-Control", "private, no-store");
-          const inlinePrivate = INLINE_MIME_PREFIXES.some((prefix) => file.mimeType.startsWith(prefix))
-            || file.mimeType === "application/pdf" || file.mimeType.startsWith("text/");
-          res.setHeader(
-            "Content-Disposition",
-            `${inlinePrivate ? "inline" : "attachment"}; filename="${file.originalName.replace(/["\r\n]/g, "")}"`,
-          );
-          const { Readable } = await import("stream");
-          return Readable.fromWeb(upstream.body as any).pipe(res);
-        } catch (err) {
-          logger.error({ err, fileId: file.id }, "private_file_proxy_failed");
+    // Cloudinary-backed file (new rows carry public_id; legacy rows only
+    // a secure_url in storage_path).
+    const storage = resolveStorageConfig();
+    if (isPrivateFile && file.deliveryType !== "authenticated" && /^https:\/\//i.test(file.storagePath)) {
+      // Legacy private file stored as a public Cloudinary object:
+      // redirecting would expose its permanent URL, so proxy the bytes
+      // (bounded by the old caps) until such rows age out.
+      try {
+        const upstream = await fetch(file.storagePath, { signal: AbortSignal.timeout(30_000) });
+        if (!upstream.ok || !upstream.body) {
           return res.status(502).json({ error: "File is temporarily unavailable." });
         }
+        res.setHeader("Content-Type", file.mimeType);
+        res.setHeader("Cache-Control", "private, no-store");
+        const inlinePrivate = INLINE_MIME_PREFIXES.some((prefix) => file.mimeType.startsWith(prefix))
+          || file.mimeType === "application/pdf" || file.mimeType.startsWith("text/");
+        res.setHeader(
+          "Content-Disposition",
+          `${inlinePrivate ? "inline" : "attachment"}; filename="${file.originalName.replace(/["\r\n]/g, "")}"`,
+        );
+        const { Readable } = await import("stream");
+        return Readable.fromWeb(upstream.body as any).pipe(res);
+      } catch (err) {
+        logger.error({ err, fileId: file.id }, "private_file_proxy_failed");
+        return res.status(502).json({ error: "File is temporarily unavailable." });
       }
-      // Let browsers/CDNs cache the redirect for public files so repeat
-      // views go straight to the CDN instead of hitting this API (and
-      // its bandwidth) every time.
+    }
+    const legacyCloudinary = !file.publicId ? parseOwnCloudinaryUrl(file.storagePath, null) : null;
+    const cloudinaryPublicId = file.publicId ?? legacyCloudinary?.publicId ?? null;
+    if (cloudinaryPublicId && storage.kind === "cloudinary") {
+      const gateway = createCloudinaryGateway(storage);
+      if (isPrivateFile) {
+        if (file.deliveryType === "authenticated") {
+          // Auth checked above; hand off to a short-lived signed
+          // Cloudinary URL. Bytes and Range requests are served by
+          // Cloudinary — this API sends only the redirect.
+          const format =
+            file.format ||
+            file.storagePath.match(/\.([A-Za-z0-9]{1,10})(?:\?.*)?$/)?.[1] ||
+            "";
+          const signedUrl = gateway.privateDownloadUrl(
+            cloudinaryPublicId,
+            format,
+            file.resourceType ?? legacyCloudinary?.resourceType ?? "raw",
+          );
+          res.setHeader("Cache-Control", "private, no-store");
+          return res.redirect(302, signedUrl);
+        }
+        return res.status(502).json({ error: "File is temporarily unavailable." });
+      }
+      // Public: cacheable redirect straight to the CDN; sized variants
+      // are Cloudinary transforms, never API-proxied bytes.
+      const requestedWidth = req.query.w ? Number(req.query.w) : null;
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      if (
+        requestedWidth !== null &&
+        (IMAGE_VARIANT_WIDTHS as readonly number[]).includes(requestedWidth) &&
+        file.mimeType.startsWith("image/") &&
+        file.mimeType !== "image/gif"
+      ) {
+        return res.redirect(302, gateway.variantUrl(cloudinaryPublicId, requestedWidth));
+      }
+      return res.redirect(302, file.storagePath);
+    }
+
+    if (/^https:\/\//i.test(file.storagePath)) {
+      // External/legacy URL with no Cloudinary identity we can sign for.
+      if (isPrivateFile) {
+        return res.status(502).json({ error: "File is temporarily unavailable." });
+      }
       res.setHeader("Cache-Control", "public, max-age=86400");
       return res.redirect(302, file.storagePath);
     }
@@ -521,9 +551,7 @@ uploadRouter.get(
           ? "private, no-store"
           : "public, max-age=31536000, immutable",
       );
-      // Stream with HTTP Range support: previously the whole file was
-      // read into memory and sent in full on every request, so video
-      // playback/seeking re-downloaded the entire file repeatedly.
+      // Local dev files stream with HTTP Range support.
       res.setHeader("Accept-Ranges", "bytes");
       const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
       if (range && (range[1] !== "" || range[2] !== "")) {

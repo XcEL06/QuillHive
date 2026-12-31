@@ -17,14 +17,14 @@ pool.on("error", (err) => {
 });
 
 process.on("unhandledRejection", (reason) => {
-  logger.error({ err: reason }, "Unhandled promise rejection");
+  logger.error({ err: reason, sentry: false }, "Unhandled promise rejection");
   captureError(reason instanceof Error ? reason : new Error(String(reason)), {
     tags: { source: "unhandledRejection" },
   });
 });
 
 process.on("uncaughtException", (err) => {
-  logger.fatal({ err }, "Uncaught exception - exiting for a clean restart");
+  logger.fatal({ err, sentry: false }, "Uncaught exception - exiting for a clean restart");
   captureError(err, { tags: { source: "uncaughtException" } });
   // Best-effort flush so the fatal event reaches Sentry, bounded so a
   // dead network cannot keep a broken process alive.

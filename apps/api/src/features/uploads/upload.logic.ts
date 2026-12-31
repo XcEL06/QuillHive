@@ -394,15 +394,24 @@ export function isEphemeralProduction(env: NodeJS.ProcessEnv = process.env): boo
 }
 
 /**
+ * Local disk is a development-only escape hatch: it needs BOTH a
+ * non-production environment AND the explicit ALLOW_LOCAL_UPLOADS=true
+ * flag. File bytes must never transit (or land on) the API host in
+ * production — UPLOADS_DIR no longer rescues a production deploy, it
+ * just names the dev directory when the flag is on.
+ */
+export function isLocalUploadAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !isEphemeralProduction(env) && envValue(env, "ALLOW_LOCAL_UPLOADS") === "true";
+}
+
+/**
  * Decide where an upload goes. Fails loudly (never pretends success):
- * - All three Cloudinary vars set  -> Cloudinary (every file type).
+ * - All three Cloudinary vars set  -> Cloudinary signed direct upload.
  * - Some but not all set           -> unconfigured, naming the missing vars
  *                                     (partial config is an operator error,
  *                                     not a reason to silently use local disk).
- * - None set + UPLOADS_DIR         -> local persistent volume.
- * - None set + production          -> unconfigured (ephemeral disk would lose
- *                                     files on restart/redeploy).
- * - None set + development         -> local ./uploads.
+ * - None set + dev + explicit flag -> local disk (multer path, dev only).
+ * - Otherwise (incl. production with UPLOADS_DIR) -> unconfigured 503.
  */
 export function resolveStorageConfig(env: NodeJS.ProcessEnv = process.env): StorageConfig {
   const values = CLOUDINARY_ENV_VARS.map((name) => envValue(env, name));
@@ -422,20 +431,17 @@ export function resolveStorageConfig(env: NodeJS.ProcessEnv = process.env): Stor
     return {
       kind: "unconfigured",
       missing: [...missing],
-      error: `Durable file storage is not configured: ${missing.join(", ")} ${
+      error: `File storage is not configured: ${missing.join(", ")} ${
         missing.length === 1 ? "is" : "are"
-      } missing. Set ${CLOUDINARY_ENV_VARS.join(", ")} on the API service (or set UPLOADS_DIR to a persistent volume and remove the partial Cloudinary variables).`,
+      } missing. Set ${CLOUDINARY_ENV_VARS.join(", ")} on the API service. Uploads are unavailable until storage is configured.`,
     };
   }
-  if (uploadsDir) return { kind: "local", uploadsDir };
-  if (isEphemeralProduction(env)) {
-    return {
-      kind: "unconfigured",
-      missing: [...CLOUDINARY_ENV_VARS],
-      error: `Durable file storage is not configured. Set ${CLOUDINARY_ENV_VARS.join(", ")} on the API service, or set UPLOADS_DIR to a persistent mounted volume.`,
-    };
-  }
-  return { kind: "local", uploadsDir: null };
+  if (isLocalUploadAllowed(env)) return { kind: "local", uploadsDir };
+  return {
+    kind: "unconfigured",
+    missing: [...CLOUDINARY_ENV_VARS],
+    error: `File storage is not configured. Set ${CLOUDINARY_ENV_VARS.join(", ")} on the API service. Uploads are unavailable until storage is configured.`,
+  };
 }
 
 export function cloudinaryResourceType(mimeType: string): "image" | "video" | "raw" {
@@ -505,3 +511,245 @@ export const attachmentSchema = z.object({
 export const attachmentsSchema = z.array(attachmentSchema).max(20);
 
 export type AttachmentInput = z.infer<typeof attachmentSchema>;
+
+// ─── Signed direct uploads ────────────────────────────────────────────────────
+
+/** How long a signed upload intent (and its signature) stays usable. */
+export const UPLOAD_INTENT_TTL_MS = 15 * 60_000;
+/** How long a private signed delivery URL stays usable. */
+export const PRIVATE_DELIVERY_TTL_SECONDS = 5 * 60;
+
+export type CloudinaryResourceType = "image" | "video" | "raw";
+export type DeliveryType = "upload" | "authenticated";
+
+/**
+ * Moderation status a fresh upload starts in. Images, plain text and PDF
+ * are auto-approved; video/audio/documents wait for review and stay
+ * private (authenticated delivery) until approved.
+ */
+export function initialModerationStatus(mimeType: string): "approved" | "pending_review" {
+  const mime = normalizeMimeType(mimeType);
+  return mime.startsWith("image/") || mime.startsWith("text/") || mime === "application/pdf"
+    ? "approved"
+    : "pending_review";
+}
+
+/**
+ * Private files are stored with Cloudinary type "authenticated" so no
+ * permanent public URL exists for them: support/moderation/message
+ * categories, plus anything pending review (video/audio/docs).
+ */
+export function deliveryTypeFor(category: string, mimeType: string): DeliveryType {
+  return PRIVATE_UPLOAD_CATEGORIES.has(category) || initialModerationStatus(mimeType) !== "approved"
+    ? "authenticated"
+    : "upload";
+}
+
+const FORMAT_BY_MIME: Record<string, string[]> = {
+  "image/jpeg": ["jpg", "jpeg"],
+  "image/png": ["png"],
+  "image/gif": ["gif"],
+  "image/webp": ["webp"],
+  "image/avif": ["avif"],
+  "image/bmp": ["bmp"],
+  "video/mp4": ["mp4"],
+  "video/quicktime": ["mov"],
+  "video/webm": ["webm"],
+  "video/x-m4v": ["m4v"],
+  "video/ogg": ["ogv", "ogg"],
+  "audio/mpeg": ["mp3"],
+  "audio/mp3": ["mp3"],
+  "audio/wav": ["wav"],
+  "audio/x-wav": ["wav"],
+  "audio/ogg": ["ogg"],
+  "audio/webm": ["webm"],
+  "audio/mp4": ["m4a"],
+  "audio/x-m4a": ["m4a"],
+  "audio/flac": ["flac"],
+  "application/pdf": ["pdf"],
+  "text/plain": ["txt"],
+  "text/csv": ["csv"],
+  "text/markdown": ["md"],
+  "application/json": ["json"],
+  "application/xml": ["xml"],
+  "text/xml": ["xml"],
+  "application/rtf": ["rtf"],
+  "text/rtf": ["rtf"],
+  "application/epub+zip": ["epub"],
+  "application/zip": ["zip"],
+  "application/msword": ["doc"],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ["docx"],
+  "application/vnd.ms-excel": ["xls"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ["xlsx"],
+  "application/vnd.ms-powerpoint": ["ppt"],
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ["pptx"],
+  "application/vnd.oasis.opendocument.text": ["odt"],
+  "application/vnd.oasis.opendocument.spreadsheet": ["ods"],
+  "application/vnd.oasis.opendocument.presentation": ["odp"],
+};
+
+/**
+ * Cloudinary `allowed_formats` bound into the signature, derived from the
+ * declared MIME type — the client cannot widen it without invalidating
+ * the signature, and finalise re-checks the stored format against it.
+ */
+export function allowedFormatsForMime(mimeType: string): string[] {
+  return FORMAT_BY_MIME[normalizeMimeType(mimeType)] ?? [];
+}
+
+/** Folder every direct upload is bound to, per category. */
+export function uploadFolder(category: string): string {
+  return `quillhive/${category}`;
+}
+
+/**
+ * The exact parameter set signed for a direct upload. Everything the
+ * client must send is bound here: server-generated public_id, folder,
+ * delivery type and allowed formats. `overwrite:false` stops a second
+ * upload reusing the signature from replacing verified bytes.
+ */
+export function directUploadParams(input: {
+  /** Random token; Cloudinary stores it as <folder>/<token>. */
+  publicIdToken: string;
+  category: string;
+  mimeType: string;
+  timestampSeconds: number;
+}): Record<string, string | number | boolean> {
+  return {
+    allowed_formats: allowedFormatsForMime(input.mimeType).join(","),
+    folder: uploadFolder(input.category),
+    overwrite: false,
+    public_id: input.publicIdToken,
+    timestamp: input.timestampSeconds,
+    type: deliveryTypeFor(input.category, input.mimeType),
+  };
+}
+
+export interface CloudinaryResourceInfo {
+  public_id?: string;
+  format?: string;
+  bytes?: number;
+  resource_type?: string;
+  type?: string;
+  secure_url?: string;
+}
+
+export type FinaliseVerification =
+  | { ok: true; format: string; bytes: number; secureUrl: string }
+  | { ok: false; status: number; error: string; destroy: boolean };
+
+/**
+ * Verify what actually landed in Cloudinary against the reserved intent
+ * before the file becomes usable. Anything mismatched (oversize beyond
+ * the declared size or category cap, wrong format/type) is destroyed,
+ * never quarantined into a usable record.
+ */
+export function verifyFinalisedResource(
+  intent: {
+    publicId: string;
+    category: string;
+    mimeType: string;
+    declaredSizeBytes: number;
+    resourceType: string;
+    deliveryType: string;
+    allowedFormats: string;
+  },
+  resource: CloudinaryResourceInfo,
+): FinaliseVerification {
+  const reject = (status: number, error: string): FinaliseVerification => ({
+    ok: false,
+    status,
+    error,
+    destroy: true,
+  });
+  if (!resource || resource.public_id !== intent.publicId) {
+    return reject(400, "The uploaded file does not match this upload. Please upload it again.");
+  }
+  if (resource.resource_type !== intent.resourceType || resource.type !== intent.deliveryType) {
+    return reject(400, "The uploaded file type does not match this upload. Please upload it again.");
+  }
+  const format = String(resource.format ?? "").toLowerCase();
+  const allowed = intent.allowedFormats.split(",").map((f) => f.trim().toLowerCase()).filter(Boolean);
+  // Raw resources may report no format when the public_id carries none;
+  // the signed allowed_formats already constrained the upload itself.
+  if (format && allowed.length > 0 && !allowed.includes(format)) {
+    return reject(400, `File format "${format}" is not allowed for this upload.`);
+  }
+  const bytes = Number(resource.bytes);
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return reject(400, "The uploaded file is empty. Please upload it again.");
+  }
+  const cap = maxUploadBytes(intent.mimeType, intent.category);
+  if (bytes > cap) {
+    return reject(413, `File exceeds the ${Math.round(cap / MB)}MB limit for this type.`);
+  }
+  if (bytes > intent.declaredSizeBytes) {
+    return reject(413, "The uploaded file is larger than declared. Please upload it again.");
+  }
+  if (!resource.secure_url) {
+    return reject(502, "File storage returned no URL. Please upload it again.");
+  }
+  return { ok: true, format: format || allowed[0] || "", bytes, secureUrl: resource.secure_url };
+}
+
+/** Daily quota decision, counting finalised files + live reservations. */
+export function quotaExceeded(input: {
+  finalisedCount: number;
+  finalisedBytes: number;
+  reservedCount: number;
+  reservedBytes: number;
+  newBytes: number;
+  maxFiles: number;
+  maxBytes: number;
+}): boolean {
+  const count = input.finalisedCount + input.reservedCount;
+  const bytes = input.finalisedBytes + input.reservedBytes;
+  return count >= input.maxFiles || bytes + input.newBytes > input.maxBytes;
+}
+
+const CLOUDINARY_TRANSFORM_SEGMENT =
+  /^(?:[a-z]{1,3}_[^,/]+)(?:,[a-z]{1,3}_[^,/]+)*$/;
+
+/**
+ * Parse a Cloudinary delivery URL. Returns the public_id only when the
+ * URL belongs to OUR cloud (configured cloud name) — or, when no cloud
+ * is configured, when it sits under our quillhive/ folder. This closes
+ * the hole where a URL variant (transform/version segments) of someone
+ * else's upload, or a never-recorded object in our cloud, passed the
+ * ownership check as a "plain external URL".
+ */
+export function parseOwnCloudinaryUrl(
+  value: unknown,
+  cloudName?: string | null,
+): { publicId: string; resourceType: string; deliveryType: string } | null {
+  if (typeof value !== "string") return null;
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return null;
+  }
+  if (url.hostname !== "res.cloudinary.com") return null;
+  const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  // /<cloud>/<resource_type>/<type>/[transforms/][v123/]<public_id>[.<format>]
+  if (parts.length < 4) return null;
+  const [cloud, resourceType, deliveryType, ...rest] = parts;
+  if (cloudName) {
+    if (cloud !== cloudName) return null;
+  }
+  if (!["image", "video", "raw"].includes(resourceType)) return null;
+  if (!["upload", "authenticated", "private"].includes(deliveryType)) return null;
+  const segments = [...rest];
+  while (
+    segments.length > 1 &&
+    (CLOUDINARY_TRANSFORM_SEGMENT.test(segments[0]) || /^v\d+$/.test(segments[0]) || /^s--[^/]+--$/.test(segments[0]))
+  ) {
+    segments.shift();
+  }
+  if (segments.length === 0) return null;
+  const joined = segments.join("/");
+  const publicId = joined.replace(/\.[A-Za-z0-9]{1,10}$/, "");
+  if (!publicId) return null;
+  if (!cloudName && !publicId.startsWith("quillhive/")) return null;
+  return { publicId, resourceType, deliveryType };
+}

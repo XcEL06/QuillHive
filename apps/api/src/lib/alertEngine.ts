@@ -2,7 +2,7 @@ import { sendAlertEmail } from "./emailAlerts";
 import type { SystemEvent } from "./events";
 import { logger } from "./logger";
 import { db } from "@workspace/db";
-import { usersTable, postsTable } from "@workspace/db/schema";
+import { usersTable, postsTable, systemSettingsTable } from "@workspace/db/schema";
 import { count, eq, gte, sql } from "drizzle-orm";
 
 const RATE_WINDOW_MS = 5 * 60_000;
@@ -117,14 +117,69 @@ export async function sendDailyDigest(): Promise<void> {
   }
 }
 
+/**
+ * Boot guard for the daily digest. It previously sent 60s after every
+ * boot, so each restart/deploy (or a crash loop) re-sent the report and
+ * re-ran its count queries. The last scheduled send is now claimed
+ * atomically in system_settings (same pattern as the scheduler's
+ * persisted claims): a restart within the interval sends nothing, and
+ * the hourly check still delivers roughly one digest per day even if
+ * the process restarts often. 23h (not 24h) keeps the daily cadence
+ * from drifting later by up to an hour every day. A manual send from
+ * the admin monitoring route calls sendDailyDigest directly and is
+ * deliberately not gated by this claim.
+ */
+export const DAILY_DIGEST_MIN_INTERVAL_MS = 23 * 60 * 60_000;
+const DAILY_DIGEST_CLAIM_KEY = "alert:daily-digest:last";
+
+export function isDailyDigestDue(lastSentIso: string | null | undefined, now = new Date()): boolean {
+  if (!lastSentIso) return true;
+  const last = new Date(lastSentIso).getTime();
+  if (Number.isNaN(last)) return true;
+  return now.getTime() - last >= DAILY_DIGEST_MIN_INTERVAL_MS;
+}
+
+async function claimDailyDigest(now = new Date()): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${DAILY_DIGEST_CLAIM_KEY}))`);
+    const [row] = await tx.select().from(systemSettingsTable)
+      .where(eq(systemSettingsTable.key, DAILY_DIGEST_CLAIM_KEY));
+    if (!isDailyDigestDue(row?.value, now)) return false;
+    await tx.insert(systemSettingsTable)
+      .values({ key: DAILY_DIGEST_CLAIM_KEY, value: now.toISOString(), updatedAt: now })
+      .onConflictDoUpdate({
+        target: systemSettingsTable.key,
+        set: { value: now.toISOString(), updatedAt: now },
+      });
+    return true;
+  });
+}
+
 let digestTimer: NodeJS.Timeout | null = null;
+let digestCheckInFlight = false;
 export function startDailyDigest(): void {
   if (digestTimer) return;
-  // Send first digest 60s after boot, then every 24h
+  const check = async () => {
+    if (digestCheckInFlight) return;
+    digestCheckInFlight = true;
+    try {
+      // Fail closed: if the claim cannot be read/written, skip this
+      // check rather than risk a duplicate digest on every boot.
+      if (await claimDailyDigest()) await sendDailyDigest();
+    } catch (err) {
+      logger.warn({ err }, "daily digest claim failed; skipping this check");
+    } finally {
+      digestCheckInFlight = false;
+    }
+  };
+  // First check shortly after boot (sends only if due / never sent),
+  // then hourly so a digest missed during downtime goes out promptly.
   digestTimer = setTimeout(() => {
-    void sendDailyDigest();
-    digestTimer = setInterval(() => void sendDailyDigest(), 24 * 60 * 60_000);
+    void check();
+    digestTimer = setInterval(() => void check(), 60 * 60_000);
+    digestTimer.unref?.();
   }, 60_000);
+  digestTimer.unref?.();
 }
 
 // ─── Anomaly detection (rule-based) ───────────────────────────────────────────

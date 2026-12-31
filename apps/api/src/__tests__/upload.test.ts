@@ -7,6 +7,7 @@ import path from "path";
 const dbState = vi.hoisted(() => ({
   inserted: [] as Array<Record<string, unknown>>,
   nextId: 42,
+  fileRows: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock("@workspace/db", () => ({
@@ -26,6 +27,11 @@ vi.mock("@workspace/db", () => ({
               category: value.category,
               moderationStatus: value.moderationStatus,
               thumbnailPath: null,
+              publicId: null,
+              resourceType: null,
+              deliveryType: "upload",
+              format: null,
+              status: "ready",
               createdAt: new Date(),
             },
           ];
@@ -39,7 +45,7 @@ vi.mock("@workspace/db", () => ({
         const rows = Promise.resolve([] as unknown[]) as Promise<unknown[]> & {
           where: () => Promise<unknown[]>;
         };
-        rows.where = async () => [];
+        rows.where = async () => dbState.fileRows;
         return rows;
       },
     }),
@@ -68,6 +74,16 @@ vi.mock("cloudinary", () => ({
   v2: {
     config: vi.fn(),
     url: (publicId: string) => `https://res.cloudinary.com/test/image/upload/${publicId}`,
+    utils: {
+      api_sign_request: () => "test-signature",
+      private_download_url: (publicId: string, format: string) =>
+        `https://api.cloudinary.com/v1_1/test/download?public_id=${publicId}&format=${format}&signature=signed`,
+    },
+    api: {
+      resource: async () => {
+        throw Object.assign(new Error("not found"), { http_code: 404 });
+      },
+    },
     uploader: {
       upload_stream: (options: Record<string, unknown>, callback: (err: Error | null, res?: unknown) => void) => {
         cloudinaryState.lastOptions = options;
@@ -119,6 +135,7 @@ function setStorageEnv(env: Record<string, string | undefined>) {
     "CLOUDINARY_API_KEY",
     "CLOUDINARY_API_SECRET",
     "UPLOADS_DIR",
+    "ALLOW_LOCAL_UPLOADS",
     "NODE_ENV",
     "RENDER",
     "RAILWAY_ENVIRONMENT_NAME",
@@ -158,6 +175,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   dbState.inserted = [];
+  dbState.fileRows = [];
   cloudinaryState.failWith = null;
   cloudinaryState.lastOptions = null;
   cloudinaryState.destroyed = [];
@@ -177,7 +195,7 @@ describe("upload storage configuration", () => {
         "CLOUDINARY_API_KEY",
         "CLOUDINARY_API_SECRET",
       ]);
-      expect(config.error).toContain("UPLOADS_DIR");
+      expect(config.error).toContain("not configured");
     }
   });
 
@@ -201,10 +219,15 @@ describe("upload storage configuration", () => {
         CLOUDINARY_API_SECRET: "secret",
       } as NodeJS.ProcessEnv).kind,
     ).toBe("cloudinary");
-    expect(resolveStorageConfig({ NODE_ENV: "development" } as NodeJS.ProcessEnv).kind).toBe("local");
+    // Local disk needs BOTH development AND the explicit flag; production
+    // with UPLOADS_DIR is unconfigured (bytes never land on the API host).
+    expect(resolveStorageConfig({ NODE_ENV: "development" } as NodeJS.ProcessEnv).kind).toBe("unconfigured");
     expect(
-      resolveStorageConfig({ NODE_ENV: "production", UPLOADS_DIR: "/data" } as NodeJS.ProcessEnv),
+      resolveStorageConfig({ NODE_ENV: "development", ALLOW_LOCAL_UPLOADS: "true", UPLOADS_DIR: "/data" } as NodeJS.ProcessEnv),
     ).toEqual({ kind: "local", uploadsDir: "/data" });
+    expect(
+      resolveStorageConfig({ NODE_ENV: "production", UPLOADS_DIR: "/data", ALLOW_LOCAL_UPLOADS: "true" } as NodeJS.ProcessEnv).kind,
+    ).toBe("unconfigured");
   });
 
   it("maps documents to raw and audio to video for Cloudinary", () => {
@@ -259,15 +282,24 @@ describe("upload validation", () => {
 
 describe("POST /api/upload (mocked storage)", () => {
   it("returns 503 with the missing vars and saves no record when storage is unconfigured", async () => {
-    setStorageEnv({ NODE_ENV: "production" });
+    setStorageEnv({ NODE_ENV: "production", UPLOADS_DIR: "/data/uploads" });
     const res = await postUpload(fileForm(PNG, "image/png", "a.png", "profile"));
     expect(res.status).toBe(503);
+    expect(res.body.code).toBe("storage_unconfigured");
     expect(res.body.error).toContain("CLOUDINARY_CLOUD_NAME");
     expect(res.body.missing).toContain("CLOUDINARY_API_SECRET");
     expect(dbState.inserted).toHaveLength(0);
+
+    const sign = await fetch(`${baseUrl}/api/upload/sign`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filename: "a.png", mimeType: "image/png", sizeBytes: 100, category: "profile" }),
+    });
+    expect(sign.status).toBe(503);
+    expect((await sign.json()).code).toBe("storage_unconfigured");
   });
 
-  it("uploads images to Cloudinary and persists the returned URL with the owner", async () => {
+  it("refuses byte-carrying uploads when Cloudinary is configured (direct upload only)", async () => {
     setStorageEnv({
       NODE_ENV: "production",
       CLOUDINARY_CLOUD_NAME: "demo",
@@ -275,50 +307,15 @@ describe("POST /api/upload (mocked storage)", () => {
       CLOUDINARY_API_SECRET: "secret",
     });
     const res = await postUpload(fileForm(PNG, "image/png", "a.png", "profile"));
-    expect(res.status).toBe(201);
-    expect(res.body.url).toBe("https://res.cloudinary.com/test/image/upload/quillhive/post/abc.png");
-    expect(res.body.provider).toBe("cloudinary");
-    expect(res.body.storagePath).toBeUndefined();
-    expect(dbState.inserted).toHaveLength(1);
-    expect(dbState.inserted[0]).toMatchObject({
-      ownerId: 7,
-      storagePath: res.body.url,
-      mimeType: "image/png",
-      category: "profile",
-    });
-  });
-
-  it("uploads documents to Cloudinary as raw instead of 503ing on local disk", async () => {
-    setStorageEnv({
-      NODE_ENV: "production",
-      CLOUDINARY_CLOUD_NAME: "demo",
-      CLOUDINARY_API_KEY: "key",
-      CLOUDINARY_API_SECRET: "secret",
-    });
-    const res = await postUpload(
-      fileForm(Buffer.from("%PDF-1.4 fake"), "application/pdf", "doc.pdf", "general"),
-    );
-    expect(res.status).toBe(201);
-    expect(cloudinaryState.lastOptions?.resource_type).toBe("raw");
-    expect(cloudinaryState.lastOptions?.quality).toBeUndefined();
-  });
-
-  it("surfaces the real Cloudinary failure as 502 and saves no record", async () => {
-    setStorageEnv({
-      NODE_ENV: "production",
-      CLOUDINARY_CLOUD_NAME: "demo",
-      CLOUDINARY_API_KEY: "bad-key",
-      CLOUDINARY_API_SECRET: "secret",
-    });
-    cloudinaryState.failWith = new Error("Invalid API key");
-    const res = await postUpload(fileForm(PNG, "image/png", "a.png"));
-    expect(res.status).toBe(502);
-    expect(res.body.error).toContain("Invalid API key");
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe("direct_upload_required");
     expect(dbState.inserted).toHaveLength(0);
+    // No bytes were streamed to Cloudinary through this API.
+    expect(cloudinaryState.lastOptions).toBeNull();
   });
 
-  it("rejects the wrong multipart field name and disallowed types", async () => {
-    setStorageEnv({ NODE_ENV: "development" });
+  it("rejects the wrong multipart field name and disallowed types in local dev mode", async () => {
+    setStorageEnv({ NODE_ENV: "development", ALLOW_LOCAL_UPLOADS: "true" });
     const wrongField = await postUpload(fileForm(PNG, "image/png", "a.png", "post", "image"));
     expect(wrongField.status).toBe(400);
     expect(wrongField.body.error).toContain('"file"');
@@ -330,10 +327,10 @@ describe("POST /api/upload (mocked storage)", () => {
     expect(dbState.inserted).toHaveLength(0);
   });
 
-  it("stores locally in development and returns a /api/file/<id> URL", async () => {
+  it("stores locally in flagged development mode and returns a /api/file/<id> URL", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "quillhive-uploads-"));
     try {
-      setStorageEnv({ NODE_ENV: "development", UPLOADS_DIR: dir });
+      setStorageEnv({ NODE_ENV: "development", ALLOW_LOCAL_UPLOADS: "true", UPLOADS_DIR: dir });
       const res = await postUpload(fileForm(Buffer.from("hello"), "text/plain", "hello.txt"));
       expect(res.status).toBe(201);
       expect(res.body.url).toBe("/api/file/42");
@@ -345,5 +342,38 @@ describe("POST /api/upload (mocked storage)", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("GET /api/file/:id private delivery", () => {
+  it("redirects authenticated private files to a short-lived signed URL, never proxying bytes", async () => {
+    setStorageEnv({
+      NODE_ENV: "production",
+      CLOUDINARY_CLOUD_NAME: "demo",
+      CLOUDINARY_API_KEY: "key",
+      CLOUDINARY_API_SECRET: "secret",
+    });
+    dbState.fileRows = [{
+      id: 42,
+      ownerId: 7,
+      originalName: "evidence.png",
+      storagePath: "cloudinary-authenticated:quillhive/support/abc",
+      mimeType: "image/png",
+      sizeBytes: 100,
+      category: "support",
+      moderationStatus: "approved",
+      thumbnailPath: null,
+      publicId: "quillhive/support/abc",
+      resourceType: "image",
+      deliveryType: "authenticated",
+      format: "png",
+      status: "ready",
+      createdAt: new Date(),
+    }];
+    const response = await fetch(`${baseUrl}/api/file/42`, { redirect: "manual" });
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toContain("api.cloudinary.com");
+    expect(response.headers.get("location")).toContain("signature=signed");
+    expect(response.headers.get("cache-control")).toContain("no-store");
   });
 });

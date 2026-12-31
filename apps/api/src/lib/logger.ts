@@ -20,7 +20,13 @@ export const logger = pino({
       }),
     hooks: {
       logMethod(args, method, level) {
-        if (level >= 50) {
+        // Callers that capture the same error explicitly (with better
+        // context) pass { sentry: false } so the hook does not capture a
+        // second copy. captureError also dedupes identical Error objects.
+        const optedOut = args.some((value) =>
+          value && typeof value === "object" && !(value instanceof Error)
+          && (value as { sentry?: unknown }).sentry === false);
+        if (level >= 50 && !optedOut) {
           const errorArg = args.find((value) => value instanceof Error)
             ?? args.find((value) => value && typeof value === "object" && "err" in value && (value as { err?: unknown }).err instanceof Error) as { err?: Error } | undefined;
           const message = [...args].reverse().find((value): value is string => typeof value === "string");

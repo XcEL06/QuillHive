@@ -1,6 +1,7 @@
 import { type Request, type Response, type NextFunction } from "express";
 import { getRedis } from "./redis";
 import { logger } from "./logger";
+import { MAX_CACHE_VALUE_BYTES } from "./cache";
 
 /**
  * Express middleware that caches JSON responses in Upstash Redis.
@@ -36,9 +37,15 @@ export function cacheResponse(
     res.json = (body: unknown) => {
       const result = originalJson(body);
       if (res.statusCode >= 200 && res.statusCode < 300) {
-        redis.setex(key, ttlSeconds, JSON.stringify(body)).catch((err: unknown) =>
-          logger.warn({ err, key }, "cache_set_failed"),
-        );
+        // Same write-size cap as setCache: oversize responses are served
+        // but never uploaded to Upstash.
+        let serialized = "";
+        try { serialized = JSON.stringify(body) ?? ""; } catch { serialized = ""; }
+        if (serialized && Buffer.byteLength(serialized, "utf8") <= MAX_CACHE_VALUE_BYTES) {
+          redis.setex(key, ttlSeconds, serialized).catch((err: unknown) =>
+            logger.warn({ err, key }, "cache_set_failed"),
+          );
+        }
       }
       return result;
     };

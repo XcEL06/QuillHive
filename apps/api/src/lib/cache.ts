@@ -2,6 +2,15 @@ import { getRedis } from "./redis";
 import { memGet, memSet, memDelete, memDeletePattern } from "./memCache";
 import { logger } from "./logger";
 
+/**
+ * Hard cap on a single cached value, for BOTH backends. The in-process
+ * fallback already skipped values over 256 KiB, but Upstash writes were
+ * uncapped: one huge feed/trending payload was re-uploaded to Redis on
+ * every TTL expiry, burning bandwidth and command quota. Oversize values
+ * are simply not cached (the caller still returns them to the client).
+ */
+export const MAX_CACHE_VALUE_BYTES = 262_144;
+
 const cacheMetrics = {
   hits: 0,
   misses: 0,
@@ -9,6 +18,7 @@ const cacheMetrics = {
   readErrors: 0,
   writeErrors: 0,
   deleteErrors: 0,
+  skippedOversize: 0,
 };
 
 export function getCacheMetrics() {
@@ -54,17 +64,24 @@ export async function getCache<T>(key: string): Promise<T | null> {
 }
 
 export async function setCache(key: string, value: unknown, ttlSeconds: number): Promise<void> {
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(value) ?? "";
+  } catch {
+    return; // unserializable values simply are not cached
+  }
+  if (Buffer.byteLength(serialized, "utf8") > MAX_CACHE_VALUE_BYTES) {
+    cacheMetrics.skippedOversize++;
+    return;
+  }
   const client = getRedis();
   if (!client) {
     cacheMetrics.redisUnavailable++;
-    // Skip very large values so 500 entries cannot balloon memory.
-    try {
-      if (JSON.stringify(value).length <= 262_144) memSet(key, value, ttlSeconds);
-    } catch { /* unserializable values simply are not cached */ }
+    memSet(key, value, ttlSeconds);
     return;
   }
   try {
-    await client.setex(key, ttlSeconds, JSON.stringify(value));
+    await client.setex(key, ttlSeconds, serialized);
   } catch (err) {
     cacheMetrics.writeErrors++;
     logger.warn({ err, key }, "Cache set failed");

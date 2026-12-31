@@ -1,5 +1,21 @@
 // QuillHive AI Network: single-file plugin. Loaded by the hook in apps/api/src/index.ts.
 // Does nothing unless AI_NETWORK_ENABLED=true. Delete this file to remove it; QuillHive keeps working.
+import { createHash as createStateHash } from "node:crypto";
+
+// ─── State-blob persistence budget ──────────────────────────────────────────
+// The whole store is one JSON blob in ai_network_state (~1 MB). It used to
+// be rewritten on a fixed 30s timer that was never reset, i.e. up to
+// ~2 whole-blob writes/minute (~2,880/day) to Neon whenever anything
+// changed. Now: a resetting 5-minute debounce with a 10-minute max-wait
+// (continuous changes still save at least every 10 minutes), unchanged
+// snapshots are hash-skipped, and history is trimmed to a hard size cap
+// before saving. The network itself runs exactly as before; only how
+// often its bookkeeping is persisted changes (a hard crash can lose up
+// to ~10 minutes of bookkeeping instead of ~30 seconds).
+var AI_STATE_DEBOUNCE_MS = 5 * 6e4;
+var AI_STATE_MAX_WAIT_MS = 10 * 6e4;
+var AI_STATE_MAX_BYTES = 512 * 1024;
+var AI_STATE_MAX_SAVE_RETRIES = 5;
 
 // store/store.ts
 var InMemoryStore = class {
@@ -12,6 +28,52 @@ var InMemoryStore = class {
   publishedTotals = {};
   /** Last session attempt per agent (success or failure) for retry backoff. */
   lastAttemptAt = {};
+  /**
+   * Persisted retry state per work item (DM reply, comment reply,
+   * registration, profile polish, DM-open): { attempts, nextAt,
+   * lastAt, exhausted }. Previously a failing item was retried on
+   * every 1-minute tick forever, burning LLM/DB calls and logging an
+   * error (another blob write) each time. Failures now back off
+   * exponentially and stop after a cap; because this lives in the
+   * snapshot, a restart does not reset the budget.
+   */
+  retryState = {};
+  retryDue(key, now = Date.now()) {
+    const entry = this.retryState[key];
+    if (!entry) return true;
+    if (entry.exhausted) return false;
+    return (entry.nextAt ?? 0) <= now;
+  }
+  retryExhausted(key) {
+    return Boolean(this.retryState[key]?.exhausted);
+  }
+  noteRetryFailure(key, { now = Date.now(), maxAttempts = 6, baseDelayMs = 5 * 6e4, maxDelayMs = 6 * 60 * 6e4 } = {}) {
+    const prev = this.retryState[key] ?? { attempts: 0 };
+    const attempts = prev.attempts + 1;
+    const exhausted = attempts >= maxAttempts;
+    const delay = Math.min(maxDelayMs, baseDelayMs * 2 ** (attempts - 1));
+    const entry = { attempts, lastAt: now, nextAt: exhausted ? Infinity : now + delay, exhausted };
+    // Infinity does not survive JSON; store a far-future timestamp.
+    if (exhausted) entry.nextAt = now + 365 * 24 * 60 * 6e4;
+    this.retryState[key] = entry;
+    // Bound the map: drop the oldest non-exhausted entries first
+    // (exhausted entries are the ones that must not be forgotten).
+    const keys = Object.keys(this.retryState);
+    if (keys.length > 5e3) {
+      const droppable = keys
+        .filter((k) => !this.retryState[k].exhausted)
+        .sort((a, b) => (this.retryState[a].lastAt ?? 0) - (this.retryState[b].lastAt ?? 0));
+      for (const k of droppable.slice(0, keys.length - 5e3)) delete this.retryState[k];
+    }
+    this.changed();
+    return entry;
+  }
+  clearRetry(key) {
+    if (key in this.retryState) {
+      delete this.retryState[key];
+      this.changed();
+    }
+  }
   interactions = /* @__PURE__ */ new Set();
   /** When we will answer a message (a short human-like delay). Transient on purpose. */
   dmWait = /* @__PURE__ */ new Map();
@@ -200,6 +262,87 @@ var InMemoryStore = class {
     if (this.activity.length > 1e3) this.activity.splice(0, this.activity.length - 1e3);
     this.changed();
   }
+  /**
+   * Serialize the snapshot, trimming history in bounded stages until it
+   * fits `maxBytes`. Essential state is never trimmed: agents, provider
+   * settings/keys, connections, pending approvals, switches, today's
+   * published entries (daily caps count them) and exhausted retry
+   * entries. Only history shrinks: activity log, older published texts,
+   * dedupe interactions and decided approvals — all of which already
+   * had (much larger) caps. Mutates the store so memory stays bounded
+   * too, and returns the JSON plus measurements for persist stats.
+   */
+  serializeBounded(maxBytes = AI_STATE_MAX_BYTES, now = Date.now()) {
+    const measure = () => {
+      const json = JSON.stringify(this.snapshot());
+      return { json, bytes: Buffer.byteLength(json, "utf8") };
+    };
+    let { json, bytes } = measure();
+    const initialBytes = bytes;
+    if (bytes <= maxBytes) return { json, bytes, initialBytes, trimmed: false };
+    const dayStart = new Date(now);
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const todayStart = dayStart.getTime();
+    const keepNewest = (arr, n) => arr.slice(Math.max(0, arr.length - n));
+    const trimPublished = (nonTodayKeep, textCap, fullTextNewest) => {
+      const nonToday = this.published.filter((p) => p.at < todayStart);
+      const keepNonToday = new Set(keepNewest(nonToday, nonTodayKeep));
+      this.published = this.published.filter((p) => p.at >= todayStart || keepNonToday.has(p));
+      const fullFrom = Math.max(0, this.published.length - fullTextNewest);
+      this.published.forEach((p, i) => {
+        if (i < fullFrom && typeof p.text === "string" && p.text.length > textCap) p.text = p.text.slice(0, textCap);
+      });
+    };
+    const trimInteractions = (n) => {
+      if (this.interactions.size > n) this.interactions = new Set(keepNewest([...this.interactions], n));
+    };
+    const trimApprovals = (decidedKeep, textCap) => {
+      const decided = [...this.approvals.values()].filter((a) => a.status !== "pending");
+      const keep = new Set(keepNewest(decided, decidedKeep).map((a) => a.id));
+      for (const [id, a] of this.approvals) {
+        if (a.status !== "pending" && !keep.has(id)) this.approvals.delete(id);
+        else if (a.status !== "pending" && typeof a.text === "string" && a.text.length > textCap) a.text = a.text.slice(0, textCap);
+      }
+    };
+    const trimActivity = (n, detailCap) => {
+      this.activity = keepNewest(this.activity, n);
+      for (const a of this.activity) {
+        if (typeof a.detail === "string" && a.detail.length > detailCap) a.detail = a.detail.slice(0, detailCap);
+      }
+    };
+    const trimRetry = (n) => {
+      const entries = Object.entries(this.retryState);
+      if (entries.length <= n) return;
+      // Exhausted entries must be forgotten last: dropping one would
+      // resurrect a work item that already used up its retry budget.
+      entries.sort((a, b) => Number(b[1].exhausted ?? false) - Number(a[1].exhausted ?? false) || (b[1].lastAt ?? 0) - (a[1].lastAt ?? 0));
+      this.retryState = Object.fromEntries(entries.slice(0, n));
+    };
+    const stages = [
+      () => trimActivity(300, 200),
+      () => trimPublished(1e3, 500, 1e3),
+      () => trimInteractions(1e4),
+      () => trimApprovals(200, 200),
+      () => trimActivity(100, 120),
+      () => trimPublished(300, 120, 200),
+      () => trimInteractions(5e3),
+      () => trimPublished(100, 60, 100),
+      () => trimActivity(50, 80),
+      () => trimInteractions(2e3),
+      () => trimApprovals(50, 80),
+      () => trimPublished(50, 0, 50),
+      () => trimActivity(20, 80),
+      () => trimInteractions(1e3),
+      () => trimRetry(2e3),
+      () => trimRetry(500),
+    ];
+    for (const stage of stages) {
+      stage();
+      ({ json, bytes } = measure());
+      if (bytes <= maxBytes) break;
+    }
+    return { json, bytes, initialBytes, trimmed: true };
+  }
   snapshot() {
     return {
       v: 1,
@@ -217,6 +360,7 @@ var InMemoryStore = class {
       published: this.published,
       publishedTotals: this.publishedTotals,
       lastAttemptAt: this.lastAttemptAt,
+      retryState: this.retryState,
       activity: this.activity,
       interactions: [...this.interactions]
     };
@@ -240,6 +384,7 @@ var InMemoryStore = class {
       for (const p of this.published) this.publishedTotals[p.kind] = (this.publishedTotals[p.kind] ?? 0) + 1;
     }
     this.lastAttemptAt = d.lastAttemptAt ?? {};
+    this.retryState = d.retryState ?? {};
     this.activity = d.activity;
     this.interactions = new Set(d.interactions ?? []);
   }
@@ -250,40 +395,121 @@ var DbStore = class _DbStore extends InMemoryStore {
   persist;
   timer;
   saving = false;
-  constructor(persist) {
+  dirtyDuringSave = false;
+  firstDirtyAt;
+  lastSavedHash;
+  consecutiveSaveFailures = 0;
+  debounceMs;
+  maxWaitMs;
+  maxBytes;
+  nowFn;
+  /** Measured persistence cost since boot, surfaced on /v1/stats. */
+  persistStats = {
+    writes: 0,
+    bytesWritten: 0,
+    skippedUnchanged: 0,
+    saveFailures: 0,
+    lastBytes: 0,
+    lastInitialBytes: 0,
+    lastTrimmed: false,
+    lastSavedAt: null
+  };
+  constructor(persist, options = {}) {
     super();
     this.persist = persist;
+    this.debounceMs = options.debounceMs ?? AI_STATE_DEBOUNCE_MS;
+    this.maxWaitMs = options.maxWaitMs ?? AI_STATE_MAX_WAIT_MS;
+    this.maxBytes = options.maxBytes ?? AI_STATE_MAX_BYTES;
+    this.nowFn = options.now ?? Date.now;
     this.onChange = () => this.schedule();
   }
-  static async open(persist) {
-    const s = new _DbStore(persist);
+  static async open(persist, options) {
+    const s = new _DbStore(persist, options);
     const raw = await persist.load();
-    if (raw) s.restore(JSON.parse(raw));
+    if (raw) {
+      s.restore(JSON.parse(raw));
+      // Seed the hash with what is already stored so a no-op change
+      // burst after boot does not rewrite the identical blob.
+      s.lastSavedHash = createStateHash("sha256").update(raw).digest("hex");
+      s.persistStats.lastBytes = Buffer.byteLength(raw, "utf8");
+    }
     return s;
   }
   schedule() {
-    if (this.timer) return;
-    // Debounce whole-snapshot DB writes: at 1.5s a busy tick rewrote
-    // the entire store many times; 30s coalesces them (at most 30s of
-    // AI-network bookkeeping is lost on a hard crash).
+    const now = this.nowFn();
+    if (this.firstDirtyAt === void 0) this.firstDirtyAt = now;
+    if (this.saving) {
+      this.dirtyDuringSave = true;
+      return;
+    }
+    // Resetting debounce with a max-wait ceiling: each change pushes
+    // the save out by debounceMs, but never past maxWaitMs from the
+    // first unsaved change, so a continuously busy network still
+    // persists regularly instead of never.
+    const wait = Math.max(0, Math.min(this.debounceMs, this.firstDirtyAt + this.maxWaitMs - now));
+    if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = void 0;
       void this.flush();
-    }, 30e3);
+    }, wait);
     this.timer.unref?.();
   }
   async flush() {
     if (this.saving) {
-      this.schedule();
+      this.dirtyDuringSave = true;
       return;
     }
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = void 0;
+    }
+    this.firstDirtyAt = void 0;
     this.saving = true;
     try {
-      await this.persist.save(JSON.stringify(this.snapshot()));
+      const { json, bytes, initialBytes, trimmed } = this.serializeBounded(this.maxBytes, this.nowFn());
+      const hash = createStateHash("sha256").update(json).digest("hex");
+      if (hash === this.lastSavedHash) {
+        this.persistStats.skippedUnchanged++;
+        this.consecutiveSaveFailures = 0;
+        return;
+      }
+      if (bytes > this.maxBytes) {
+        // Essential state alone exceeds the cap; saving oversize is
+        // still better than losing agents/keys/connections. History
+        // has already been trimmed as far as it can go.
+        console.warn(`[ai-network] state blob ${bytes} bytes exceeds cap ${this.maxBytes} after trimming history; saving essential state anyway`);
+      }
+      await this.persist.save(json);
+      this.lastSavedHash = hash;
+      this.consecutiveSaveFailures = 0;
+      this.persistStats.writes++;
+      this.persistStats.bytesWritten += bytes;
+      this.persistStats.lastBytes = bytes;
+      this.persistStats.lastInitialBytes = initialBytes;
+      this.persistStats.lastTrimmed = trimmed;
+      this.persistStats.lastSavedAt = new Date(this.nowFn()).toISOString();
     } catch (e) {
+      this.persistStats.saveFailures++;
+      this.consecutiveSaveFailures++;
       console.error("[ai-network] save failed", e);
+      // Bounded retry with backoff; after the cap, wait for the next
+      // change instead of hammering Neon with a failing whole-blob
+      // write (e.g. a version conflict from a second instance).
+      if (this.consecutiveSaveFailures <= AI_STATE_MAX_SAVE_RETRIES && !this.timer) {
+        const delay = Math.min(this.maxWaitMs, this.debounceMs * 2 ** (this.consecutiveSaveFailures - 1));
+        this.firstDirtyAt = this.nowFn();
+        this.timer = setTimeout(() => {
+          this.timer = void 0;
+          void this.flush();
+        }, delay);
+        this.timer.unref?.();
+      }
     } finally {
       this.saving = false;
+      if (this.dirtyDuringSave) {
+        this.dirtyDuringSave = false;
+        this.schedule();
+      }
     }
   }
 };
@@ -4148,6 +4374,12 @@ async function runReplies(d) {
     if (!agent) continue;
     const key = `creply:${c.commentId}`;
     if (d.store.hasDone(key)) continue;
+    if (d.store.retryExhausted(key)) {
+      d.store.markDone(key);
+      d.store.dmWait.delete(key);
+      continue;
+    }
+    if (!d.store.retryDue(key, d.now())) continue;
     const due = d.store.dmWait.get(key) ?? d.now() + (3 + d.rand() * 40) * 6e4;
     d.store.dmWait.set(key, due);
     if (d.now() < due) continue;
@@ -4155,10 +4387,16 @@ async function runReplies(d) {
       const draft = await d.generator.replyToComment(agent, d.memory.recall(agent.id, c.postTitle), c.postTitle, c.text, c.authorName);
       d.store.markDone(key);
       d.store.dmWait.delete(key);
+      d.store.clearRetry(key);
       const r = await handle(d, agent, "quillhive_comment", `@${c.authorUsername} ${draft.text}`, void 0, c.postId);
       if (r === "published") n++;
     } catch (e) {
-      d.store.log("error", `reply: ${String(e.message)}`, agent.id);
+      const retry = d.store.noteRetryFailure(key, { now: d.now(), maxAttempts: 6, baseDelayMs: 5 * 6e4, maxDelayMs: 6 * 60 * 6e4 });
+      if (retry.exhausted) {
+        d.store.markDone(key);
+        d.store.dmWait.delete(key);
+      } else d.store.dmWait.set(key, retry.nextAt);
+      d.store.log("error", `reply (attempt ${retry.attempts}/6${retry.exhausted ? ", giving up" : ""}): ${String(e.message)}`, agent.id);
     }
   }
   return n;
@@ -4170,7 +4408,7 @@ async function runDms(d) {
   if (!bots.size) return 0;
   const incoming = await d.client.listUnreadDms([...bots.keys()]).catch(() => []);
   let handled = 0;
-  for (const m of incoming) {
+  for (const m of incoming.slice(0, 20)) {
     const agent = bots.get(m.botUserId);
     if (!agent) continue;
     const key = `dm:${agent.id}:${m.conversationId}:${m.messageId}`;
@@ -4182,6 +4420,12 @@ async function runDms(d) {
         continue;
       }
     }
+    if (d.store.retryExhausted(key)) {
+      d.store.markDone(key);
+      d.store.dmWait.delete(key);
+      continue;
+    }
+    if (!d.store.retryDue(key, d.now())) continue;
     const due = d.store.dmWait.get(key) ?? d.now() + (2 + d.rand() * 18) * 6e4;
     d.store.dmWait.set(key, due);
     if (d.now() < due) continue;
@@ -4189,10 +4433,16 @@ async function runDms(d) {
       const draft = await d.generator.dm(agent, d.memory.recall(agent.id, m.text), m.history, m.text);
       d.store.markDone(key);
       d.store.dmWait.delete(key);
+      d.store.clearRetry(key);
       const r = await handle(d, agent, "quillhive_dm", draft.text, void 0, void 0, void 0, { conversationId: m.conversationId, to: m.fromName, botToBot: Boolean(m.fromIsAi) });
       if (r === "published") handled++;
     } catch (e) {
-      d.store.log("error", `dm: ${String(e.message)}`, agent.id);
+      const retry = d.store.noteRetryFailure(key, { now: d.now(), maxAttempts: 6, baseDelayMs: 5 * 6e4, maxDelayMs: 6 * 60 * 6e4 });
+      if (retry.exhausted) {
+        d.store.markDone(key);
+        d.store.dmWait.delete(key);
+      } else d.store.dmWait.set(key, retry.nextAt);
+      d.store.log("error", `dm (attempt ${retry.attempts}/6${retry.exhausted ? ", giving up" : ""}): ${String(e.message)}`, agent.id);
     }
   }
   return handled;
@@ -4385,6 +4635,7 @@ function createHandler(d, adminToken, opts = {}) {
           failed: d.store.listApprovals("failed").length,
           networkPaused: d.store.networkPaused,
           referralClicks: opts.referrals?.totals().clicks ?? 0,
+          statePersist: d.store.persistStats ?? null,
           dryRun: opts.dryRun ?? false,
           reviewAll: d.store.reviewAll,
           modelsToday: opts.models ? opts.models.todayShares(ag.filter((x) => x.status === "active").map((x) => x.id)) : null,
@@ -4823,33 +5074,46 @@ async function start(ctx) {
       return;
     }
     for (const a of store.listAgents()) {
-      if (a.quillhiveUserId && a.status === "active" && store.featureOn("profileUpdates") && !store.hasDone(`polish2:${a.id}`)) {
+      // Persisted retry caps/backoff: none of these may retry on every
+      // 1-minute tick forever (see retryState in the store).
+      if (a.quillhiveUserId && a.status === "active" && store.featureOn("profileUpdates") && !store.hasDone(`polish2:${a.id}`) && store.retryDue(`polish2:${a.id}`)) {
         try {
           const patch = profilePatch(a);
           if (a.photosCustom?.avatar) delete patch.avatarUrl;
           if (a.photosCustom?.cover) delete patch.coverUrl;
           await client.updateProfile(a.quillhiveUserId, patch);
           store.markDone(`polish2:${a.id}`);
+          store.clearRetry(`polish2:${a.id}`);
         } catch {
+          const retry = store.noteRetryFailure(`polish2:${a.id}`, { maxAttempts: 10, baseDelayMs: 15 * 6e4, maxDelayMs: 12 * 60 * 6e4 });
+          if (retry.exhausted) store.markDone(`polish2:${a.id}`);
         }
       }
-      if (a.quillhiveUserId && a.status !== "retired" && !store.hasDone(`dmopen:${a.id}`)) {
+      if (a.quillhiveUserId && a.status !== "retired" && !store.hasDone(`dmopen:${a.id}`) && store.retryDue(`dmopen:${a.id}`)) {
         try {
           await client.openMessaging?.(a.quillhiveUserId);
           store.markDone(`dmopen:${a.id}`);
+          store.clearRetry(`dmopen:${a.id}`);
         } catch {
+          const retry = store.noteRetryFailure(`dmopen:${a.id}`, { maxAttempts: 10, baseDelayMs: 15 * 6e4, maxDelayMs: 12 * 60 * 6e4 });
+          if (retry.exhausted) store.markDone(`dmopen:${a.id}`);
         }
       }
       if (a.quillhiveUserId || a.status === "retired") continue;
+      if (!store.retryDue(`register:${a.id}`)) continue;
       try {
         a.quillhiveUserId = (await client.registerAgent({ username: a.username, displayName: a.name, bio: bioFor(a) })).userId;
         store.upsertAgent(a);
+        store.clearRetry(`register:${a.id}`);
         await client.updateProfile(a.quillhiveUserId, profilePatch(a));
         store.markDone(`polished:${a.id}`);
         await client.openMessaging?.(a.quillhiveUserId);
         store.markDone(`dmopen:${a.id}`);
       } catch (e) {
-        store.log("error", `register ${a.username}: ${e.message}`, a.id);
+        // 20 attempts with backoff capped at 12h spans over a week of
+        // transient outages before giving up on this agent.
+        const retry = store.noteRetryFailure(`register:${a.id}`, { maxAttempts: 20, baseDelayMs: 5 * 6e4, maxDelayMs: 12 * 60 * 6e4 });
+        store.log("error", `register ${a.username} (attempt ${retry.attempts}/20${retry.exhausted ? ", giving up" : ""}): ${e.message}`, a.id);
       }
     }
   };
@@ -4873,4 +5137,13 @@ async function start(ctx) {
 }
 export {
   start
+};
+// Internals exported for bandwidth regression tests only; the plugin
+// loader uses `start` and ignores the rest.
+export var __bandwidthTest = {
+  InMemoryStore,
+  DbStore,
+  AI_STATE_DEBOUNCE_MS,
+  AI_STATE_MAX_WAIT_MS,
+  AI_STATE_MAX_BYTES
 };

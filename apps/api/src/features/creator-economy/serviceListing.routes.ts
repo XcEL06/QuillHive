@@ -15,6 +15,7 @@ import {
 import { eq, and, desc, ilike, or, inArray, count } from "drizzle-orm";
 import { requireCreatorIncomeEnabled } from "../../middleware/creatorIncome";
 import { mediaUrlSchema } from "../uploads/upload.logic";
+import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { notify } from "../notifications/notification.service";
 import { getSessionUserId } from "../../lib/auth";
 import {
@@ -170,6 +171,10 @@ serviceListingsRouter.get("/", validateQuery(z.object({
 
 serviceListingsRouter.post("/", requireAuth, validateBody(createListingSchema), async (req: any, res) => {
   const data = req.body as z.infer<typeof createListingSchema>;
+  // Portfolio media must be the creator's own uploads (or plain external
+  // URLs) — never another user's file claimed by id/URL.
+  const portfolioOwnership = await assertOwnedMediaUrls(req.currentUser.id, data.portfolioUrls);
+  if (!portfolioOwnership.ok) return res.status(portfolioOwnership.status).json({ error: portfolioOwnership.error });
   const [listing] = await db.insert(serviceListingsTable).values({
     creatorId: req.currentUser.id,
     ...data,
@@ -255,6 +260,10 @@ serviceListingsRouter.patch("/:id", requireAuth, validateParams(z.object({ id: z
   const data = Object.fromEntries(
     Object.entries(req.body as Record<string, unknown>).filter(([, v]) => v !== undefined),
   ) as Partial<z.infer<typeof updateListingSchema>>;
+  if (data.portfolioUrls) {
+    const portfolioOwnership = await assertOwnedMediaUrls(req.currentUser.id, data.portfolioUrls);
+    if (!portfolioOwnership.ok) return res.status(portfolioOwnership.status).json({ error: portfolioOwnership.error });
+  }
   const update: Record<string, unknown> = { ...data, updatedAt: new Date() };
   if (data.deliverables) update.deliverables = JSON.stringify(data.deliverables);
   if (data.portfolioUrls) update.portfolioUrls = JSON.stringify(data.portfolioUrls);

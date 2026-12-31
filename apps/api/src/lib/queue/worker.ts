@@ -1,6 +1,6 @@
 import { Worker, type Job } from "bullmq";
 import { logger } from "../logger";
-import { createBullMQConnection, type JobName, type JobPayloads } from "./queue";
+import { createBullMQConnection, isBullMqConfigured, type JobName, type JobPayloads } from "./queue";
 import { SPARK_LIFETIME_MS } from "../../features/posts/postExpiry";
 
 let worker: Worker | null = null;
@@ -575,19 +575,14 @@ async function processJob(job: Job): Promise<void> {
 }
 
 export function startWorker(): void {
-  const redisUrl = process.env.BULLMQ_REDIS_URL;
-  if (!redisUrl) {
-    logger.warn("BULLMQ_REDIS_URL not set - job worker disabled");
-    return;
-  }
-
-  if (!redisUrl.startsWith("redis://") && !redisUrl.startsWith("rediss://")) {
-    logger.warn("BULLMQ_REDIS_URL must be a raw redis:// TCP URL (not HTTP/HTTPS REST). Job worker disabled.");
+  if (!isBullMqConfigured()) {
+    logger.warn("BULLMQ_REDIS_URL not set or not a raw redis:// TCP URL - job worker disabled");
     return;
   }
 
   try {
     const connection = createBullMQConnection();
+    if (!connection) return;
 
     worker = new Worker("quillhive-jobs", processJob, {
       connection,
