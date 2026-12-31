@@ -69,11 +69,6 @@ interface CuratorEntry {
   tier?: string | null; creatorLevel?: string | null; uti?: number | null;
 }
 
-const LEVEL_LABELS: Record<string, string> = {
-  luminary: 'Luminary', featured: 'Featured Voice', established: 'Certified Operator',
-  rising: 'Proven Writer', new_voice: 'Aspiring',
-};
-
 function CuratingExperts({ postId }: { postId: number }) {
   const [curators, setCurators] = useState<CuratorEntry[]>([]);
   const [total, setTotal]       = useState(0);
@@ -116,11 +111,7 @@ function CuratingExperts({ postId }: { postId: number }) {
             </Avatar>
             <div className="min-w-0">
               <p className="text-xs font-semibold leading-none group-hover:text-primary transition-colors">{c.displayName}</p>
-              {c.creatorLevel && LEVEL_LABELS[c.creatorLevel] && (
-                <p className="text-[10px] text-muted-foreground mt-0.5">{LEVEL_LABELS[c.creatorLevel]}</p>
-              )}
             </div>
-            {c.tier === 'trusted' && <ShieldCheck className="w-3 h-3 text-emerald-500 shrink-0" />}
           </Link>
         ))}
       </div>
@@ -313,9 +304,6 @@ function CommentNode({
                   {comment.author.displayName || comment.author.username}
                 </Link>
                 <AiBadge isAi={resolveIsAi(comment.author)} />
-                {(comment.trustTier === 'trusted' || comment.author?.trustTier === 'trusted') && (
-                  <ShieldCheck className="w-3 h-3 text-emerald-500" />
-                )}
               </span>
               <Timestamp value={comment.createdAt} className="text-xs text-muted-foreground" />
             </div>

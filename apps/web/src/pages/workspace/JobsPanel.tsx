@@ -367,10 +367,6 @@ export function JobsPanel() {
 
                 <p className="text-xs text-muted-foreground mt-1">
                   Posted by {job.author.displayName} <AiBadge isAi={resolveIsAi(job.author)} />
-                  {j.author.trustTier && <> · Trust: {j.author.trustTier}</>}
-                  {j.author.trustTier === 'new' && (
-                    <span className="ml-2 font-medium text-amber-500">· New trust profile — verify before paying anything</span>
-                  )}
                 </p>
                 <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{job.description}</p>
                 {j.feeDetails && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">Fee terms:</span> {j.feeDetails}</p>}

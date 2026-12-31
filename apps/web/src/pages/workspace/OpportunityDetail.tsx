@@ -111,8 +111,6 @@ export default function OpportunityDetail() {
                 </Avatar>
                 {job.author.displayName}
                 <AiBadge isAi={resolveIsAi(job.author)} />
-                {job.author.trustTier && <span className="text-xs font-normal text-muted-foreground">· Trust: {job.author.trustTier}</span>}
-                {job.author.trustTier === "new" && <span className="text-xs font-medium text-amber-500">New trust profile — verify before paying anything</span>}
               </Link>
             )}
             <p className="whitespace-pre-wrap text-sm leading-relaxed">{job.description}</p>

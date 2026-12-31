@@ -3,7 +3,6 @@ import { Link, useLocation } from 'wouter';
 import { Heart, MessageCircle, Share2, Bookmark, Copy, Check, Repeat2, ShieldCheck, AlertTriangle, HelpCircle, Code2, Clock, Zap, History, Pin, Rocket, Loader2, TrendingUp, BadgeCheck, Eye, Megaphone, Star, Lightbulb, Trophy, Sparkles, Bell, Users, Globe, Lock, ExternalLink, Quote as QuoteIcon, BarChart3 } from 'lucide-react';
 import { EditHistoryModal } from './EditHistoryModal';
 import type { TrustTier } from './TrustIndicator';
-import { TrustBadge as TrustScoreBadge, type TrustBadgeData } from '@/components/trust/TrustBadge';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { AttachmentList } from './AttachmentList';
 import { readingTimeLabel } from '@/lib/readingTime';
@@ -51,7 +50,6 @@ type EnrichedPost = Post & {
   authorIsSuperUser?: boolean;
   authorCreatorLevel?: string | null;
   authorTrustScore?: number | null;
-  authorTrustBadge?: TrustBadgeData | null;
   authorIsAi?: boolean;
   isAi?: boolean;
   authorStreakDays?: number;
@@ -414,7 +412,7 @@ function TrustBadge({ tier, isAdmin }: { tier?: string; isAdmin?: boolean }) {
   return null;
 }
 
-export function PostCard({ post: initialPost, compact = false, feedStyle = false, hideBoost = false, hideReputation = false, hideGroupContext = false, extraActions = [] }: { post: EnrichedPost; compact?: boolean; feedStyle?: boolean | 'row' | 'card'; hideAnalytics?: boolean; hideBoost?: boolean; hideReputation?: boolean; hideGroupContext?: boolean; extraActions?: PostOptionsMenuProps['extraActions'] }) {
+export function PostCard({ post: initialPost, compact = false, feedStyle = false, hideBoost = false, hideGroupContext = false, extraActions = [] }: { post: EnrichedPost; compact?: boolean; feedStyle?: boolean | 'row' | 'card'; hideAnalytics?: boolean; hideBoost?: boolean; hideReputation?: boolean; hideGroupContext?: boolean; extraActions?: PostOptionsMenuProps['extraActions'] }) {
   const [location, setLocation] = useLocation();
   // Real variant switch: 'row' (or legacy true) = borderless feed row,
   // 'card' (or false) = boxed card (Explore, pinned, detail rails).
@@ -1016,17 +1014,10 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
 
               <OfficialBadge isOfficial={post.authorIsOfficial} />
               <SuperUserBadge isSuperUser={post.authorIsSuperUser} />
-              {!hideReputation ? (
-                <TrustScoreBadge
-                  badge={post.authorTrustBadge}
-                  level={post.authorCreatorLevel}
-                  score={post.authorTrustScore}
-                  isAi={resolveIsAi(post, post.author)}
-                />
-              ) : (
-                <AiBadge isAi={resolveIsAi(post, post.author)} />
-              )}
-              {!hideReputation && post.authorTrustTier === 'restricted' && (
+              {/* Trust score/level lives on the profile only (visibility-gated
+                  there); posts show the AI label, never reputation. */}
+              <AiBadge isAi={resolveIsAi(post, post.author)} />
+              {post.authorTrustTier === 'restricted' && (
                 <TrustBadge tier={post.authorTrustTier} isAdmin={isAdmin} />
               )}
               {(post.groupId != null || post.group != null) && groupRoleLabel && (

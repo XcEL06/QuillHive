@@ -53,12 +53,6 @@ interface GroupMembersListProps {
 
 const ROLES: GroupRole[] = ["admin", "moderator", "member"];
 
-function TrustBadge({ score }: { score: number | null }) {
-  // Null means the member's trust settings do not disclose a score to
-  // this viewer — show nothing rather than a placeholder.
-  if (score == null) return null;
-  return <Badge variant="outline" className="whitespace-nowrap">Trust {Math.round(score)}</Badge>;
-}
 
 export function GroupMembersList({ groupId }: GroupMembersListProps) {
   const { token } = useAuthStore();
@@ -220,7 +214,6 @@ export function GroupMembersList({ groupId }: GroupMembersListProps) {
       <div className="flex min-w-0 items-center gap-3">
         <Link href={`/u/${encodeURIComponent(member.username)}`} aria-label={`View ${member.displayName || member.username}'s profile`} className="shrink-0"><Avatar className="h-10 w-10"><AvatarImage src={member.avatarUrl ?? undefined} /><AvatarFallback>{(member.displayName || member.username || "?").slice(0, 1).toUpperCase()}</AvatarFallback></Avatar></Link>
         <div className="min-w-0"><span className="flex items-center gap-1.5"><Link href={`/u/${encodeURIComponent(member.username)}`} className="block truncate text-sm font-semibold hover:underline">{member.displayName || member.username}</Link><AiBadge isAi={Boolean(member.isAi ?? member.isAiUser)} /></span><Link href={`/u/${encodeURIComponent(member.username)}`} className="block truncate text-xs text-muted-foreground hover:underline">@{member.username}</Link></div>
-        <TrustBadge score={member.trustScore} />
         <Badge variant="secondary">{member.role === "owner" ? "Group Admin" : member.role === "admin" ? "Admin" : member.role === "moderator" ? "Moderator" : "Member"}</Badge>
       </div>
       {canModerate && member.role !== "owner" && <div className="flex flex-wrap items-center gap-2">
@@ -251,7 +244,7 @@ export function GroupMembersList({ groupId }: GroupMembersListProps) {
       <TabsContent value="admins">{memberRows(members.filter(member => member.role !== "member"))}</TabsContent>
       <TabsContent value="pending" className="space-y-5">
         {canManage && requests.length > 0 && <div className="divide-y divide-border border-y">{requests.map(request => <article key={request.id} className="space-y-3 py-4">
-          <div className="flex flex-wrap items-center gap-3"><Link href={`/u/${encodeURIComponent(request.username)}`} aria-label={`View ${request.displayName || request.username}'s profile`} className="shrink-0"><Avatar className="h-10 w-10"><AvatarImage src={request.avatarUrl ?? undefined} /><AvatarFallback>{(request.displayName || request.username).slice(0, 1)}</AvatarFallback></Avatar></Link><div className="min-w-0 flex-1"><Link href={`/u/${encodeURIComponent(request.username)}`} className="text-sm font-semibold hover:underline">{request.displayName || request.username}</Link><p className="text-xs text-muted-foreground"><Link href={`/u/${encodeURIComponent(request.username)}`} className="hover:underline">@{request.username}</Link> · applied <Timestamp value={request.createdAt} mode="date" /></p></div><TrustBadge score={request.trustScore} /></div>
+          <div className="flex flex-wrap items-center gap-3"><Link href={`/u/${encodeURIComponent(request.username)}`} aria-label={`View ${request.displayName || request.username}'s profile`} className="shrink-0"><Avatar className="h-10 w-10"><AvatarImage src={request.avatarUrl ?? undefined} /><AvatarFallback>{(request.displayName || request.username).slice(0, 1)}</AvatarFallback></Avatar></Link><div className="min-w-0 flex-1"><Link href={`/u/${encodeURIComponent(request.username)}`} className="text-sm font-semibold hover:underline">{request.displayName || request.username}</Link><p className="text-xs text-muted-foreground"><Link href={`/u/${encodeURIComponent(request.username)}`} className="hover:underline">@{request.username}</Link> · applied <Timestamp value={request.createdAt} mode="date" /></p></div></div>
           {request.reviewReason && request.reviewReason !== "member_request" && <p className="text-xs text-amber-700 dark:text-amber-300">Manual reputation review requested: {request.reviewReason.replace("reputation_", "").replace(/_/g, " ")}.</p>}
           {Object.entries(request.screeningAnswers ?? {}).map(([question, answer]) => <div key={question} className="ps-13 text-sm"><p className="text-xs font-medium text-muted-foreground">{question}</p><p>{answer}</p></div>)}
           <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => void reviewRequest(request, "approve")}><Check className="me-1.5 h-4 w-4" />Approve</Button><Button size="sm" variant="outline" onClick={() => void reviewRequest(request, "reject")}>Decline</Button><Button size="sm" variant="ghost" className="text-destructive" onClick={() => void reviewRequest(request, "block")}><Ban className="me-1.5 h-4 w-4" />Block</Button></div>
