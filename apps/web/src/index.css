@@ -157,7 +157,9 @@ img, video {
 
   body {
     min-width: 0;
-    @apply font-sans antialiased bg-background text-foreground;
+    /* Compact professional density: unclassed text is 15px; components
+       that need 16px+ (inputs on mobile, article body) set it explicitly. */
+    @apply font-sans antialiased bg-background text-foreground text-[15px] leading-normal;
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -211,9 +213,9 @@ button:active, [role="button"]:active {
     list-style-type: decimal;
   }
 
-  h1 { @apply text-4xl font-serif font-bold mt-8 mb-4 text-foreground; }
-  h2 { @apply text-2xl font-serif font-semibold mt-6 mb-3 text-foreground; }
-  h3 { @apply text-xl font-serif font-medium mt-4 mb-2 text-foreground; }
+  h1 { @apply text-3xl font-serif font-bold mt-7 mb-3 text-foreground; }
+  h2 { @apply text-xl font-serif font-semibold mt-5 mb-2 text-foreground; }
+  h3 { @apply text-lg font-serif font-medium mt-4 mb-2 text-foreground; }
   
   p { @apply leading-relaxed text-foreground/90; margin: 0; }
   p + p { margin-top: 0.75rem; }
@@ -308,4 +310,22 @@ button:active, [role="button"]:active {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ═══ Density / no-clip guards ════════════════════════════════════════ */
+/* iOS Safari zooms the page when a focused field is under 16px. Many
+   raw <input>/<select>/<textarea> elements carry text-xs/text-sm, so
+   enforce 16px on small screens regardless of utility class; desktop
+   keeps the compact sizes the classes ask for. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+/* Long labels/badges wrap inside their container instead of being
+   clipped by the page-level overflow-x guard. */
+label {
+  overflow-wrap: break-word;
 }

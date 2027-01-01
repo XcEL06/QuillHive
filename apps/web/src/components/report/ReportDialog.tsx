@@ -77,7 +77,7 @@ export function ReportDialog({
           </DialogHeader>
           <label className="space-y-1.5 text-sm font-medium">
             {t("strikes.reason", "Reason")}
-            <select value={reason} onChange={(event) => setReason(event.target.value as typeof reason)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+            <select value={reason} onChange={(event) => setReason(event.target.value as typeof reason)} className="flex min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-base sm:min-h-10 sm:text-sm">
               {reasons.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
           </label>

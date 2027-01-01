@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { Bookmark, ChevronLeft, ChevronRight, Eye, FileText, Heart, MessageCircle, Send, Share2, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, FileText, Heart, MessageCircle, Send, Trash2, X } from "lucide-react";
 import { apiRequest, apiUrl, getStoredToken, mediaUrl, apiFetch } from "@/lib/api";
 import { formatPostTimestamp } from "@/lib/postTimestamp";
 import { useAuthStore } from "@/store/auth";
@@ -11,7 +11,6 @@ import { sparkPlaybackSequence } from "./sparksOrdering";
 import { InlineTranslate } from "@/components/post/InlineTranslate";
 import { sparkBackgroundFor } from "./sparkBackgrounds";
 import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
-import { useSavePost } from "@/hooks/useSavePost";
 import { useT } from "@/lib/i18n";
 import { ReportDialog } from "@/components/report/ReportDialog";
 
@@ -32,7 +31,6 @@ interface StorySpark {
   viewCount?: number;
   likesCount?: number;
   isLiked?: boolean;
-  isSaved?: boolean;
 }
 
 interface SparkComment {
@@ -99,7 +97,6 @@ export function StoryViewer({
   const t = useT();
   const current = group.sparks[index];
   const currentTimestamp = current?.createdAt ? formatPostTimestamp(current.createdAt) : null;
-  const { isSaved: sparkIsSaved, saving: savingSpark, toggleSave: toggleSaveSpark } = useSavePost(current?.id, current?.isSaved);
   const isOwner = user?.id === group.authorId;
 
   useEffect(() => {
@@ -519,43 +516,9 @@ export function StoryViewer({
         <Button
           type="button"
           variant="secondary"
-          disabled={savingSpark}
-          aria-pressed={sparkIsSaved}
-          aria-label={sparkIsSaved ? t("post.removeBookmark", "Remove bookmark") : t("post.bookmark", "Bookmark this post")}
-          onClick={() => {
-            if (!user) { toast({ title: t("post.signInToSave", "Sign in to save posts"), variant: "destructive" }); return; }
-            void toggleSaveSpark();
-          }}
-          className="gap-2 rounded-full bg-white/15 text-white hover:bg-white/25"
-          data-testid={`spark-bookmark-${current.id}`}
-        >
-          <Bookmark className={`h-4 w-4 ${sparkIsSaved ? "fill-current" : ""}`} />
-          {sparkIsSaved ? t("post.saved", "Saved") : t("post.save", "Save")}
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          aria-label={t("ui.shareThisSpark", "Share this Spark")}
-          onClick={async () => {
-            const url = `${window.location.origin}/post/${current.id}`;
-            try {
-              if (navigator.share) await navigator.share({ title: t("ui.sparkOnQuillHive", "Spark on QuillHive"), url });
-              else { await navigator.clipboard.writeText(url); toast({ title: t("ui.linkCopied", "Link copied"), description: t("ui.shareItAnywhereSparksExpireAfter", "Share it anywhere — Sparks expire after 24 hours.") }); }
-              void apiFetch(`/api/posts/${current.id}/track-share`, { method: 'POST' }).catch(() => {});
-            } catch { /* user cancelled the share sheet */ }
-          }}
-          className="gap-2 rounded-full bg-white/15 text-white hover:bg-white/25"
-          data-testid={`spark-share-${current.id}`}
-        >
-          <Share2 className="h-4 w-4" />
-          {t("common.share", "Share")}
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
           onClick={toggleThread}
           aria-expanded={threadOpen}
-          className="gap-2 rounded-full bg-white/15 text-white hover:bg-white/25"
+          className="min-h-11 gap-2 rounded-full bg-white/15 text-white hover:bg-white/25"
           data-testid={`spark-comments-${current.id}`}
         >
           <MessageCircle className="h-4 w-4" />
@@ -568,7 +531,7 @@ export function StoryViewer({
             onClick={() => void deleteSpark()}
             disabled={deleting}
             aria-label={t("ui.deleteThisSpark", "Delete this Spark")}
-            className="gap-2 rounded-full bg-white/15 text-white hover:bg-red-500/70"
+            className="min-h-11 gap-2 rounded-full bg-white/15 text-white hover:bg-red-500/70"
             data-testid={`spark-delete-${current.id}`}
           >
             <Trash2 className="h-4 w-4" />
@@ -581,7 +544,7 @@ export function StoryViewer({
             label={t("profile.report", "Report")}
             open={reportOpen}
             onOpenChange={setReportOpen}
-            className="gap-2 rounded-full border-0 bg-white/15 text-white hover:bg-white/25"
+            className="min-h-11 gap-2 rounded-full border-0 bg-white/15 text-white hover:bg-white/25"
           />
         ) : null}
       </div>
@@ -643,7 +606,7 @@ export function StoryViewer({
               placeholder={user ? t("ui.writeAComment", "Write a comment…") : t("ui.signInToComment", "Sign in to comment")}
               maxLength={2000}
               rows={2}
-              className="min-h-10 flex-1 resize-none rounded-xl border border-input bg-background px-3 py-2 text-sm"
+              className="min-h-11 flex-1 resize-none rounded-xl border border-input bg-background px-3 py-2 text-base sm:text-sm"
               aria-label={t("ui.writeACommentOnThisSpark", "Write a comment on this Spark")}
             />
             <Button type="submit" size="icon" disabled={!commentText.trim() || submittingComment} aria-label={t("ui.postComment_5f9440", "Post comment")}>

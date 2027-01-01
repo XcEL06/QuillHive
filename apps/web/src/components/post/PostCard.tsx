@@ -1459,7 +1459,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                   {viewerReaction && viewerReaction !== 'like' ? (
                     <span aria-hidden="true" className="text-base leading-none">{reactionEmoji(viewerReaction)}</span>
                   ) : (
-                    <Heart className={`h-[18px] w-[18px] ${optimisticLiked ? 'fill-current' : ''}`} aria-hidden="true" />
+                    <Heart className={`h-[17px] w-[17px] ${optimisticLiked ? 'fill-current' : ''}`} strokeWidth={1.75} aria-hidden="true" />
                   )}
                   {optimisticLikes > 0 && (
                     <>
@@ -1482,7 +1482,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               aria-label={`${t('post.comment', 'Comment')}${post.commentsCount > 0 ? ` (${post.commentsCount})` : ''}`}
               className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-medium tabular-nums transition-colors hover:text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <MessageCircle className={`h-[18px] w-[18px] ${showComments ? 'fill-primary/20 text-primary' : ''}`} aria-hidden="true" />
+              <MessageCircle className={`h-[17px] w-[17px] ${showComments ? 'fill-primary/20 text-primary' : ''}`} strokeWidth={1.75} aria-hidden="true" />
               {post.commentsCount > 0 && <span>{post.commentsCount}</span>}
             </button>}
 
@@ -1500,7 +1500,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               }`}
               data-testid={`button-repost-${post.id}`}
             >
-              <Repeat2 className={`h-[18px] w-[18px] ${post.isReposted ? 'stroke-[2.5]' : ''}`} aria-hidden="true" />
+              <Repeat2 className={`h-[17px] w-[17px] ${post.isReposted ? 'stroke-[2.5]' : ''}`} strokeWidth={1.75} aria-hidden="true" />
               {(post.repostsCount ?? 0) > 0 && <span>{post.repostsCount}</span>}
             </button>}
 
@@ -1517,7 +1517,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                     className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-medium tabular-nums transition-colors hover:text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     data-testid={`button-share-${post.id}`}
                   >
-                    <Share2 className="h-[18px] w-[18px]" aria-hidden="true" />
+                    <Share2 className="h-[17px] w-[17px]" strokeWidth={1.75} aria-hidden="true" />
                     {(post.sharesCount ?? 0) > 0 && <span>{post.sharesCount}</span>}
                   </button>
                 )}

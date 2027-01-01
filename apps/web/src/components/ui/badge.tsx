@@ -5,8 +5,9 @@ import { cn } from "@/lib/utils"
 
 const badgeVariants = cva(
   // @replit
-  // Whitespace-nowrap: Badges should never wrap.
-  "whitespace-nowrap inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2" +
+  // Wrap long/translated labels instead of clipping them off-screen
+  // (e.g. "QuillHive Member" beside a page title on a narrow phone).
+  "max-w-full whitespace-normal break-words text-left leading-tight inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2" +
   " hover-elevate ",
   {
     variants: {

@@ -55,12 +55,12 @@ export function MomentumCard({ report }: Props) {
   return (
     <Card className={`rounded-2xl border-border/60 bg-gradient-to-br ${styles.card} overflow-hidden`}>
       <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-base font-semibold flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-[15px] font-semibold">
             <Activity className="w-4 h-4 text-violet-500" />
             {t("dashboard.weeklyMomentum", "Weekly Momentum")}
           </CardTitle>
-          <Badge variant="outline" className={`text-[10px] font-semibold border rounded-full ${styles.badge}`}>
+          <Badge variant="outline" className={`max-w-full shrink-0 whitespace-normal break-words text-left text-[10px] font-semibold leading-tight border rounded-full ${styles.badge}`}>
             {momentum.label}
           </Badge>
         </div>

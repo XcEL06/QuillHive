@@ -154,7 +154,7 @@ export function OpportunityShareDialog({
             ))}
           </div>
           {destination === 'group' && (
-            <select aria-label={t("ui.chooseAGroup", "Choose a group")} value={selectedGroup ?? ''} onChange={event => setSelectedGroup(Number(event.target.value) || null)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+            <select aria-label={t("ui.chooseAGroup", "Choose a group")} value={selectedGroup ?? ''} onChange={event => setSelectedGroup(Number(event.target.value) || null)} className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:min-h-10 sm:text-sm">
               <option value="">{t("ui.chooseAGroup", "Choose a group")}</option>
               {groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
             </select>

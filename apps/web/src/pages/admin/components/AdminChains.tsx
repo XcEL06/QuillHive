@@ -4,6 +4,8 @@ import { RefreshCw } from "lucide-react";
 import { Link } from "wouter";
 import { useAdminFetch } from "../hooks/useAdminFetch";
 import { useT } from "@/lib/i18n";
+import AdminInspectDrawer, { type InspectTarget } from "./AdminInspectDrawer";
+import { adminLabel } from "./adminLabels";
 
 /**
  * Read-only view of public Chains. There is no admin moderation API
@@ -11,13 +13,14 @@ import { useT } from "@/lib/i18n";
  * (off by default) — say so plainly instead of showing an empty list
  * that looks like "no chains exist".
  */
-export default function AdminChains({ token, toast }: AdminProps) {
+export default function AdminChains({ token, toast, currentUser }: AdminProps) {
   const t = useT();
   const fetchAdmin = useAdminFetch(token);
   const [chains, setChains] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [disabled, setDisabled] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null);
   const load = async () => {
     setLoading(true);
     setError(null);
@@ -49,6 +52,9 @@ export default function AdminChains({ token, toast }: AdminProps) {
       : disabled ? <div className="p-8 text-center text-sm text-muted-foreground"><p className="font-medium text-foreground">{t("ui.chainsAreTurnedOff", "Chains are turned off")}</p><p className="mt-1">{t("ui.theChainsFeatureSwitchIsOff", "The Chains feature switch is off, so users cannot see or join chains and there is nothing to moderate.")} <Link href="/admin?section=features" className="text-primary hover:underline">{t("ui.openFeatureFlags", "Open feature flags")}</Link> {t("ui.toEnableIt", "to enable it.")}</p></div>
       : error ? <p className="p-8 text-center text-sm text-destructive">{t("ui.couldNotLoadChains_c8573c", "Could not load chains:")} {error}</p>
       : chains.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">{t("ui.chainsAreEnabledButNoPublic", "Chains are enabled, but no public chains exist yet.")}</p>
-      : <div className="divide-y divide-border/60">{chains.map((chain) => <div key={chain.id} className="flex items-center justify-between gap-4 px-5 py-4 text-sm"><div className="min-w-0"><p className="truncate font-medium">{chain.title}</p><p className="mt-1 truncate text-xs text-muted-foreground">{chain.creatorName ?? chain.creatorUsername ?? t("ui.unknownCreator", "Unknown creator")} · {chain.entryCount ?? 0}/{chain.maxEntries ?? "-"} {t("ui.entries", "entries")}</p></div><span className="rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-medium text-primary">{chain.isComplete ? t("ui.complete", "Complete") : t("settings.activeStatus", "Active")}</span></div>)}</div>}
+      : <div className="divide-y divide-border/60">{chains.map((chain) => <div key={chain.id} className="px-5 py-4 text-sm"><div className="flex items-center justify-between gap-4"><div className="min-w-0"><p className="truncate font-medium">{chain.title}</p><p className="mt-1 truncate text-xs text-muted-foreground">{chain.creatorId
+        ? <button type="button" onClick={() => setInspectTarget({ kind: "user", id: chain.creatorId })} className="font-medium text-primary hover:underline">{chain.creatorName ?? chain.creatorUsername ?? t("ui.unknownCreator", "Unknown creator")}</button>
+        : chain.creatorName ?? chain.creatorUsername ?? t("ui.unknownCreator", "Unknown creator")} · {chain.entryCount ?? 0}/{chain.maxEntries ?? "-"} {t("ui.entries", "entries")}</p></div><span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-medium text-primary">{chain.isComplete ? t("ui.complete", "Complete") : t("settings.activeStatus", "Active")}</span></div>{(chain.description || chain.prompt) && <details className="mt-2"><summary className="cursor-pointer text-xs font-medium text-primary">View chain details in Admin</summary><div className="mt-2 space-y-1 rounded-md bg-muted/30 p-3 text-xs text-muted-foreground">{chain.category && <p>Category: {adminLabel(chain.category)}</p>}{chain.description && <p className="whitespace-pre-wrap break-words">{chain.description}</p>}{chain.prompt && <p className="whitespace-pre-wrap break-words">Prompt: {chain.prompt}</p>}{typeof chain.totalViews === "number" && <p>{chain.totalViews.toLocaleString()} views</p>}</div></details>}</div>)}</div>}
+    <AdminInspectDrawer target={inspectTarget} onClose={() => setInspectTarget(null)} token={token} toast={toast} currentUser={currentUser} />
   </section>;
 }

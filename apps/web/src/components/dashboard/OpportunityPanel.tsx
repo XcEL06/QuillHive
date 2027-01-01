@@ -69,12 +69,12 @@ export function OpportunityPanel() {
   return (
     <Card className={`rounded-2xl border-border/60 bg-gradient-to-br ${cfg.bg} overflow-hidden`}>
       <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-base font-semibold flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-[15px] font-semibold">
             <Briefcase className="w-4 h-4" style={{ color: cfg.color }} />
             {t("dashboard.opportunityReadiness", "Opportunity Readiness")}
           </CardTitle>
-          <Badge variant="outline" className={`text-[10px] font-semibold border rounded-full ${cfg.badgeClass}`}>
+          <Badge variant="outline" className={`max-w-full shrink-0 whitespace-normal break-words text-left text-[10px] font-semibold leading-tight border rounded-full ${cfg.badgeClass}`}>
             {data.label}
           </Badge>
         </div>

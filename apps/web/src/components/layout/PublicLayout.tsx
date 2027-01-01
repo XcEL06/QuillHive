@@ -3,11 +3,43 @@ import { useAuthStore } from "@/store/auth";
 import { QuillHiveLogo } from "@/components/QuillHiveLogo";
 import { Footer } from "@/components/Footer";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { AppLayout } from "@/components/layout/AppLayout";
 import { useT } from "@/lib/i18n";
 
+/**
+ * Which shell a "public" page (Pricing / Request Boost, legal pages,
+ * guest landing) renders in.
+ *
+ * Emmanuel: tapping Request Boost took him out of his account into a
+ * page showing the public footer. A signed-in user must stay inside
+ * the authenticated AppLayout (app header, sidebar, bottom nav, no
+ * public footer) on every page — the public shell is for guests only.
+ * While the session is still resolving ("unknown") render neither
+ * shell's chrome, so a signed-in refresh/deep link never flashes the
+ * public header/footer before switching into the app.
+ */
+export function layoutForAuth(
+  status: string,
+  user: unknown,
+): "app" | "pending" | "public" {
+  if (user || status === "authenticated") return "app";
+  if (status === "unknown") return "pending";
+  return "public";
+}
+
 export function PublicLayout({ children }: { children: React.ReactNode }) {
-  const { user } = useAuthStore();
+  const { user, status } = useAuthStore();
   const t = useT();
+
+  const layout = layoutForAuth(status, user);
+  if (layout === "app") return <AppLayout>{children}</AppLayout>;
+  if (layout === "pending") {
+    return (
+      <div className="min-h-screen bg-background flex flex-col">
+        <main className="flex-1">{children}</main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background flex flex-col">

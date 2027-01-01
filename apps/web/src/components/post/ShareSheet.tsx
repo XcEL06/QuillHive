@@ -164,7 +164,7 @@ export function ShareSheet({ postId, title, trigger }: ShareSheetProps) {
               <input
                 readOnly
                 value={url}
-                className="min-w-0 flex-1 bg-transparent text-sm px-2 outline-none"
+                className="min-h-11 min-w-0 flex-1 bg-transparent px-2 text-base outline-none sm:min-h-10 sm:text-sm"
                 data-testid="input-share-url"
               />
               <Button size="sm" variant="ghost" onClick={copy} data-testid="button-copy-link">

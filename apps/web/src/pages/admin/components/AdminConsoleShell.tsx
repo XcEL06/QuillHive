@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { ArrowUpRight, BookOpen, ChevronRight, LogOut, Menu, MonitorCog, Search, X } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronRight, LogOut, Menu, MonitorCog, Search, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -97,7 +97,7 @@ export default function AdminConsoleShell({ groups, activeTab, onSelectTab, curr
       </div>
       <div className="mt-auto border-t border-border/70 p-3">
         <div className="mb-3 rounded-lg border border-border/70 bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">{t("ui.operationsWorkspace", "Operations workspace")}</div>
-        <button onClick={onBackToApp} className="flex w-full items-center gap-2 px-2 text-sm text-muted-foreground transition-colors hover:text-foreground"><ArrowUpRight className="h-4 w-4" /> {t("admin.nav.backToApp", "Back to app")}</button>
+        <button type="button" onClick={() => { setSidebarOpen(false); onBackToApp(); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-border/70 bg-background px-3 text-sm font-medium transition-colors hover:bg-muted hover:text-foreground"><ArrowLeft className="h-4 w-4 shrink-0" /> {t("admin.nav.backToApp", "Back to QuillHive")}</button>
       </div>
     </div>
   );
@@ -115,12 +115,13 @@ export default function AdminConsoleShell({ groups, activeTab, onSelectTab, curr
               <button onClick={() => setSidebarOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted md:hidden" aria-label={t("ui.openAdminNavigation", "Open admin navigation")}><Menu className="h-5 w-5" /></button>
               <div className="min-w-0"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground"><span>{t("nav.admin", "Admin")}</span><ChevronRight className="h-3 w-3 shrink-0" /><span className="truncate text-foreground">{active[1]}</span></div><h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">{active[1]}</h1><p className="hidden truncate text-xs text-muted-foreground sm:block">{ADMIN_SECTION_DESCRIPTIONS[activeTab]}</p></div>
             </div>
-            <div className="flex items-center gap-2 sm:gap-4">
-              <div className="hidden items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground sm:flex">{t("ui.adminWorkspace", "Admin workspace")}</div>
+            <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+              <button type="button" onClick={onBackToApp} aria-label={t("admin.nav.backToApp", "Back to QuillHive")} className="flex min-h-10 items-center gap-1.5 rounded-lg border border-border/70 bg-background px-2.5 text-xs font-medium transition-colors hover:bg-muted sm:px-3 sm:text-sm"><ArrowLeft className="h-4 w-4 shrink-0" /><span className="whitespace-nowrap">{t("admin.nav.backToApp", "Back to QuillHive")}</span></button>
+              <div className="hidden items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground lg:flex">{t("ui.adminWorkspace", "Admin workspace")}</div>
               <div className="hidden items-center gap-2 text-xs text-muted-foreground lg:flex"><MonitorCog className="h-4 w-4" />{t("ui.operationsConsole", "Operations console")}</div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><button className="flex items-center gap-2 rounded-lg p-1.5 text-start hover:bg-muted"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-xs font-semibold text-primary">{initials(currentUser.displayName || "Administrator")}</span><span className="hidden max-w-32 truncate text-sm font-medium sm:block">{currentUser.displayName || t("ui.administrator", "Administrator")}</span><ChevronRight className="hidden h-3.5 w-3.5 rotate-90 text-muted-foreground sm:block" /></button></DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52"><div className="px-2 py-2"><p className="text-sm font-medium">{currentUser.displayName || t("ui.administrator", "Administrator")}</p><p className="text-xs text-muted-foreground">{adminLabel(currentUser.role, "Staff")}</p></div><DropdownMenuSeparator /><DropdownMenuItem asChild><a href="/" target="_blank" rel="noreferrer"><ArrowUpRight className="me-2 h-4 w-4" />{t("ui.openQuillHive", "Open QuillHive")}</a></DropdownMenuItem><DropdownMenuItem onClick={onLogout}><LogOut className="me-2 h-4 w-4" />{t("admin.nav.signOut", "Sign out")}</DropdownMenuItem></DropdownMenuContent>
+                <DropdownMenuContent align="end" className="w-52"><div className="px-2 py-2"><p className="text-sm font-medium">{currentUser.displayName || t("ui.administrator", "Administrator")}</p><p className="text-xs text-muted-foreground">{adminLabel(currentUser.role, "Staff")}</p></div><DropdownMenuSeparator /><DropdownMenuItem onClick={onBackToApp}><ArrowLeft className="me-2 h-4 w-4" />{t("admin.nav.backToApp", "Back to QuillHive")}</DropdownMenuItem><DropdownMenuItem onClick={onLogout}><LogOut className="me-2 h-4 w-4" />{t("admin.nav.signOut", "Sign out")}</DropdownMenuItem></DropdownMenuContent>
               </DropdownMenu>
             </div>
           </div>

@@ -130,6 +130,9 @@ export default function Admin({ initialTab }: { initialTab?: AdminTabKey }) {
     master: <AdminMaster {...props} />,
   };
 
+  // Leaving Admin is an in-app route change to Home: the router base
+  // and the signed-in session are preserved (no full reload, no new
+  // tab), and it pushes history so Back returns to this admin section.
   const backToApp = () => setLocation("/");
   const signOut = () => { logout(); setLocation("/"); };
 

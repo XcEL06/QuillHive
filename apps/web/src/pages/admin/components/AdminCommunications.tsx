@@ -305,7 +305,8 @@ export default function AdminCommunications({ token, toast, currentUser }: Admin
           </div>
           {selectedUser && (
             <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
-              {t("ui.selected_e8418a", "Selected:")} <span className="font-medium">{recipientLabel}</span> · {selectedUser.email}
+              {t("ui.selected_e8418a", "Selected:")} <span className="font-medium">{recipientLabel}</span> · {selectedUser.email}{" "}
+              <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: selectedUser.id })}>Inspect account</button>
             </p>
           )}
           {searchingUsers && (
