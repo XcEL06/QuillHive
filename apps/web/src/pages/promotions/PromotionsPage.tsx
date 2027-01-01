@@ -10,6 +10,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { useAuthStore } from "@/store/auth";
 import { getStoredToken, apiFetch } from "@/lib/api";
 import { useFeature } from "@/lib/features";
+import { useT } from "@/lib/i18n";
 
 type Range = "7d" | "30d" | "90d" | "all";
 type PlanKey = "starter" | "growth" | "spotlight";
@@ -88,17 +89,18 @@ function isExpired(c: CampaignRow): boolean {
 }
 
 function StatusBadge({ status, endsAt, startsAt }: { status: string; endsAt: string | null; startsAt?: string | null }) {
+  const t = useT();
   if (status === "paused") {
     return (
       <span className="flex items-center gap-1 text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full text-xs font-medium">
-        <Clock className="w-3 h-3" /> Paused
+        <Clock className="w-3 h-3" /> {t("ui.paused", "Paused")}
       </span>
     );
   }
   if (status === "approved" && startsAt && new Date(startsAt) > new Date()) {
     return (
       <span className="flex items-center gap-1 text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded-full text-xs font-medium">
-        <Clock className="w-3 h-3" /> Queued
+        <Clock className="w-3 h-3" /> {t("ui.queued", "Queued")}
       </span>
     );
   }
@@ -107,21 +109,21 @@ function StatusBadge({ status, endsAt, startsAt }: { status: string; endsAt: str
   if (status === "approved" && !expired) {
     return (
       <span className="flex items-center gap-1 text-green-400 bg-green-500/10 px-2 py-0.5 rounded-full text-xs font-medium">
-        <CheckCircle2 className="w-3 h-3" /> Active
+        <CheckCircle2 className="w-3 h-3" /> {t("settings.activeStatus", "Active")}
       </span>
     );
   }
   if (expired) {
     return (
       <span className="flex items-center gap-1 text-muted-foreground bg-muted/40 px-2 py-0.5 rounded-full text-xs font-medium">
-        <Clock className="w-3 h-3" /> Expired
+        <Clock className="w-3 h-3" /> {t("ui.expired", "Expired")}
       </span>
     );
   }
   if (status === "pending_payment" || status === "pending") {
     return (
       <span className="flex items-center gap-1 text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full text-xs font-medium">
-        <Clock className="w-3 h-3" /> Pending
+        <Clock className="w-3 h-3" /> {t("groups.pending", "Pending")}
       </span>
     );
   }
@@ -133,6 +135,7 @@ function StatusBadge({ status, endsAt, startsAt }: { status: string; endsAt: str
 }
 
 export default function PromotionsPage() {
+  const t = useT();
   const creatorIncomeEnabled = useFeature("creator_income_enabled");
   const { token } = useAuthStore();
   const storedToken = getStoredToken();
@@ -274,9 +277,9 @@ export default function PromotionsPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Zap className="w-6 h-6 text-amber-400" />
-            My Promotions
+            {t("ui.myPromotions", "My Promotions")}
           </h1>
-          <p className="text-muted-foreground text-sm mt-1">Track your boost campaigns, spend, and reach</p>
+          <p className="text-muted-foreground text-sm mt-1">{t("ui.trackYourBoostCampaignsSpendAnd", "Track your boost campaigns, spend, and reach")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <div className="flex bg-muted/40 border border-border rounded-xl overflow-hidden">
@@ -286,7 +289,7 @@ export default function PromotionsPage() {
                 onClick={() => setRange(r)}
                 className={`px-3 py-1.5 text-xs font-medium transition-colors ${range === r ? "bg-amber-500 text-black" : "text-muted-foreground hover:text-foreground"}`}
               >
-                {r === "all" ? "All" : r}
+                {r === "all" ? t("motion.all", "All") : r}
               </button>
             ))}
           </div>
@@ -296,7 +299,7 @@ export default function PromotionsPage() {
             className="flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-4 py-2 rounded-xl transition-colors text-sm"
           >
             <Megaphone className="w-4 h-4" />
-            Create Ad
+            {t("nav.createAd", "Create Ad")}
           </a>
           )}
           <button
@@ -304,15 +307,15 @@ export default function PromotionsPage() {
             className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-black font-bold px-4 py-2 rounded-xl transition-colors text-sm"
           >
             <Plus className="w-4 h-4" />
-            Boost a Post
+            {t("ui.boostAPost_a431e0", "Boost a Post")}
           </button>
         </div>
       </div>
 
       {loadError && !loading && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300" role="alert">
-          <span>{loadError} This is a loading problem, not empty promotions.</span>
-          <button type="button" className="font-semibold underline" onClick={() => setRefreshKey(k => k + 1)}>Retry</button>
+          <span>{loadError} {t("ui.thisIsALoadingProblemNot", "This is a loading problem, not empty promotions.")}</span>
+          <button type="button" className="font-semibold underline" onClick={() => setRefreshKey(k => k + 1)}>{t("common.retry", "Retry")}</button>
         </div>
       )}
       {actionError && (
@@ -327,25 +330,25 @@ export default function PromotionsPage() {
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           <StatCard
-            label="Total Spent"
+            label={t("ui.totalSpent", "Total Spent")}
             value={`$${((overview?.totalSpendCents ?? 0) / 100).toFixed(2)}`}
             icon={<Zap className="w-4 h-4 text-amber-400" />}
             sub="USD"
           />
           <StatCard
-            label="Active Campaigns"
+            label={t("ui.activeCampaigns", "Active Campaigns")}
             value={String(activeCampaigns.length)}
             icon={<TrendingUp className="w-4 h-4 text-green-400" />}
             sub="running now"
           />
           <StatCard
-            label="Total Impressions"
+            label={t("ui.totalImpressions", "Total Impressions")}
             value={formatNum(overview?.totalImpressions ?? 0)}
             icon={<Eye className="w-4 h-4 text-blue-400" />}
             sub="boosted views"
           />
           <StatCard
-            label="Avg Engagement"
+            label={t("ui.avgEngagement", "Avg Engagement")}
             value={`${(overview?.avgEngagementRate ?? 0).toFixed(1)}%`}
             icon={<MousePointerClick className="w-4 h-4 text-purple-400" />}
             sub="engagement rate"
@@ -357,7 +360,7 @@ export default function PromotionsPage() {
         <div className="bg-muted/40 border border-border rounded-2xl p-5 mb-8">
           <h2 className="text-foreground font-semibold mb-4 flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-amber-400" />
-            Spend Over Time
+            {t("ui.spendOverTime", "Spend Over Time")}
           </h2>
           <ResponsiveContainer width="100%" height={200}>
             <LineChart data={trendData}>
@@ -376,9 +379,9 @@ export default function PromotionsPage() {
 
       <div className="grid gap-4 md:grid-cols-2 mb-8">
         <section className="bg-muted/40 border border-border rounded-xl p-5">
-          <h2 className="text-foreground font-semibold mb-4">Spend by promotion type</h2>
+          <h2 className="text-foreground font-semibold mb-4">{t("ui.spendByPromotionType", "Spend by promotion type")}</h2>
           {spendByType.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No promotion spend in this period.</p>
+            <p className="text-sm text-muted-foreground">{t("ui.noPromotionSpendInThisPeriod", "No promotion spend in this period.")}</p>
           ) : (
             <div className="space-y-3">
               {spendByType.map(item => (
@@ -399,9 +402,9 @@ export default function PromotionsPage() {
           )}
         </section>
         <section className="bg-muted/40 border border-border rounded-xl p-5">
-          <h2 className="text-foreground font-semibold mb-4">Spend by currency</h2>
+          <h2 className="text-foreground font-semibold mb-4">{t("ui.spendByCurrency", "Spend by currency")}</h2>
           {spendByCurrency.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No currency totals in this period.</p>
+            <p className="text-sm text-muted-foreground">{t("ui.noCurrencyTotalsInThisPeriod", "No currency totals in this period.")}</p>
           ) : (
             <div className="divide-y divide-white/10">
               {spendByCurrency.map(item => (
@@ -419,7 +422,7 @@ export default function PromotionsPage() {
         <div className="mb-8">
           <h2 className="text-foreground font-semibold mb-4 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-green-400" />
-            Active Campaigns
+            {t("ui.activeCampaigns", "Active Campaigns")}
           </h2>
           <div className="space-y-3">
             {activeCampaigns.map(c => (
@@ -439,7 +442,7 @@ export default function PromotionsPage() {
       <div>
         <h2 className="text-foreground font-semibold mb-4 flex items-center gap-2">
           <Clock className="w-4 h-4 text-muted-foreground" />
-          Campaign History
+          {t("ui.campaignHistory", "Campaign History")}
           {pastCampaigns.length > 0 && (
             <span className="text-xs text-muted-foreground font-normal">({pastCampaigns.length})</span>
           )}
@@ -449,16 +452,16 @@ export default function PromotionsPage() {
             <div className="w-16 h-16 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
               <Zap className="w-8 h-8 text-amber-400" />
             </div>
-            <h3 className="text-foreground font-bold text-lg mb-2">No campaigns yet</h3>
+            <h3 className="text-foreground font-bold text-lg mb-2">{t("ui.noCampaignsYet", "No campaigns yet")}</h3>
             <p className="text-muted-foreground text-sm mb-6 max-w-xs mx-auto">
-              Boost a post to amplify your reach with a 3.5× visibility multiplier in the discovery feed.
+              {t("ui.boostAPostToAmplifyYour", "Boost a post to amplify your reach with a 3.5× visibility multiplier in the discovery feed.")}
             </p>
             <button
               onClick={handleBoostPickerOpen}
               className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-black font-bold px-6 py-2.5 rounded-xl transition-colors mx-auto"
             >
               <Zap className="w-4 h-4" />
-              Boost Your First Post
+              {t("ui.boostYourFirstPost", "Boost Your First Post")}
             </button>
           </div>
         ) : (
@@ -479,20 +482,20 @@ export default function PromotionsPage() {
 
       {creatorIncomeEnabled && (
       <section className="mt-8">
-        <h2 className="text-foreground font-semibold mb-4">Income transactions</h2>
+        <h2 className="text-foreground font-semibold mb-4">{t("ui.incomeTransactions", "Income transactions")}</h2>
         {transactions.length === 0 ? (
           <div className="bg-muted/40 border border-border rounded-xl p-8 text-center">
-            <p className="text-muted-foreground text-sm">No income transactions in this period.</p>
+            <p className="text-muted-foreground text-sm">{t("ui.noIncomeTransactionsInThisPeriod", "No income transactions in this period.")}</p>
           </div>
         ) : (
           <div className="overflow-x-auto bg-muted/40 border border-border rounded-xl">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-muted-foreground text-xs">
-                  <th className="p-3 text-start font-medium">Date</th>
-                  <th className="p-3 text-start font-medium">Source</th>
-                  <th className="p-3 text-start font-medium hidden md:table-cell">Description</th>
-                  <th className="p-3 text-end font-medium">Amount</th>
+                  <th className="p-3 text-start font-medium">{t("ui.date", "Date")}</th>
+                  <th className="p-3 text-start font-medium">{t("income.source", "Source")}</th>
+                  <th className="p-3 text-start font-medium hidden md:table-cell">{t("series.description", "Description")}</th>
+                  <th className="p-3 text-end font-medium">{t("income.amount", "Amount")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10">
@@ -516,9 +519,9 @@ export default function PromotionsPage() {
       {showPostPicker && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setShowPostPicker(false)}>
           <div role="dialog" aria-modal="true" aria-labelledby="boost-picker-title" onClick={event => event.stopPropagation()} className="bg-card border border-border rounded-2xl w-full max-w-md p-5 shadow-2xl">
-            <h2 id="boost-picker-title" className="text-foreground font-bold mb-4">Select a Post to Boost</h2>
+            <h2 id="boost-picker-title" className="text-foreground font-bold mb-4">{t("ui.selectAPostToBoost", "Select a Post to Boost")}</h2>
             {myPosts.length === 0 ? (
-              <p className="text-muted-foreground text-sm">No posts found. Create a post first.</p>
+              <p className="text-muted-foreground text-sm">{t("ui.noPostsFoundCreateAPost", "No posts found. Create a post first.")}</p>
             ) : (
               <div className="space-y-2 max-h-80 overflow-y-auto">
                 {myPosts.map(p => (
@@ -527,8 +530,8 @@ export default function PromotionsPage() {
                     onClick={() => { setBoostTarget(p); setShowPostPicker(false); }}
                     className="w-full text-start p-3 rounded-xl bg-muted/40 hover:bg-muted border border-border transition-colors"
                   >
-                    <p className="text-foreground text-sm font-medium line-clamp-2">{p.title ?? "Untitled post"}</p>
-                    <p className="text-muted-foreground text-xs mt-1">Post #{p.id}</p>
+                    <p className="text-foreground text-sm font-medium line-clamp-2">{p.title ?? t("ui.untitledPost", "Untitled post")}</p>
+                    <p className="text-muted-foreground text-xs mt-1">{t("ui.post_8ae5f2", "Post #")}{p.id}</p>
                   </button>
                 ))}
               </div>
@@ -537,7 +540,7 @@ export default function PromotionsPage() {
               onClick={() => setShowPostPicker(false)}
               className="mt-4 w-full py-2 text-muted-foreground hover:text-foreground text-sm transition-colors"
             >
-              Cancel
+              {t("common.cancel", "Cancel")}
             </button>
           </div>
         </div>
@@ -585,6 +588,7 @@ function CampaignCard({
   onAction: (campaign: CampaignRow, action: "pause" | "resume" | "cancel") => void;
   registerRef: (el: HTMLDivElement | null) => void;
 }) {
+  const t = useT();
   const active = isLive(campaign);
   const expired = isExpired(campaign);
   const planClass = PLAN_COLORS[campaign.plan] ?? "bg-muted text-muted-foreground";
@@ -607,22 +611,22 @@ function CampaignCard({
           <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${planClass}`}>
             {PLAN_LABELS[campaign.plan] ?? campaign.plan}
           </span>
-          {campaign.grantedByAdminId ? <span className="flex items-center gap-1 rounded-full bg-cyan-500/15 px-2 py-0.5 text-xs font-medium text-cyan-300"><Zap className="h-3 w-3" /> Admin boosted</span> : null}
+          {campaign.grantedByAdminId ? <span className="flex items-center gap-1 rounded-full bg-cyan-500/15 px-2 py-0.5 text-xs font-medium text-cyan-300"><Zap className="h-3 w-3" /> {t("ui.adminBoosted", "Admin boosted")}</span> : null}
           <StatusBadge status={campaign.status} endsAt={campaign.boostEndsAt} startsAt={campaign.boostStartsAt} />
         </div>
         <p className="text-foreground font-medium text-sm line-clamp-1 mt-1">
-          {campaign.postTitle ?? `Post #${campaign.postId}`}
+          {campaign.postTitle ?? t("ui.post", "Post #{{v1}}", { v1: campaign.postId })}
         </p>
         <div className="flex items-center gap-4 mt-1">
           <Timestamp value={campaign.createdAt} mode="date" className="text-xs text-muted-foreground" />
           {campaign.boostEndsAt && (
             <span className="text-xs text-muted-foreground">
-              {active ? "Ends" : "Ended"} {new Date(campaign.boostEndsAt).toLocaleDateString()}
+              {active ? t("dashboard.boostEnds", "Ends") : t("ui.ended", "Ended")} {new Date(campaign.boostEndsAt).toLocaleDateString()}
             </span>
           )}
-          <span className={`text-xs font-medium ${campaign.grantedByAdminId ? "text-cyan-300" : "text-amber-400"}`}>{campaign.grantedByAdminId ? "Free" : spent}</span>
+          <span className={`text-xs font-medium ${campaign.grantedByAdminId ? "text-cyan-300" : "text-amber-400"}`}>{campaign.grantedByAdminId ? t("ui.free", "Free") : spent}</span>
           {typeof campaign.impressions === "number" && campaign.boostStartsAt && (
-            <span className="text-xs text-muted-foreground">{formatNum(campaign.impressions)} views during boost</span>
+            <span className="text-xs text-muted-foreground">{formatNum(campaign.impressions)} {t("ui.viewsDuringBoost", "views during boost")}</span>
           )}
         </div>
       </div>
@@ -630,12 +634,12 @@ function CampaignCard({
       {(active || campaign.status === "paused" || isQueued(campaign)) && (
         <div className="flex items-center gap-2">
           {active && (
-            <button onClick={() => onAction(campaign, "pause")} className="text-xs px-3 py-1.5 rounded-lg bg-muted hover:bg-white/15 text-muted-foreground font-medium">Pause</button>
+            <button onClick={() => onAction(campaign, "pause")} className="text-xs px-3 py-1.5 rounded-lg bg-muted hover:bg-white/15 text-muted-foreground font-medium">{t("ui.pause", "Pause")}</button>
           )}
           {campaign.status === "paused" && (
-            <button onClick={() => onAction(campaign, "resume")} className="text-xs px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 font-medium">Resume</button>
+            <button onClick={() => onAction(campaign, "resume")} className="text-xs px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 font-medium">{t("ui.resume", "Resume")}</button>
           )}
-          <button onClick={() => onAction(campaign, "cancel")} className="text-xs px-3 py-1.5 rounded-lg bg-muted hover:bg-red-500/20 text-muted-foreground hover:text-red-300 font-medium">Cancel</button>
+          <button onClick={() => onAction(campaign, "cancel")} className="text-xs px-3 py-1.5 rounded-lg bg-muted hover:bg-red-500/20 text-muted-foreground hover:text-red-300 font-medium">{t("common.cancel", "Cancel")}</button>
         </div>
       )}
       {/* Show "Boost Again →" for any non-active campaign that has a known post */}
@@ -653,7 +657,7 @@ function CampaignCard({
           ].join(" ")}
         >
           <Zap className="w-3 h-3" />
-          Boost Again →
+          {t("ui.boostAgain", "Boost Again →")}
         </button>
       )}
     </div>

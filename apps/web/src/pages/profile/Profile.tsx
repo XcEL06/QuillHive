@@ -26,7 +26,7 @@ import {
   MapPin, Link as LinkIcon, Calendar, UserPlus, UserCheck, Plus, Loader2, Handshake,
   Pencil, X, ExternalLink, Sparkles, Globe, Facebook, Linkedin, Twitter, Instagram,
   MessageCircle, Zap, Camera, Share2, MoreHorizontal, Download, Ban, VolumeX, ShieldCheck,
-  Copy, QrCode, Eye, Settings as SettingsIcon, Flag,
+  Copy, QrCode, Eye, Flag,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { apiFetch, apiUrl, getStoredToken, mediaUrl } from '@/lib/api';
@@ -821,7 +821,6 @@ export default function Profile() {
               {isMe && <DropdownMenuItem asChild><Link href="/settings#profile"><Pencil className="me-2 h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Link></DropdownMenuItem>}
               {isMe && <DropdownMenuItem onSelect={() => setVisitorView(true)}><Eye className="me-2 h-4 w-4" />View as visitor</DropdownMenuItem>}
               {isMe && <DropdownMenuItem asChild><Link href="/trust"><ShieldCheck className="me-2 h-4 w-4" />Trust Score</Link></DropdownMenuItem>}
-              {isMe && <DropdownMenuItem asChild><Link href="/settings"><SettingsIcon className="me-2 h-4 w-4" />All settings</Link></DropdownMenuItem>}
               {isMe && <DropdownMenuSeparator />}
               {isMe && <DropdownMenuItem onSelect={openEditCreator}><Sparkles className="me-2 h-4 w-4" />{t('profile.creatorProfile', 'Creator Profile')}</DropdownMenuItem>}
               {isMe && <DropdownMenuItem asChild><Link href="/inbox"><Handshake className="me-2 h-4 w-4" />{t('profile.collabInbox', 'Collab Inbox')}</Link></DropdownMenuItem>}
@@ -831,7 +830,7 @@ export default function Profile() {
                   onSelect={() => navigate("/cv")}
                 >
                   <Download className="me-2 h-4 w-4" />
-                  {profileCvPremiumOnly ? "Build ATS-friendly CV (Premium)" : "Build ATS-friendly CV"}
+                  {profileCvPremiumOnly ? "Download / View CV (Premium)" : "Download / View CV"}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onSelect={() => void shareProfile()}><Share2 className="me-2 h-4 w-4" />{t('profile.shareProfile', 'Share profile')}</DropdownMenuItem>

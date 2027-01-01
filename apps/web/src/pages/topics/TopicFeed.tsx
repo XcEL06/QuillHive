@@ -39,7 +39,7 @@ export default function TopicFeed() {
         setIsFollowing(data.topic?.isFollowing ?? false);
       })
       .catch(error => toast({
-        title: 'Could not load topic',
+        title: t("ui.couldNotLoadTopic", "Could not load topic"),
         description: error instanceof Error ? error.message : 'Request failed',
         variant: 'destructive',
       }))
@@ -138,7 +138,7 @@ export default function TopicFeed() {
             <div className="text-center py-16 text-muted-foreground">
               <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-20" />
               <p>{t('topics.noPostsTitle')}</p>
-              <p className="text-sm mt-1">Be the first to write about <strong>{topic.name}</strong>!</p>
+              <p className="text-sm mt-1">{t("ui.beTheFirstToWriteAbout", "Be the first to write about")} <strong>{topic.name}</strong>!</p>
               <Button asChild className="mt-4 rounded-xl"><Link href="/write">{t('topics.writePost')}</Link></Button>
             </div>
           )}

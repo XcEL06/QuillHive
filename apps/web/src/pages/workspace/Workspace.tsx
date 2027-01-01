@@ -24,6 +24,70 @@ function hasDismissedSafetyNotice() {
   }
 }
 
+/**
+ * Every Workspace section, in tab order, with the plain-English meaning
+ * shown under the tab bar. Keep label + description together so a new
+ * section can never ship without explaining itself.
+ */
+const SECTIONS = [
+  {
+    value: "work",
+    icon: Briefcase,
+    labelKey: "workspace.tabOpportunities",
+    label: "Opportunities",
+    descriptionKey: "workspace.sectionWork",
+    description: "Work people need done. Apply if you can help, or post your own opportunity to find someone.",
+  },
+  {
+    value: "applications",
+    icon: Inbox,
+    labelKey: "workspace.tabApplications",
+    label: "Applications",
+    descriptionKey: "workspace.sectionApplications",
+    description: "Applications you sent, and people who applied to your opportunities. Accept, reject, withdraw, or confirm completed work here.",
+  },
+  {
+    value: "talent",
+    icon: Users2,
+    labelKey: "workspace.tabFindTalent",
+    label: "Find Talent",
+    descriptionKey: "workspace.sectionTalent",
+    description: "People open to work. Search by skill and message someone — or set your own availability so others can find you.",
+  },
+  {
+    value: "services",
+    icon: Store,
+    labelKey: "workspace.tabServices",
+    label: "Services",
+    descriptionKey: "workspace.sectionServices",
+    description: "Fixed-price offers from creators. Buy a service, request a commission, or list your own service for others to buy.",
+  },
+  {
+    value: "reviews",
+    icon: Star,
+    labelKey: "workspace.tabReviews",
+    label: "Reviews",
+    descriptionKey: "workspace.sectionReviews",
+    description: "Rate people after completed work, and see the reviews others have left for you.",
+  },
+  {
+    value: "collaborate",
+    icon: Handshake,
+    labelKey: "workspace.tabCollaborate",
+    label: "Collaborate",
+    descriptionKey: "workspace.sectionCollaborate",
+    description: "Requests to work together, sent to you or by you. Accept, decline, or make a counter-offer.",
+  },
+  {
+    value: "rooms",
+    icon: DoorOpen,
+    labelKey: "workspace.tabRooms",
+    label: "Rooms",
+    descriptionKey: "workspace.sectionRooms",
+    description: "Private shared spaces for accepted collaborations: the brief, members, tasks and messages in one place.",
+  },
+] as const;
+
 export default function Workspace() {
   const t = useT();
   const creatorIncomeEnabled = useFeature("creator_income_enabled");
@@ -63,14 +127,14 @@ export default function Workspace() {
         <div className="mb-4">
           <h1 className="text-2xl font-bold tracking-tight">{t("workspace.title", "Workspace")}</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {t("workspace.subtitle", "Post when you need someone. Open to opportunities when you want to be found. Apply when you can help.")}
+            {t("workspace.subtitle", "Find work, hire help, and manage collaborations — all in one place.")}
           </p>
         </div>
 
         {showSafetyNotice && (
           <div className="relative rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 pr-12 text-sm mb-4">
             <strong>{t("workspace.safetyTitle", "Stay safe on Workspace:")}</strong>{" "}
-            {t("workspace.safetyBody", "QuillHive helps you find opportunities — we don't process or hold any payment made here. Never pay a fee to apply for work. Verify who you're working with, and report anything that feels wrong.")}
+            {t("workspace.safetyBody", "Never pay a fee to apply for work. Paid service purchases in Workspace are held pending and released to the creator when you complete the work; other payment arrangements are between you and the other party. Verify who you're working with, and report anything that feels wrong.")}
             <Link href="/safety" className="ml-1 underline">{t("common.learnMore", "Learn more")} →</Link>
             <button
               type="button"
@@ -85,44 +149,34 @@ export default function Workspace() {
         )}
 
         <Tabs value={tab} onValueChange={handleTabChange}>
-          <TabsList className={`w-full grid ${creatorIncomeEnabled ? "grid-cols-7" : "grid-cols-6"} mb-4`}>
-            <TabsTrigger value="work" className="gap-1.5">
-              <Briefcase className="w-4 h-4" />
-              <span className="hidden sm:inline">{t("workspace.tabOpportunities", "Opportunities")}</span>
-              <span className="sm:hidden">{t("workspace.tabWorkShort", "Work")}</span>
-            </TabsTrigger>
-            <TabsTrigger value="applications" className="gap-1.5">
-              <Inbox className="w-4 h-4" />
-              <span className="hidden sm:inline">Applications</span>
-              <span className="sm:hidden">Applied</span>
-            </TabsTrigger>
-            <TabsTrigger value="talent" className="gap-1.5">
-                <Users2 className="w-4 h-4" />
-              <span className="hidden sm:inline">{t("workspace.tabFindTalent", "Find Talent")}</span>
-                <span className="sm:hidden">{t("workspace.tabTalentShort", "Talent")}</span>
-            </TabsTrigger>
-            {creatorIncomeEnabled && (
-              <TabsTrigger value="services" className="gap-1.5">
-                <Store className="w-4 h-4" />
-                <span className="hidden sm:inline">{t("workspace.tabServices", "Services")}</span>
-                <span className="sm:hidden">{t("workspace.tabServicesShort", "Services")}</span>
-              </TabsTrigger>
-            )}
-            <TabsTrigger value="reviews" className="gap-1.5">
-              <Star className="w-4 h-4" />
-              <span className="hidden sm:inline">Reviews</span>
-              <span className="sm:hidden">Reviews</span>
-            </TabsTrigger>
-            <TabsTrigger value="collaborate" className="min-h-11 gap-1.5">
-              <Handshake className="w-4 h-4" />
-              <span className="hidden sm:inline">{t("workspace.tabCollaborate", "Collaborate")}</span>
-              <span className="sm:hidden">{t("workspace.tabCollabShort", "Collab")}</span>
-            </TabsTrigger>
-            <TabsTrigger value="rooms" className="min-h-11 gap-1.5">
-              <DoorOpen className="w-4 h-4" />
-              <span>{t("workspace.tabRooms", "Rooms")}</span>
-            </TabsTrigger>
+          {/* Full labels, horizontally scrollable on phones — never squeezed
+              into unreadable abbreviations at 360px. */}
+          <TabsList
+            aria-label={t("workspace.sectionsLabel", "Workspace sections")}
+            className="mb-4 flex h-auto w-full justify-start gap-1 overflow-x-auto p-1"
+          >
+            {SECTIONS.filter((section) => creatorIncomeEnabled || section.value !== "services").map((section) => {
+              const Icon = section.icon;
+              return (
+                <TabsTrigger key={section.value} value={section.value} className="min-h-11 shrink-0 gap-1.5 px-3">
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  {t(section.labelKey, section.label)}
+                </TabsTrigger>
+              );
+            })}
           </TabsList>
+
+          {/* Plain-English guide for the open section: what it is, who it
+              is for, and what to do there. */}
+          {(() => {
+            const active = SECTIONS.find((section) => section.value === tab) ?? SECTIONS[0];
+            return (
+              <div className="mb-4 rounded-xl border border-border bg-card p-4">
+                <h2 className="text-base font-semibold">{t(active.labelKey, active.label)}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{t(active.descriptionKey, active.description)}</p>
+              </div>
+            );
+          })()}
 
           <TabsContent value="work">
             <JobsPanel />

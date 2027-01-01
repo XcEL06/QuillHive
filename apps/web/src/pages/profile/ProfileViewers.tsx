@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { apiFetch } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 
 type ProfileViewer = {
   id: number;
@@ -20,6 +21,7 @@ type ProfileViewer = {
 };
 
 export default function ProfileViewers() {
+  const t = useT();
   usePageTitle("Profile Viewers");
   const [viewers, setViewers] = useState<ProfileViewer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -67,9 +69,9 @@ export default function ProfileViewers() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-xl">
               <Eye className="w-5 h-5 text-primary" />
-              People who viewed your profile
+              {t("ui.peopleWhoViewedYourProfile", "People who viewed your profile")}
             </CardTitle>
-            <p className="text-sm text-muted-foreground">Your 20 most recent signed-in profile viewers.</p>
+            <p className="text-sm text-muted-foreground">{t("ui.your20MostRecentSignedIn", "Your 20 most recent signed-in profile viewers.")}</p>
           </CardHeader>
           <CardContent>
             {isLoading ? (
@@ -79,8 +81,8 @@ export default function ProfileViewers() {
             ) : viewers.length === 0 ? (
               <div className="flex flex-col items-center text-center py-12 text-muted-foreground">
                 <Users className="w-10 h-10 mb-3 opacity-40" />
-                <p className="font-medium text-foreground">No profile viewers yet</p>
-                <p className="text-sm mt-1">When signed-in members visit your profile, they will appear here.</p>
+                <p className="font-medium text-foreground">{t("ui.noProfileViewersYet", "No profile viewers yet")}</p>
+                <p className="text-sm mt-1">{t("ui.whenSignedInMembersVisitYour", "When signed-in members visit your profile, they will appear here.")}</p>
               </div>
             ) : (
               <div className="divide-y divide-border/60">
@@ -97,7 +99,7 @@ export default function ProfileViewers() {
                         {viewer.displayName}
                       </Link>
                       <p className="text-xs text-muted-foreground truncate">
-                        viewed your profile <Timestamp value={viewer.viewedAt} />
+                        {t("ui.viewedYourProfile", "viewed your profile")} <Timestamp value={viewer.viewedAt} />
                       </p>
                     </div>
                     <Button
@@ -108,7 +110,7 @@ export default function ProfileViewers() {
                       onClick={() => void toggleFollow(viewer)}
                     >
                       {!viewer.isFollowing && <UserPlus className="w-3.5 h-3.5 me-1.5" />}
-                      {viewer.isFollowing ? "Following" : "Follow back"}
+                      {viewer.isFollowing ? t("common.following", "Following") : t("ui.followBack", "Follow back")}
                     </Button>
                   </div>
                 ))}

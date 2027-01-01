@@ -51,10 +51,10 @@ export default function SparksNew() {
         body: JSON.stringify({ content: content.trim() || ' ', type: 'spark', visibility, sparkBackground, attachments, isPublished: true }),
       });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Failed to publish'));
-      toast({ title: 'Spark posted' });
+      toast({ title: t("ui.sparkPosted", "Spark posted") });
       navigate('/');
     } catch (e) {
-      toast({ title: 'Error', description: (e as Error).message, variant: 'destructive' });
+      toast({ title: t("write.publishError", "Error"), description: (e as Error).message, variant: 'destructive' });
     } finally {
       setPublishing(false);
     }
@@ -91,8 +91,8 @@ export default function SparksNew() {
             <Zap className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-lg font-bold">New Spark</h1>
-            <p className="text-xs text-muted-foreground">Share a quick burst of an idea</p>
+            <h1 className="text-lg font-bold">{t("ui.newSpark", "New Spark")}</h1>
+            <p className="text-xs text-muted-foreground">{t("ui.shareAQuickBurstOfAn", "Share a quick burst of an idea")}</p>
           </div>
         </div>
 
@@ -103,7 +103,7 @@ export default function SparksNew() {
               ref={textareaRef}
               value={content}
               onChange={e => setContent(e.target.value.slice(0, MAX_CHARS))}
-              placeholder="What's sparking your mind?"
+              placeholder={t("ui.whatSSparkingYourMind", "What's sparking your mind?")}
               rows={6}
               className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-base placeholder:text-muted-foreground focus:outline-none leading-relaxed"
             />
@@ -120,16 +120,16 @@ export default function SparksNew() {
           {/* Toolbar */}
           <div className="flex flex-col gap-2 border-t border-border/50 px-3 py-2.5 md:flex-row md:items-center md:justify-between">
             <div className="relative z-50 flex min-w-0 flex-wrap items-center gap-1">
-              <AttachmentPicker attachments={attachments} onChange={setAttachments} max={4} compact label="Media" category="spark" />
+              <AttachmentPicker attachments={attachments} onChange={setAttachments} max={4} compact label={t("ui.media", "Media")} category="spark" />
               <div className="relative">
                 <Select value={visibility} onValueChange={(value: 'public' | 'followers' | 'private') => setVisibility(value)}>
                   <SelectTrigger className="h-8 w-auto min-w-28 rounded-full border-0 bg-muted/50 px-3 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="z-50">
-                    <SelectItem value="public">Public</SelectItem>
-                    <SelectItem value="followers">Followers</SelectItem>
-                    <SelectItem value="private">Only me</SelectItem>
+                    <SelectItem value="public">{t("groups.public", "Public")}</SelectItem>
+                    <SelectItem value="followers">{t("profile.followers", "Followers")}</SelectItem>
+                    <SelectItem value="private">{t("ui.onlyMe", "Only me")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -142,23 +142,23 @@ export default function SparksNew() {
                 className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-violet-600 transition-colors hover:bg-violet-50 disabled:opacity-50 dark:text-violet-400 dark:hover:bg-violet-950/40"
               >
                 {makingPunchier ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
-                Make it punchier
+                {t("ui.makeItPunchier", "Make it punchier")}
               </button>
               )}
-              <Button variant="outline" size="sm" onClick={() => navigate('/')} className="h-8 rounded-xl">Cancel</Button>
+              <Button variant="outline" size="sm" onClick={() => navigate('/')} className="h-8 rounded-xl">{t("common.cancel", "Cancel")}</Button>
               <Button
                 size="sm"
                 onClick={handlePublish}
                 disabled={(!content.trim() && attachments.length === 0) || publishing || content.length > MAX_CHARS}
                 className="h-8 rounded-xl bg-amber-500 px-5 text-white hover:bg-amber-600"
               >
-                {publishing ? <><Loader2 className="w-3.5 h-3.5 animate-spin me-1.5" />Publishing</> : '⚡ Spark'}
+                {publishing ? <><Loader2 className="w-3.5 h-3.5 animate-spin me-1.5" />{t("admin.nav.publishing", "Publishing")}</> : t("ui.spark", "⚡ Spark")}
               </Button>
             </div>
           </div>
         </div>
 
-        <p className="text-xs text-muted-foreground text-center mt-3">Sparks are short, punchy ideas. No title needed.</p>
+        <p className="text-xs text-muted-foreground text-center mt-3">{t("ui.sparksAreShortPunchyIdeasNo", "Sparks are short, punchy ideas. No title needed.")}</p>
       </div>
     </AppLayout>
   );

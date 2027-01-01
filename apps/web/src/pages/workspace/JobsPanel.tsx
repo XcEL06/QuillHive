@@ -21,17 +21,11 @@ import { ReportDialog } from '@/components/report/ReportDialog';
 import { ApplyOpportunityActions } from '@/components/opportunities/ApplyOpportunityActions';
 import { OpportunityShareDialog } from '@/components/opportunities/OpportunityShareDialog';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
+import { jobTypeLabel } from './labels';
+import { useToast } from '@/hooks/use-toast';
+import { useT } from "@/lib/i18n";
 
 type JobType = 'all' | 'freelance' | 'micro_contract' | 'full_time' | 'collaboration' | 'syndicate_funding';
-
-const jobTypeLabels: Record<string, string> = {
-  freelance: 'Freelance',
-  micro_contract: 'Contract',
-  full_time: 'Full-time',
-  collaboration: 'Collab',
-  syndicate_funding: 'Funding',
-  commission: 'Commission',
-};
 
 interface MatchedJob {
   id: number;
@@ -68,6 +62,7 @@ function MatchBadge({ score }: { score: number }) {
 }
 
 function BestMatchesSection({ matchMap }: { matchMap: Map<number, { score: number; reasons: string[] }> }) {
+  const t = useT();
   const [matches, setMatches] = useState<MatchedJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -107,7 +102,7 @@ function BestMatchesSection({ matchMap }: { matchMap: Map<number, { score: numbe
     <div className="mb-6 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-center" role="alert">
       <p className="text-sm text-destructive">{error}</p>
       <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => setAttempt(value => value + 1)}>
-        Retry
+        {t("common.retry", "Retry")}
       </Button>
     </div>
   );
@@ -115,7 +110,7 @@ function BestMatchesSection({ matchMap }: { matchMap: Map<number, { score: numbe
   return (
     <div className="mb-6">
       <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
-        <Sparkles className="w-4 h-4 text-primary" /> Best matches for you
+        <Sparkles className="w-4 h-4 text-primary" /> {t("ui.bestMatchesForYou", "Best matches for you")}
       </h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {matches.map(job => {
@@ -128,7 +123,7 @@ function BestMatchesSection({ matchMap }: { matchMap: Map<number, { score: numbe
                       job.type === 'commission'    ? 'bg-amber-500/10 text-amber-600 border-amber-500/20' :
                       job.type === 'collaboration' ? 'bg-violet-500/10 text-violet-600 border-violet-500/20' :
                                                      'bg-blue-500/10 text-blue-600 border-blue-500/20'
-                    }`}>{job.type}</Badge>
+                    }`}>{jobTypeLabel(job.type)}</Badge>
                     <MatchBadge score={job.matchScore} />
                   </div>
                   <h4 className="font-semibold text-sm line-clamp-1">{job.title}</h4>
@@ -142,7 +137,7 @@ function BestMatchesSection({ matchMap }: { matchMap: Map<number, { score: numbe
               <div className="flex items-center justify-between mt-auto">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   {job.compensation && <span className="text-accent font-medium flex items-center gap-0.5"><DollarSign className="w-3 h-3" />{job.compensation}</span>}
-                  <span className="flex items-center gap-0.5"><MapPin className="w-3 h-3" />{job.remote ? 'Remote' : job.location || 'Onsite'}</span>
+                  <span className="flex items-center gap-0.5"><MapPin className="w-3 h-3" />{job.remote ? t("ui.remote", "Remote") : job.location || t("ui.onsite", "Onsite")}</span>
                 </div>
                 <OpportunityShareDialog opportunityId={job.id} title={job.title} />
                 <ApplyOpportunityActions jobId={job.id} title={job.title} compact externalHref={job.applyUrl || undefined} />
@@ -156,8 +151,10 @@ function BestMatchesSection({ matchMap }: { matchMap: Map<number, { score: numbe
 }
 
 export function JobsPanel() {
+  const t = useT();
   const [, setLocation] = useLocation();
   const { user } = useAuthStore();
+  const { toast } = useToast();
   const token = getStoredToken();
   const [typeFilter, setTypeFilter] = useState<JobType>('all');
   const [search, setSearch] = useState('');
@@ -206,19 +203,19 @@ export function JobsPanel() {
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <Tabs value={typeFilter} onValueChange={v => { setTypeFilter(v as JobType); setPage(1); }} className="min-w-0">
           <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 text-xs sm:w-auto">
-            <TabsTrigger value="all" className="text-xs px-2">All</TabsTrigger>
-            <TabsTrigger value="freelance" className="text-xs px-2">Freelance</TabsTrigger>
-            <TabsTrigger value="micro_contract" className="text-xs px-2">Contracts</TabsTrigger>
-            <TabsTrigger value="full_time" className="text-xs px-2">Full-Time</TabsTrigger>
-            <TabsTrigger value="collaboration" className="text-xs px-2">Collab</TabsTrigger>
-            <TabsTrigger value="syndicate_funding" className="text-xs px-2">Funding</TabsTrigger>
+            <TabsTrigger value="all" className="text-xs px-2">{t("motion.all", "All")}</TabsTrigger>
+            <TabsTrigger value="freelance" className="text-xs px-2">{t("ui.freelance", "Freelance")}</TabsTrigger>
+            <TabsTrigger value="micro_contract" className="text-xs px-2">{t("ui.contracts", "Contracts")}</TabsTrigger>
+            <TabsTrigger value="full_time" className="text-xs px-2">{t("ui.fullTime", "Full-Time")}</TabsTrigger>
+            <TabsTrigger value="collaboration" className="text-xs px-2">{t("ui.collaboration", "Collaboration")}</TabsTrigger>
+            <TabsTrigger value="syndicate_funding" className="text-xs px-2">{t("ui.funding", "Funding")}</TabsTrigger>
           </TabsList>
         </Tabs>
         {user && (
           <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-            <Button type="button" aria-label="Post a need" title="Post a need" className="min-h-10 shrink-0 gap-1.5 px-3 text-sm" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
+            <Button type="button" aria-label={t("ui.postAnOpportunity", "Post an opportunity")} title={t("ui.postAnOpportunity", "Post an opportunity")} className="min-h-10 shrink-0 gap-1.5 px-3 text-sm" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
               <Plus className="w-4 h-4" />
-              <span>Post a need</span>
+              <span>{t("ui.postAnOpportunity", "Post an opportunity")}</span>
             </Button>
             <Button
               type="button"
@@ -227,7 +224,7 @@ export function JobsPanel() {
               aria-pressed={showMine}
               onClick={() => { setShowMine(value => !value); setPage(1); }}
             >
-              My opportunities
+              {t("ui.myOpportunities", "My opportunities")}
             </Button>
           </div>
         )}
@@ -237,20 +234,20 @@ export function JobsPanel() {
         <Input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search opportunities…"
+          placeholder={t("ui.searchOpportunities", "Search opportunities…")}
           className="h-9 min-w-48 flex-1 text-sm"
         />
         <Input
           value={budgetMax}
           onChange={e => { setBudgetMax(e.target.value); setPage(1); }}
-          type="number" min="0" placeholder="Max budget (USD)"
+          type="number" min="0" placeholder={t("ui.maxBudgetUSD", "Max budget (USD)")}
           className="h-9 w-36 text-sm"
         />
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={remoteOnly} onChange={e => { setRemoteOnly(e.target.checked); setPage(1); }} />
-          Remote only
+          {t("ui.remoteOnly", "Remote only")}
         </label>
-        {totalJobs > 0 && <span className="text-xs text-muted-foreground">{totalJobs} opportunities</span>}
+        {totalJobs > 0 && <span className="text-xs text-muted-foreground">{totalJobs} {t("ui.opportunities", "opportunities")}</span>}
       </div>
 
       <BestMatchesSection matchMap={matchMap} />
@@ -269,9 +266,9 @@ export function JobsPanel() {
 
         {!isLoading && isError && (
           <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-center" role="alert">
-            <p className="text-sm text-destructive">Could not load opportunities. Please try again.</p>
+            <p className="text-sm text-destructive">{t("ui.couldNotLoadOpportunitiesPleaseTry", "Could not load opportunities. Please try again.")}</p>
             <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => void refetch()}>
-              Retry
+              {t("common.retry", "Retry")}
             </Button>
           </div>
         )}
@@ -285,7 +282,7 @@ export function JobsPanel() {
 
           const handleDelete = async () => {
             if (!isOwner) return;
-            const confirmed = window.confirm('Permanently delete this opportunity and its applications? Any related message conversations will be kept but unlinked. This cannot be undone.');
+            const confirmed = window.confirm(t("ui.permanentlyDeleteThisOpportunityAndIts", "Permanently delete this opportunity and its applications? Any related message conversations will be kept but unlinked. This cannot be undone."));
             if (!confirmed) return;
             try {
               const token = getStoredToken();
@@ -294,12 +291,12 @@ export function JobsPanel() {
                 headers: token ? { Authorization: `Bearer ${token}` } : {},
               });
               if (!res.ok) {
-                const error = await res.json().catch(() => ({ error: 'Could not delete opportunity' }));
+                const error = await res.json().catch(() => ({ error: t("ui.couldNotDeleteOpportunity", "Could not delete opportunity") }));
                 throw new Error(error.error || 'Could not delete opportunity');
               }
               await refetch();
             } catch (error) {
-              alert(error instanceof Error ? error.message : 'Could not delete opportunity');
+              toast({ title: t("ui.couldNotDeleteThisOpportunityPlease", "Could not delete this opportunity. Please try again."), variant: 'destructive' });
             }
           };
 
@@ -316,12 +313,12 @@ export function JobsPanel() {
                 body: JSON.stringify({ isActive: !j.isActive }),
               });
               if (!res.ok) {
-                const error = await res.json().catch(() => ({ error: 'Could not update opportunity status' }));
+                const error = await res.json().catch(() => ({ error: t("ui.couldNotUpdateOpportunityStatus", "Could not update opportunity status") }));
                 throw new Error(error.error || 'Could not update opportunity status');
               }
               await refetch();
             } catch (error) {
-              alert(error instanceof Error ? error.message : 'Could not update opportunity status');
+              toast({ title: t("ui.couldNotUpdateThisOpportunityPlease", "Could not update this opportunity. Please try again."), variant: 'destructive' });
             }
           };
 
@@ -344,40 +341,40 @@ export function JobsPanel() {
               <div className="flex-1 min-w-0">
                 <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
                   <Badge variant="outline" className={`text-[10px] ${j.isActive ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300' : 'border-muted-foreground/30 text-muted-foreground'}`}>
-                    {j.isActive ? 'Active' : 'Closed'}
+                    {j.isActive ? t("settings.activeStatus", "Active") : t("ui.closed", "Closed")}
                   </Badge>
                   {j.moderationStatus === 'under_review' && (
-                    <Badge className="border border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300">Under review</Badge>
+                    <Badge className="border border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300">{t("ui.underReview", "Under review")}</Badge>
                   )}
                   {isFeatured && (
                     <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px] gap-0.5">
-                      <Star className="w-2.5 h-2.5 fill-current" /> Featured
+                      <Star className="w-2.5 h-2.5 fill-current" /> {t("levels.featured", "Featured")}
                     </Badge>
                   )}
                   <Badge variant="outline" className={`capitalize text-[10px] ${
                     job.type === 'commission'    ? 'bg-amber-500/10 text-amber-600 border-amber-500/20' :
                     job.type === 'collaboration' ? 'bg-violet-500/10 text-violet-600 border-violet-500/20' :
                                                    'bg-blue-500/10 text-blue-600 border-blue-500/20'
-                  }`}>{jobTypeLabels[job.type] ?? job.type.replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())}</Badge>
+                  }`}>{jobTypeLabel(job.type)}</Badge>
                   {matchData && <MatchBadge score={matchData.score} />}
                 </div>
 
                 <h4 className="font-semibold text-sm mb-0.5 line-clamp-1"><Link href={`/opportunities/${job.id}`}>{job.title}</Link></h4>
-                {j.companyName && <p className="text-xs text-muted-foreground">at {j.companyName}</p>}
+                {j.companyName && <p className="text-xs text-muted-foreground">{t("ui.at", "at")} {j.companyName}</p>}
 
                 <p className="text-xs text-muted-foreground mt-1">
-                  Posted by {job.author.displayName} <AiBadge isAi={resolveIsAi(job.author)} />
+                  {t("ui.postedBy", "Posted by")} {job.author.displayName} <AiBadge isAi={resolveIsAi(job.author)} />
                 </p>
                 <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{job.description}</p>
-                {j.feeDetails && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">Fee terms:</span> {j.feeDetails}</p>}
+                {j.feeDetails && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">{t("ui.feeTerms", "Fee terms:")}</span> {j.feeDetails}</p>}
 
                 <div className="flex items-center gap-3 text-xs text-muted-foreground mt-2 flex-wrap">
                   {j.compensation && <span className="text-foreground font-medium flex items-center gap-0.5"><DollarSign className="w-3 h-3" />{j.compensation}</span>}
-                  <span className="flex items-center gap-0.5"><MapPin className="w-3 h-3" />{j.remote ? 'Remote' : j.location || 'Onsite'}</span>
+                  <span className="flex items-center gap-0.5"><MapPin className="w-3 h-3" />{j.remote ? t("ui.remote", "Remote") : j.location || t("ui.onsite", "Onsite")}</span>
                   <span className="flex items-center gap-0.5"><Clock className="w-3 h-3" /><Timestamp value={job.createdAt} /></span>
                   {j.isActive && expiresAt && (
                     <span className="flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
-                      <Calendar className="w-3 h-3" />Available until {expiresAt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                      <Calendar className="w-3 h-3" />{t("ui.availableUntil", "Available until")} {expiresAt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
                     </span>
                   )}
                 </div>
@@ -385,9 +382,9 @@ export function JobsPanel() {
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
                   {isOwner ? (
                     <span className="flex items-center gap-2">
-                      <span className="text-xs font-medium text-muted-foreground">Your opportunity</span>
+                      <span className="text-xs font-medium text-muted-foreground">{t("ui.yourOpportunity", "Your opportunity")}</span>
                       <Button asChild size="sm" variant="outline" className="min-h-11">
-                        <Link href={`/workspace?tab=applications&jobId=${job.id}`}>Applications</Link>
+                        <Link href={`/workspace?tab=applications&jobId=${job.id}`}>{t("workspace.tabApplications", "Applications")}</Link>
                       </Button>
                       <InviteToThisJobButton jobId={job.id} jobTitle={job.title} />
                     </span>
@@ -396,32 +393,32 @@ export function JobsPanel() {
                   )}
                   <div className="flex items-center gap-2">
                     {!isOwner && <Button type="button" size="sm" variant="ghost" className="h-8 gap-1.5 text-muted-foreground" onClick={() => setReportJobId(job.id)}>
-                      <Flag className="h-3.5 w-3.5" /> Report
+                      <Flag className="h-3.5 w-3.5" /> {t("profile.report", "Report")}
                     </Button>}
                     {isOwner && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground" aria-label={`More actions for ${job.title}`}>
+                          <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground" aria-label={t("ui.moreActionsFor", "More actions for {{v1}}", { v1: job.title })}>
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onSelect={() => void handleToggleActive()}>
-                            {j.isActive ? 'Close opportunity' : 'Reopen opportunity'}
+                            {j.isActive ? t("ui.closeOpportunity", "Close opportunity") : t("ui.reopenOpportunity", "Reopen opportunity")}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onSelect={() => { setEditJob(job as unknown as EditableJob); setPostJobOpen(true); }}>
-                            <Pencil className="h-4 w-4" /> Edit
+                            <Pencil className="h-4 w-4" /> {t("common.edit", "Edit")}
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => setShareJobId(job.id)}>
-                            <Share2 className="h-4 w-4" /> Share
+                            <Share2 className="h-4 w-4" /> {t("common.share", "Share")}
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => setReportJobId(job.id)}>
-                            <Flag className="h-4 w-4" /> Report
+                            <Flag className="h-4 w-4" /> {t("profile.report", "Report")}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onSelect={() => void handleDelete()} className="text-destructive focus:text-destructive">
-                            <Trash2 className="h-4 w-4" /> Delete
+                            <Trash2 className="h-4 w-4" /> {t("common.delete", "Delete")}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -449,9 +446,9 @@ export function JobsPanel() {
 
         {totalJobs > 20 && (
           <div className="flex items-center justify-center gap-2 pt-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Previous</Button>
-            <span className="text-xs text-muted-foreground">Page {page} of {Math.ceil(totalJobs / 20)}</span>
-            <Button variant="outline" size="sm" disabled={page >= Math.ceil(totalJobs / 20)} onClick={() => setPage(p => p + 1)}>Next</Button>
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>{t("common.previous", "Previous")}</Button>
+            <span className="text-xs text-muted-foreground">{t("ui.page", "Page")} {page} {t("ui.of", "of")} {Math.ceil(totalJobs / 20)}</span>
+            <Button variant="outline" size="sm" disabled={page >= Math.ceil(totalJobs / 20)} onClick={() => setPage(p => p + 1)}>{t("common.next", "Next")}</Button>
           </div>
         )}
 
@@ -460,21 +457,21 @@ export function JobsPanel() {
             <Briefcase className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
               {hasFilters
-                ? 'No opportunities match your filters.'
+                ? t("ui.noOpportunitiesMatchYourFilters", "No opportunities match your filters.")
                 : showMine
-                  ? 'You have not posted any opportunities yet.'
-                  : 'No opportunities posted yet.'}
+                  ? t("ui.youHaveNotPostedAnyOpportunities", "You have not posted any opportunities yet.")
+                  : t("ui.noOpportunitiesPostedYetBeThe", "No opportunities posted yet. Be the first — post what you need done.")}
             </p>
             {hasFilters ? (
               <Button type="button" variant="outline" size="sm" className="mt-3" onClick={clearFilters}>
-                Clear filters
+                {t("search.clearFilters", "Clear filters")}
               </Button>
             ) : user ? (
               <Button type="button" variant="outline" size="sm" className="mt-3 gap-1.5" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
-                <Plus className="w-3.5 h-3.5" /> Post a need
+                <Plus className="w-3.5 h-3.5" /> {t("ui.postAnOpportunity", "Post an opportunity")}
               </Button>
             ) : (
-              <p className="mt-3 text-xs text-muted-foreground">Sign in to post a need or apply.</p>
+              <p className="mt-3 text-xs text-muted-foreground">{t("ui.signInToPostAnOpportunity", "Sign in to post an opportunity or apply for one.")}</p>
             )}
           </div>
         )}

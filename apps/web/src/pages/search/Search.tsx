@@ -352,27 +352,27 @@ export default function Search() {
               <Hash className="w-4 h-4" /> {t('search.tabGroups')}
             </TabsTrigger>
             <TabsTrigger value="topics" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <Hash className="w-4 h-4" /> Topics
+              <Hash className="w-4 h-4" /> {t("common.topics", "Topics")}
             </TabsTrigger>
             <TabsTrigger value="library" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <Library className="w-4 h-4" /> Library
+              <Library className="w-4 h-4" /> {t("nav.library", "Library")}
             </TabsTrigger>
             <TabsTrigger value="series" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <BookOpen className="w-4 h-4" /> Series
+              <BookOpen className="w-4 h-4" /> {t("nav.series", "Series")}
             </TabsTrigger>
             <TabsTrigger value="chains" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <Link2 className="w-4 h-4" /> Chains
+              <Link2 className="w-4 h-4" /> {t("nav.chains", "Chains")}
             </TabsTrigger>
           </TabsList>
 
           <TabsContent value="posts">
             {queryTooShort && (
-              <p className="py-10 text-center text-sm text-muted-foreground">Type at least 2 characters to search.</p>
+              <p className="py-10 text-center text-sm text-muted-foreground">{t("ui.typeAtLeast2CharactersTo", "Type at least 2 characters to search.")}</p>
             )}
             {postsError && filteredPosts.length === 0 && !serverPostsLoading && (
               <div className="py-14 text-center" role="alert">
-                <p className="font-medium">Search could not be loaded.</p>
-                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>Retry</Button>
+                <p className="font-medium">{t("ui.searchCouldNotBeLoaded", "Search could not be loaded.")}</p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>{t("common.retry", "Retry")}</Button>
               </div>
             )}
             {(trimmed.length >= 2 ? serverPostsLoading && filteredPosts.length === 0 : postsLoading) && Array.from({ length: 3 }).map((_, i) => <PostCardSkeleton key={i} />)}
@@ -388,9 +388,9 @@ export default function Search() {
               <div className="py-4 text-center">
                 <Button variant="outline" size="sm" className="rounded-lg" disabled={serverPostsLoading}
                   onClick={() => setPostsOffset(o => o + PAGE)}>
-                  {serverPostsLoading ? 'Loading…' : 'Load more posts'}
+                  {serverPostsLoading ? t("settings.loading", "Loading…") : t("ui.loadMorePosts", "Load more posts")}
                 </Button>
-                {postsError && <p className="mt-2 text-xs text-destructive">That page failed — try again.</p>}
+                {postsError && <p className="mt-2 text-xs text-destructive">{t("ui.thatPageFailedTryAgain", "That page failed — try again.")}</p>}
               </div>
             )}
           </TabsContent>
@@ -411,8 +411,8 @@ export default function Search() {
             )}
             {peopleError && searchResults.length === 0 && !searching && (
               <div className="py-14 text-center" role="alert">
-                <p className="font-medium">People search could not be loaded.</p>
-                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>Retry</Button>
+                <p className="font-medium">{t("ui.peopleSearchCouldNotBeLoaded", "People search could not be loaded.")}</p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>{t("common.retry", "Retry")}</Button>
               </div>
             )}
             {!searching && !peopleError && (query || hasFilters) && searchResults.length === 0 && (
@@ -449,7 +449,7 @@ export default function Search() {
               <div className="text-center">
                 <Button variant="outline" size="sm" className="rounded-lg" disabled={searching}
                   onClick={() => setPeoplePage(p => p + 1)}>
-                  {searching ? 'Loading…' : 'Load more people'}
+                  {searching ? t("settings.loading", "Loading…") : t("ui.loadMorePeople", "Load more people")}
                 </Button>
               </div>
             )}
@@ -458,8 +458,8 @@ export default function Search() {
           <TabsContent value="groups" className="space-y-3">
             {groupsError && groupRows.length === 0 && (
               <div className="py-14 text-center" role="alert">
-                <p className="font-medium">Groups could not be loaded.</p>
-                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void refetchGroups()}>Retry</Button>
+                <p className="font-medium">{t("ui.groupsCouldNotBeLoaded", "Groups could not be loaded.")}</p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void refetchGroups()}>{t("common.retry", "Retry")}</Button>
               </div>
             )}
             {groupsLoading && groupRows.length === 0 && Array.from({ length: 3 }).map((_, i) => (
@@ -494,7 +494,7 @@ export default function Search() {
               <div className="text-center">
                 <Button variant="outline" size="sm" className="rounded-lg" disabled={groupsLoading}
                   onClick={() => setGroupsPage(p => p + 1)}>
-                  {groupsLoading ? 'Loading…' : 'Load more groups'}
+                  {groupsLoading ? t("settings.loading", "Loading…") : t("ui.loadMoreGroups", "Load more groups")}
                 </Button>
               </div>
             )}
@@ -503,20 +503,20 @@ export default function Search() {
           <TabsContent value="topics" className="space-y-3">
             {trimmed.length < 2 && (
               <p className="py-14 text-center text-sm text-muted-foreground">
-                {queryTooShort ? 'Type at least 2 characters to search topics.' : 'Search for a topic to see matching communities of interest.'}
+                {queryTooShort ? t("ui.typeAtLeast2CharactersTo_84423d", "Type at least 2 characters to search topics.") : t("ui.searchForATopicToSee", "Search for a topic to see matching communities of interest.")}
               </p>
             )}
             {topicsError && topics.length === 0 && !topicsLoading && (
               <div className="py-14 text-center" role="alert">
-                <p className="font-medium">Topics could not be loaded.</p>
-                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>Retry</Button>
+                <p className="font-medium">{t("ui.topicsCouldNotBeLoaded", "Topics could not be loaded.")}</p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>{t("common.retry", "Retry")}</Button>
               </div>
             )}
             {topicsLoading && topics.length === 0 && Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="p-4 bg-card rounded-2xl border border-border/50"><Skeleton className="h-5 w-40" /></div>
             ))}
             {!topicsLoading && !topicsError && trimmed.length >= 2 && topics.length === 0 && (
-              <p className="py-14 text-center text-sm text-muted-foreground">No topics match “{trimmed}”.</p>
+              <p className="py-14 text-center text-sm text-muted-foreground">{t("ui.noTopicsMatch", "No topics match “")}{trimmed}”.</p>
             )}
             {topics.map(topic => (
               <Link key={topic.id} href={`/topics/${topic.slug}`}>
@@ -526,7 +526,7 @@ export default function Search() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-foreground truncate">{topic.name || topic.slug}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{topic.postCount ?? 0} posts</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{topic.postCount ?? 0} {t("home.posts", "posts")}</p>
                   </div>
                 </div>
               </Link>
@@ -535,7 +535,7 @@ export default function Search() {
               <div className="text-center">
                 <Button variant="outline" size="sm" className="rounded-lg" disabled={topicsLoading}
                   onClick={() => setTopicsOffset(o => o + PAGE)}>
-                  {topicsLoading ? 'Loading…' : 'Load more topics'}
+                  {topicsLoading ? t("settings.loading", "Loading…") : t("ui.loadMoreTopics", "Load more topics")}
                 </Button>
               </div>
             )}
@@ -546,21 +546,21 @@ export default function Search() {
               {trimmed.length < 2 && (
                 <p className="py-14 text-center text-sm text-muted-foreground">
                   {queryTooShort
-                    ? `Type at least 2 characters to search ${extraTab}.`
-                    : `Search for a term to find matching ${extraTab}.`}
+                    ? t("ui.typeAtLeast2CharactersTo_baf8d8", "Type at least 2 characters to search {{v1}}.", { v1: extraTab })
+                    : t("ui.searchForATermToFind", "Search for a term to find matching {{v1}}.", { v1: extraTab })}
                 </p>
               )}
               {extraError && extraRows[extraTab].length === 0 && !extraLoading && (
                 <div className="py-14 text-center" role="alert">
-                  <p className="font-medium">{extraTab[0].toUpperCase() + extraTab.slice(1)} search could not be loaded.</p>
-                  <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>Retry</Button>
+                  <p className="font-medium">{extraTab[0].toUpperCase() + extraTab.slice(1)} {t("ui.searchCouldNotBeLoaded_983ae6", "search could not be loaded.")}</p>
+                  <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => setRetryCount(c => c + 1)}>{t("common.retry", "Retry")}</Button>
                 </div>
               )}
               {extraLoading && extraRows[extraTab].length === 0 && Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} className="p-4 bg-card rounded-2xl border border-border/50"><Skeleton className="h-5 w-40" /></div>
               ))}
               {!extraLoading && !extraError && trimmed.length >= 2 && extraRows[extraTab].length === 0 && (
-                <p className="py-14 text-center text-sm text-muted-foreground">No {extraTab} match “{trimmed}”.</p>
+                <p className="py-14 text-center text-sm text-muted-foreground">{t("ui.no", "No")} {extraTab} {t("ui.match_d53527", "match “")}{trimmed}”.</p>
               )}
               {extraRows[extraTab].map(row => {
                 const href = extraTab === 'library'
@@ -595,7 +595,7 @@ export default function Search() {
                           <p className="text-xs text-muted-foreground truncate mt-0.5">{row.summary || row.description || row.prompt}</p>
                         )}
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          {author ? `by ${author} · ` : ''}{meta}
+                          {author ? t("ui.by_00a71c", "by {{v1}} ·", { v1: author }) : ''}{meta}
                         </p>
                       </div>
                     </div>
@@ -606,7 +606,7 @@ export default function Search() {
                 <div className="text-center">
                   <Button variant="outline" size="sm" className="rounded-lg" disabled={extraLoading}
                     onClick={() => setExtraOffset(o => o + PAGE)}>
-                    {extraLoading ? 'Loading…' : `Load more ${extraTab}`}
+                    {extraLoading ? t("settings.loading", "Loading…") : t("ui.loadMore", "Load more {{v1}}", { v1: extraTab })}
                   </Button>
                 </div>
               )}

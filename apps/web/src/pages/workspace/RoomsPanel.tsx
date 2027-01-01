@@ -160,8 +160,8 @@ async function fetchJson(path: string, init?: RequestInit): Promise<{ ok: boolea
 
 function errorText(result: { status: number; data: any }, fallback: string): string {
   const message = result.data?.error ?? result.data?.message;
-  if (typeof message === "string" && message) return message;
-  return result.status ? `${fallback} (${result.status})` : fallback;
+  // Human message only — never a raw HTTP status code for the user.
+  return typeof message === "string" && message.trim() ? message : fallback;
 }
 
 const ABSENT = [404, 405, 501];
@@ -388,7 +388,7 @@ function RoomDetail({
             {detail.title}
           </h3>
           <Badge variant={closed ? "secondary" : "outline"} className="text-[11px] capitalize">
-            {detail.status ?? "active"}
+            {detail.status ?? t("dashboard.active", "active")}
           </Badge>
         </div>
         {detail.opportunity?.title && (
@@ -789,7 +789,7 @@ export function RoomsPanel() {
                       </span>
                     </button>
                     <Badge variant={room.status === "completed" || room.status === "cancelled" ? "secondary" : "outline"} className="text-[11px] capitalize">
-                      {room.status ?? "active"}
+                      {room.status ?? t("dashboard.active", "active")}
                     </Badge>
                   </div>
                 </Card>

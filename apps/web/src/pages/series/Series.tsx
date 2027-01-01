@@ -64,7 +64,7 @@ export default function Series() {
       setSeriesList(await res.json());
     } catch (error) {
       setListError(error instanceof Error ? error.message : 'Request failed');
-      toast({ title: 'Could not load series', description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
+      toast({ title: t("ui.couldNotLoadSeries", "Could not load series"), description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -106,12 +106,12 @@ export default function Series() {
           : t('series.unfollowedToast', 'Unfollowed. You will no longer get new-part notifications for this series.'),
       });
     } catch (error) {
-      toast({ title: "Could not update series subscription", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+      toast({ title: t("ui.couldNotUpdateSeriesSubscription", "Could not update series subscription"), description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
     }
   };
 
   const handleCreate = async () => {
-    if (!title.trim()) { toast({ title: 'Title is required', variant: 'destructive' }); return; }
+    if (!title.trim()) { toast({ title: t("ui.titleIsRequired", "Title is required"), variant: 'destructive' }); return; }
     setSaving(true);
     try {
       const res = await apiFetch('/api/series', {
@@ -124,27 +124,27 @@ export default function Series() {
         setSeriesList(prev => [s, ...prev]);
         setShowCreate(false);
         setTitle(''); setDescription('');
-        toast({ title: 'Series created!' });
+        toast({ title: t("ui.seriesCreated", "Series created!") });
       } else {
         const message = await res.text();
-        toast({ title: 'Failed to create series', description: message || `Request failed (${res.status})`, variant: 'destructive' });
+        toast({ title: t("ui.failedToCreateSeries", "Failed to create series"), description: message || `Request failed (${res.status})`, variant: 'destructive' });
       }
     } catch (error) {
-      toast({ title: 'Error creating series', description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
+      toast({ title: t("ui.errorCreatingSeries", "Error creating series"), description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (id: number) => {
-    if (!window.confirm('Permanently delete this series? Posts in it will remain on your profile.')) return;
+    if (!window.confirm(t("ui.permanentlyDeleteThisSeriesPostsIn", "Permanently delete this series? Posts in it will remain on your profile."))) return;
     try {
       const res = await apiFetch(`/api/series/${id}`, { method: 'DELETE', headers: authHeaders });
       if (!res.ok) throw new Error(`Request failed (${res.status})`);
       setSeriesList(prev => prev.filter(s => s.id !== id));
-      toast({ title: 'Series deleted' });
+      toast({ title: t("ui.seriesDeleted", "Series deleted") });
     } catch (error) {
-      toast({ title: 'Failed to delete', description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
+      toast({ title: t("ui.failedToDelete", "Failed to delete"), description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
     }
   };
 
@@ -174,7 +174,7 @@ export default function Series() {
 
   const saveEdit = async () => {
     if (!editingSeries || !editTitle.trim()) {
-      toast({ title: 'Title is required', variant: 'destructive' });
+      toast({ title: t("ui.titleIsRequired", "Title is required"), variant: 'destructive' });
       return;
     }
     setEditSaving(true);
@@ -189,9 +189,9 @@ export default function Series() {
       setSeriesList(prev => prev.map(item => item.id === editingSeries.id ? { ...item, ...data } : item));
       setSelectedSeries(prev => prev && prev.id === editingSeries.id ? { ...prev, ...data } : prev);
       setEditingSeries(null);
-      toast({ title: 'Series updated' });
+      toast({ title: t("ui.seriesUpdated", "Series updated") });
     } catch (error) {
-      toast({ title: 'Could not update series', description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
+      toast({ title: t("ui.couldNotUpdateSeries", "Could not update series"), description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
     } finally {
       setEditSaving(false);
     }
@@ -225,9 +225,9 @@ export default function Series() {
       if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
       setAddPostOpen(false);
       await reloadSelected(selectedSeries.id);
-      toast({ title: 'Post added to series' });
+      toast({ title: t("ui.postAddedToSeries", "Post added to series") });
     } catch (error) {
-      toast({ title: 'Could not add post', description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
+      toast({ title: t("ui.couldNotAddPost", "Could not add post"), description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
     } finally {
       setSeriesActing(null);
     }
@@ -235,7 +235,7 @@ export default function Series() {
 
   const removePostFromSeries = async (postId: number) => {
     if (!selectedSeries) return;
-    if (!window.confirm('Remove this post from the series? The post itself stays published.')) return;
+    if (!window.confirm(t("ui.removeThisPostFromTheSeries", "Remove this post from the series? The post itself stays published."))) return;
     setSeriesActing(`remove-${postId}`);
     try {
       const res = await apiFetch(`/api/series/${selectedSeries.id}/posts/${postId}`, {
@@ -244,9 +244,9 @@ export default function Series() {
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
       await reloadSelected(selectedSeries.id);
-      toast({ title: 'Post removed from series' });
+      toast({ title: t("ui.postRemovedFromSeries", "Post removed from series") });
     } catch (error) {
-      toast({ title: 'Could not remove post', description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
+      toast({ title: t("ui.couldNotRemovePost", "Could not remove post"), description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
     } finally {
       setSeriesActing(null);
     }
@@ -275,7 +275,7 @@ export default function Series() {
       }
       await reloadSelected(selectedSeries.id);
     } catch (error) {
-      toast({ title: 'Could not reorder parts', description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
+      toast({ title: t("ui.couldNotReorderParts", "Could not reorder parts"), description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
     } finally {
       setSeriesActing(null);
     }
@@ -297,9 +297,9 @@ export default function Series() {
       if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
       setReportOpen(false);
       setReportDetails('');
-      toast({ title: 'Report submitted. Thanks — our team will review this series.' });
+      toast({ title: t("ui.reportSubmittedThanksOurTeamWill", "Report submitted. Thanks — our team will review this series.") });
     } catch (error) {
-      toast({ title: 'Could not submit report', description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
+      toast({ title: t("ui.couldNotSubmitReport", "Could not submit report"), description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
     } finally {
       setReportSending(false);
     }
@@ -324,7 +324,7 @@ export default function Series() {
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setEditingSeries(null)} className="rounded-xl">Cancel</Button>
+          <Button variant="outline" onClick={() => setEditingSeries(null)} className="rounded-xl">{t("common.cancel", "Cancel")}</Button>
           <Button onClick={() => void saveEdit()} disabled={editSaving} className="rounded-xl">
             {editSaving && <Loader2 className="w-4 h-4 me-2 animate-spin" />}
             {t('common.save', 'Save')}
@@ -347,11 +347,11 @@ export default function Series() {
                   {selectedSeries.description && <p className="text-muted-foreground mt-2">{selectedSeries.description}</p>}
                   {(selectedSeries.authorDisplayName || selectedSeries.author?.displayName || selectedSeries.authorUsername || selectedSeries.author?.username) && (
                     <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-                      by {selectedSeries.authorDisplayName || selectedSeries.author?.displayName || selectedSeries.authorUsername || selectedSeries.author?.username}
+                      {t("ui.by_df3f07", "by")} {selectedSeries.authorDisplayName || selectedSeries.author?.displayName || selectedSeries.authorUsername || selectedSeries.author?.username}
                       <AiBadge isAi={resolveIsAi(selectedSeries, selectedSeries.author)} />
                     </p>
                   )}
-                  <p className="mt-2 text-xs text-muted-foreground">{selectedSeries.followerCount ?? 0} followers · {selectedSeries.posts?.length ?? 0} visible parts</p>
+                  <p className="mt-2 text-xs text-muted-foreground">{selectedSeries.followerCount ?? 0} {t("ui.followers", "followers ·")} {selectedSeries.posts?.length ?? 0} {t("ui.visibleParts", "visible parts")}</p>
                   {selectedSeries.isFollowing && (
                     <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
                       <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
@@ -361,7 +361,7 @@ export default function Series() {
                 </div>
                 <div className="flex shrink-0 flex-col gap-2">
                   {selectedSeries.resumePost && (
-                    <Button asChild variant="secondary"><Link href={`/post/${selectedSeries.resumePost.id}#resume`}>Resume · {Math.round(selectedSeries.resumePost.percent)}%</Link></Button>
+                    <Button asChild variant="secondary"><Link href={`/post/${selectedSeries.resumePost.id}#resume`}>{t("ui.resume_818ef8", "Resume ·")} {Math.round(selectedSeries.resumePost.percent)}%</Link></Button>
                   )}
                   {token && selectedSeries.userId !== user?.id && (
                     <Button
@@ -375,21 +375,21 @@ export default function Series() {
                     </Button>
                   )}
                   {user && selectedSeries.userId !== undefined && selectedSeries.userId !== user.id && (
-                    <Button asChild variant="ghost" size="sm"><Link href={`/messages?userId=${selectedSeries.userId}&contextType=series&contextId=${selectedSeries.id}`}>Discuss this series</Link></Button>
+                    <Button asChild variant="ghost" size="sm"><Link href={`/messages?userId=${selectedSeries.userId}&contextType=series&contextId=${selectedSeries.id}`}>{t("ui.discussThisSeries", "Discuss this series")}</Link></Button>
                   )}
                   {user && selectedSeries.userId === user.id && (
                     <>
                       <Button type="button" variant="outline" size="sm" className="min-h-11 gap-1.5" onClick={() => openEdit(selectedSeries)}>
-                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" /> Edit series
+                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" /> {t("ui.editSeries", "Edit series")}
                       </Button>
                       <Button type="button" variant="outline" size="sm" className="min-h-11 gap-1.5" onClick={() => void openAddPost()}>
-                        <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add a post
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" /> {t("ui.addAPost", "Add a post")}
                       </Button>
                     </>
                   )}
                   {user && selectedSeries.userId !== undefined && selectedSeries.userId !== user.id && (
                     <Button type="button" variant="ghost" size="sm" className="min-h-11 gap-1.5 text-muted-foreground" onClick={() => setReportOpen(true)}>
-                      <Flag className="w-3.5 h-3.5" aria-hidden="true" /> Report series
+                      <Flag className="w-3.5 h-3.5" aria-hidden="true" /> {t("ui.reportSeries", "Report series")}
                     </Button>
                   )}
                 </div>
@@ -402,7 +402,7 @@ export default function Series() {
                       <Link href={`/post/${post.id}`} className="min-w-0 flex-1">
                         <Card className="rounded-xl hover:shadow-md transition-shadow cursor-pointer h-full">
                           <CardContent className="p-4">
-                            <p className="font-medium">{index + 1}. {post.title || 'Untitled post'}</p>
+                            <p className="font-medium">{index + 1}. {post.title || t("ui.untitledPost", "Untitled post")}</p>
                             {post.excerpt && <p className="text-sm text-muted-foreground line-clamp-2 mt-0.5">{post.excerpt}</p>}
                           </CardContent>
                         </Card>
@@ -412,20 +412,20 @@ export default function Series() {
                           <Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11"
                             disabled={index === 0 || seriesActing !== null}
                             onClick={() => void movePost(index, -1)}
-                            aria-label={`Move part ${index + 1} up: ${post.title || 'Untitled post'}`}>
+                            aria-label={t("ui.movePartUp", "Move part {{v1}} up: {{v2}}", { v1: index + 1, v2: post.title || 'Untitled post' })}>
                             <ArrowUp className="w-4 h-4" aria-hidden="true" />
                           </Button>
                           <Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11"
                             disabled={index === (selectedSeries.posts?.length ?? 1) - 1 || seriesActing !== null}
                             onClick={() => void movePost(index, 1)}
-                            aria-label={`Move part ${index + 1} down: ${post.title || 'Untitled post'}`}>
+                            aria-label={t("ui.movePartDown", "Move part {{v1}} down: {{v2}}", { v1: index + 1, v2: post.title || 'Untitled post' })}>
                             <ArrowDown className="w-4 h-4" aria-hidden="true" />
                           </Button>
                           <Button type="button" variant="ghost" size="icon"
                             className="min-h-11 min-w-11 text-destructive hover:bg-destructive/10"
                             disabled={seriesActing !== null}
                             onClick={() => void removePostFromSeries(post.id)}
-                            aria-label={`Remove from series: ${post.title || 'Untitled post'}`}>
+                            aria-label={t("ui.removeFromSeries", "Remove from series: {{v1}}", { v1: post.title || 'Untitled post' })}>
                             {seriesActing === `remove-${post.id}`
                               ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                               : <X className="w-4 h-4" aria-hidden="true" />}
@@ -435,7 +435,7 @@ export default function Series() {
                     </div>
                   );
                 })}
-                {!selectedSeries.posts?.length && <p className="text-muted-foreground">This series has no published posts yet.</p>}
+                {!selectedSeries.posts?.length && <p className="text-muted-foreground">{t("ui.thisSeriesHasNoPublishedPosts", "This series has no published posts yet.")}</p>}
               </div>
 
               {editDialog}
@@ -443,14 +443,14 @@ export default function Series() {
               <Dialog open={addPostOpen} onOpenChange={setAddPostOpen}>
                 <DialogContent className="rounded-3xl">
                   <DialogHeader>
-                    <DialogTitle>Add one of your posts</DialogTitle>
+                    <DialogTitle>{t("ui.addOneOfYourPosts", "Add one of your posts")}</DialogTitle>
                   </DialogHeader>
                   <div className="space-y-2 max-h-80 overflow-y-auto pe-1">
                     {myPostsLoading ? (
                       <div className="h-24 rounded-xl bg-muted animate-pulse" />
                     ) : myPosts.length === 0 ? (
                       <p className="py-6 text-center text-sm text-muted-foreground">
-                        No published posts found. <Link href="/write" className="text-primary hover:underline">Write one first</Link>.
+                        {t("ui.noPublishedPostsFound", "No published posts found.")} <Link href="/write" className="text-primary hover:underline">{t("ui.writeOneFirst", "Write one first")}</Link>.
                       </p>
                     ) : myPosts.map(post => {
                       const alreadyIn = selectedSeries.posts?.some(part => part.id === post.id);
@@ -462,16 +462,16 @@ export default function Series() {
                           onClick={() => void addPostToSeries(post.id)}
                           className="w-full text-start p-3 rounded-xl border border-border transition-all hover:border-primary/40 disabled:opacity-50"
                         >
-                          <p className="font-medium text-sm line-clamp-1">{post.title || '(Untitled)'}</p>
+                          <p className="font-medium text-sm line-clamp-1">{post.title || t("ui.untitled", "(Untitled)")}</p>
                           {alreadyIn
-                            ? <p className="text-xs text-muted-foreground mt-0.5">Already in this series</p>
+                            ? <p className="text-xs text-muted-foreground mt-0.5">{t("ui.alreadyInThisSeries", "Already in this series")}</p>
                             : post.excerpt && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{post.excerpt}</p>}
                         </button>
                       );
                     })}
                   </div>
                   <DialogFooter>
-                    <Button variant="outline" onClick={() => setAddPostOpen(false)} className="rounded-xl">Cancel</Button>
+                    <Button variant="outline" onClick={() => setAddPostOpen(false)} className="rounded-xl">{t("common.cancel", "Cancel")}</Button>
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
@@ -479,35 +479,35 @@ export default function Series() {
               <Dialog open={reportOpen} onOpenChange={setReportOpen}>
                 <DialogContent className="rounded-3xl sm:max-w-md">
                   <DialogHeader>
-                    <DialogTitle>Report this series</DialogTitle>
+                    <DialogTitle>{t("ui.reportThisSeries", "Report this series")}</DialogTitle>
                   </DialogHeader>
                   <div className="space-y-3">
                     <div className="space-y-1.5">
-                      <Label htmlFor="series-report-reason">Reason</Label>
+                      <Label htmlFor="series-report-reason">{t("strikes.reason", "Reason")}</Label>
                       <select
                         id="series-report-reason"
                         value={reportReason}
                         onChange={e => setReportReason(e.target.value)}
                         className="flex min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                       >
-                        <option value="spam">Spam</option>
-                        <option value="harassment">Harassment</option>
-                        <option value="copyright">Copyright / plagiarism</option>
-                        <option value="misinformation">Misinformation</option>
-                        <option value="other">Other</option>
+                        <option value="spam">{t("ui.spam", "Spam")}</option>
+                        <option value="harassment">{t("ui.harassment", "Harassment")}</option>
+                        <option value="copyright">{t("ui.copyrightPlagiarism", "Copyright / plagiarism")}</option>
+                        <option value="misinformation">{t("ui.misinformation", "Misinformation")}</option>
+                        <option value="other">{t("profile.otherIdentity", "Other")}</option>
                       </select>
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="series-report-details">Details (optional)</Label>
+                      <Label htmlFor="series-report-details">{t("ui.detailsOptional", "Details (optional)")}</Label>
                       <Textarea id="series-report-details" rows={4} maxLength={2000}
                         value={reportDetails} onChange={e => setReportDetails(e.target.value)} />
                     </div>
                   </div>
                   <DialogFooter>
-                    <Button variant="outline" onClick={() => setReportOpen(false)} className="rounded-xl">Cancel</Button>
+                    <Button variant="outline" onClick={() => setReportOpen(false)} className="rounded-xl">{t("common.cancel", "Cancel")}</Button>
                     <Button onClick={() => void submitReport()} disabled={reportSending} className="rounded-xl">
                       {reportSending && <Loader2 className="w-4 h-4 me-2 animate-spin" />}
-                      Send report
+                      {t("ui.sendReport", "Send report")}
                     </Button>
                   </DialogFooter>
                 </DialogContent>
@@ -624,7 +624,7 @@ export default function Series() {
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setShowCreate(false)} className="rounded-xl">Cancel</Button>
+              <Button variant="outline" onClick={() => setShowCreate(false)} className="rounded-xl">{t("common.cancel", "Cancel")}</Button>
               <Button onClick={handleCreate} disabled={saving} className="rounded-xl">
                 {saving ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Plus className="w-4 h-4 me-2" />}
                 {t('series.create', 'Create Series')}

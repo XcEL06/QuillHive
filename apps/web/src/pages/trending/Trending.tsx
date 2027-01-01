@@ -132,11 +132,11 @@ export default function Trending() {
           <div className="pb-8 text-center">
             <Button variant="outline" className="rounded-lg" disabled={loadingMore}
               onClick={() => void fetchTrending(page + 1)}>
-              {loadingMore ? 'Loading…' : 'Load more'}
+              {loadingMore ? t("settings.loading", "Loading…") : t("common.loadMore", "Load more")}
             </Button>
             {loadMoreError && (
               <p className="mt-2 text-xs text-destructive" role="alert">
-                {loadMoreError} Your place is kept — try again.
+                {loadMoreError} {t("ui.yourPlaceIsKeptTryAgain", "Your place is kept — try again.")}
               </p>
             )}
           </div>

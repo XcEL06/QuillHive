@@ -39,9 +39,10 @@ import {
   MessageCircle, GraduationCap, Briefcase, Plus, Pencil, X, Upload, Camera, Facebook, Linkedin,
   Twitter, Instagram, KeyRound, Smartphone, Download, AlertTriangle, CreditCard, Rocket, Coins, Copy,
   CheckCircle2, Clock, XCircle, MonitorSmartphone, VolumeX, RotateCcw, BellRing, Search, ArrowLeft, Database,
+  LifeBuoy,
 } from 'lucide-react';
 
-const SECTION_IDS: Section[] = ['profile', 'account', 'security', 'privacy', 'experience', 'education', 'notifications', 'appearance', 'connectedApps', 'language', 'invites', 'warnings', 'blocked', 'billing', 'apiKeys', 'sessions', 'creatorTools', 'danger', 'muted'];
+const SECTION_IDS: Section[] = ['profile', 'account', 'security', 'privacy', 'experience', 'education', 'notifications', 'appearance', 'connectedApps', 'language', 'invites', 'support', 'warnings', 'blocked', 'billing', 'apiKeys', 'sessions', 'creatorTools', 'danger', 'muted'];
 function sectionFromHash(): Section {
   if (typeof window === 'undefined') return 'account';
   const raw = window.location.hash.replace(/^#/, '');
@@ -49,7 +50,7 @@ function sectionFromHash(): Section {
   if (aliases[raw]) return aliases[raw];
   return (SECTION_IDS as string[]).includes(raw) ? (raw as Section) : 'account';
 }
-type Section = 'profile' | 'account' | 'security' | 'privacy' | 'experience' | 'education' | 'notifications' | 'appearance' | 'connectedApps' | 'language' | 'invites' | 'warnings' | 'blocked' | 'billing' | 'apiKeys' | 'sessions' | 'creatorTools' | 'danger' | 'muted';
+type Section = 'profile' | 'account' | 'security' | 'privacy' | 'experience' | 'education' | 'notifications' | 'appearance' | 'connectedApps' | 'language' | 'invites' | 'support' | 'warnings' | 'blocked' | 'billing' | 'apiKeys' | 'sessions' | 'creatorTools' | 'danger' | 'muted';
 
 interface WorkEntry { id: number; title: string; organization: string; startYear: number; endYear?: number | null; description?: string | null; }
 interface EduEntry { id: number; school: string; degree: string; field?: string | null; startYear: number; endYear?: number | null; description?: string | null; }
@@ -1166,7 +1167,8 @@ export default function Settings() {
     { id: 'creatorTools', icon: Briefcase, label: t('settings.creatorTools', 'Creator tools'), description: 'Hire-me, email digest and webhooks', keywords: 'hire me digest webhooks creator discoverability' },
     { id: 'experience', icon: Briefcase, label: t('settings.workExperience'), description: 'Jobs and roles on your profile', keywords: 'work job career history' },
     { id: 'education', icon: GraduationCap, label: t('settings.educationSection'), description: 'Schools and qualifications', keywords: 'school degree university study' },
-    { id: 'invites', icon: User, label: t('settings.inviteFriends'), description: 'Invite friends and track rewards', keywords: 'invite referral rewards friends link' },
+    { id: 'invites', icon: User, label: t('settings.inviteFriends'), description: 'Invite creators and track rewards', keywords: 'invite creators referral rewards friends link' },
+    { id: 'support', icon: LifeBuoy, label: t('nav.supportComplaints', 'Support & complaints'), description: 'Get help, report a problem or make a complaint', keywords: 'support help complaint contact problem report' },
     { id: 'privacy', icon: Eye, label: t('settings.privacy'), description: 'Who can see you, message you and your Trust Score', keywords: 'trust score visibility public followers mutuals private discoverable messages' },
     { id: 'blocked', icon: Eye, label: t('settings.blockedUsers'), description: 'People you have blocked', keywords: 'block unblock' },
     { id: 'muted', icon: VolumeX, label: 'Muted users', description: 'People whose posts you muted', keywords: 'mute unmute silence' },
@@ -1183,7 +1185,7 @@ export default function Settings() {
     { id: 'danger', icon: Trash2, label: 'Your data', description: 'Export your data, deactivate or delete your account', keywords: 'export download data deactivate delete account danger', danger: true },
   ];
   const sectionGroups: Array<{ id: string; icon: typeof User; label: string; description: string; sections: Section[] }> = [
-    { id: 'account', icon: User, label: t('settings.account', 'Account'), description: 'Your profile, sign-in accounts and how your work is presented.', sections: ['profile', 'account', 'connectedApps', 'creatorTools', 'experience', 'education', 'invites'] },
+    { id: 'account', icon: User, label: t('settings.account', 'Account'), description: 'Your profile, sign-in accounts and how your work is presented.', sections: ['profile', 'account', 'connectedApps', 'creatorTools', 'experience', 'education', 'invites', 'support'] },
     { id: 'privacy', icon: Eye, label: t('settings.groupPrivacy', 'Privacy'), description: 'Choose what your hive can see and how people can reach you.', sections: ['privacy', 'blocked', 'muted'] },
     { id: 'notifications', icon: Bell, label: t('settings.notifications', 'Notifications'), description: 'Choose which signals are worth a tap, and where they should land.', sections: ['notifications'] },
     { id: 'security', icon: Shield, label: t('settings.groupSecurity', 'Security'), description: 'Keep the keys to your voice in your hands.', sections: ['security', 'sessions', 'warnings', 'apiKeys'] },
@@ -2386,6 +2388,14 @@ export default function Settings() {
 
               {/* INVITE FRIENDS */}
               {activeSection === 'invites' && <InvitesSection />}
+
+              {activeSection === 'support' && (
+                <div className="space-y-3 rounded-xl border border-border/60 p-4">
+                  <p className="text-sm font-medium">{t('nav.supportComplaints', 'Support & complaints')}</p>
+                  <p className="text-sm text-muted-foreground">Tell us what went wrong and we will reply to your account email. Your account details are attached automatically.</p>
+                  <a href="/support" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">Open Support</a>
+                </div>
+              )}
 
               {/* STRIKES & WARNINGS */}
               {activeSection === 'warnings' && <WarningsSection />}

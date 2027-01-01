@@ -48,7 +48,7 @@ export default function UploadCenter() {
               <Upload className="w-10 h-10 text-muted-foreground mb-3" />
               <span className="font-medium">{file ? file.name : t('upload.dropHere')}</span>
               <span className="text-xs text-muted-foreground mt-1">
-                {file ? `${(file.size / 1024 / 1024).toFixed(2)} MB • ${file.type || "unknown type"}` : t('upload.fileTypes')}
+                {file ? t("ui.mB_e2c3d5", "{{v1}} MB • {{v2}}", { v1: (file.size / 1024 / 1024).toFixed(2), v2: file.type || "unknown type" }) : t('upload.fileTypes')}
               </span>
               <input type="file" className="sr-only" onChange={e => { setFile(e.target.files?.[0] ?? null); setProgress(0); setUploaded(null); e.currentTarget.value = ''; }} />
             </label>

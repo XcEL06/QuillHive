@@ -10,12 +10,14 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { apiFetch } from "@/lib/api";
 import { useAuthStore } from "@/store/auth";
 import { getInitials } from "@/lib/utils";
+import { jobTypeLabel } from "./labels";
 import { ApplyOpportunityActions } from "@/components/opportunities/ApplyOpportunityActions";
 import { OpportunityShareDialog } from "@/components/opportunities/OpportunityShareDialog";
 import { ReportDialog } from "@/components/report/ReportDialog";
 import { InviteToThisJobButton } from "./InviteToJob";
 import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 import { Briefcase, Calendar, Clock, DollarSign, Flag, MapPin } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 interface Opportunity {
   id: number;
@@ -49,6 +51,7 @@ interface Opportunity {
  * applicant).
  */
 export default function OpportunityDetail() {
+  const t = useT();
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
   const { user } = useAuthStore();
@@ -59,7 +62,7 @@ export default function OpportunityDetail() {
   const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => {
-    if (!Number.isInteger(id) || id <= 0) { setLoading(false); setError("This opportunity link is not valid."); return; }
+    if (!Number.isInteger(id) || id <= 0) { setLoading(false); setError(t("ui.thisOpportunityLinkIsNotValid", "This opportunity link is not valid.")); return; }
     let cancelled = false;
     setLoading(true);
     setError("");
@@ -85,24 +88,24 @@ export default function OpportunityDetail() {
         ) : error || !job ? (
           <Card className="p-10 text-center">
             <Briefcase className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">{error || "This opportunity is no longer available."}</p>
+            <p className="text-sm text-muted-foreground">{error || t("ui.thisOpportunityIsNoLongerAvailable", "This opportunity is no longer available.")}</p>
             <div className="mt-4 flex justify-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => setAttempt(a => a + 1)}>Retry</Button>
-              <Button asChild size="sm"><Link href="/workspace?tab=work">Browse opportunities</Link></Button>
+              <Button variant="outline" size="sm" onClick={() => setAttempt(a => a + 1)}>{t("common.retry", "Retry")}</Button>
+              <Button asChild size="sm"><Link href="/workspace?tab=work">{t("ui.browseOpportunities", "Browse opportunities")}</Link></Button>
             </div>
           </Card>
         ) : (
           <Card className="space-y-4 p-4">
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="outline" className="text-[10px]">{job.isActive ? "Active" : "Closed"}</Badge>
-              <Badge variant="outline" className="text-[10px] capitalize">{job.type.replace(/_/g, " ")}</Badge>
+              <Badge variant="outline" className="text-[10px]">{job.isActive ? t("settings.activeStatus", "Active") : t("ui.closed", "Closed")}</Badge>
+              <Badge variant="outline" className="text-[10px] capitalize">{jobTypeLabel(job.type)}</Badge>
               {job.category && <Badge variant="secondary" className="text-[10px]">{job.category}</Badge>}
               {isOwner && job.moderationStatus === "under_review" && (
-                <Badge className="border border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300">Under review — not visible to others yet</Badge>
+                <Badge className="border border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300">{t("ui.underReviewNotVisibleToOthers", "Under review — not visible to others yet")}</Badge>
               )}
             </div>
             <h1 className="text-2xl font-bold tracking-tight">{job.title}</h1>
-            {job.companyName && <p className="text-sm text-muted-foreground">at {job.companyName}</p>}
+            {job.companyName && <p className="text-sm text-muted-foreground">{t("ui.at", "at")} {job.companyName}</p>}
             {job.author && (
               <Link href={`/profile/${job.author.username}`} className="flex items-center gap-2 text-sm font-medium hover:text-primary">
                 <Avatar className="h-8 w-8">
@@ -120,27 +123,27 @@ export default function OpportunityDetail() {
               </div>
             )}
             {job.feeDetails && (
-              <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">Fee terms:</span> {job.feeDetails}</p>
+              <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">{t("ui.feeTerms", "Fee terms:")}</span> {job.feeDetails}</p>
             )}
             {job.applyEmail && (
-              <p className="text-sm text-muted-foreground">Contact: <a className="underline" href={`mailto:${job.applyEmail}`}>{job.applyEmail}</a></p>
+              <p className="text-sm text-muted-foreground">{t("ui.contact", "Contact:")} <a className="underline" href={`mailto:${job.applyEmail}`}>{job.applyEmail}</a></p>
             )}
             <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
               {job.compensation && <span className="flex items-center gap-0.5 font-medium text-foreground"><DollarSign className="h-3 w-3" />{job.compensation}</span>}
-              <span className="flex items-center gap-0.5"><MapPin className="h-3 w-3" />{job.remote ? "Remote" : job.location || "Onsite"}</span>
-              <span className="flex items-center gap-0.5"><Clock className="h-3 w-3" />Posted {new Date(job.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span>
+              <span className="flex items-center gap-0.5"><MapPin className="h-3 w-3" />{job.remote ? t("ui.remote", "Remote") : job.location || t("ui.onsite", "Onsite")}</span>
+              <span className="flex items-center gap-0.5"><Clock className="h-3 w-3" />{t("ui.posted", "Posted")} {new Date(job.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span>
               {job.isActive && job.expiresAt && (
                 <span className="flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
-                  <Calendar className="h-3 w-3" />Available until {new Date(job.expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                  <Calendar className="h-3 w-3" />{t("ui.availableUntil", "Available until")} {new Date(job.expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
                 </span>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
               {isOwner ? (
                 <>
-                  <span className="text-xs font-medium text-muted-foreground">Your opportunity</span>
+                  <span className="text-xs font-medium text-muted-foreground">{t("ui.yourOpportunity", "Your opportunity")}</span>
                   <Button asChild size="sm" variant="outline" className="min-h-11">
-                    <Link href={`/workspace?tab=applications&jobId=${job.id}`}>View applications</Link>
+                    <Link href={`/workspace?tab=applications&jobId=${job.id}`}>{t("ui.viewApplications", "View applications")}</Link>
                   </Button>
                   <InviteToThisJobButton jobId={job.id} jobTitle={job.title} />
                 </>
@@ -150,13 +153,13 @@ export default function OpportunityDetail() {
               <OpportunityShareDialog opportunityId={job.id} title={job.title} />
               {!isOwner && (
                 <Button type="button" size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" onClick={() => setReportOpen(true)}>
-                  <Flag className="h-3.5 w-3.5" /> Report
+                  <Flag className="h-3.5 w-3.5" /> {t("profile.report", "Report")}
                 </Button>
               )}
             </div>
             <ReportDialog targetType="job" targetId={job.id} open={reportOpen} onOpenChange={setReportOpen} hideTrigger />
             <p className="text-xs text-muted-foreground">
-              Stay safe: QuillHive does not process or hold payment for Workspace work. Never pay a fee to apply.
+              {t("ui.staySafeQuillHiveDoesNotProcess", "Stay safe: QuillHive does not process or hold payment for Workspace work. Never pay a fee to apply.")}
             </p>
           </Card>
         )}

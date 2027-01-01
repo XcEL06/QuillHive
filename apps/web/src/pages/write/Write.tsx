@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { AttachmentPicker } from '@/components/post/AttachmentPicker';
-import { useT } from '@/lib/i18n';
+import { useI18n, useT } from '@/lib/i18n';
 import { ImageUploadField } from '@/components/media/ImageUploadField';
 import { BackButton } from '@/components/ui/BackButton';
 import { apiUrl, apiFetch } from '@/lib/api';
@@ -38,9 +38,9 @@ import { AtSign, Eye } from 'lucide-react';
 
 type PostVisibility = 'public' | 'followers' | 'private';
 const VISIBILITY_OPTIONS: Array<{ value: PostVisibility; label: string; hint: string }> = [
-  { value: 'public', label: 'Public', hint: 'Anyone can see this post.' },
-  { value: 'followers', label: 'Followers', hint: 'Only people who follow you can see it.' },
-  { value: 'private', label: 'Private', hint: 'Only you can see it.' },
+  { value: 'public', get label() { return useI18n.getState().t("groups.public", "Public"); }, get hint() { return useI18n.getState().t("ui.anyoneCanSeeThisPost", "Anyone can see this post."); } },
+  { value: 'followers', get label() { return useI18n.getState().t("profile.followers", "Followers"); }, get hint() { return useI18n.getState().t("ui.onlyPeopleWhoFollowYouCan", "Only people who follow you can see it."); } },
+  { value: 'private', get label() { return useI18n.getState().t("groups.private", "Private"); }, get hint() { return useI18n.getState().t("ui.onlyYouCanSeeIt", "Only you can see it."); } },
 ];
 
 type AiPanel = 'assist' | 'caption' | 'improve' | 'ideas' | 'titles' | 'hashtags' | null;
@@ -48,18 +48,18 @@ type AiPanel = 'assist' | 'caption' | 'improve' | 'ideas' | 'titles' | 'hashtags
 const PRIMARY_POST_TYPES = [
   {
     value: 'post',
-    label: 'Post',
+    get label() { return useI18n.getState().t("create.post", "Post"); },
     icon: Newspaper,
-    desc: 'Professional writing, deep dives & proof of work',
+    get desc() { return useI18n.getState().t("ui.professionalWritingDeepDivesProofOf", "Professional writing, deep dives & proof of work"); },
     color: 'text-primary',
     bg: 'bg-primary/10 border-primary/30',
     activeBg: 'bg-primary/15 border-primary',
   },
   {
     value: 'artwork',
-    label: 'Motion',
+    get label() { return useI18n.getState().t("create.motion", "Motion"); },
     icon: Video,
-    desc: 'Video pitches & creative showcases',
+    get desc() { return useI18n.getState().t("ui.videoPitchesCreativeShowcases", "Video pitches & creative showcases"); },
     color: 'text-rose-500',
     bg: 'bg-rose-500/10 border-rose-500/30',
     activeBg: 'bg-rose-500/15 border-rose-500',
@@ -176,8 +176,8 @@ export default function Write() {
             queryClient.invalidateQueries({ queryKey: ['/api/polls/post', post.id] });
           } catch {
             toast({
-              title: 'Post saved, but the poll was not added',
-              description: 'Open the post and add the poll from there.',
+              title: t("ui.postSavedButThePollWas", "Post saved, but the poll was not added"),
+              description: t("ui.openThePostAndAddThe", "Open the post and add the poll from there."),
               variant: 'destructive',
             });
           }
@@ -190,8 +190,8 @@ export default function Write() {
           const isFirstPost = ((user as any)?.postsCount ?? 1) === 0;
           if (isFirstPost) {
             toast({
-              title: '🎉 Your first post is live!',
-              description: "We're boosting your visibility to the QuillHive community for the next 30 days - your post will appear in the Fresh Voices section for new readers to discover.",
+              title: t("ui.yourFirstPostIsLive", "🎉 Your first post is live!"),
+              description: t("ui.weReBoostingYourVisibilityTo", "We're boosting your visibility to the QuillHive community for the next 30 days - your post will appear in the Fresh Voices section for new readers to discover."),
               duration: 8000,
             });
           } else {
@@ -286,7 +286,7 @@ export default function Write() {
     if (!editPostId) return;
     if (!token || !user) {
       setIsLoadingEdit(false);
-      toast({ title: 'Sign in to edit this post', variant: 'destructive' });
+      toast({ title: t("ui.signInToEditThisPost", "Sign in to edit this post"), variant: 'destructive' });
       setLocation('/login');
       return;
     }
@@ -351,7 +351,7 @@ export default function Write() {
       .catch((error: unknown) => {
         if (!active) return;
         toast({
-          title: 'Could not edit post',
+          title: t("ui.couldNotEditPost", "Could not edit post"),
           description: error instanceof Error ? error.message : 'Please try again.',
           variant: 'destructive',
         });
@@ -461,9 +461,9 @@ export default function Write() {
         if (d.content) editor.commands.setContent(d.content);
         setDraftRestored(true);
         setHasDraft(false);
-        toast({ title: 'Draft loaded - resume editing' });
+        toast({ title: t("ui.draftLoadedResumeEditing", "Draft loaded - resume editing") });
       })
-      .catch(() => toast({ title: 'Could not load draft', variant: 'destructive' }));
+      .catch(() => toast({ title: t("ui.couldNotLoadDraft", "Could not load draft"), variant: 'destructive' }));
   }, [editor, token]);
 
   useEffect(() => {
@@ -578,8 +578,8 @@ export default function Write() {
         if (!draftFailureToastedRef.current) {
           draftFailureToastedRef.current = true;
           toast({
-            title: 'Draft could not be saved',
-            description: 'Your local draft is still kept in this browser. We will keep retrying quietly.',
+            title: t("ui.draftCouldNotBeSaved", "Draft could not be saved"),
+            description: t("ui.yourLocalDraftIsStillKept", "Your local draft is still kept in this browser. We will keep retrying quietly."),
             variant: 'destructive',
           });
         }
@@ -634,7 +634,7 @@ export default function Write() {
 
   const handlePublish = async (isPublished: boolean) => {
     if (isUploadingImage || isUploadingAttachments) {
-      toast({ title: 'Upload still in progress', description: 'Wait for your media to finish uploading before saving this post.', variant: 'destructive' });
+      toast({ title: t("ui.uploadStillInProgress", "Upload still in progress"), description: t("ui.waitForYourMediaToFinish", "Wait for your media to finish uploading before saving this post."), variant: 'destructive' });
       return;
     }
     if (!editor?.isInitialized || editor.isEmpty) {
@@ -656,11 +656,11 @@ export default function Write() {
       scheduledLocal: !editPostId && enableSchedule ? scheduledAt : null,
     });
     if (validationError) {
-      toast({ title: 'Check your post', description: validationError, variant: 'destructive' });
+      toast({ title: t("ui.checkYourPost", "Check your post"), description: validationError, variant: 'destructive' });
       return;
     }
     if (!editPostId && enableSchedule && !scheduledAt) {
-      toast({ title: 'Choose a scheduled time', variant: 'destructive' });
+      toast({ title: t("ui.chooseAScheduledTime", "Choose a scheduled time"), variant: 'destructive' });
       return;
     }
     if (!isPublished) {
@@ -670,12 +670,12 @@ export default function Write() {
     }
     if (editingPollId) {
       if (!pollDraft || pollDraft.question.trim().length < 3) {
-        toast({ title: 'Add a poll question', variant: 'destructive' });
+        toast({ title: t("ui.addAPollQuestion", "Add a poll question"), variant: 'destructive' });
         return;
       }
       const options = pollDraft.options.map((option) => option.trim()).filter(Boolean);
       if (options.length < 2) {
-        toast({ title: 'Add at least 2 options', variant: 'destructive' });
+        toast({ title: t("ui.addAtLeast2Options", "Add at least 2 options"), variant: 'destructive' });
         return;
       }
       setIsSavingEdit(true);
@@ -696,11 +696,11 @@ export default function Write() {
         await queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
         await queryClient.invalidateQueries({ queryKey: [`/api/posts/${editPostId}`] });
         await queryClient.invalidateQueries({ queryKey: ['/api/polls/post', editPostId] });
-        toast({ title: 'Poll updated', description: 'Your poll question and options have been saved.' });
+        toast({ title: t("ui.pollUpdated", "Poll updated"), description: t("ui.yourPollQuestionAndOptionsHave", "Your poll question and options have been saved.") });
         setLocation(`/post/${editPostId}`);
       } catch (error) {
         toast({
-          title: 'Could not save poll',
+          title: t("ui.couldNotSavePoll", "Could not save poll"),
           description: error instanceof Error ? error.message : 'Please try again.',
           variant: 'destructive',
         });
@@ -748,11 +748,11 @@ export default function Write() {
         }
         await response.json();
         await queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
-        toast({ title: 'Changes saved', description: 'Your post and edit history have been updated.' });
+        toast({ title: t("ui.changesSaved", "Changes saved"), description: t("ui.yourPostAndEditHistoryHave", "Your post and edit history have been updated.") });
         setLocation(`/post/${editPostId}`);
       } catch (error) {
         toast({
-          title: 'Could not save changes',
+          title: t("ui.couldNotSaveChanges", "Could not save changes"),
           description: error instanceof Error ? error.message : 'Please try again.',
           variant: 'destructive',
         });
@@ -867,7 +867,7 @@ export default function Write() {
   const handleAiTitles = async () => {
     const content = editor?.getText() || '';
     if (!content.trim()) {
-      toast({ title: t('write.aiError'), description: 'Write some content first before generating titles.', variant: 'destructive' });
+      toast({ title: t('write.aiError'), description: t("ui.writeSomeContentFirstBeforeGenerating", "Write some content first before generating titles."), variant: 'destructive' });
       return;
     }
     setIsAiLoading(true);
@@ -882,7 +882,7 @@ export default function Write() {
       const data = await res.json();
       setAiTitleSuggestions(Array.isArray(data.titles) ? data.titles : []);
     } catch {
-      toast({ title: t('write.aiError'), description: 'Could not generate titles.', variant: 'destructive' });
+      toast({ title: t('write.aiError'), description: t("ui.couldNotGenerateTitles", "Could not generate titles."), variant: 'destructive' });
     } finally {
       setIsAiLoading(false);
     }
@@ -891,7 +891,7 @@ export default function Write() {
   const handleAiHashtags = async () => {
     const content = editor?.getText() || '';
     if (!content.trim()) {
-      toast({ title: t('write.aiError'), description: 'Write some content first before generating tags.', variant: 'destructive' });
+      toast({ title: t('write.aiError'), description: t("ui.writeSomeContentFirstBeforeGenerating_c17809", "Write some content first before generating tags."), variant: 'destructive' });
       return;
     }
     setIsAiLoading(true);
@@ -906,7 +906,7 @@ export default function Write() {
       const data = await res.json();
       setAiHashtagSuggestions(Array.isArray(data.tags) ? data.tags : []);
     } catch {
-      toast({ title: t('write.aiError'), description: 'Could not generate tags.', variant: 'destructive' });
+      toast({ title: t('write.aiError'), description: t("ui.couldNotGenerateTags", "Could not generate tags."), variant: 'destructive' });
     } finally {
       setIsAiLoading(false);
     }
@@ -932,13 +932,13 @@ export default function Write() {
         {quotedPost && (
           <div className="mb-4 rounded-xl border border-border/70 bg-muted/20 p-3.5">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-muted-foreground">Quoting {quotedPost.author?.displayName || 'this post'}</span>
-              <button type="button" onClick={() => { setQuotedPost(null); setQuoteTargetId(null); }} className="text-muted-foreground hover:text-foreground" aria-label="Remove quote">
+              <span className="text-xs font-semibold text-muted-foreground">{t("ui.quoting", "Quoting")} {quotedPost.author?.displayName || t("ui.thisPost", "this post")}</span>
+              <button type="button" onClick={() => { setQuotedPost(null); setQuoteTargetId(null); }} className="text-muted-foreground hover:text-foreground" aria-label={t("ui.removeQuote", "Remove quote")}>
                 <X className="w-4 h-4" />
               </button>
             </div>
             <p className="text-sm text-muted-foreground line-clamp-3">{quotedPost.excerpt || quotedPost.content}</p>
-            {quotedPost.imageUrl && <img src={quotedPost.imageUrl} alt={quotedPost.title || "Quoted post image"} className="mt-3 h-24 w-36 rounded-lg object-cover" />}
+            {quotedPost.imageUrl && <img src={quotedPost.imageUrl} alt={quotedPost.title || t("ui.quotedPostImage", "Quoted post image")} className="mt-3 h-24 w-36 rounded-lg object-cover" />}
           </div>
         )}
 
@@ -958,15 +958,15 @@ export default function Write() {
           <div className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <Badge variant="outline" className="font-medium">
-                {editPostId ? 'Editing post' : editingPollId ? 'Editing poll' : 'Create'}
+                {editPostId ? t("ui.editingPost", "Editing post") : editingPollId ? t("ui.editingPoll", "Editing poll") : t("nav.create", "Create")}
               </Badge>
-              {showSaved && <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400" role="status">Saved</span>}
+              {showSaved && <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400" role="status">{t("nav.saved", "Saved")}</span>}
             </div>
             <h1 className="break-words text-xl font-semibold tracking-tight sm:text-2xl">
-              {editingPollId ? 'Edit your poll' : editPostId ? 'Edit your post' : t('write.newPiece', 'Create a post')}
+              {editingPollId ? t("ui.editYourPoll", "Edit your poll") : editPostId ? t("ui.editYourPost", "Edit your post") : t('write.newPiece', 'Create a post')}
             </h1>
             <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-              Write something worth reading. Add a clear title and useful details, then save a draft or publish when it is ready.
+              {t("ui.writeSomethingWorthReadingAddA", "Write something worth reading. Add a clear title and useful details, then save a draft or publish when it is ready.")}
             </p>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
@@ -990,13 +990,13 @@ export default function Write() {
               {isCreating || isSavingEdit || isLoadingEdit
                 ? <Loader2 className="w-4 h-4 me-2 animate-spin" />
                 : enableSchedule ? <Calendar className="w-4 h-4 me-2" /> : <Send className="w-4 h-4 me-2" />}
-              {isLoadingEdit ? 'Loading post...' : isSavingEdit ? 'Saving changes...' : editingPollId ? 'Save poll changes' : editPostId ? 'Save changes' : enableSchedule ? t('write.schedule') : t('write.publish')}
+              {isLoadingEdit ? t("ui.loadingPost", "Loading post...") : isSavingEdit ? t("ui.savingChanges", "Saving changes...") : editingPollId ? t("ui.savePollChanges", "Save poll changes") : editPostId ? t("settings.save", "Save changes") : enableSchedule ? t('write.schedule') : t('write.publish')}
             </Button>
           </div>
         </div>
 
         <div className="mb-6 overflow-hidden rounded-xl border border-border/70 bg-card">
-          {isLoadingEdit && <div className="p-6 text-sm text-muted-foreground">Loading post editor...</div>}
+          {isLoadingEdit && <div className="p-6 text-sm text-muted-foreground">{t("ui.loadingPostEditor", "Loading post editor...")}</div>}
 
           {/* Metadata */}
           {!editingPollId && !isLoadingEdit && <div className="grid grid-cols-1 gap-x-6 gap-y-4 border-b border-border/60 bg-card p-4 sm:p-5 md:grid-cols-2">
@@ -1005,7 +1005,7 @@ export default function Write() {
             <div className="col-span-1 space-y-3 md:col-span-2">
               <div>
                 <Label className="text-sm font-semibold">{t('write.typeLabel')}</Label>
-                <p className="mt-1 text-xs text-muted-foreground">Choose the format that best fits what you’re sharing.</p>
+                <p className="mt-1 text-xs text-muted-foreground">{t("ui.chooseTheFormatThatBestFits", "Choose the format that best fits what you’re sharing.")}</p>
               </div>
               {editPostId ? (
                 <p className="text-sm capitalize text-muted-foreground">{type.replace(/_/g, ' ')}</p>
@@ -1044,7 +1044,7 @@ export default function Write() {
                     className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors mt-1"
                   >
                     {showAdvancedTypes ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                    More formats
+                    {t("ui.moreFormats", "More formats")}
                   </button>
                   {showAdvancedTypes && (
                     <div className="flex flex-wrap gap-2 pt-1">
@@ -1075,7 +1075,7 @@ export default function Write() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <Label className="text-sm font-semibold">{t('write.titleLabel')} {enableAB ? t('write.abTestSuffix') : t('write.optionalSuffix')}</Label>
-                  <p className="mt-1 text-xs text-muted-foreground">A strong title helps people decide to read.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{t("ui.aStrongTitleHelpsPeopleDecide", "A strong title helps people decide to read.")}</p>
                 </div>
                 {!editPostId && <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                   <FlaskConical className="w-3 h-3" />
@@ -1085,8 +1085,8 @@ export default function Write() {
               </div>
               {enableAB ? (
                 <div className="space-y-2">
-                  <Input aria-label="Title A" placeholder={t('write.titleAPlaceholder')} value={titleA} onChange={e => setTitleA(e.target.value)} className="h-11 rounded-lg bg-background font-serif text-lg" />
-                  <Input aria-label="Title B" placeholder={t('write.titleBPlaceholder')} value={titleB} onChange={e => setTitleB(e.target.value)} className="h-11 rounded-lg bg-background font-serif text-lg" />
+                  <Input aria-label={t("ui.titleA", "Title A")} placeholder={t('write.titleAPlaceholder')} value={titleA} onChange={e => setTitleA(e.target.value)} className="h-11 rounded-lg bg-background font-serif text-lg" />
+                  <Input aria-label={t("ui.titleB", "Title B")} placeholder={t('write.titleBPlaceholder')} value={titleB} onChange={e => setTitleB(e.target.value)} className="h-11 rounded-lg bg-background font-serif text-lg" />
                   <p className="text-xs text-muted-foreground">{t('write.abTestHint')}</p>
                 </div>
               ) : (
@@ -1111,27 +1111,27 @@ export default function Write() {
                 onChange={e => setTagsStr(e.target.value)}
                 className="h-11 rounded-lg bg-background"
               />
-              <p className="text-xs leading-relaxed text-muted-foreground">Add a few relevant topics, separated by commas.</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{t("ui.addAFewRelevantTopicsSeparated", "Add a few relevant topics, separated by commas.")}</p>
             </div>
 
             {/* Series */}
             {!editPostId && seriesEnabled && mySeries.length > 0 && (
               <div className="min-w-0 space-y-2">
                 <Label className="flex items-center gap-2">
-                  <BookOpen className="w-4 h-4" /> Add to Series
+                  <BookOpen className="w-4 h-4" /> {t("ui.addToSeries", "Add to Series")}
                 </Label>
                 <Select value={seriesId} onValueChange={setSeriesId}>
                   <SelectTrigger className="rounded-lg bg-background">
-                    <SelectValue placeholder="None (standalone post)" />
+                    <SelectValue placeholder={t("ui.noneStandalonePost", "None (standalone post)")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">None (standalone post)</SelectItem>
+                    <SelectItem value="">{t("ui.noneStandalonePost", "None (standalone post)")}</SelectItem>
                     {mySeries.map(s => (
                       <SelectItem key={s.id} value={String(s.id)}>{s.title}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">Group this post into an ongoing series for readers to follow.</p>
+                <p className="text-xs text-muted-foreground">{t("ui.groupThisPostIntoAnOngoing", "Group this post into an ongoing series for readers to follow.")}</p>
               </div>
             )}
 
@@ -1158,8 +1158,8 @@ export default function Write() {
             </div>
             {/* Visibility */}
             <div className="min-w-0 space-y-2">
-              <Label className="flex items-center gap-2"><Eye className="w-4 h-4" /> Who can see this?</Label>
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Post visibility">
+              <Label className="flex items-center gap-2"><Eye className="w-4 h-4" /> {t("ui.whoCanSeeThis", "Who can see this?")}</Label>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("ui.postVisibility", "Post visibility")}>
                 {VISIBILITY_OPTIONS.map(option => (
                   <button
                     key={option.value}
@@ -1188,7 +1188,7 @@ export default function Write() {
                 <PollComposer value={pollDraft} onChange={setPollDraft} />
                 {pollDraft && (
                   <p className="mt-1.5 text-xs text-muted-foreground">
-                    The poll is attached when the post is created{enableSchedule ? ' and travels with the scheduled post' : ''}.
+                    {t("ui.thePollIsAttachedWhenThe", "The poll is attached when the post is created")}{enableSchedule ? t("ui.andTravelsWithTheScheduledPost", "and travels with the scheduled post") : ''}.
                   </p>
                 )}
               </div>
@@ -1212,10 +1212,10 @@ export default function Write() {
                   <p className="text-xs text-muted-foreground mt-1">
                     {scheduledAt && scheduleSummary(scheduledAt)
                       ? scheduleSummary(scheduledAt)
-                      : `Times are in your timezone (${Intl.DateTimeFormat().resolvedOptions().timeZone}). ${t('write.scheduleHint')}`}
+                      : t("ui.timesAreInYourTimezone", "Times are in your timezone ({{v1}}). {{v2}}", { v1: Intl.DateTimeFormat().resolvedOptions().timeZone, v2: t('write.scheduleHint') })}
                   </p>
                   {scheduledAt && parseScheduledLocal(scheduledAt) && parseScheduledLocal(scheduledAt)!.getTime() <= Date.now() && (
-                    <p className="text-xs text-destructive mt-1" role="alert">That time is in the past — choose a future time.</p>
+                    <p className="text-xs text-destructive mt-1" role="alert">{t("ui.thatTimeIsInThePast", "That time is in the past — choose a future time.")}</p>
                   )}
                 </div>
               )}
@@ -1228,7 +1228,7 @@ export default function Write() {
                 onChange={setPollDraft}
                 showToggle={false}
                 optionsLocked={pollOptionsLocked}
-                heading="Edit poll"
+                heading={t("ui.editPoll", "Edit poll")}
               />
             </div>
           )}
@@ -1236,30 +1236,30 @@ export default function Write() {
           {!editingPollId && !isLoadingEdit && <>
           {/* Toolbar */}
           <div className="sticky top-16 z-30 flex flex-wrap items-center gap-1 border-b border-border/60 bg-background/95 p-1.5 backdrop-blur">
-            <Button type="button" size="icon" variant="ghost" aria-label="Bold" title="Bold" onClick={() => editor.chain().focus().toggleBold().run()} className={editor.isActive('bold') ? 'bg-muted' : ''}>
+            <Button type="button" size="icon" variant="ghost" aria-label={t("ui.bold", "Bold")} title={t("ui.bold", "Bold")} onClick={() => editor.chain().focus().toggleBold().run()} className={editor.isActive('bold') ? 'bg-muted' : ''}>
               <Bold className="w-4 h-4" />
             </Button>
-            <Button type="button" size="icon" variant="ghost" aria-label="Italic" title="Italic" onClick={() => editor.chain().focus().toggleItalic().run()} className={editor.isActive('italic') ? 'bg-muted' : ''}>
+            <Button type="button" size="icon" variant="ghost" aria-label={t("ui.italic", "Italic")} title={t("ui.italic", "Italic")} onClick={() => editor.chain().focus().toggleItalic().run()} className={editor.isActive('italic') ? 'bg-muted' : ''}>
               <Italic className="w-4 h-4" />
             </Button>
-            <Button type="button" size="icon" variant="ghost" aria-label="Underline" title="Underline" onClick={() => editor.chain().focus().toggleUnderline().run()} className={editor.isActive('underline') ? 'bg-muted' : ''}>
+            <Button type="button" size="icon" variant="ghost" aria-label={t("ui.underline", "Underline")} title={t("ui.underline", "Underline")} onClick={() => editor.chain().focus().toggleUnderline().run()} className={editor.isActive('underline') ? 'bg-muted' : ''}>
               <UnderlineIcon className="w-4 h-4" />
             </Button>
             <div className="w-px h-6 bg-border mx-2" />
-            <Button type="button" size="sm" variant="ghost" aria-label="Heading 1" title="Heading 1" onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={editor.isActive('heading', { level: 1 }) ? 'bg-muted' : ''}>
+            <Button type="button" size="sm" variant="ghost" aria-label={t("ui.heading1", "Heading 1")} title={t("ui.heading1", "Heading 1")} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={editor.isActive('heading', { level: 1 }) ? 'bg-muted' : ''}>
               <Heading1 className="w-4 h-4" />
             </Button>
-            <Button type="button" size="sm" variant="ghost" aria-label="Heading 2" title="Heading 2" onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={editor.isActive('heading', { level: 2 }) ? 'bg-muted' : ''}>
+            <Button type="button" size="sm" variant="ghost" aria-label={t("ui.heading2", "Heading 2")} title={t("ui.heading2", "Heading 2")} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={editor.isActive('heading', { level: 2 }) ? 'bg-muted' : ''}>
               <Heading2 className="w-4 h-4" />
             </Button>
             <div className="w-px h-6 bg-border mx-2" />
-            <Button type="button" size="icon" variant="ghost" aria-label="Bulleted list" title="Bulleted list" onClick={() => editor.chain().focus().toggleBulletList().run()} className={editor.isActive('bulletList') ? 'bg-muted' : ''}>
+            <Button type="button" size="icon" variant="ghost" aria-label={t("ui.bulletedList", "Bulleted list")} title={t("ui.bulletedList", "Bulleted list")} onClick={() => editor.chain().focus().toggleBulletList().run()} className={editor.isActive('bulletList') ? 'bg-muted' : ''}>
               <List className="w-4 h-4" />
             </Button>
-            <Button type="button" size="icon" variant="ghost" aria-label="Numbered list" title="Numbered list" onClick={() => editor.chain().focus().toggleOrderedList().run()} className={editor.isActive('orderedList') ? 'bg-muted' : ''}>
+            <Button type="button" size="icon" variant="ghost" aria-label={t("ui.numberedList", "Numbered list")} title={t("ui.numberedList", "Numbered list")} onClick={() => editor.chain().focus().toggleOrderedList().run()} className={editor.isActive('orderedList') ? 'bg-muted' : ''}>
               <ListOrdered className="w-4 h-4" />
             </Button>
-            <Button type="button" size="icon" variant="ghost" aria-label="Quote" title="Quote" onClick={() => editor.chain().focus().toggleBlockquote().run()} className={editor.isActive('blockquote') ? 'bg-muted' : ''}>
+            <Button type="button" size="icon" variant="ghost" aria-label={t("ui.quote", "Quote")} title={t("ui.quote", "Quote")} onClick={() => editor.chain().focus().toggleBlockquote().run()} className={editor.isActive('blockquote') ? 'bg-muted' : ''}>
               <Quote className="w-4 h-4" />
             </Button>
             {aiToolsAvailable && <div className="flex w-full flex-wrap items-center gap-1 border-t border-border/60 pt-2 sm:ms-auto sm:w-auto sm:border-0 sm:pt-0">
@@ -1292,16 +1292,16 @@ export default function Write() {
               aria-expanded={mentionOpen}
               className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
             >
-              <AtSign className="w-3.5 h-3.5" /> Mention someone
+              <AtSign className="w-3.5 h-3.5" /> {t("ui.mentionSomeone", "Mention someone")}
             </button>
             {mentionOpen && (
               <div className="mt-2 max-w-sm space-y-1">
                 <Input
                   value={mentionQuery}
                   onChange={e => setMentionQuery(e.target.value)}
-                  placeholder="Search by name or @username"
+                  placeholder={t("ui.searchByNameOrUsername_f9b2d0", "Search by name or @username")}
                   className="h-9 rounded-lg bg-background text-sm"
-                  aria-label="Search people to mention"
+                  aria-label={t("ui.searchPeopleToMention", "Search people to mention")}
                 />
                 {mentionResults.map(person => (
                   <button
@@ -1321,7 +1321,7 @@ export default function Write() {
                   </button>
                 ))}
                 {mentionQuery.trim() && mentionResults.length === 0 && (
-                  <p className="px-2 py-1 text-xs text-muted-foreground">No matches yet — keep typing.</p>
+                  <p className="px-2 py-1 text-xs text-muted-foreground">{t("ui.noMatchesYetKeepTyping", "No matches yet — keep typing.")}</p>
                 )}
               </div>
             )}
@@ -1333,10 +1333,10 @@ export default function Write() {
             {(isLinkPreviewLoading || linkPreview) && (
               <div className="mx-4 mb-4 overflow-hidden rounded-xl border border-border/70 bg-background/80">
                 {isLinkPreviewLoading ? (
-                  <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading link preview...</div>
+                  <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> {t("ui.loadingLinkPreview", "Loading link preview...")}</div>
                 ) : linkPreview && (
                   <a href={linkPreview.url} target="_blank" rel="noreferrer" className="group flex min-h-24 items-stretch no-underline">
-                    {linkPreview.image && <img src={linkPreview.image} alt={linkPreview.title || "Link preview"} className="hidden w-28 object-cover sm:block" />}
+                    {linkPreview.image && <img src={linkPreview.image} alt={linkPreview.title || t("ui.linkPreview", "Link preview")} className="hidden w-28 object-cover sm:block" />}
                     <div className="min-w-0 flex-1 p-4">
                       <p className="line-clamp-2 text-sm font-semibold text-foreground group-hover:text-primary">{linkPreview.title}</p>
                       {linkPreview.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{linkPreview.description}</p>}
@@ -1349,8 +1349,8 @@ export default function Write() {
             )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground sm:px-6">
-            <span>{wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'}</span>
-            <span>{showSaved ? 'Draft saved to your account' : lastSavedAt ? 'Local draft saved' : 'Local autosave runs every 30 seconds'}</span>
+            <span>{wordCount.toLocaleString()} {wordCount === 1 ? t("ui.word", "word") : t("write.wordCount", "words")}</span>
+            <span>{showSaved ? t("ui.draftSavedToYourAccount", "Draft saved to your account") : lastSavedAt ? t("ui.localDraftSaved", "Local draft saved") : t("ui.localAutosaveRunsEvery30Seconds", "Local autosave runs every 30 seconds")}</span>
           </div>
           </>}
         </div>
@@ -1523,7 +1523,7 @@ export default function Write() {
                 <p className="flex-1 text-sm font-medium text-foreground leading-snug">{t2}</p>
                 <div className="flex gap-1 shrink-0">
                   <Button size="icon" variant="ghost" className="h-7 w-7 rounded-lg"
-                    onClick={() => { setTitle(t2); toast({ title: 'Title applied!' }); setAiPanel(null); }}>
+                    onClick={() => { setTitle(t2); toast({ title: t("ui.titleApplied", "Title applied!") }); setAiPanel(null); }}>
                     <Check className="w-3.5 h-3.5 text-emerald-500" />
                   </Button>
                   <Button size="icon" variant="ghost" className="h-7 w-7 rounded-lg"

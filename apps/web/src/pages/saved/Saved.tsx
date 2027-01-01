@@ -59,7 +59,7 @@ export default function Saved() {
       } catch {
         if (!active || requestId !== latestRequest) return;
         setPosts([]);
-        setError('Could not load saved posts. Please try again.');
+        setError(t("ui.couldNotLoadSavedPostsPlease", "Could not load saved posts. Please try again."));
       } finally {
         if (active && requestId === latestRequest) setLoading(false);
       }

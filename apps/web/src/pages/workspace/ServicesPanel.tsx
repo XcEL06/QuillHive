@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getInitials } from "@/lib/utils";
+import { statusLabel } from "./labels";
 import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 import { Loader2, Plus, Search, Store, Wallet } from "lucide-react";
 
@@ -198,12 +199,12 @@ export function ServicesPanel() {
   };
 
   const deleteListing = async (listing: Listing) => {
-    if (!window.confirm(`Delete "${listing.title}"? Existing commission requests keep their history but lose the listing link.`)) return;
+    if (!window.confirm(t("ui.deleteExistingCommissionRequestsKeepTheir", "Delete \"{{v1}}\"? Existing commission requests keep their history but lose the listing link.", { v1: listing.title }))) return;
     setBusyId(listing.id);
     try {
       const res = await apiFetch(`/api/services/${listing.id}`, { method: "DELETE" });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error : "Something went wrong. Please try again.");
       toast({ title: t("workspace.services.deleted", "Service listing deleted") });
       await load();
     } catch (err) { fail(err); } finally { setBusyId(null); }
@@ -235,7 +236,7 @@ export function ServicesPanel() {
         }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error : "Something went wrong. Please try again.");
       toast({ title: editing ? t("workspace.services.updated", "Service listing updated") : t("workspace.services.created", "Service listing created") });
       setShowCreate(false);
       setEditing(null);
@@ -252,7 +253,7 @@ export function ServicesPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: listing.isActive === false }),
       });
-      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      if (!res.ok) throw new Error("Something went wrong. Please try again.");
       await load();
     } catch (err) { fail(err); } finally { setBusyId(null); }
   };
@@ -270,7 +271,7 @@ export function ServicesPanel() {
         }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.link) throw new Error(data?.error ?? `Request failed (${res.status})`);
+      if (!res.ok || !data?.link) throw new Error(typeof data?.error === "string" ? data.error : "Something went wrong. Please try again.");
       window.location.href = data.link;
     } catch (err) { fail(err); setBusyId(null); }
   };
@@ -301,7 +302,7 @@ export function ServicesPanel() {
         }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error : "Something went wrong. Please try again.");
       toast({ title: t("workspace.services.commissionSent", "Commission request sent") });
       setCommissionFor(null);
       setCommissionTitle(""); setCommissionDescription(""); setCommissionBudget(""); setCommissionDeadline("");
@@ -333,7 +334,7 @@ export function ServicesPanel() {
         }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error : "Something went wrong. Please try again.");
       toast({ title: t("workspace.services.availabilitySaved", "Availability saved") });
     } catch (err) { fail(err); }
   };
@@ -351,7 +352,7 @@ export function ServicesPanel() {
         }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error : "Something went wrong. Please try again.");
       toast({
         title: t("workspace.services.withdrawRequested", "Withdrawal requested"),
         description: t(
@@ -385,13 +386,17 @@ export function ServicesPanel() {
 
       {showCreate && (
         <Card className="space-y-3 p-4">
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("workspace.services.titlePlaceholder", "Service title")} />
-          <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("workspace.services.descriptionPlaceholder", "Describe what you deliver (at least 20 characters)")} rows={3} />
+          <div>
+            <h3 className="text-sm font-semibold">{editing ? t("workspace.services.editTitle", "Edit your service") : t("workspace.services.createTitle", "Offer a service")}</h3>
+            <p className="mt-1 text-xs text-muted-foreground">{t("workspace.services.createHint", "Say what you deliver, set one fixed price, and publish. Buyers pay through QuillHive; earnings are released when the work is completed.")}</p>
+          </div>
+          <Input aria-label={t("workspace.services.titlePlaceholder", "Service title")} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("workspace.services.titlePlaceholder", "Service title")} />
+          <Textarea aria-label={t("workspace.services.descriptionPlaceholder", "Describe what you deliver (at least 20 characters)")} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("workspace.services.descriptionPlaceholder", "Describe what you deliver (at least 20 characters)")} rows={3} />
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder={t("workspace.services.category", "Category")} />
-            <Input value={price} onChange={(e) => setPrice(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.price", "Fixed price")} />
+            <Input aria-label={t("workspace.services.category", "Category")} value={category} onChange={(e) => setCategory(e.target.value)} placeholder={t("workspace.services.category", "Category")} />
+            <Input aria-label={t("workspace.services.price", "Fixed price")} value={price} onChange={(e) => setPrice(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.price", "Fixed price")} />
             <Input value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} aria-label={t("workspace.services.currency", "Currency")} />
-            <Input value={skills} onChange={(e) => setSkills(e.target.value)} placeholder={t("workspace.services.skills", "Skills, comma separated")} />
+            <Input aria-label={t("workspace.services.skills", "Skills, comma separated")} value={skills} onChange={(e) => setSkills(e.target.value)} placeholder={t("workspace.services.skills", "Skills, comma separated")} />
           </div>
           <div className="flex gap-2">
             <Button size="sm" onClick={() => void createListing()}>
@@ -449,18 +454,22 @@ export function ServicesPanel() {
       {loading && listings.length === 0 ? (
         <p className="py-6 text-sm text-muted-foreground">{t("common.loading", "Loading…")}</p>
       ) : listings.length === 0 && !error ? (
-        <Card className="p-10 text-center">
+        <Card className="p-6 text-center">
           <Store className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">
             {query.trim()
               ? t("workspace.services.emptyFiltered", "No services match your search.")
               : t("workspace.services.empty", "No services listed yet.")}
           </p>
-          {query.trim() && (
+          {query.trim() ? (
             <Button variant="outline" size="sm" className="mt-3" onClick={() => { setQuery(""); setPage(1); }}>
               {t("workspace.services.clearSearch", "Clear search")}
             </Button>
-          )}
+          ) : user ? (
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowCreate(true)}>
+              {t("workspace.services.create", "Offer a service")}
+            </Button>
+          ) : null}
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -550,9 +559,9 @@ export function ServicesPanel() {
 
       {total > PAGE_SIZE && (
         <div className="flex items-center justify-center gap-2">
-          <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage(p => Math.max(1, p - 1))}>Previous</Button>
-          <span className="text-xs text-muted-foreground">Page {page} of {Math.ceil(total / PAGE_SIZE)} · {total} services</span>
-          <Button variant="outline" size="sm" disabled={page >= Math.ceil(total / PAGE_SIZE) || loading} onClick={() => setPage(p => p + 1)}>Next</Button>
+          <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage(p => Math.max(1, p - 1))}>{t("common.previous", "Previous")}</Button>
+          <span className="text-xs text-muted-foreground">{t("ui.page", "Page")} {page} {t("ui.of", "of")} {Math.ceil(total / PAGE_SIZE)} · {total} {t("ui.services", "services")}</span>
+          <Button variant="outline" size="sm" disabled={page >= Math.ceil(total / PAGE_SIZE) || loading} onClick={() => setPage(p => p + 1)}>{t("common.next", "Next")}</Button>
         </div>
       )}
 
@@ -609,7 +618,7 @@ export function ServicesPanel() {
             </div>
           ))}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Input value={withdrawAmount} onChange={(e) => setWithdrawAmount(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.amount", "Amount")} />
+            <Input aria-label={t("workspace.services.amount", "Amount")} value={withdrawAmount} onChange={(e) => setWithdrawAmount(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.amount", "Amount")} />
             <Input value={withdrawCurrency} onChange={(e) => setWithdrawCurrency(e.target.value)} maxLength={3} aria-label={t("workspace.services.currency", "Currency")} />
             <select value={withdrawMethod} onChange={(e) => setWithdrawMethod(e.target.value)} className="h-10 rounded-md border border-input bg-background px-2 text-sm" aria-label={t("workspace.services.method", "Payout method")}>
               <option value="bank_transfer">{t("workspace.services.bankTransfer", "Bank transfer")}</option>
@@ -617,7 +626,7 @@ export function ServicesPanel() {
               <option value="paypal">PayPal</option>
               <option value="other">{t("workspace.services.other", "Other")}</option>
             </select>
-            <Input value={payoutDetails} onChange={(e) => setPayoutDetails(e.target.value)} placeholder={t("workspace.services.payoutDetails", "Payout details")} />
+            <Input aria-label={t("workspace.services.payoutDetails", "Payout details")} value={payoutDetails} onChange={(e) => setPayoutDetails(e.target.value)} placeholder={t("workspace.services.payoutDetails", "Payout details")} />
           </div>
           <Button size="sm" onClick={() => void requestWithdraw()}>
             {t("workspace.services.requestWithdraw", "Request withdrawal")}
@@ -626,8 +635,8 @@ export function ServicesPanel() {
             <ul className="space-y-1 text-xs text-muted-foreground">
               {withdrawals.map((request) => (
                 <li key={request.id} className="flex justify-between gap-2">
-                  <span>{money(request.currency, request.amount)} · {request.method}</span>
-                  <span className="font-medium">{request.status}</span>
+                  <span>{money(request.currency, request.amount)} · {statusLabel(request.method)}</span>
+                  <span className="font-medium">{statusLabel(request.status)}</span>
                 </li>
               ))}
             </ul>
@@ -640,14 +649,14 @@ export function ServicesPanel() {
           <h3 className="text-sm font-semibold">{t("workspace.services.availability", "Your availability & rate")}</h3>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             <select value={availabilityStatus} onChange={(e) => setAvailabilityStatus(e.target.value)} className="h-10 rounded-md border border-input bg-background px-2 text-sm" aria-label={t("workspace.services.availabilityStatus", "Availability status")}>
-              <option value="available">Available</option>
-              <option value="open_to_opportunities">Open to opportunities</option>
-              <option value="busy">Busy</option>
-              <option value="unavailable">Unavailable</option>
+              <option value="available">{t("workspace.services.available", "Available")}</option>
+              <option value="open_to_opportunities">{t("settings.hireMeButton", "Open to opportunities")}</option>
+              <option value="busy">{t("ui.busy", "Busy")}</option>
+              <option value="unavailable">{t("ui.unavailable", "Unavailable")}</option>
             </select>
-            <Input value={rate} onChange={(e) => setRate(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.ratePerHour", "Rate / hour")} />
+            <Input aria-label={t("workspace.services.ratePerHour", "Rate / hour")} value={rate} onChange={(e) => setRate(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.ratePerHour", "Rate / hour")} />
             <Input value={rateCurrency} onChange={(e) => setRateCurrency(e.target.value)} maxLength={3} aria-label={t("workspace.services.currency", "Currency")} />
-            <Input value={hours} onChange={(e) => setHours(e.target.value)} type="number" min="1" max="80" placeholder={t("workspace.services.hoursPerWeek", "Hours / week")} />
+            <Input aria-label={t("workspace.services.hoursPerWeek", "Hours / week")} value={hours} onChange={(e) => setHours(e.target.value)} type="number" min="1" max="80" placeholder={t("workspace.services.hoursPerWeek", "Hours / week")} />
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={availabilityPublic} onChange={(e) => setAvailabilityPublic(e.target.checked)} />
               {t("workspace.services.publicAvailability", "Show publicly")}
