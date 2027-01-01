@@ -1541,10 +1541,11 @@ export const completeOnboarding = async (req: Request, res: Response) => {
 export const updateSettings = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-  const allowed: Record<string, boolean> = {};
+  const allowed: Record<string, boolean | string> = {};
   if (typeof req.body.emailDigestEnabled === "boolean") allowed.emailDigestEnabled = req.body.emailDigestEnabled;
   if (typeof req.body.hireMeEnabled === "boolean") allowed.hireMeEnabled = req.body.hireMeEnabled;
   if (typeof req.body.sparksRailHidden === "boolean") allowed.sparksRailHidden = req.body.sparksRailHidden;
+  if (["small", "default", "large", "extra-large"].includes(req.body.textSize)) allowed.textSize = req.body.textSize;
   if (Object.keys(allowed).length === 0) return res.status(400).json({ error: "No valid settings provided" });
   await db.update(usersTable).set({ ...allowed, updatedAt: new Date() }).where(eq(usersTable.id, viewerId));
   if (typeof allowed.hireMeEnabled === "boolean") {

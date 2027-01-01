@@ -111,6 +111,7 @@ export function sanitizeUserForViewer<T extends Record<string, unknown>>(
       "notificationPrefs",
       "emailDigestEnabled",
       "sparksRailHidden",
+      "textSize",
       "topicNotificationEnabled",
       "locationIntegrityStatus",
       "locationRiskScore",
