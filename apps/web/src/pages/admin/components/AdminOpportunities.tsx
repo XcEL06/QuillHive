@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Timestamp } from '@/lib/postTimestamp';
-import { ExternalLink, RefreshCw, Search, Star } from "lucide-react";
+import { Eye, RefreshCw, Search, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,23 @@ interface Opportunity {
   isFeatured: boolean;
   createdAt: string;
   expiresAt?: string | null;
+  skills?: string;
+  compensation?: string | null;
+  feeDetails?: string | null;
+  remote?: boolean;
+  location?: string | null;
+  budget?: number | null;
+  budgetMin?: number | null;
+  budgetMax?: number | null;
+  budgetCurrency?: string | null;
+  budgetPeriod?: string | null;
+  companyName?: string | null;
+  applyUrl?: string | null;
+  applyEmail?: string | null;
+  featuredUntil?: string | null;
+  viewCount?: number;
+  clickCount?: number;
+  category?: string | null;
 }
 
 export default function AdminOpportunities({ token, toast, currentUser }: AdminProps) {
@@ -94,7 +111,7 @@ export default function AdminOpportunities({ token, toast, currentUser }: AdminP
       ]} />
       <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 p-4 sm:px-5">
-          <div><h2 className="font-semibold">Opportunity moderation</h2><p className="mt-1 text-xs text-muted-foreground">Approve, reject, and feature job and collaboration listings.</p></div>
+          <div><h2 className="font-semibold">Opportunity moderation</h2><p className="mt-1 text-xs text-muted-foreground">Open any listing to inspect it here in Admin, then approve, reject, or feature it.</p></div>
           <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}><RefreshCw className="me-2 h-4 w-4" />{t("ui.refresh", "Refresh")}</Button>
         </header>
         <div className="border-b border-border/70 p-4 sm:px-5">
@@ -107,7 +124,7 @@ export default function AdminOpportunities({ token, toast, currentUser }: AdminP
               <article key={opportunity.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-medium">{opportunity.title}</h3>
+                    <button type="button" onClick={() => setInspectTarget({ kind: "opportunity", id: opportunity.id, snapshot: opportunity })} aria-label={`Inspect ${opportunity.title} inside Admin`} className="text-start font-medium hover:underline">{opportunity.title}</button>
                     <Badge variant="outline">{adminLabel(opportunity.type)}</Badge>
                     <Badge variant={opportunity.isApproved ? "secondary" : "destructive"}>{adminLabel(opportunity.moderationStatus || (opportunity.isApproved ? "approved" : "pending"))}</Badge>
                     {isClosed(opportunity) && <Badge variant="outline">{t("ui.closed", "Closed")}</Badge>}
@@ -117,7 +134,7 @@ export default function AdminOpportunities({ token, toast, currentUser }: AdminP
                   <p className="mt-1 text-xs text-muted-foreground">#{opportunity.id} · Creator <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: opportunity.authorId })}>#{opportunity.authorId}</button> · <Timestamp value={opportunity.createdAt} mode="date" /></p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button asChild size="sm" variant="outline"><a href={`/opportunities/${opportunity.id}`} target="_blank" rel="noreferrer" aria-label={`View ${opportunity.title} in a new tab`}><ExternalLink className="me-1.5 h-3.5 w-3.5" />{t("groups.view", "View")}</a></Button>
+                  <Button size="sm" variant="outline" onClick={() => setInspectTarget({ kind: "opportunity", id: opportunity.id, snapshot: opportunity })} aria-label={`Inspect ${opportunity.title} inside Admin`}><Eye className="me-1.5 h-3.5 w-3.5" />Inspect</Button>
                   {!opportunity.isApproved && <Button size="sm" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "approve")}>{t("ui.approve", "Approve")}</Button>}
                   {(opportunity.isApproved || opportunity.isActive) && <Button size="sm" variant="destructive" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "reject")}>{t("ui.reject", "Reject")}</Button>}
                   {!opportunity.isFeatured && opportunity.isApproved && <Button size="sm" variant="outline" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "feature")}><Star className="me-1.5 h-3.5 w-3.5" />Feature</Button>}

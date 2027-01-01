@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { BackButton } from "@/components/ui/BackButton";
 import { CvData, CvEntry, completeness, createCvDocx, createCvPdf, cvFilename, cvLines, extractKeywords, keywordMatch } from "@/lib/cv";
 
 const blankEntry = (): CvEntry => ({ title: "", organization: "", startYear: null, endYear: null, bullets: [] });
@@ -29,9 +31,9 @@ export default function CvBuilder() {
   const keywords = useMemo(() => extractKeywords(jobText), [jobText]);
   const match = useMemo(() => cv ? keywordMatch(cv, keywords) : null, [cv, keywords]);
   const meter = useMemo(() => cv ? completeness(cv) : null, [cv]);
-  if (!enabled) return <main className="mx-auto max-w-3xl p-6"><h1 className="text-2xl font-bold">{t("cv.title", "CV Builder")}</h1><p className="mt-2 text-muted-foreground">{t("cv.disabled", "CV downloads are not available yet.")}</p></main>;
-  if (error) return <main className="mx-auto max-w-3xl p-6"><p role="alert" className="text-destructive">{error}</p></main>;
-  if (!cv || !meter) return <main className="mx-auto max-w-3xl p-6">{t("common.loading", "Loading...")}</main>;
+  if (!enabled) return <AppLayout><main className="mx-auto max-w-3xl p-6"><h1 className="text-2xl font-bold">{t("cv.title", "CV Builder")}</h1><p className="mt-2 text-muted-foreground">{t("cv.disabled", "CV downloads are not available yet.")}</p></main></AppLayout>;
+  if (error) return <AppLayout><main className="mx-auto max-w-3xl p-6"><p role="alert" className="text-destructive">{error}</p></main></AppLayout>;
+  if (!cv || !meter) return <AppLayout><main className="mx-auto max-w-3xl p-6">{t("common.loading", "Loading...")}</main></AppLayout>;
   const set = (patch: Partial<CvData>) => setCv({ ...cv, ...patch });
   const save = async () => {
     const { email: _e, trust: _t, ...rest } = cv;
@@ -59,7 +61,7 @@ export default function CvBuilder() {
   const toggle = (label: string, key: "includeEmail" | "includePhone" | "includeLocation" | "includeTrust") => (
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={cv[key]} onChange={e => set({ [key]: e.target.checked } as Partial<CvData>)} />{label}</label>
   );
-  return <main className="mx-auto grid max-w-6xl gap-8 p-6 lg:grid-cols-2">
+  return <AppLayout><BackButton fallback="/profile" /><main className="mx-auto grid max-w-6xl gap-8 p-6 lg:grid-cols-2">
     <div className="space-y-6">
       <header><h1 className="text-2xl font-bold">{t("cv.title", "CV Builder")}</h1>
         <p className="text-sm text-muted-foreground">{t("cv.intro", "Auto-filled from your profile, settings and Workspace. Edits here are CV-only and never change your profile.")}{premiumOnly ? ` ${t("cv.premium", "Premium members only.")}` : ""}</p>
@@ -105,5 +107,5 @@ export default function CvBuilder() {
         : line.kind === "bullet" ? <p key={i} className="ml-4 text-sm">- {line.text}</p>
         : <p key={i} className={line.kind === "title" ? "font-semibold" : "text-sm"}>{line.text}</p>)}
     </section>
-  </main>;
+  </main></AppLayout>;
 }

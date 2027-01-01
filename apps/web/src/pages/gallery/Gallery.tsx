@@ -110,7 +110,7 @@ export default function Gallery() {
       <div className="max-w-6xl mx-auto py-4">
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="text-3xl font-bold">{t("nav.gallery", "Gallery")}</h1>
+            <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{t("nav.gallery", "Gallery")}</h1>
             <p className="text-muted-foreground mt-1">{t("ui.artworkPhotosAndVisualStoriesFrom", "Artwork, photos, and visual stories from the community")}</p>
           </div>
           <Button onClick={() => setUploadOpen(true)} className="rounded-xl bg-primary text-primary-foreground gap-2">
@@ -274,9 +274,9 @@ export default function Gallery() {
                 <div className="p-4 border-t border-border/50 flex items-center gap-4">
                   <button
                     onClick={() => toggleLike({ id: viewPost.id })}
-                    className={`flex items-center gap-1.5 text-sm font-medium transition-colors ${viewPost.isLiked ? 'text-rose-500' : 'text-muted-foreground hover:text-rose-500'}`}
+                    className={`flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-medium tabular-nums transition-colors ${viewPost.isLiked ? 'text-rose-500' : 'text-muted-foreground hover:text-rose-500'}`}
                   >
-                    <Heart className={`w-5 h-5 ${viewPost.isLiked ? 'fill-current' : ''}`} />
+                    <Heart className={`h-[17px] w-[17px] ${viewPost.isLiked ? 'fill-current' : ''}`} strokeWidth={1.75} />
                     {viewPost.likesCount}
                   </button>
                   {user?.id === (viewPost as { authorId?: number }).authorId || user?.id === viewPost.author.id ? (

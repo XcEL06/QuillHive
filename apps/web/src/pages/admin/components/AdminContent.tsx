@@ -185,10 +185,10 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {adminLabel(report.targetType)} #{report.targetId}
-                  {report.reporter ? t("ui.reportedBy_a4b7a8", "· reported by @{{v1}}", { v1: report.reporter.username }) : ""}
+                  {report.reporter ? <> · reported by {report.reporter.id ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: report.reporter.id })}>@{report.reporter.username}</button> : `@${report.reporter.username}`}</> : ""}
                   {report.priority ? t("ui.priority", "· {{v1}} priority", { v1: adminLabel(report.priority) }) : ""}
                 </p>
-                <ReportTargetPreview report={report} onPreviewPost={(postId) => openPostPreview({ id: postId })} onInspectUser={(userId) => setInspectTarget({ kind: "user", id: userId })} />
+                <ReportTargetPreview report={report} onPreviewPost={(postId) => openPostPreview({ id: postId })} onInspectUser={(userId) => setInspectTarget({ kind: "user", id: userId })} onInspectGroup={(groupId) => setInspectTarget({ kind: "group", id: groupId })} canInspectGroup={currentUser.role !== "moderator"} />
                 {report.status === "pending" && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => void reviewReport(report, "resolve")}>{t("ui.resolve", "Resolve")}</Button>
@@ -238,9 +238,17 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
     </Dialog>
   </>;
 }
-function ReportTargetPreview({ report, onPreviewPost, onInspectUser }: { report: any; onPreviewPost: (postId: number) => void; onInspectUser: (userId: number) => void }) {
+function ReportTargetPreview({ report, onPreviewPost, onInspectUser, onInspectGroup, canInspectGroup }: { report: any; onPreviewPost: (postId: number) => void; onInspectUser: (userId: number) => void; onInspectGroup: (groupId: number) => void; canInspectGroup: boolean }) {
   const t = useT();
   const target = report.target;
+  if (report.targetType === "group") {
+    return <div className="mt-2 rounded-md bg-muted/30 p-3 text-xs">
+      <p className="font-medium">Reported group #{report.targetId}</p>
+      {canInspectGroup
+        ? <button type="button" className="mt-1 font-medium text-primary hover:underline" onClick={() => onInspectGroup(report.targetId)}>Inspect group inside Admin</button>
+        : <p className="mt-1 text-muted-foreground">Group inspection needs an admin role.</p>}
+    </div>;
+  }
   if (!target) {
     return <p className="mt-2 rounded-md bg-muted/30 p-3 text-xs text-muted-foreground">{t("ui.noPreviewAvailableForThis", "No preview available for this")} {adminLabel(report.targetType).toLowerCase()} {t("ui.itMayHaveBeenDeleted", "(it may have been deleted).")}</p>;
   }
@@ -254,7 +262,10 @@ function ReportTargetPreview({ report, onPreviewPost, onInspectUser }: { report:
   if (report.targetType === "comment") {
     return <div className="mt-2 rounded-md bg-muted/30 p-3 text-xs">
       <p className="whitespace-pre-wrap break-words">{target.content}</p>
-      <button type="button" className="mt-1 font-medium text-primary hover:underline" onClick={() => onPreviewPost(target.postId)}>{t("ui.viewFullEvidenceInPost", "View full evidence in post")}</button>
+      <span className="mt-1 flex flex-wrap gap-3">
+        <button type="button" className="font-medium text-primary hover:underline" onClick={() => onPreviewPost(target.postId)}>{t("ui.viewFullEvidenceInPost", "View full evidence in post")}</button>
+        {target.authorId && <button type="button" className="font-medium text-primary hover:underline" onClick={() => onInspectUser(target.authorId)}>Inspect comment author</button>}
+      </span>
     </div>;
   }
   if (report.targetType === "message") {

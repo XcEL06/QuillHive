@@ -10,6 +10,7 @@ import { apiFetch } from "@/lib/api";
 import type { AdminProps } from "./types";
 import { useAdminFetch } from "../hooks/useAdminFetch";
 import { adminLabel } from "./adminLabels";
+import AdminInspectDrawer, { inspectTargetForReference, type InspectTarget } from "./AdminInspectDrawer";
 import { useT } from "@/lib/i18n";
 
 type Dashboard = {
@@ -22,7 +23,7 @@ type Dashboard = {
   series: Array<{ bucket: string; signups: number; posts: number }>;
   signupsByCountry: Array<{ country: string | null; signups: number; sharePercent: number }>;
   countryNote: string;
-  recentAdminActions: Array<{ action: string; targetType: string; adminUsername: string; createdAt: string }>;
+  recentAdminActions: Array<{ action: string; targetType: string; targetId?: number | null; adminId?: number | null; adminUsername: string; createdAt: string }>;
   featureFlags: { enabled: number; total: number; enabledKeys: string[] };
   health: { api: string; uptimeSeconds: number };
 };
@@ -41,7 +42,7 @@ const countryName = (code: string | null) => {
   }
 };
 
-export default function AdminDashboard({ token, toast }: AdminProps) {
+export default function AdminDashboard({ token, toast, currentUser }: AdminProps) {
   const t = useT();
   const fetchAdmin = useAdminFetch(token);
   const [range, setRange] = useState<number>(30);
@@ -49,6 +50,7 @@ export default function AdminDashboard({ token, toast }: AdminProps) {
   const [retention, setRetention] = useState<Retention | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -261,14 +263,22 @@ export default function AdminDashboard({ token, toast }: AdminProps) {
         <div className="divide-y divide-border/60">
           {(data?.recentAdminActions ?? []).length === 0
             ? <p className="px-4 py-3 text-sm text-muted-foreground">{loading ? t("settings.loading", "Loading…") : t("ui.noAdminActionsRecordedYet", "No admin actions recorded yet.")}</p>
-            : data!.recentAdminActions.map((a, i) => (
+            : data!.recentAdminActions.map((a, i) => {
+              const target = inspectTargetForReference(a.targetType, a.targetId);
+              return (
               <div key={i} className="px-4 py-2.5 text-xs">
-                <p className="text-sm"><span className="font-medium">@{a.adminUsername}</span> · {adminLabel(a.action)}</p>
-                <p className="mt-0.5 text-muted-foreground">{adminLabel(a.targetType)} · {new Date(a.createdAt).toLocaleString()}</p>
+                <p className="text-sm">{a.adminId
+                  ? <button type="button" onClick={() => setInspectTarget({ kind: "user", id: a.adminId! })} className="font-medium text-primary hover:underline">@{a.adminUsername}</button>
+                  : <span className="font-medium">@{a.adminUsername}</span>} · {adminLabel(a.action)}</p>
+                <p className="mt-0.5 text-muted-foreground">{target
+                  ? <button type="button" onClick={() => setInspectTarget(target)} className="font-medium text-primary hover:underline">Inspect {adminLabel(a.targetType).toLowerCase()}{a.targetId ? ` #${a.targetId}` : ""}</button>
+                  : adminLabel(a.targetType)} · {new Date(a.createdAt).toLocaleString()}</p>
               </div>
-            ))}
+              );
+            })}
         </div>
       </section>
     </div>
+      <AdminInspectDrawer target={inspectTarget} onClose={() => setInspectTarget(null)} token={token} toast={toast} currentUser={currentUser} />
   </div>;
 }

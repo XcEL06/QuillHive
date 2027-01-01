@@ -249,15 +249,15 @@ export default function CreatorDashboard() {
   return (
     <AppLayout>
       <ErrorBoundary>
-        <div className="max-w-5xl mx-auto space-y-6 pb-8">
+        <div className="mx-auto max-w-5xl space-y-5 pb-8">
         <div className="pt-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">{t("dashboard.title", "Your Dashboard")}</h1>
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-2xl font-bold leading-tight text-foreground sm:text-3xl">{t("dashboard.title", "Your Dashboard")}</h1>
               <p className="text-muted-foreground text-sm mt-1">{t("home.tagline", "Build proof of work.")} {t("home.taglineHighlight", "Earn trust through consistency.")} {t("home.taglineEnd", "Get discovered for opportunities.")}</p>
             </div>
-            <Badge variant="secondary" className="rounded-xl px-3 py-1.5 text-xs font-medium gap-1.5">
-              <TrendingUp className="w-3.5 h-3.5" /> {t("ui.quillHiveMember", "QuillHive Member")}
+            <Badge variant="secondary" className="shrink-0 whitespace-normal break-words rounded-xl px-2.5 py-1.5 text-left text-xs font-medium leading-snug gap-1.5">
+              <TrendingUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> <span>{t("ui.quillHiveMember", "QuillHive Member")}</span>
             </Badge>
           </div>
         </div>
@@ -282,14 +282,14 @@ export default function CreatorDashboard() {
                 const Icon = card.icon;
                 return (
                   <Card key={card.label} className="rounded-2xl border-border/60 hover:shadow-md transition-shadow">
-                    <CardContent className="p-5">
+                    <CardContent className="p-4">
                       <div className="flex items-center justify-between">
                         <div>
                           <p className="text-xs text-muted-foreground mb-1">{card.label}</p>
-                          <p className="text-2xl font-bold text-foreground">{card.value}</p>
+                          <p className="text-xl font-bold leading-tight text-foreground sm:text-2xl">{card.value}</p>
                         </div>
-                        <div className={`w-11 h-11 rounded-xl ${card.bg} ${card.color} flex items-center justify-center`}>
-                          <Icon className="w-5 h-5" />
+                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${card.bg} ${card.color}`}>
+                          <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                         </div>
                       </div>
                     </CardContent>
@@ -884,12 +884,12 @@ export default function CreatorDashboard() {
                   <CardTitle className="text-base font-semibold flex items-center gap-2">
                     <DollarSign className="w-4 h-4 text-emerald-500" /> {t("dashboard.creatorIncome", "Creator Income")}
                   </CardTitle>
-                  <a href="/income" className="text-xs text-primary hover:underline">{t("dashboard.viewAll", "View all")}</a>
+                  <Link href="/income" className="text-xs text-primary hover:underline">{t("dashboard.viewAll", "View all")}</Link>
                 </div>
               </CardHeader>
               <CardContent>
                 {income.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-6">{t("dashboard.noIncomeYet", "No income logged yet.")} <a href="/income" className="text-primary hover:underline">{t("dashboard.logFirstEntry", "Log your first entry")}</a></p>
+                  <p className="text-sm text-muted-foreground text-center py-6">{t("dashboard.noIncomeYet", "No income logged yet.")} <Link href="/income" className="text-primary hover:underline">{t("dashboard.logFirstEntry", "Log your first entry")}</Link></p>
                 ) : (
                   <div className="space-y-2">
                     {income.map(entry => (

@@ -472,7 +472,7 @@ export default function Inbox() {
                       <input
                         value={room.title}
                         onChange={event => setRooms(previous => previous.map(item => item.id === room.id ? { ...item, title: event.target.value } : item))}
-                        className="w-full bg-transparent text-sm font-semibold outline-none border-b border-transparent focus:border-primary/40"
+                        className="min-h-11 w-full border-b border-transparent bg-transparent text-base font-semibold outline-none focus:border-primary/40 sm:min-h-9 sm:text-sm"
                         aria-label={t("ui.projectRoomTitle", "Project room title")}
                       />
                       <p className="text-[11px] text-muted-foreground mt-1">{t("library.updatedOn", "Updated")} <Timestamp value={room.updatedAt} mode="date" /></p>

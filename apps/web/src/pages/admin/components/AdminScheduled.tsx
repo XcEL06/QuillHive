@@ -36,14 +36,18 @@ export default function AdminScheduled({ token, toast, currentUser }: AdminProps
           ? <p className="p-6 text-center text-sm text-muted-foreground">No scheduled posts.</p>
           : scheduled.map((p) => (
             <div key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-3 sm:gap-3 sm:px-5">
-              <button type="button" onClick={() => setInspectTarget({ kind: "post", id: p.id })}
-                aria-label={t("ui.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: p.title || `post ${p.id}` })}
-                className="min-w-0 flex-1 text-start hover:underline">
-                <span className="block truncate text-sm font-medium">{p.title || "(untitled)"}</span>
+              <span className="min-w-0 flex-1">
+                <button type="button" onClick={() => setInspectTarget({ kind: "post", id: p.id })}
+                  aria-label={t("ui.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: p.title || `post ${p.id}` })}
+                  className="block max-w-full text-start hover:underline">
+                  <span className="block truncate text-sm font-medium">{p.title || "(untitled)"}</span>
+                </button>
                 <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                  {p.authorDisplayName} · {p.scheduledAt && <Timestamp value={p.scheduledAt} mode="datetime" />}
+                  {p.authorId
+                    ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: p.authorId })}>{p.authorDisplayName || `Account #${p.authorId}`}</button>
+                    : p.authorDisplayName} · {p.scheduledAt && <Timestamp value={p.scheduledAt} mode="datetime" />}
                 </span>
-              </button>
+              </span>
               {currentUser.role === "super_admin"
                 ? <Button size="sm" className="h-8" onClick={() => publish(p.id, p.title)}>Publish now</Button>
                 : <span className="text-xs text-muted-foreground">Super admin publishes</span>}

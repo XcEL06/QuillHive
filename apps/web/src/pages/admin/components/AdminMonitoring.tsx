@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import type { AdminProps } from "./types";
 import { useAdminFetch } from "../hooks/useAdminFetch";
 import { adminLabel } from "./adminLabels";
+import AdminInspectDrawer, { inspectTargetForReference, type InspectTarget } from "./AdminInspectDrawer";
 import { useT } from "@/lib/i18n";
 
 const EVENT_LABELS: Record<string, string> = {
@@ -56,7 +57,7 @@ function severityVariant(severity: string) {
   return "outline" as const;
 }
 
-export default function AdminMonitoring({ token, toast }: AdminProps) {
+export default function AdminMonitoring({ token, toast, currentUser }: AdminProps) {
   const t = useT();
   const fetchAdmin = useAdminFetch(token);
   const [health, setHealth] = useState<any>(null);
@@ -69,11 +70,20 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
   const [logsLoading, setLogsLoading] = useState(false);
   const [blocked, setBlocked] = useState<any[]>([]);
   const [blockedTotal, setBlockedTotal] = useState(0);
+  const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null);
+  const [payments, setPayments] = useState<any>(null);
+  const [paymentsFailed, setPaymentsFailed] = useState(false);
   useEffect(() => {
     void Promise.all([fetchAdmin("/api/admin/monitoring/health"), fetchAdmin("/api/admin/monitoring/events")])
       .then(([h, e]) => { setHealth(h); setEvents(Array.isArray(e?.events) ? e.events : Array.isArray(e) ? e : []); })
       .catch((err) => toast({ title: "Could not load monitoring", description: err.message, variant: "destructive" }));
     // logs load in the effect below (filter + pagination)
+    // Payment configuration (missing variable NAMES only, never values).
+    // Separate fetch: a failure here must not blank the rest of Monitoring,
+    // and must not be reported as "payments not configured".
+    void fetchAdmin("/api/health/payments")
+      .then((data) => setPayments(data))
+      .catch(() => setPaymentsFailed(true));
     void fetchAdmin("/api/admin/blocked-emails?limit=50")
       .then((data) => { setBlocked(Array.isArray(data?.rows) ? data.rows : []); setBlockedTotal(Number(data?.total) || 0); })
       .catch((err) => toast({ title: "Could not load blocked emails", description: err.message, variant: "destructive" }));
@@ -125,6 +135,75 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
         </div>
       </section>
 
+
+      <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4" aria-label="Payments">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">Payments</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Why Promotions/Boost/Ads can or cannot take a payment. Variable names only — values are never shown.</p>
+          </div>
+          <Badge variant={payments?.status === "ok" ? "outline" : "destructive"}>
+            {paymentsFailed ? "Check failed" : !payments ? "Loading" : payments.status === "ok" ? "At least one provider ready" : "Not configured"}
+          </Badge>
+        </div>
+        {paymentsFailed ? (
+          <p className="mt-4 text-sm text-muted-foreground">Could not load payment health from the API. This does not prove payments are unconfigured — refresh, and check the API is up.</p>
+        ) : !payments ? (
+          <p className="mt-4 text-sm text-muted-foreground">Checking payment configuration…</p>
+        ) : (
+          <div className="mt-5 space-y-4">
+            {([
+              {
+                name: "Flutterwave",
+                ready: payments.flutterwave?.checkout_ready,
+                mode: payments.flutterwave?.mode,
+                detail: `Boost/Ads checkout ${payments.flutterwave?.checkout_ready ? "ready" : "not ready"} · Workspace services ${payments.flutterwave?.workspace_ready ? "ready" : "not ready (also needs the encryption key)"} · Webhook ${payments.flutterwave?.webhook_url_path} via ${payments.flutterwave?.webhook_env}`,
+                missing: payments.flutterwave?.missing_env ?? [],
+                warnings: payments.flutterwave?.warnings ?? [],
+              },
+              {
+                name: "Stripe",
+                ready: payments.stripe?.flows?.boost || payments.stripe?.flows?.ads || payments.stripe?.flows?.workspace,
+                mode: payments.stripe?.mode,
+                detail: `Boost ${payments.stripe?.flows?.boost ? "ready" : "not ready"} · Ads ${payments.stripe?.flows?.ads ? "ready" : "not ready"} · Workspace ${payments.stripe?.flows?.workspace ? "ready" : "not ready"} · Webhooks ${(payments.stripe?.webhook_url_paths ?? []).join(", ")}`,
+                missing: payments.stripe?.missing_env ?? [],
+                warnings: payments.stripe?.warnings ?? [],
+              },
+            ] as const).map((provider) => (
+              <div key={provider.name} className="rounded-lg border border-border/60 bg-muted/20 p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold">{provider.name}</h3>
+                  <Badge variant={provider.ready ? "outline" : "destructive"}>
+                    {provider.ready ? `Configured${provider.mode && provider.mode !== "unconfigured" ? ` · ${provider.mode} mode` : ""}` : "Not configured"}
+                  </Badge>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{provider.detail}</p>
+                {provider.missing.length > 0 ? (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Missing environment variables:{" "}
+                    {provider.missing.map((name: string) => (
+                      <code key={name} className="me-1.5 rounded bg-background px-1.5 py-0.5 font-mono text-[11px] text-foreground">{name}</code>
+                    ))}
+                  </p>
+                ) : (
+                  <p className="mt-2 text-xs text-muted-foreground">No required variables missing.</p>
+                )}
+                {provider.warnings.map((warning: string) => (
+                  <p key={warning} className="mt-2 text-xs text-amber-600 dark:text-amber-400">{warning}</p>
+                ))}
+              </div>
+            ))}
+            <div className="space-y-2 text-xs leading-relaxed text-muted-foreground">
+              <p><span className="font-medium text-foreground">Where to set them:</span> {payments.setup?.where}</p>
+              <p><span className="font-medium text-foreground">Test mode first:</span> {payments.setup?.test_mode}</p>
+              <p>{payments.setup?.flutterwave_webhook}</p>
+              <p>{payments.setup?.stripe_webhooks}</p>
+              <p>Flutterwave aliases FLUTTERWAVE_PUBLIC_KEY / FLUTTERWAVE_SECRET_KEY / FLUTTERWAVE_ENCRYPTION_KEY are also accepted; blank variables count as missing. After adding variables, redeploy/restart the API and re-check this section.</p>
+            </div>
+          </div>
+        )}
+      </section>
+
       <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
           <div>
@@ -147,12 +226,20 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
                 <p className="text-sm leading-relaxed text-muted-foreground">{event.message || "No additional description."}</p>
                 {event.metadata && Object.entries(event.metadata).length > 0 && (
                   <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    {Object.entries(event.metadata).map(([key, value]) => (
+                    {Object.entries(event.metadata).map(([key, value]) => {
+                      const reference = key === "userId" ? inspectTargetForReference("user", Number(value))
+                        : key === "postId" ? inspectTargetForReference("post", Number(value))
+                        : key === "groupId" ? inspectTargetForReference("group", Number(value))
+                        : null;
+                      return (
                       <div key={key} className="flex gap-1">
                         <dt className="font-medium">{METADATA_LABELS[key] || key.replace(/([A-Z])/g, " $1").replace(/^./, (letter) => letter.toUpperCase())}:</dt>
-                        <dd className="break-all">{String(value)}</dd>
+                        <dd className="break-all">{reference
+                          ? <button type="button" onClick={() => setInspectTarget(reference)} className="font-medium text-primary hover:underline">{String(value)}</button>
+                          : String(value)}</dd>
                       </div>
-                    ))}
+                      );
+                    })}
                   </dl>
                 )}
               </article>
@@ -176,17 +263,24 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
         </div>
         {logsLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Loading admin actions…</p> : logs.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{logQuery || logAction ? "No admin actions match these filters." : t("ui.noAdminActionsRecordedYet", "No admin actions recorded yet.")}</p> : (
           <div className="divide-y divide-border/60">
-            {logs.map((log) => (
+            {logs.map((log) => {
+              const target = inspectTargetForReference(log.targetType, log.targetId);
+              return (
               <article key={log.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3 text-sm">
                 <span className="font-medium">{adminLabel(log.action)}</span>
                 <span className="text-xs text-muted-foreground">
-                  {log.adminDisplayName || (log.adminUsername ? `@${log.adminUsername}` : t("ui.staff", "Staff"))}
-                  {log.targetType ? ` · ${adminLabel(log.targetType)}${log.targetId ? ` #${log.targetId}` : ""}` : ""}
+                  {log.adminId
+                    ? <button type="button" onClick={() => setInspectTarget({ kind: "user", id: log.adminId })} className="font-medium text-primary hover:underline">{log.adminDisplayName || (log.adminUsername ? `@${log.adminUsername}` : t("ui.staff", "Staff"))}</button>
+                    : log.adminDisplayName || (log.adminUsername ? `@${log.adminUsername}` : t("ui.staff", "Staff"))}
+                  {log.targetType ? <> · {target
+                    ? <button type="button" onClick={() => setInspectTarget(target)} className="font-medium text-primary hover:underline">Inspect {adminLabel(log.targetType).toLowerCase()}{log.targetId ? ` #${log.targetId}` : ""}</button>
+                    : `${adminLabel(log.targetType)}${log.targetId ? ` #${log.targetId}` : ""}`}</> : ""}
                 </span>
                 <Timestamp value={log.createdAt} mode="datetime" className="ms-auto text-xs text-muted-foreground" />
                 {log.details && <p className="w-full truncate text-xs text-muted-foreground">{log.details}</p>}
               </article>
-            ))}
+              );
+            })}
           </div>
         )}
         <div className="flex items-center justify-between gap-3 pt-4">
@@ -218,6 +312,7 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
           </div>
         )}
       </section>
+          <AdminInspectDrawer target={inspectTarget} onClose={() => setInspectTarget(null)} token={token} toast={toast} currentUser={currentUser} />
     </div>
   );
 }

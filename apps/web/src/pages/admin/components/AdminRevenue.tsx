@@ -140,7 +140,7 @@ export default function AdminRevenue({ token, toast, currentUser }: AdminProps) 
             <div className="flex flex-wrap items-center gap-2"><p className="font-medium">#{ad.id} · {ad.headline}</p><Badge variant={ad.status === "active" ? "default" : "secondary"} className="text-[10px]">{adminLabel(ad.status)}</Badge></div>
             <p className="mt-1 truncate text-muted-foreground">{ad.body}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {ad.advertiserDisplayName ?? ad.advertiserUsername} · ${(ad.budgetCents / 100).toFixed(2)} budget
+              {ad.advertiserId ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: ad.advertiserId })}>{ad.advertiserDisplayName ?? ad.advertiserUsername}</button> : ad.advertiserDisplayName ?? ad.advertiserUsername} · ${(ad.budgetCents / 100).toFixed(2)} budget
               {ad.paidAmountCents != null ? ` · $${(ad.paidAmountCents / 100).toFixed(2)} paid via ${adminLabel(ad.paymentGateway, "Gateway")}` : " · unpaid"}
               {" "}· {ad.impressions.toLocaleString()}/{ad.impressionCap.toLocaleString()} {t("ui.impressions", "impressions ·")} {ad.clicks.toLocaleString()} {t("ui.clicks", "clicks")}
               {ad.endsAt ? t("ui.ends", "· ends {{v1}}", { v1: new Date(ad.endsAt).toLocaleDateString() }) : ""}
@@ -149,7 +149,7 @@ export default function AdminRevenue({ token, toast, currentUser }: AdminProps) 
               Targeting: {ad.targeting?.countries?.length ? ad.targeting.countries.join(", ").toUpperCase() : "all countries"}
               {" "}· {ad.targeting?.topics?.length ? ad.targeting.topics.join(", ") : "all topics"}
               {" "}· {adminLabel(ad.targeting?.audience, "Everyone")}
-              {" "}· <a href={ad.destinationUrl} target="_blank" rel="noopener noreferrer" className="underline">{ad.destinationUrl}</a>
+              {" "}· Advertiser destination (external site, opens in a new tab): <a href={ad.destinationUrl} target="_blank" rel="noopener noreferrer" className="underline">{ad.destinationUrl}</a>
             </p>
             {ad.refundCreditCents > 0 && <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{t("ui.refundCredit", "Refund credit $")}{(ad.refundCreditCents / 100).toFixed(2)} — {ad.refundStatus === "refunded" ? "paid" : "owed"}</p>}
           </div>
@@ -165,7 +165,7 @@ export default function AdminRevenue({ token, toast, currentUser }: AdminProps) 
       {serviceRefundsError ? <p className="p-8 text-center text-sm text-destructive">Could not load service refunds: {serviceRefundsError}</p> : serviceRefunds.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No service refunds owed.</p> : <div className="divide-y divide-border/60">{serviceRefunds.map((r) => <div key={`${r.kind}-${r.id}`} className="flex flex-wrap items-center gap-3 px-5 py-4 text-sm">
         <div className="min-w-0 flex-1">
           <p className="font-medium">{r.currency} {Number(r.amount).toFixed(2)} · {adminLabel(r.provider)} · {r.reason === "duplicate_payment" ? "Duplicate payment" : "Cancelled paid commission"}</p>
-          <p className="truncate text-xs text-muted-foreground">Buyer #{r.buyerId ?? "?"} · Creator #{r.creatorId} · {r.txRef ?? "no tx ref"} · <Timestamp value={r.createdAt} mode="date" /></p>
+          <p className="truncate text-xs text-muted-foreground">Buyer {r.buyerId ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: r.buyerId })}>#{r.buyerId}</button> : "#?"} · Creator <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: r.creatorId })}>#{r.creatorId}</button> · {r.txRef ?? "no tx ref"} · <Timestamp value={r.createdAt} mode="date" /></p>
         </div>
         <Button size="sm" variant="outline" onClick={() => void markServiceRefundPaid(r)}>Mark refund paid</Button>
       </div>)}</div>}

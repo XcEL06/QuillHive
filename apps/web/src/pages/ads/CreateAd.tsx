@@ -94,6 +94,9 @@ export default function CreateAd() {
   const [gateway, setGateway] = useState<Gateway>("flutterwave");
   // Unknown until the server answers — never offer an unconfigured provider.
   const [gateways, setGateways] = useState({ flutterwave: false, stripe: false });
+  const [gatewayModes, setGatewayModes] = useState<{ flutterwave?: string; stripe?: string }>({});
+  const [gatewaysKnown, setGatewaysKnown] = useState(false);
+  const [gatewayCheckFailed, setGatewayCheckFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [campaigns, setCampaigns] = useState<AdCampaign[]>([]);
@@ -110,12 +113,16 @@ export default function CreateAd() {
     void loadCampaigns();
     void apiRequest("GET", "/api/ads/payment-methods")
       .then(async (res) => {
-        const data = await res.json() as { flutterwave?: boolean; stripe?: boolean };
+        if (!res.ok) throw new Error(`payment status ${res.status}`);
+        const data = await res.json() as { flutterwave?: boolean; stripe?: boolean; modes?: { flutterwave?: string; stripe?: string } };
         const configured = { flutterwave: Boolean(data.flutterwave), stripe: Boolean(data.stripe) };
         setGateways(configured);
+        setGatewayModes(data.modes ?? {});
+        setGatewaysKnown(true);
         if (!configured.flutterwave && configured.stripe) setGateway("stripe");
       })
-      .catch(() => setGateways({ flutterwave: false, stripe: false }));
+      // A failed check is not "not configured".
+      .catch(() => setGatewayCheckFailed(true));
   }, [loadCampaigns]);
 
   // Stripe return: verify the session server-side before showing success.
@@ -151,8 +158,11 @@ export default function CreateAd() {
     const initRes = await apiRequest("POST", `/api/ads/${campaignId}/flutterwave/init-payment`);
     const init = await initRes.json() as {
       txRef: string; amount: number; currency: string; publicKey: string;
-      customerEmail: string; customerName: string; headline: string;
+      customerEmail: string; customerName: string; headline: string; error?: string;
     };
+    if (!initRes.ok || !init.publicKey || !init.txRef) {
+      throw new Error(init.error ?? "Flutterwave checkout could not be started. You have not been charged — please try again.");
+    }
     const checkout = (window as Window & { FlutterwaveCheckout?: (c: FlwConfig) => void }).FlutterwaveCheckout;
     if (!checkout) throw new Error("Payment SDK not loaded. Please refresh and try again.");
     return new Promise<AdCampaign | undefined>((resolve, reject) => {
@@ -189,9 +199,9 @@ export default function CreateAd() {
   const payForCampaign = async (campaignId: number): Promise<"redirect" | AdCampaign | undefined> => {
     if (gateway === "stripe") {
       const initRes = await apiRequest("POST", `/api/ads/${campaignId}/stripe/init-payment`);
-      const init = await initRes.json() as { checkoutUrl?: string; alreadyPaid?: boolean; campaign?: AdCampaign };
+      const init = await initRes.json() as { checkoutUrl?: string; alreadyPaid?: boolean; campaign?: AdCampaign; error?: string };
       if (init.alreadyPaid) return init.campaign;
-      if (!init.checkoutUrl) throw new Error("Stripe checkout could not be created");
+      if (!init.checkoutUrl) throw new Error(init.error ?? "Stripe checkout could not be created. You have not been charged — please try again.");
       window.location.assign(init.checkoutUrl);
       return "redirect";
     }
@@ -407,6 +417,19 @@ export default function CreateAd() {
             </div>
           </fieldset>
 
+          {gatewayCheckFailed ? (
+            <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm" role="status">
+              We could not check payment status — the server did not answer. This does not mean payments are unconfigured. Refresh to try again; you have not been charged.
+            </p>
+          ) : gatewaysKnown && !gateways.flutterwave && !gateways.stripe ? (
+            <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm" role="status">
+              No payment provider is set up yet (Flutterwave: not set up · Stripe: not set up), so ads cannot be paid for right now. You have not been charged. An admin needs to add the payment keys on the API server (Render → Environment).
+            </p>
+          ) : gatewaysKnown && (gatewayModes.flutterwave === "test" || gatewayModes.stripe === "test") ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              Test mode is on for at least one provider: test purchases use test cards and move no real money.
+            </p>
+          ) : null}
           <Button type="submit" disabled={!adsEnabled || submitting || uploadingMedia || (!gateways.flutterwave && !gateways.stripe)} className="w-full gap-2 rounded-xl">
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {t("ui.pay", "Pay $")}{budgetUsd} {t("ui.andRunAd", "and run ad")}

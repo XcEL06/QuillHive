@@ -80,11 +80,11 @@ export default function AdminMaster({ token, toast, currentUser }: AdminProps) {
       {loading && <p className="py-4 text-sm text-muted-foreground">{t("ui.searching", "Searching…")}</p>}
       {!loading && query.trim().length >= 2 && results.length === 0 && <p className="py-4 text-sm text-muted-foreground">No matching records.</p>}
     </section>
-    {selection && detail && <InspectionDetail kind={selection.kind} data={detail} onInspectPost={(id) => setInspectTarget({ kind: "post", id })} />}
+    {selection && detail && <InspectionDetail kind={selection.kind} data={detail} onInspectPost={(id) => setInspectTarget({ kind: "post", id })} onInspectUser={(id) => setInspectTarget({ kind: "user", id })} />}
     <AdminInspectDrawer target={inspectTarget} onClose={() => setInspectTarget(null)} token={token} toast={toast} currentUser={currentUser} />
     <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
       <div className="flex items-start gap-3"><span className="rounded-lg bg-primary/10 p-2 text-primary"><LockKeyhole className="h-4 w-4" /></span><div><h3 className="font-semibold">Direct-message metadata only</h3><p className="mt-1 text-xs text-muted-foreground">The API selects conversation IDs, participants, counts, and activity timestamps only. It never queries message content.</p></div></div>
-      <div className="mt-4 divide-y divide-border/60">{conversations.length === 0 ? <p className="py-4 text-sm text-muted-foreground">No conversations found.</p> : conversations.map((conversation) => <div key={conversation.id} className="grid gap-1 py-3 sm:grid-cols-[1fr_auto_auto] sm:items-center"><p className="text-sm font-medium">{conversation.isGroup ? conversation.groupName || `Group conversation #${conversation.id}` : `Conversation #${conversation.id}`}</p><p className="text-xs text-muted-foreground">{conversation.participants.map((participant: Row) => participant.displayName || `@${participant.username}`).join(", ") || "No participants"}</p><p className="text-xs tabular-nums text-muted-foreground">{Number(conversation.messageCount).toLocaleString()} messages · <Timestamp value={conversation.lastActivity} mode="datetime" /></p></div>)}</div>
+      <div className="mt-4 divide-y divide-border/60">{conversations.length === 0 ? <p className="py-4 text-sm text-muted-foreground">No conversations found.</p> : conversations.map((conversation) => <div key={conversation.id} className="grid gap-1 py-3 sm:grid-cols-[1fr_auto_auto] sm:items-center"><p className="text-sm font-medium">{conversation.isGroup ? conversation.groupName || `Group conversation #${conversation.id}` : `Conversation #${conversation.id}`}</p><p className="text-xs text-muted-foreground">{conversation.participants.length ? conversation.participants.map((participant: Row, index: number) => <span key={participant.userId ?? index}>{index > 0 ? ", " : ""}{participant.userId ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: participant.userId })}>{participant.displayName || `@${participant.username}`}</button> : participant.displayName || `@${participant.username}`}</span>) : "No participants"}</p><p className="text-xs tabular-nums text-muted-foreground">{Number(conversation.messageCount).toLocaleString()} messages · <Timestamp value={conversation.lastActivity} mode="datetime" /></p></div>)}</div>
     </section>
   </div>;
 }
@@ -93,7 +93,7 @@ function Metric({ label, value, detail, icon }: { label: string; value?: number;
   return <div className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4"><div className="flex items-center justify-between text-xs text-muted-foreground"><span>{label}</span>{icon}</div><p className="mt-2 text-lg font-semibold sm:text-2xl tabular-nums">{value == null ? "—" : Number(value).toLocaleString()}</p>{detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}</div>;
 }
 
-function InspectionDetail({ kind, data, onInspectPost }: { kind: "user" | "group"; data: Row; onInspectPost: (id: number) => void }) {
+function InspectionDetail({ kind, data, onInspectPost, onInspectUser }: { kind: "user" | "group"; data: Row; onInspectPost: (id: number) => void; onInspectUser: (id: number) => void }) {
   const t = useT();
   if (kind === "user") {
     const trustScore = data.trustScore ?? {};
@@ -126,7 +126,7 @@ function InspectionDetail({ kind, data, onInspectPost }: { kind: "user" | "group
       <Listing title={`Education (${data.education.length})`} rows={data.education} />
     </section>;
   }
-  return <section className="space-y-4 min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4"><div><h3 className="text-lg font-semibold">Full group: {data.group.name}</h3><p className="text-xs text-muted-foreground">Private settings, posts (up to 100 latest), and member roster (up to 300 latest) are included, along with moderation and join-request metadata.</p></div><DataGrid value={data.group} /><Metric label={t("ui.members", "Members")} value={data.memberCount} /><Listing title={`Group posts (${data.posts.length})`} rows={data.posts} bodyKey="content" /><Listing title={`Post details (${data.postDetails.length})`} rows={data.postDetails} /><Listing title={`Members (${data.members.length})`} rows={data.members} /><Listing title={`Join requests (${data.joinRequests.length})`} rows={data.joinRequests} /><Listing title={`Group bans (${data.bans.length})`} rows={data.bans} /><Listing title={`Invite metadata (${data.invites.length})`} rows={data.invites} /><Listing title={`Recent activity (${data.activity.length})`} rows={data.activity} /></section>;
+  return <section className="space-y-4 min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4"><div><h3 className="text-lg font-semibold">Full group: {data.group.name}</h3><p className="text-xs text-muted-foreground">Private settings, posts (up to 100 latest), and member roster (up to 300 latest) are included, along with moderation and join-request metadata.</p></div><DataGrid value={data.group} /><Metric label={t("ui.members", "Members")} value={data.memberCount} /><Listing title={`Group posts (${data.posts.length})`} rows={data.posts} bodyKey="content" onInspectPost={onInspectPost} onInspectUser={onInspectUser} /><Listing title={`Post details (${data.postDetails.length})`} rows={data.postDetails} /><Listing title={`Members (${data.members.length})`} rows={data.members} onInspectUser={onInspectUser} /><Listing title={`Join requests (${data.joinRequests.length})`} rows={data.joinRequests} onInspectUser={onInspectUser} /><Listing title={`Group bans (${data.bans.length})`} rows={data.bans} onInspectUser={onInspectUser} /><Listing title={`Invite metadata (${data.invites.length})`} rows={data.invites} /><Listing title={`Recent activity (${data.activity.length})`} rows={data.activity} /></section>;
 }
 
 function fieldLabel(key: string): string {
@@ -164,7 +164,7 @@ function DataGrid({ value }: { value: Row }) {
   );
 }
 
-function Listing({ title, rows, bodyKey }: { title: string; rows: Row[]; bodyKey?: string }) {
+function Listing({ title, rows, bodyKey, onInspectPost, onInspectUser }: { title: string; rows: Row[]; bodyKey?: string; onInspectPost?: (id: number) => void; onInspectUser?: (id: number) => void }) {
   return (
     <details className="rounded-lg border border-border/70 p-3">
       <summary className="cursor-pointer text-sm font-semibold">{title}</summary>
@@ -176,6 +176,12 @@ function Listing({ title, rows, bodyKey }: { title: string; rows: Row[]; bodyKey
               {row.createdAt ? <> · <Timestamp value={row.createdAt} mode="datetime" /></> : null}
             </summary>
             <div className="mt-2 space-y-2">
+              {(onInspectPost && row.id && row.title !== undefined) || (onInspectUser && (row.userId || row.authorId)) ? (
+                <span className="flex flex-wrap gap-3 text-xs">
+                  {onInspectPost && row.id && row.title !== undefined && <button type="button" className="font-medium text-primary hover:underline" onClick={() => onInspectPost(row.id)}>Inspect post</button>}
+                  {onInspectUser && (row.authorId || row.userId) && <button type="button" className="font-medium text-primary hover:underline" onClick={() => onInspectUser(row.authorId || row.userId)}>Inspect {row.authorId ? "author" : "account"}</button>}
+                </span>
+              ) : null}
               {bodyKey && row[bodyKey] ? <p className="whitespace-pre-wrap break-words text-xs">{String(row[bodyKey])}</p> : null}
               <DataGrid value={Object.fromEntries(Object.entries(row).filter(([key]) => key !== bodyKey))} />
             </div>

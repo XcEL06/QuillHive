@@ -12,7 +12,31 @@ import { accountStatusLabel, adminLabel, postStatusLabel } from "./adminLabels";
 import type { AdminProps } from "./types";
 import { useT } from "@/lib/i18n";
 
-export type InspectTarget = { kind: "user" | "post"; id: number };
+export type InspectTarget =
+  | { kind: "user" | "post"; id: number }
+  // Group/opportunity have no dedicated inspect endpoint; the drawer
+  // re-reads the existing admin list endpoint and falls back to the
+  // record snapshot the list already loaded, so viewing them never
+  // leaves Admin either.
+  | { kind: "group" | "opportunity"; id: number; snapshot?: Record<string, any> };
+
+/**
+ * Map an admin-log / report target reference to an in-Admin inspection,
+ * or null when the target has no inspectable record (settings, flags,
+ * private messages, …). Private-message targets are deliberately
+ * excluded: message bodies are never shown in Admin.
+ */
+export function inspectTargetForReference(targetType: string | null | undefined, targetId: number | null | undefined): InspectTarget | null {
+  if (!targetId || !Number.isInteger(targetId) || targetId <= 0) return null;
+  switch ((targetType ?? "").toLowerCase()) {
+    case "user": return { kind: "user", id: targetId };
+    case "post": return { kind: "post", id: targetId };
+    case "group": return { kind: "group", id: targetId };
+    case "job":
+    case "opportunity": return { kind: "opportunity", id: targetId };
+    default: return null;
+  }
+}
 
 interface Props extends AdminProps {
   target: InspectTarget | null;
@@ -49,6 +73,25 @@ export default function AdminInspectDrawer({ target, onClose, onChanged, token, 
     setLoading(true);
     setError(null);
     try {
+      if (item.kind === "group" || item.kind === "opportunity") {
+        // No dedicated inspect endpoint: re-read the admin list the
+        // caller already uses and pick this record out of it. If that
+        // read fails (or the record aged off the list) the snapshot
+        // from the list row still renders, so inspection never breaks
+        // into a trip out of Admin.
+        const listPath = item.kind === "group" ? "/api/admin/groups" : "/api/admin/jobs";
+        const listKey = item.kind === "group" ? "groups" : "jobs";
+        try {
+          const list = await fetchAdmin(listPath);
+          const fresh = (Array.isArray(list?.[listKey]) ? list[listKey] : []).find((row: any) => row.id === item.id);
+          if (fresh) { setData({ record: fresh }); return; }
+          if (!item.snapshot) throw new Error("This record is no longer in the latest admin list.");
+        } catch (err) {
+          if (!item.snapshot) throw err;
+        }
+        setData({ record: item.snapshot });
+        return;
+      }
       setData(await fetchAdmin(`/api/admin/${item.kind === "user" ? "users" : "posts"}/${item.id}/inspect`));
     } catch (err) {
       setData(null);
@@ -66,6 +109,57 @@ export default function AdminInspectDrawer({ target, onClose, onChanged, token, 
 
   const push = (item: InspectTarget) => { setReason(""); setStack((s) => [...s, item]); };
   const back = () => { setReason(""); setStack((s) => s.slice(0, -1)); };
+
+  // Links inside post evidence must not navigate staff out of Admin:
+  // in-app user/post/group/opportunity links open in this drawer,
+  // other in-app paths are stopped, and only genuinely external
+  // destinations open (in a new tab, keeping Admin where it was).
+  const handleContentLinkClick = (event: React.MouseEvent) => {
+    const anchor = (event.target as HTMLElement).closest("a");
+    const href = anchor?.getAttribute("href");
+    if (!href) return;
+    if (/^(mailto:|tel:)/i.test(href)) return;
+    let url: URL;
+    try { url = new URL(href, window.location.origin); } catch { event.preventDefault(); return; }
+    if (url.origin !== window.location.origin) {
+      event.preventDefault();
+      window.open(url.href, "_blank", "noopener,noreferrer");
+      return;
+    }
+    event.preventDefault();
+    const path = url.pathname;
+    const postMatch = path.match(/^\/post\/(\d+)\/?$/);
+    if (postMatch) { push({ kind: "post", id: Number(postMatch[1]) }); return; }
+    const opportunityMatch = path.match(/^\/(?:opportunities|jobs)\/(\d+)\/?$/);
+    if (opportunityMatch) { push({ kind: "opportunity", id: Number(opportunityMatch[1]) }); return; }
+    const profileMatch = path.match(/^\/(?:profile|u)\/([^/]+)\/?$/);
+    if (profileMatch) {
+      const username = decodeURIComponent(profileMatch[1]);
+      void fetchAdmin(`/api/admin/users?q=${encodeURIComponent(username)}&limit=30`)
+        .then((data) => {
+          const rows = Array.isArray(data?.users) ? data.users : Array.isArray(data) ? data : [];
+          const match = rows.find((row: any) => String(row.username ?? "").toLowerCase() === username.toLowerCase());
+          if (match) push({ kind: "user", id: match.id });
+          else toast({ title: "Could not open that profile in Admin", description: `@${username} was not found in the admin user list.`, variant: "destructive" });
+        })
+        .catch((err) => toast({ title: "Could not open that profile in Admin", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }));
+      return;
+    }
+    const groupMatch = path.match(/^\/g\/([^/]+)(?:\/members)?\/?$/);
+    if (groupMatch) {
+      const slug = decodeURIComponent(groupMatch[1]);
+      void fetchAdmin("/api/admin/groups")
+        .then((data) => {
+          const rows = Array.isArray(data?.groups) ? data.groups : [];
+          const match = rows.find((row: any) => row.slug === slug);
+          if (match) push({ kind: "group", id: match.id, snapshot: match });
+          else toast({ title: "Could not open that group in Admin", description: "It is not in the latest admin group list.", variant: "destructive" });
+        })
+        .catch((err) => toast({ title: "Could not open that group in Admin", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }));
+      return;
+    }
+    toast({ title: "That link stays closed in Admin", description: "In-app links in post evidence open inside this drawer; this one has no admin inspection view." });
+  };
 
   const act = async (key: string, run: () => Promise<unknown>, successTitle: string) => {
     setBusy(key);
@@ -97,10 +191,15 @@ export default function AdminInspectDrawer({ target, onClose, onChanged, token, 
             )}
             <div className="min-w-0">
               <SheetTitle className="truncate text-base">
-                {current?.kind === "post" ? t("ui.inspectPost", "Inspect post") : t("ui.inspectUser", "Inspect user")}
+                {current?.kind === "post" ? t("ui.inspectPost", "Inspect post")
+                  : current?.kind === "group" ? "Inspect group"
+                  : current?.kind === "opportunity" ? "Inspect opportunity"
+                  : t("ui.inspectUser", "Inspect user")}
               </SheetTitle>
               <SheetDescription className="text-xs">
-                {t("ui.insideAdminOnlyThisViewIs", "Inside Admin only — this view is audit-logged. Private messages are never shown.")}
+                {current?.kind === "group" || current?.kind === "opportunity"
+                  ? "Inside Admin only — you stay in the console. Private messages are never shown."
+                  : t("ui.insideAdminOnlyThisViewIs", "Inside Admin only — this view is audit-logged. Private messages are never shown.")}
               </SheetDescription>
             </div>
           </div>
@@ -128,6 +227,7 @@ export default function AdminInspectDrawer({ target, onClose, onChanged, token, 
               act={act}
               fetchAdmin={fetchAdmin}
               onInspectPost={(id) => push({ kind: "post", id })}
+              onInspectTarget={push}
             />
           )}
           {!loading && !error && data && current?.kind === "post" && (
@@ -138,8 +238,16 @@ export default function AdminInspectDrawer({ target, onClose, onChanged, token, 
               act={act}
               fetchAdmin={fetchAdmin}
               onInspectUser={(id) => push({ kind: "user", id })}
+              onInspectGroup={(id) => push({ kind: "group", id })}
+              onContentLinkClick={handleContentLinkClick}
               onDeleted={onClose}
             />
+          )}
+          {!loading && !error && data?.record && current?.kind === "group" && (
+            <GroupInspect record={data.record} onInspectUser={(id) => push({ kind: "user", id })} />
+          )}
+          {!loading && !error && data?.record && current?.kind === "opportunity" && (
+            <OpportunityInspect record={data.record} onInspectUser={(id) => push({ kind: "user", id })} />
           )}
         </div>
       </SheetContent>
@@ -183,7 +291,111 @@ function CountGrid({ items }: { items: [string, number][] }) {
 
 type ActFn = (key: string, run: () => Promise<unknown>, successTitle: string) => Promise<void>;
 
-function UserInspect({ data, currentUser, isAdmin, isSuper, busy, reason, setReason, restrictDays, setRestrictDays, act, fetchAdmin, onInspectPost }: {
+function GroupInspect({ record: group, onInspectUser }: { record: any; onInspectUser: (id: number) => void }) {
+  const rules = Array.isArray(group.rules) ? group.rules.filter(Boolean) : [];
+  return (
+    <div className="space-y-5">
+      <div>
+        <p className="break-words text-base font-semibold leading-tight">{group.name || `Group #${group.id}`}</p>
+        <p className="mt-0.5 break-all text-xs text-muted-foreground">{group.slug ? `/${group.slug}` : ""} · group #{group.id}</p>
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          <Badge variant={group.isDeleted || group.isArchived ? "destructive" : "secondary"} className="text-[10px]">
+            {group.isDeleted ? "Deleted" : group.isArchived ? "Archived" : "Active"}
+          </Badge>
+          <Badge variant="outline" className="text-[10px]">{adminLabel(group.type)}</Badge>
+          {group.privacy && <Badge variant="outline" className="text-[10px]">{adminLabel(group.privacy)}</Badge>}
+          {group.isVerified && <Badge variant="secondary" className="text-[10px]">Verified</Badge>}
+          {group.isPromoted && <Badge variant="secondary" className="text-[10px]">Promoted</Badge>}
+        </div>
+        {group.creatorId && (
+          <button type="button" onClick={() => onInspectUser(group.creatorId)} className="mt-2 text-sm font-medium text-primary hover:underline">
+            Inspect creator (account #{group.creatorId})
+          </button>
+        )}
+      </div>
+      {group.description && (
+        <Section title="Description">
+          <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{group.description}</p>
+        </Section>
+      )}
+      <Section title="Group details" description="As loaded from the admin group list. Verify/promote controls stay on the Groups list behind this drawer.">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-3">
+          {group.category && <Fact label="Category">{adminLabel(group.category)}</Fact>}
+          {typeof group.memberCount === "number" && <Fact label="Members">{group.memberCount.toLocaleString()}</Fact>}
+          {group.createdAt && <Fact label="Created"><Timestamp value={group.createdAt} mode="datetime" /></Fact>}
+          {group.promotedUntil && <Fact label="Promoted until"><Timestamp value={group.promotedUntil} mode="datetime" /></Fact>}
+          <Fact label="Posting">{group.isAnnouncementOnly ? "Announcements only" : "Members can post"}</Fact>
+          <Fact label="Join approval">{group.requireApprovalAll ? "All joins need approval" : group.requireApprovalFirstThree ? "First three joins need approval" : "No approval needed"}</Fact>
+          {Array.isArray(group.tags) && group.tags.length > 0 && <Fact label="Tags">{group.tags.join(", ")}</Fact>}
+        </dl>
+      </Section>
+      {rules.length > 0 && (
+        <Section title={`Rules (${rules.length})`}>
+          <ul className="list-disc space-y-1 ps-5 text-sm text-muted-foreground">
+            {rules.map((rule: string, index: number) => <li key={index} className="break-words">{rule}</li>)}
+          </ul>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+function OpportunityInspect({ record: opportunity, onInspectUser }: { record: any; onInspectUser: (id: number) => void }) {
+  const skills = (() => {
+    try {
+      const parsed = typeof opportunity.skills === "string" ? JSON.parse(opportunity.skills) : opportunity.skills;
+      return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+    } catch { return []; }
+  })();
+  const budget = opportunity.budgetMin != null || opportunity.budgetMax != null
+    ? `${opportunity.budgetCurrency ? `${opportunity.budgetCurrency} ` : ""}${opportunity.budgetMin ?? "—"}–${opportunity.budgetMax ?? "—"}${opportunity.budgetPeriod ? ` / ${opportunity.budgetPeriod}` : ""}`
+    : opportunity.budget != null ? String(opportunity.budget) : null;
+  return (
+    <div className="space-y-5">
+      <div>
+        <p className="break-words text-base font-semibold leading-tight">{opportunity.title || `Opportunity #${opportunity.id}`}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">Opportunity #{opportunity.id}</p>
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          <Badge variant={opportunity.isApproved && opportunity.isActive ? "secondary" : "destructive"} className="text-[10px]">
+            {adminLabel(opportunity.moderationStatus || (opportunity.isApproved ? "approved" : "pending"))}
+          </Badge>
+          <Badge variant="outline" className="text-[10px]">{adminLabel(opportunity.type)}</Badge>
+          {!opportunity.isActive && <Badge variant="outline" className="text-[10px]">Closed</Badge>}
+          {opportunity.isFeatured && <Badge variant="secondary" className="text-[10px]">Featured</Badge>}
+        </div>
+        {opportunity.authorId && (
+          <button type="button" onClick={() => onInspectUser(opportunity.authorId)} className="mt-2 text-sm font-medium text-primary hover:underline">
+            Inspect creator (account #{opportunity.authorId})
+          </button>
+        )}
+      </div>
+      <Section title="Full description (evidence)" description="Exact listing text as stored. Approve/reject/feature controls stay on the Opportunities list behind this drawer.">
+        <p className="whitespace-pre-wrap break-words text-sm">{opportunity.description || "No description."}</p>
+      </Section>
+      <Section title="Listing details">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-3">
+          {opportunity.companyName && <Fact label="Company">{opportunity.companyName}</Fact>}
+          {opportunity.category && <Fact label="Category">{adminLabel(opportunity.category)}</Fact>}
+          <Fact label="Location">{opportunity.remote ? "Remote" : opportunity.location || "On site"}</Fact>
+          {opportunity.compensation && <Fact label="Compensation">{opportunity.compensation}</Fact>}
+          {budget && <Fact label="Budget">{budget}</Fact>}
+          {opportunity.feeDetails && <Fact label="Fee details">{opportunity.feeDetails}</Fact>}
+          {skills.length > 0 && <Fact label="Skills">{skills.join(", ")}</Fact>}
+          {opportunity.createdAt && <Fact label="Posted"><Timestamp value={opportunity.createdAt} mode="datetime" /></Fact>}
+          {opportunity.expiresAt && <Fact label="Expires"><Timestamp value={opportunity.expiresAt} mode="datetime" /></Fact>}
+          {opportunity.featuredUntil && <Fact label="Featured until"><Timestamp value={opportunity.featuredUntil} mode="datetime" /></Fact>}
+          {typeof opportunity.viewCount === "number" && <Fact label="Views">{opportunity.viewCount.toLocaleString()}</Fact>}
+          {typeof opportunity.clickCount === "number" && <Fact label="Clicks">{opportunity.clickCount.toLocaleString()}</Fact>}
+          {/* Apply destinations are evidence text here, not links out of Admin. */}
+          {opportunity.applyUrl && <Fact label="Apply URL">{opportunity.applyUrl}</Fact>}
+          {opportunity.applyEmail && <Fact label="Apply email">{opportunity.applyEmail}</Fact>}
+        </dl>
+      </Section>
+    </div>
+  );
+}
+
+function UserInspect({ data, currentUser, isAdmin, isSuper, busy, reason, setReason, restrictDays, setRestrictDays, act, fetchAdmin, onInspectPost, onInspectTarget }: {
   data: any;
   currentUser: AdminProps["currentUser"];
   isAdmin: boolean;
@@ -196,6 +408,7 @@ function UserInspect({ data, currentUser, isAdmin, isSuper, busy, reason, setRea
   act: ActFn;
   fetchAdmin: ReturnType<typeof useAdminFetch>;
   onInspectPost: (id: number) => void;
+  onInspectTarget: (target: InspectTarget) => void;
 }) {
   const t = useT();
   const user = data.user;
@@ -307,9 +520,9 @@ function UserInspect({ data, currentUser, isAdmin, isSuper, busy, reason, setRea
                 <p className="mt-1 text-xs text-muted-foreground">
                   {adminLabel(report.targetType)} · {adminLabel(report.category)} · {adminLabel(report.priority)} priority · {adminLabel(report.status)} · <Timestamp value={report.createdAt} mode="datetime" />
                 </p>
-                {report.targetType === "post" && (
-                  <button type="button" className="mt-1 text-xs font-medium text-primary hover:underline" onClick={() => onInspectPost(report.targetId)}>
-                    Inspect reported post
+                {(report.targetType === "post" || (report.targetType === "group" && isAdmin)) && (
+                  <button type="button" className="mt-1 text-xs font-medium text-primary hover:underline" onClick={() => onInspectTarget({ kind: report.targetType, id: report.targetId })}>
+                    Inspect reported {report.targetType}
                   </button>
                 )}
               </li>
@@ -397,13 +610,15 @@ function UserInspect({ data, currentUser, isAdmin, isSuper, busy, reason, setRea
   );
 }
 
-function PostInspect({ data, isAdmin, busy, act, fetchAdmin, onInspectUser, onDeleted }: {
+function PostInspect({ data, isAdmin, busy, act, fetchAdmin, onInspectUser, onInspectGroup, onContentLinkClick, onDeleted }: {
   data: any;
   isAdmin: boolean;
   busy: string | null;
   act: ActFn;
   fetchAdmin: ReturnType<typeof useAdminFetch>;
   onInspectUser: (id: number) => void;
+  onInspectGroup: (id: number) => void;
+  onContentLinkClick: (event: React.MouseEvent) => void;
   onDeleted: () => void;
 }) {
   const t = useT();
@@ -437,8 +652,12 @@ function PostInspect({ data, isAdmin, busy, act, fetchAdmin, onInspectUser, onDe
           {t("ui.posted", "Posted")} <Timestamp value={post.createdAt} mode="datetime" />
           {post.editedCount ? ` · edited ${post.editedCount}×` : ""}
           {post.scheduledAt ? <> · scheduled <Timestamp value={post.scheduledAt} mode="datetime" /></> : ""}
-          {post.groupName ? ` · in group ${post.groupName}` : ""}
         </p>
+        {post.groupId && (
+          <button type="button" onClick={() => onInspectGroup(post.groupId)} className="mt-1 text-sm font-medium text-primary hover:underline">
+            Inspect group{post.groupName ? `: ${post.groupName}` : ` #${post.groupId}`}
+          </button>
+        )}
         {post.authorId && (
           <p className="mt-1 text-xs text-muted-foreground">
             Author: {adminLabel(post.authorRole)} · {post.authorIsBanned ? "currently banned/restricted" : "account active"}
@@ -461,7 +680,10 @@ function PostInspect({ data, isAdmin, busy, act, fetchAdmin, onInspectUser, onDe
       <Section title="Full content (evidence)" description="Exact text and media as stored, not a summary.">
         {post.imageUrl && <img src={mediaUrl(post.imageUrl)} alt="Post media" className="max-h-72 w-full rounded-lg bg-muted object-contain" />}
         {post.excerpt && <p className="text-sm font-medium text-muted-foreground">{post.excerpt}</p>}
-        <div className="prose prose-sm max-w-none break-words dark:prose-invert" dangerouslySetInnerHTML={{ __html: safeHtml(post.content || "") }} />
+        {/* In-app links in the evidence open in this drawer instead of
+            navigating out of Admin (see handleContentLinkClick). */}
+        <div onClick={onContentLinkClick} className="prose prose-sm max-w-none break-words dark:prose-invert" dangerouslySetInnerHTML={{ __html: safeHtml(post.content || "") }} />
+        {post.externalUrl && <p className="break-all text-xs text-muted-foreground">External URL on this post: {post.externalUrl}</p>}
         {attachments.length > 0 && (
           <ul className="space-y-1 text-sm text-muted-foreground">
             {attachments.map((attachment, index) => (

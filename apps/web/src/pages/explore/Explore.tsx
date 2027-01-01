@@ -518,8 +518,8 @@ export default function Explore() {
     <AppLayout>
       <div className="max-w-7xl mx-auto">
         <div className="mb-8 text-center max-w-2xl mx-auto pt-4">
-          <h1 className="text-4xl md:text-5xl font-bold text-foreground mb-3">{t('explore.discover')}</h1>
-          <p className="text-lg text-muted-foreground">
+          <h1 className="mb-2 text-[28px] font-bold leading-tight text-foreground md:text-4xl">{t('explore.discover')}</h1>
+          <p className="text-[15px] leading-snug text-muted-foreground sm:text-base">
             {t('explore.discoverSubtitle')}
           </p>
         </div>

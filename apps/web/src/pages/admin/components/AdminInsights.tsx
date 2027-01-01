@@ -181,10 +181,13 @@ export default function AdminInsights({ token, toast, currentUser }: AdminProps)
                         {report.category ? ` · ${adminLabel(report.category)}` : ""}
                         <span className="block whitespace-pre-wrap break-words text-muted-foreground">{report.reason}</span>
                         <span className="block text-muted-foreground">{t("ui.by_5485c7", "by @")}{report.reporterUsername ?? t("ui.unknown_ad921d", "unknown")} · {new Date(report.createdAt).toLocaleString()}</span>
-                        {(report.targetType === "post" || report.targetType === "user") && (
-                          <button type="button" className="mt-1 font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: report.targetType as "post" | "user", id: report.targetId })}>
+                        {(report.targetType === "post" || report.targetType === "user" || report.targetType === "group") && (
+                          <button type="button" className="mt-1 font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: report.targetType as "post" | "user" | "group", id: report.targetId })}>
                             {t("ui.viewFullEvidence", "View full evidence")}
                           </button>
+                        )}
+                        {report.targetType === "message" && (
+                          <span className="mt-1 block text-muted-foreground">Private-message content is never shown in Admin.</span>
                         )}
                       </li>
                     ))}</ul>}
@@ -203,6 +206,9 @@ export default function AdminInsights({ token, toast, currentUser }: AdminProps)
           </select>
           <Input value={noteTargetId} onChange={(e) => setNoteTargetId(e.target.value)} placeholder={t("ui.targetID", "Target ID")} inputMode="numeric" className="w-32" />
           <Button size="sm" type="button" variant="outline" onClick={() => void loadNotes()}>{t("ui.loadNotes", "Load notes")}</Button>
+          {(noteTargetType === "user" || noteTargetType === "post" || noteTargetType === "group") && Number(noteTargetId) > 0 && (
+            <Button size="sm" type="button" variant="outline" onClick={() => setInspectTarget({ kind: noteTargetType as "user" | "post" | "group", id: Number(noteTargetId) })}>Inspect {noteTargetType}</Button>
+          )}
         </div>
         {notesError && <p role="alert" className="text-sm text-destructive">{notesError}</p>}
         {notes && (notes.length === 0
@@ -268,7 +274,7 @@ export default function AdminInsights({ token, toast, currentUser }: AdminProps)
                 {behavior.length === 0 ? <p className="text-xs text-muted-foreground">{t("ui.noEventsRecorded", "No events recorded.")}</p>
                   : <ul className="space-y-1 text-xs">{behavior.map((row) => (
                       <li key={row.id} className="rounded-lg border border-border/60 p-2">
-                        <span className="font-medium">{adminLabel(row.eventType)}</span> · {adminLabel(row.severity)} {t("ui.severity_851ecc", "severity · @")}{row.username ?? row.userId}
+                        <span className="font-medium">{adminLabel(row.eventType)}</span> · {adminLabel(row.severity)} severity · {row.userId ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: row.userId })}>@{row.username ?? row.userId}</button> : `@${row.username ?? row.userId}`}
                         <span className="block text-muted-foreground">{new Date(row.createdAt).toLocaleString()}</span>
                       </li>
                     ))}</ul>}
@@ -278,7 +284,7 @@ export default function AdminInsights({ token, toast, currentUser }: AdminProps)
                 {reputation.length === 0 ? <p className="text-xs text-muted-foreground">{t("ui.noEventsRecorded", "No events recorded.")}</p>
                   : <ul className="space-y-1 text-xs">{reputation.map((row) => (
                       <li key={row.id} className="rounded-lg border border-border/60 p-2">
-                        <span className="font-medium">{adminLabel(row.type)}</span> · {row.scoreChange > 0 ? "+" : ""}{row.scoreChange} · @{row.username ?? row.userId}
+                        <span className="font-medium">{adminLabel(row.type)}</span> · {row.scoreChange > 0 ? "+" : ""}{row.scoreChange} · {row.userId ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: row.userId })}>@{row.username ?? row.userId}</button> : `@${row.username ?? row.userId}`}
                         {row.reason ? <span className="block truncate text-muted-foreground">{row.reason}</span> : null}
                         <span className="block text-muted-foreground">{new Date(row.createdAt).toLocaleString()}</span>
                       </li>
