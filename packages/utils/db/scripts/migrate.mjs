@@ -9,9 +9,13 @@
  * 0000_baseline (CREATE TABLE users ...) and fail.
  *
  * Emmanuel's rule (2026-12-27): automatic migration SQL starts from 0047.
- * So an existing-schema database with no migration records is baselined
- * through 0046 (recorded as applied, not executed — push already created
- * that schema) and then 0047 onward actually executes. Every migration
+ * So a database whose schema probes prove the 0046-era schema exists —
+ * even when migration records exist but lag behind it (production stops
+ * at 0001; the 2027-01-01 deploy replayed 0002 and crashed on the
+ * already-existing messages.delivered_at) — has its missing records
+ * through 0046 baselined (recorded as applied, not executed — push
+ * already created that schema) and then 0047 onward actually executes.
+ * Every migration
  * from 0047 on is idempotent (enforced statically by
  * check-migration-coverage.mjs), so re-executing hand-applied ones is a
  * safe no-op, 0054 runs for the first time, and drizzle records each
@@ -32,7 +36,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { planMigrations } from "./migrate-plan.mjs";
+import { SCHEMA_MARKERS, planMigrations } from "./migrate-plan.mjs";
 
 const dbDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const migrationsDir = path.join(dbDir, "drizzle");
@@ -70,6 +74,20 @@ try {
       lastAppliedWhen = rows[0].last === null ? null : Number(rows[0].last);
     }
 
+    // Probe for 0046-era schema markers: production's records stop at
+    // 0001 while its schema is far ahead, so record count alone cannot
+    // decide baselining (that mismatch crashed the 2027-01-01 deploy).
+    let markersFound = [];
+    if (existing[0].users) {
+      const { rows } = await client.query(
+        `SELECT table_name, column_name FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND (table_name, column_name) IN (${SCHEMA_MARKERS.map((_, i) => `($${2 * i + 1}, $${2 * i + 2})`).join(", ")})`,
+        SCHEMA_MARKERS.flatMap((m) => [m.table, m.column]),
+      );
+      markersFound = rows.map((r) => `${r.table_name}.${r.column_name}`);
+    }
+
     const journal = JSON.parse(
       fs.readFileSync(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
     );
@@ -77,6 +95,7 @@ try {
       hasAppSchema: Boolean(existing[0].users),
       appliedCount,
       lastAppliedWhen,
+      markersFound,
       journal,
     });
     console.log(`Migration plan: ${plan.reason}.`);
@@ -101,8 +120,13 @@ try {
           if (!plan.baseline.includes(entry.tag)) continue;
           const sql = fs.readFileSync(path.join(migrationsDir, `${entry.tag}.sql`), "utf8");
           const hash = crypto.createHash("sha256").update(sql).digest("hex");
+          // Exactly once: never duplicate a record that already exists.
           await client.query(
-            "INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)",
+            `INSERT INTO drizzle.__drizzle_migrations (hash, created_at)
+             SELECT $1, $2
+              WHERE NOT EXISTS (
+                SELECT 1 FROM drizzle.__drizzle_migrations WHERE created_at = $2
+              )`,
             [hash, entry.when],
           );
         }
