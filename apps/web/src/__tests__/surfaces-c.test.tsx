@@ -125,9 +125,11 @@ describe("saved search/filter/sort", () => {
     expect(savedPostTypes(posts)).toEqual(["article", "poem"]);
   });
 
-  it("bookmark exists on post detail and Sparks viewer", () => {
+  it("bookmark exists on post detail but not in the Sparks viewer", () => {
     expect(read("src/pages/post/PostDetail.tsx")).toContain("button-bookmark-post");
-    expect(read("src/components/sparks/StoryViewer.tsx")).toContain("spark-bookmark-");
+    const viewer = read("src/components/sparks/StoryViewer.tsx");
+    expect(viewer).not.toContain("spark-bookmark-");
+    expect(viewer).not.toContain("spark-share-");
   });
 });
 

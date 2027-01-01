@@ -97,7 +97,7 @@ async function buildDashboard(range: number, granularity: string) {
       GROUP BY 1 ORDER BY signups DESC, country ASC NULLS LAST LIMIT 15
     `),
     db.execute(sql`
-      SELECT l.action, l.target_type, l.created_at, u.username AS admin_username
+      SELECT l.action, l.target_type, l.target_id, l.admin_id, l.created_at, u.username AS admin_username
       FROM admin_logs l JOIN users u ON u.id = l.admin_id
       ORDER BY l.created_at DESC LIMIT 10
     `),
@@ -160,6 +160,10 @@ async function buildDashboard(range: number, granularity: string) {
     recentAdminActions: (recentActions.rows as Array<Record<string, unknown>>).map((r) => ({
       action: String(r.action),
       targetType: String(r.target_type),
+      // Ids let the console open the actor/target in the in-Admin
+      // inspect drawer instead of sending staff out to the app.
+      targetId: r.target_id == null ? null : Number(r.target_id),
+      adminId: r.admin_id == null ? null : Number(r.admin_id),
       adminUsername: String(r.admin_username),
       createdAt: new Date(r.created_at as string).toISOString(),
     })),

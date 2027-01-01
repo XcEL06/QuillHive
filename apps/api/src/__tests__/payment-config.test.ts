@@ -6,7 +6,8 @@ import {
   stripeWebhookSecret,
 } from "../features/boost/stripe.service";
 import { createHmac } from "node:crypto";
-import { paymentHealth } from "../lib/paymentHealth";
+import { paymentHealth, publicPaymentStatus } from "../lib/paymentHealth";
+import { flutterwaveCheckoutConfigured } from "../features/payments/money.logic";
 
 describe("flutterwaveWebhookTarget (single dashboard URL routing)", () => {
   it("routes each checkout prefix to its flow", () => {
@@ -105,6 +106,93 @@ describe("paymentHealth", () => {
     expect(health.stripe.flows).toEqual({ boost: true, ads: true, workspace: true });
     expect(health.stripe.per_endpoint_secrets_set).toBe(true);
     expect(JSON.stringify(health)).not.toContain("whsec_");
+  });
+});
+
+describe("paymentHealth missing-variable guidance", () => {
+  it("lists exact missing names and where to set them, with no values", () => {
+    const health = paymentHealth({} as NodeJS.ProcessEnv);
+    expect(health.flutterwave.missing_env).toEqual([
+      "FLW_PUBLIC_KEY",
+      "FLW_SECRET_KEY",
+      "FLW_WEBHOOK_SECRET",
+      "FLW_ENCRYPTION_KEY",
+    ]);
+    expect(health.flutterwave.checkout_missing_env).toEqual([
+      "FLW_PUBLIC_KEY",
+      "FLW_SECRET_KEY",
+      "FLW_WEBHOOK_SECRET",
+    ]);
+    expect(health.stripe.missing_env).toEqual([
+      "STRIPE_SECRET_KEY",
+      "STRIPE_PUBLISHABLE_KEY",
+      "STRIPE_BOOST_WEBHOOK_SECRET",
+      "STRIPE_ADS_WEBHOOK_SECRET",
+      "STRIPE_WORKSPACE_WEBHOOK_SECRET",
+    ]);
+    expect(health.stripe.flow_missing_env.boost).toContain("STRIPE_BOOST_WEBHOOK_SECRET");
+    expect(health.setup.where).toContain("Render dashboard");
+    expect(health.setup.where).toContain("Environment");
+    expect(health.setup.test_mode).toContain("sk_test_");
+    expect(health.setup.flutterwave_webhook).toContain("/api/payments/webhook");
+    expect(health.setup.stripe_webhooks).toContain("STRIPE_WORKSPACE_WEBHOOK_SECRET");
+  });
+
+  it("blank variables count as missing and do not shadow filled aliases", () => {
+    const env = {
+      FLW_PUBLIC_KEY: "",
+      FLUTTERWAVE_PUBLIC_KEY: "FLWPUBK_TEST-x",
+      FLW_SECRET_KEY: "   ",
+      FLUTTERWAVE_SECRET_KEY: "FLWSECK_TEST-x",
+      FLW_WEBHOOK_SECRET: "",
+      FLUTTERWAVE_WEBHOOK_HASH: "hash",
+      STRIPE_SECRET_KEY: "",
+      STRIPE_PUBLISHABLE_KEY: "pk_test_x",
+      STRIPE_BOOST_WEBHOOK_SECRET: "",
+      STRIPE_WEBHOOK_SECRET: "whsec_generic",
+    } as NodeJS.ProcessEnv;
+    const health = paymentHealth(env);
+    expect(health.flutterwave.checkout_ready).toBe(true);
+    expect(health.flutterwave.checkout_missing_env).toEqual([]);
+    expect(flutterwaveCheckoutConfigured(env)).toBe(true);
+    // Blank secret = Stripe not configured; blank specific webhook falls
+    // back to the generic secret instead of shadowing it.
+    expect(health.stripe.secret_key_set).toBe(false);
+    expect(health.stripe.flows.boost).toBe(false);
+    expect(stripeWebhookSecret("boost", env)).toBe("whsec_generic");
+    expect(health.stripe.flow_missing_env.boost).toEqual(["STRIPE_SECRET_KEY"]);
+  });
+
+  it("warns on test/live key mismatch and generic-only Stripe webhook", () => {
+    const health = paymentHealth({
+      FLW_PUBLIC_KEY: "FLWPUBK_TEST-x",
+      FLW_SECRET_KEY: "FLWSECK-x",
+      STRIPE_SECRET_KEY: "sk_live_x",
+      STRIPE_PUBLISHABLE_KEY: "pk_test_x",
+      STRIPE_WEBHOOK_SECRET: "whsec_generic",
+    } as NodeJS.ProcessEnv);
+    expect(health.flutterwave.warnings.join(" ")).toContain("same mode");
+    expect(health.stripe.warnings.join(" ")).toContain("same mode");
+    expect(health.stripe.warnings.join(" ")).toContain("STRIPE_BOOST_WEBHOOK_SECRET");
+    // Generic secret makes flows ready but per-endpoint names stay listed.
+    expect(health.stripe.flows.boost).toBe(true);
+    expect(health.stripe.missing_env).toContain("STRIPE_ADS_WEBHOOK_SECRET");
+  });
+
+  it("public status exposes readiness and mode only, no variable names", () => {
+    const status = publicPaymentStatus("boost", {
+      FLW_PUBLIC_KEY: "FLWPUBK_TEST-x",
+      FLW_SECRET_KEY: "FLWSECK_TEST-x",
+      FLW_WEBHOOK_SECRET: "hash",
+    } as NodeJS.ProcessEnv);
+    expect(status).toEqual({
+      flutterwave: true,
+      stripe: false,
+      modes: { flutterwave: "test", stripe: "unconfigured" },
+      anyConfigured: true,
+    });
+    expect(JSON.stringify(status)).not.toContain("FLW_");
+    expect(JSON.stringify(status)).not.toContain("STRIPE_");
   });
 });
 

@@ -175,7 +175,7 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
                 <select
                   value={currency}
                   onChange={e => setCurrency(e.target.value)}
-                  className="h-9 w-20 rounded-xl border border-border/60 bg-background text-sm px-2"
+                  className="min-h-11 w-20 rounded-xl border border-border/60 bg-background px-2 text-base sm:min-h-9 sm:text-sm"
                 >
                   {['USD', 'EUR', 'GBP', 'CAD'].map(c => <option key={c} value={c}>{c}</option>)}
                 </select>

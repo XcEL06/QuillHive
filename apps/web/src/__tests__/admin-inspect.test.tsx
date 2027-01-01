@@ -9,6 +9,7 @@ import AdminConsoleShell, {
   type AdminNavItem,
   type AdminTabKey,
 } from "@/pages/admin/components/AdminConsoleShell";
+import { inspectTargetForReference } from "@/pages/admin/components/AdminInspectDrawer";
 
 const adminDir = join(process.cwd(), "src", "pages", "admin");
 const componentsDir = join(adminDir, "components");
@@ -73,6 +74,9 @@ describe("admin section hierarchy", () => {
       </AdminConsoleShell>,
     );
     expect(html).toContain(ADMIN_SECTION_DESCRIPTIONS.dashboard);
+    // Leaving Admin is visible in the header (phone included, where the
+    // sidebar is behind the menu), not only buried in the sidebar.
+    expect(html).toContain("Back to QuillHive");
     expect(html).toContain("overflow-x-clip");
     // Role label lives in the (closed) account menu; raw value must not render.
     expect(html).not.toContain("super_admin");
@@ -107,7 +111,8 @@ describe("inline inspection stays inside Admin", () => {
       "AdminUsers.tsx", "AdminContent.tsx", "AdminTrust.tsx", "AdminSpamReview.tsx",
       "AdminReferrals.tsx", "AdminScheduled.tsx", "AdminRevenue.tsx",
       "AdminInsights.tsx", "AdminSupport.tsx", "AdminOpportunities.tsx",
-      "AdminCommunications.tsx", "AdminMaster.tsx",
+      "AdminCommunications.tsx", "AdminMaster.tsx", "AdminGroups.tsx",
+      "AdminDashboard.tsx", "AdminMonitoring.tsx", "AdminChains.tsx",
     ]) {
       expect(readComponent(file), file).toContain("AdminInspectDrawer");
     }
@@ -127,5 +132,84 @@ describe("inline inspection stays inside Admin", () => {
     const content = readComponent("AdminContent.tsx");
     expect(content).toContain("Private-message content is never shown in Admin");
     expect(content).not.toContain("target.content}</p>\n    </div>;\n  }\n  if (report.targetType === \"user\")");
+  });
+});
+
+describe("no admin surface links out to app content", () => {
+  const componentFiles = () =>
+    readdirSync(componentsDir).filter((name) => name.endsWith(".tsx"));
+
+  it("no component links to a profile, post, group, opportunity or other app page", () => {
+    for (const file of componentFiles()) {
+      const source = readComponent(file);
+      // Any href into the member app (template or literal) is a leak:
+      // user/post/group/opportunity viewing happens in the drawer.
+      expect(source, file).not.toMatch(/href=\{?`?\/(profile|u|post|g|groups|opportunities|jobs|workspace|library|messages|network|explore|chains|series|portfolio)\b/);
+      expect(source, file).not.toMatch(/href="\/(profile|u|post|g|groups|opportunities|jobs|workspace|library|messages)\b/);
+      expect(source, file).not.toContain("Open in a new tab");
+      expect(source, file).not.toContain("in a new tab`}");
+    }
+  });
+
+  it("the only new-tab/external exits are labelled off-platform destinations", () => {
+    for (const file of componentFiles()) {
+      const source = readComponent(file);
+      if (file === "AdminRevenue.tsx") {
+        // Advertiser destination: off-platform evidence, labelled, and
+        // new-tab so Admin stays where it was.
+        expect(source).toContain("Advertiser destination (external site, opens in a new tab)");
+        expect(source.match(/target="_blank"/g)).toHaveLength(1);
+        continue;
+      }
+      expect(source, file).not.toContain('target="_blank"');
+      if (file !== "AdminInspectDrawer.tsx") {
+        expect(source, file).not.toContain("window.open");
+      }
+    }
+    // Drawer: external evidence links only, noopener, and in-app links
+    // are intercepted into the drawer instead of navigating away.
+    const drawer = readComponent("AdminInspectDrawer.tsx");
+    expect(drawer).toContain("handleContentLinkClick");
+    expect(drawer).toContain('window.open(url.href, "_blank", "noopener,noreferrer")');
+    expect(drawer).toContain("url.origin !== window.location.origin");
+  });
+
+  it("group and opportunity rows open the drawer with their record", () => {
+    expect(readComponent("AdminGroups.tsx")).toContain('kind: "group", id: group.id, snapshot: group');
+    expect(readComponent("AdminOpportunities.tsx")).toContain('kind: "opportunity", id: opportunity.id, snapshot: opportunity');
+    const drawer = readComponent("AdminInspectDrawer.tsx");
+    for (const marker of ["Inspect group", "Inspect opportunity", "Inspect creator", "Full description (evidence)"]) {
+      expect(drawer, marker).toContain(marker);
+    }
+  });
+
+  it("log/report references map to drawer targets, private messages excluded", () => {
+    expect(inspectTargetForReference("user", 7)).toEqual({ kind: "user", id: 7 });
+    expect(inspectTargetForReference("post", 7)).toEqual({ kind: "post", id: 7 });
+    expect(inspectTargetForReference("group", 7)).toEqual({ kind: "group", id: 7 });
+    expect(inspectTargetForReference("job", 7)).toEqual({ kind: "opportunity", id: 7 });
+    expect(inspectTargetForReference("opportunity", 7)).toEqual({ kind: "opportunity", id: 7 });
+    expect(inspectTargetForReference("message", 7)).toBeNull();
+    expect(inspectTargetForReference("comment", 7)).toBeNull();
+    expect(inspectTargetForReference("settings", 7)).toBeNull();
+    expect(inspectTargetForReference("user", null)).toBeNull();
+    expect(inspectTargetForReference("user", 0)).toBeNull();
+    expect(inspectTargetForReference(null, 7)).toBeNull();
+  });
+});
+
+describe("leaving Admin for QuillHive", () => {
+  it("every exit is the same in-app route home, never a new tab or reload", () => {
+    const shell = readComponent("AdminConsoleShell.tsx");
+    expect(shell).not.toContain('target="_blank"');
+    expect(shell).not.toMatch(/href="\//);
+    // Sidebar, header and account menu all call the one exit handler.
+    expect(shell.match(/onBackToApp/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(shell.match(/Back to QuillHive/g)?.length).toBeGreaterThanOrEqual(3);
+    const admin = readFileSync(join(adminDir, "Admin.tsx"), "utf8");
+    // Push (not replace) so Back returns to the admin section, and the
+    // SPA route change preserves the signed-in session.
+    expect(admin).toContain('const backToApp = () => setLocation("/");');
+    expect(admin).not.toContain('setLocation("/", { replace: true })');
   });
 });

@@ -18,7 +18,8 @@ import { notify } from "../notifications/notification.service";
 import { sendEmail } from "../email/email.service";
 import { deleteCachePattern } from "../../lib/cache";
 import { memDeletePattern } from "../../lib/memCache";
-import { flutterwaveCheckoutConfigured, refundCreditCents, toCents } from "../payments/money.logic";
+import { firstEnvValue, flutterwaveCheckoutConfigured, refundCreditCents, toCents } from "../payments/money.logic";
+import { publicPaymentStatus } from "../../lib/paymentHealth";
 import {
   BOOST_PLANS,
   boostIneligibilityReason,
@@ -283,19 +284,24 @@ async function activateBoost(
 }
 
 boostRouter.get("/payment-methods", async (_req: Request, res: Response) => {
+  // Honest availability: Flutterwave needs public + secret + webhook
+  // hash for checkout to verify and fulfil, not just a public key.
+  // modes lets the UI say "test mode — no real money" instead of a bare
+  // "not configured"; variable names stay on the admin health endpoint.
+  const status = publicPaymentStatus("boost");
   return res.json({
     boostEnabled: await isFeatureEnabled("boost_enabled"),
-    // Honest availability: Flutterwave needs public + secret + webhook
-    // hash for checkout to verify and fulfil, not just a public key.
-    flutterwave: flutterwaveCheckoutConfigured(),
-    stripe: isStripeConfigured("boost"),
+    flutterwave: status.flutterwave,
+    stripe: status.stripe,
+    modes: status.modes,
+    anyConfigured: status.anyConfigured,
     stripePublishableKey: getStripePublishableKey(),
   });
 });
 
 // ── Initialize Stripe Checkout for a boost ───────────────────────────────────
 boostRouter.post("/stripe/init-payment", requireBoostEnabled, requireAuth, async (req: Request, res: Response) => {
-  if (!isStripeConfigured("boost")) return res.status(503).json({ error: "Stripe payment processing is not configured" });
+  if (!isStripeConfigured("boost")) return res.status(503).json({ error: "Card payments (Stripe) are not set up on QuillHive yet, so checkout cannot start. You have not been charged." });
 
   const userId = (req as AuthedReq).currentUser.id;
   const { postId, plan, targeting } = req.body as { postId?: number; plan?: string; targeting?: Record<string, unknown> };
@@ -350,12 +356,12 @@ boostRouter.post("/stripe/init-payment", requireBoostEnabled, requireAuth, async
     await db.update(boostRequestsTable).set({ stripeSessionId: session.id }).where(eq(boostRequestsTable.id, boostRequestId));
     return res.json({ ok: true, checkoutUrl: session.url, sessionId: session.id, publishableKey: getStripePublishableKey() });
   } catch (err) {
-    return res.status(502).json({ error: err instanceof Error && err.message === "stripe_not_configured" ? "Stripe payment processing is not configured" : "Stripe checkout could not be created" });
+    return res.status(502).json({ error: err instanceof Error && err.message === "stripe_not_configured" ? "Card payments (Stripe) are not set up on QuillHive yet, so checkout cannot start. You have not been charged." : "Stripe checkout could not be created. You have not been charged — please try again." });
   }
 });
 
 boostRouter.get("/stripe/session/:sessionId", requireAuth, async (req: Request, res: Response) => {
-  if (!isStripeConfigured("boost")) return res.status(503).json({ error: "Stripe payment processing is not configured" });
+  if (!isStripeConfigured("boost")) return res.status(503).json({ error: "Card payments (Stripe) are not set up on QuillHive yet, so checkout cannot start. You have not been charged." });
   const userId = (req as AuthedReq).currentUser.id;
   try {
     const sessionId = Array.isArray(req.params.sessionId) ? req.params.sessionId[0] : req.params.sessionId;
@@ -453,9 +459,9 @@ boostRouter.post("/stripe/webhook", async (req: Request, res: Response) => {
 
 // ── Initialize Flutterwave payment ───────────────────────────────────────────
 boostRouter.post("/init-payment", requireBoostEnabled, requireAuth, async (req: Request, res: Response) => {
-  const flwPublicKey = process.env.FLW_PUBLIC_KEY ?? process.env.FLUTTERWAVE_PUBLIC_KEY;
+  const flwPublicKey = firstEnvValue(process.env, ["FLW_PUBLIC_KEY", "FLUTTERWAVE_PUBLIC_KEY"]);
   if (!flwPublicKey || !flutterwaveCheckoutConfigured()) {
-    return res.status(503).json({ error: "Flutterwave payment processing is not configured" });
+    return res.status(503).json({ error: "Flutterwave payments are not set up on QuillHive yet, so checkout cannot start. You have not been charged." });
   }
 
   const userId = (req as AuthedReq).currentUser.id;

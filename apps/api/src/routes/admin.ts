@@ -1515,6 +1515,7 @@ router.get("/logs", requirePermission("view_logs"), async (req, res) => {
       targetId: adminLogsTable.targetId,
       details: sql<string | null>`CASE WHEN ${adminLogsTable.action} = 'admin_direct_message_sent' THEN NULL ELSE ${adminLogsTable.details} END`,
       createdAt: adminLogsTable.createdAt,
+      adminId: adminLogsTable.adminId,
       adminDisplayName: usersTable.displayName,
       adminUsername: usersTable.username,
     })

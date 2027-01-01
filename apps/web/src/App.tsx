@@ -1,7 +1,7 @@
 import { useEffect, lazy, Suspense } from "react";
 import { TOKEN_KEY, REFRESH_TOKEN_KEY, getStoredToken, getStoredRefreshToken } from "@/lib/api";
 import { authGuardAction, loginPathFor, postLoginPath } from "@/lib/auth-redirect";
-import { Switch, Route, Router as WouterRouter, useLocation, useSearch, Redirect } from "wouter";
+import { Switch, Route, Router as WouterRouter, useLocation, useSearch, Redirect, Link } from "wouter";
 import { recordNavigation } from "@/lib/navigationHistory";
 import { useFeature } from "@/lib/features";
 import { Toaster } from "@/components/ui/toaster";
@@ -269,9 +269,17 @@ function AdminGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+// Lazy so the app shell stays out of the entry chunk; only needed when
+// a signed-in user lands on a switched-off feature (e.g. /promotions
+// with boost off) — that must stay inside their account, not a bare page.
+const LazyAppLayout = lazy(() =>
+  import("@/components/layout/AppLayout").then((m) => ({ default: m.AppLayout })),
+);
+
 export function FeatureUnavailable({ title }: { title?: string }) {
   const t = useT();
-  return (
+  const { user } = useAuthStore();
+  const body = (
     <div className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center px-6 text-center">
       <h1 className="text-xl font-bold text-foreground">
         {title ?? t("feature.unavailableTitle", "This feature is currently unavailable")}
@@ -279,11 +287,23 @@ export function FeatureUnavailable({ title }: { title?: string }) {
       <p className="mt-2 text-muted-foreground">
         {t("feature.unavailableBody", "It has been turned off by the site administrators. Please check back later.")}
       </p>
-      <a href="/explore" className="mt-4 text-sm font-medium text-primary hover:underline">
+      {/* Anchor + pushState (not wouter Link): this component is also
+          rendered bare in tests/outside the Router; in-app it still
+          navigates client-side without a full-page reload. */}
+      <a
+        href="/explore"
+        onClick={(e) => {
+          e.preventDefault();
+          window.history.pushState(null, "", "/explore");
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        }}
+        className="mt-4 text-sm font-medium text-primary hover:underline"
+      >
         {t("feature.unavailableAction", "Explore QuillHive instead")}
       </a>
     </div>
   );
+  return user ? <LazyAppLayout>{body}</LazyAppLayout> : body;
 }
 
 function FeatureRoute({
@@ -323,9 +343,9 @@ function MaintenanceNotice() {
         <p className="text-muted-foreground">
           {t("maintenance.body", "We’re making a few improvements. Please check back shortly.")}
         </p>
-        <a href="/login" className="inline-block pt-4 text-sm text-primary hover:underline">
+        <Link href="/login" className="inline-block pt-4 text-sm text-primary hover:underline">
           {t("maintenance.adminSignIn", "Site admin? Sign in →")}
-        </a>
+        </Link>
       </div>
     </div>
   );

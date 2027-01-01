@@ -123,21 +123,25 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
   // Unknown until the server answers: never offer a provider that may
   // not be configured (a dead Pay button that fails after clicking).
   const [availableGateways, setAvailableGateways] = useState<{ flutterwave: boolean; stripe: boolean } | null>(null);
+  const [gatewayModes, setGatewayModes] = useState<{ flutterwave?: string; stripe?: string }>({});
+  // A failed status check is not "not configured" — keep them distinct.
+  const [gatewayCheckFailed, setGatewayCheckFailed] = useState(false);
   const [boostEnabled, setBoostEnabled] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const dialogRef = useModalFocus<HTMLDivElement>(onClose);
 
   useEffect(() => {
     void apiFetch("/api/boost/payment-methods", { credentials: "include" })
-      .then(res => res.ok ? res.json() as Promise<{ flutterwave?: boolean; stripe?: boolean; boostEnabled?: boolean }> : null)
+      .then(res => res.ok ? res.json() as Promise<{ flutterwave?: boolean; stripe?: boolean; boostEnabled?: boolean; modes?: { flutterwave?: string; stripe?: string } }> : null)
       .then(data => {
-        if (!data) { setAvailableGateways({ flutterwave: false, stripe: false }); return; }
+        if (!data) { setGatewayCheckFailed(true); return; }
         if (data.boostEnabled === false) setBoostEnabled(false);
         const configured = { flutterwave: Boolean(data.flutterwave), stripe: Boolean(data.stripe) };
         setAvailableGateways(configured);
+        setGatewayModes(data.modes ?? {});
         if (!configured.flutterwave && configured.stripe) setGateway("stripe");
       })
-      .catch(() => setAvailableGateways({ flutterwave: false, stripe: false }));
+      .catch(() => setGatewayCheckFailed(true));
   }, []);
 
   useEffect(() => {
@@ -199,7 +203,8 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
         body: JSON.stringify({ postId, plan: selectedPlan }),
       });
       if (initRes.status === 503) {
-        setErrorMsg(t("ui.boostPaymentsArenTSetUp", "Boost payments aren't set up yet. Please check back soon."));
+        const body = await initRes.json().catch(() => ({})) as { error?: string };
+        setErrorMsg(body.error ?? "Boost payments are not set up yet, so checkout cannot start. You have not been charged.");
         setStep("error");
         return;
       }
@@ -373,9 +378,21 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                   </div>
                 </div>
               )}
+              {gatewayCheckFailed && (
+                <p className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-center text-sm text-muted-foreground" role="status">
+                  We could not check payment status — the server did not answer. This does not mean payments are unconfigured. Close and try again; you have not been charged.
+                </p>
+              )}
               {availableGateways && !availableGateways.flutterwave && !availableGateways.stripe && (
                 <p className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-center text-sm text-muted-foreground" role="status">
-                  {t("ui.paymentsAreNotConfiguredYetSo", "Payments are not configured yet, so Boost cannot be bought right now.")}
+                  No payment provider is set up yet (Flutterwave: not set up · Stripe: not set up), so Boost cannot be bought right now. You have not been charged. An admin needs to add the payment keys on the API server (Render → Environment).
+                </p>
+              )}
+              {availableGateways && (availableGateways.flutterwave !== availableGateways.stripe) && (
+                <p className="mb-3 text-center text-xs text-muted-foreground" role="status">
+                  {availableGateways.flutterwave
+                    ? `Stripe is not set up yet; Flutterwave is ready${gatewayModes.flutterwave === "test" ? " in test mode (no real money moves)" : ""}.`
+                    : `Flutterwave is not set up yet; Stripe is ready${gatewayModes.stripe === "test" ? " in test mode (no real money moves)" : ""}.`}
                 </p>
               )}
               <button

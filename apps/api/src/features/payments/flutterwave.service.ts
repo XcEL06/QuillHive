@@ -1,4 +1,4 @@
-import { flutterwaveWebhookHashFromEnv, verifyFlutterwaveWebhookHash } from "./money.logic";
+import { firstEnvValue, flutterwaveWebhookHashFromEnv, verifyFlutterwaveWebhookHash } from "./money.logic";
 import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { logger } from "../../lib/logger";
 import { fetchWithTimeout, withProviderCooldown } from "../../lib/resilience";
@@ -7,12 +7,11 @@ import { fetchWithTimeout, withProviderCooldown } from "../../lib/resilience";
 // Read env dynamically (not at module load) so configuration state is
 // always current and testable, matching the Stripe service.
 const flwSecret = () =>
-  process.env["FLUTTERWAVE_SECRET_KEY"] ?? process.env["FLW_SECRET_KEY"];
+  firstEnvValue(process.env, ["FLW_SECRET_KEY", "FLUTTERWAVE_SECRET_KEY"]);
 const flwPublic = () =>
-  process.env["FLUTTERWAVE_PUBLIC_KEY"] ?? process.env["FLW_PUBLIC_KEY"];
+  firstEnvValue(process.env, ["FLW_PUBLIC_KEY", "FLUTTERWAVE_PUBLIC_KEY"]);
 const flwEnc = () =>
-  process.env["FLUTTERWAVE_ENCRYPTION_KEY"] ??
-  process.env["FLW_ENCRYPTION_KEY"];
+  firstEnvValue(process.env, ["FLW_ENCRYPTION_KEY", "FLUTTERWAVE_ENCRYPTION_KEY"]);
 
 const BASE = "https://api.flutterwave.com/v3";
 

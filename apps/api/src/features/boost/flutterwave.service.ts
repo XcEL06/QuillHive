@@ -1,5 +1,9 @@
 import crypto from "crypto";
 import { fetchWithTimeout, withProviderCooldown } from "../../lib/resilience";
+import {
+  firstEnvValue,
+  flutterwaveWebhookHashFromEnv,
+} from "../payments/money.logic";
 
 const FLW_BASE = "https://api.flutterwave.com/v3";
 
@@ -14,7 +18,7 @@ export interface FlwVerifyResult {
 }
 
 export async function verifyTransaction(transactionId: string | number): Promise<FlwVerifyResult> {
-  const secretKey = process.env.FLW_SECRET_KEY ?? process.env.FLUTTERWAVE_SECRET_KEY;
+  const secretKey = firstEnvValue(process.env, ["FLW_SECRET_KEY", "FLUTTERWAVE_SECRET_KEY"]);
   if (!secretKey) throw new Error("FLW_SECRET_KEY / FLUTTERWAVE_SECRET_KEY is not configured");
 
   const res = await withProviderCooldown("flutterwave", () =>
@@ -58,11 +62,7 @@ export async function verifyTransaction(transactionId: string | number): Promise
 
 export function verifyWebhookSignature(_rawBody: string, signature: string): boolean {
   // verif-hash is the dashboard secret hash verbatim, not an HMAC.
-  const secretHash =
-    process.env.FLUTTERWAVE_WEBHOOK_HASH ??
-    process.env.FLW_WEBHOOK_HASH ??
-    process.env.FLW_WEBHOOK_SECRET ??
-    process.env.FLUTTERWAVE_WEBHOOK_SECRET;
+  const secretHash = flutterwaveWebhookHashFromEnv();
   if (!secretHash) return false;
   const signatureBuffer = Buffer.from(signature);
   const secretBuffer = Buffer.from(secretHash);

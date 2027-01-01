@@ -135,9 +135,9 @@ export function ContentIntelligenceCard() {
   return (
     <Card className="rounded-2xl border-border/60">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base font-semibold flex items-center gap-2">
+        <CardTitle className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">
           <Brain className="w-4 h-4 text-violet-500" /> {t("ui.performanceInsights", "Performance Insights")}
-          <Badge variant="secondary" className="ms-auto text-[10px] font-medium">{t("ui.aIPowered", "AI-powered")}</Badge>
+          <Badge variant="secondary" className="ms-auto max-w-full shrink-0 whitespace-normal break-words text-left text-[10px] font-medium leading-tight">{t("ui.aIPowered", "AI-powered")}</Badge>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">

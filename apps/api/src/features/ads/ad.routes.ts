@@ -23,6 +23,7 @@ import {
 } from "../boost/stripe.service";
 import { notify } from "../notifications/notification.service";
 import { logger } from "../../lib/logger";
+import { publicPaymentStatus } from "../../lib/paymentHealth";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import {
   AD_CPM_USD,
@@ -44,7 +45,7 @@ import {
   recordAdRefundCredit,
   REJECTABLE_AD_STATUSES,
 } from "./ad.lifecycle";
-import { flutterwaveCheckoutConfigured, orderAdsForDelivery, resumedAdEndsAt } from "../payments/money.logic";
+import { firstEnvValue, flutterwaveCheckoutConfigured, orderAdsForDelivery, resumedAdEndsAt } from "../payments/money.logic";
 import { requireFeatureFlag } from "../../middleware/featureFlag";
 import { isFeatureEnabled } from "../../lib/featureFlags";
 import { getMutualBlockSet, isBlockedBetween } from "../safety/blocks.service";
@@ -230,10 +231,13 @@ async function activateCampaign(
 }
 
 adsRouter.get("/payment-methods", async (_req: Request, res: Response) => {
+  const status = publicPaymentStatus("ads");
   return res.json({
     adsEnabled: await isFeatureEnabled("ads_enabled"),
-    flutterwave: flutterwaveCheckoutConfigured(),
-    stripe: isStripeConfigured("ads"),
+    flutterwave: status.flutterwave,
+    stripe: status.stripe,
+    modes: status.modes,
+    anyConfigured: status.anyConfigured,
     stripePublishableKey: getStripePublishableKey(),
     pricing: {
       minBudgetUsd: AD_MIN_BUDGET_USD,
@@ -566,9 +570,9 @@ adsRouter.patch("/:id", requireAuth, async (req: Request, res: Response) => {
 
 // ── Flutterwave payment ──────────────────────────────────────────────────────
 adsRouter.post("/:id/flutterwave/init-payment", requireAdsEnabled, requireAuth, async (req: Request, res: Response) => {
-  const flwPublicKey = process.env.FLW_PUBLIC_KEY ?? process.env.FLUTTERWAVE_PUBLIC_KEY;
+  const flwPublicKey = firstEnvValue(process.env, ["FLW_PUBLIC_KEY", "FLUTTERWAVE_PUBLIC_KEY"]);
   if (!flwPublicKey || !flutterwaveCheckoutConfigured()) {
-    return res.status(503).json({ error: "Flutterwave payment processing is not configured" });
+    return res.status(503).json({ error: "Flutterwave payments are not set up on QuillHive yet, so checkout cannot start. You have not been charged." });
   }
   const id = campaignId(req);
   if (!id) return res.status(400).json({ error: "Invalid ad id" });
@@ -631,7 +635,7 @@ adsRouter.get("/:id/flutterwave/verify", requireAuth, async (req: Request, res: 
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     outcome = result.outcome;
   } catch (err) {
-    return res.status(502).json({ error: `Payment verification failed: ${err instanceof Error ? err.message : "unknown"}` });
+    return res.status(502).json({ error: "We could not verify this payment yet. If you were charged, do not pay again — check My Ads shortly or contact support." });
   }
   const updated = await getOwnedCampaign(id, campaign.advertiserId);
   return res.json({ ok: true, outcome, campaign: updated });
@@ -690,7 +694,7 @@ async function activateFromStripeSession(
 }
 
 adsRouter.post("/:id/stripe/init-payment", requireAdsEnabled, requireAuth, async (req: Request, res: Response) => {
-  if (!isStripeConfigured("ads")) return res.status(503).json({ error: "Stripe payment processing is not configured" });
+  if (!isStripeConfigured("ads")) return res.status(503).json({ error: "Card payments (Stripe) are not set up on QuillHive yet, so checkout cannot start. You have not been charged." });
   const id = campaignId(req);
   if (!id) return res.status(400).json({ error: "Invalid ad id" });
   const userId = (req as AuthedReq).currentUser.id;
@@ -736,14 +740,14 @@ adsRouter.post("/:id/stripe/init-payment", requireAdsEnabled, requireAuth, async
   } catch (err) {
     return res.status(502).json({
       error: err instanceof Error && err.message === "stripe_not_configured"
-        ? "Stripe payment processing is not configured"
-        : "Stripe checkout could not be created",
+        ? "Card payments (Stripe) are not set up on QuillHive yet, so checkout cannot start. You have not been charged."
+        : "Stripe checkout could not be created. You have not been charged — please try again.",
     });
   }
 });
 
 adsRouter.get("/:id/stripe/session/:sessionId", requireAuth, async (req: Request, res: Response) => {
-  if (!isStripeConfigured("ads")) return res.status(503).json({ error: "Stripe payment processing is not configured" });
+  if (!isStripeConfigured("ads")) return res.status(503).json({ error: "Card payments (Stripe) are not set up on QuillHive yet, so checkout cannot start. You have not been charged." });
   const id = campaignId(req);
   if (!id) return res.status(400).json({ error: "Invalid ad id" });
   const userId = (req as AuthedReq).currentUser.id;

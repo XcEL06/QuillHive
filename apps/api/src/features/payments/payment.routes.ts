@@ -135,6 +135,9 @@ paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled, requireAuth
         error: option.reason === "not_configured"
           ? "payment_provider_not_configured"
           : "payment_provider_currency_not_supported",
+        message: option.reason === "not_configured"
+          ? `${requestedProvider === "stripe" ? "Card payments (Stripe)" : "Flutterwave payments"} are not set up on QuillHive yet, so checkout cannot start. You have not been charged.`
+          : `This service is priced in ${listing.currency}, which ${requestedProvider === "stripe" ? "Stripe" : "Flutterwave"} checkout does not accept here. You have not been charged.`,
         provider: requestedProvider,
         currency: listing.currency,
         supportedCurrencies: option.currencies,
@@ -145,7 +148,7 @@ paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled, requireAuth
   } else {
     const fallback = options.find((o) => o.available);
     if (!fallback) {
-      return res.status(503).json({ error: "payment_gateway_not_configured", providers: options });
+      return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so checkout cannot start. You have not been charged.", providers: options });
     }
     provider = fallback.provider;
   }
@@ -228,7 +231,7 @@ paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled, requireAuth
     // Only this attempt failed; the commission stays payable via a retry.
     await db.update(creatorPaymentTransactionsTable).set({ status: "failed" }).where(eq(creatorPaymentTransactionsTable.txRef, txRef));
     logger.error({ err, buyerId, serviceListingId, provider }, "service_payment_initiate_failed");
-    return res.status(502).json({ error: "payment_initiate_failed" });
+    return res.status(502).json({ error: "payment_initiate_failed", message: "Checkout could not be started. You have not been charged — please try again." });
   }
 });
 
@@ -263,7 +266,7 @@ paymentRouter.get(
     try {
       if (provider === "stripe") {
         if (!isStripeConfigured("workspace")) {
-          return res.status(503).json({ error: "payment_gateway_not_configured" });
+          return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again — contact support." });
         }
         const intent = await retrievePaymentIntent(transactionId);
         return res.json({
@@ -275,7 +278,7 @@ paymentRouter.get(
           provider,
         });
       }
-      if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured" });
+      if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again — contact support." });
       const result = await verifyTransaction(transactionId);
       return res.json({
         success: result.success,
@@ -328,7 +331,7 @@ paymentRouter.get("/service/verify", requireAuth, async (req: Request, res: Resp
         return res.status(400).json({ error: "stripeSessionId is required for Stripe payments" });
       }
       if (!isStripeConfigured("workspace")) {
-        return res.status(503).json({ error: "payment_gateway_not_configured" });
+        return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again — contact support." });
       }
       const session = await retrieveCheckoutSession(parsed.data.stripeSessionId);
       // The session must name exactly this purchase and buyer; a paid
@@ -356,7 +359,7 @@ paymentRouter.get("/service/verify", requireAuth, async (req: Request, res: Resp
       if (!parsed.data.transactionId) {
         return res.status(400).json({ error: "transactionId is required for Flutterwave payments" });
       }
-      if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured" });
+      if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again — contact support." });
       const result = await verifyTransaction(parsed.data.transactionId);
       if (!result.success || result.txRef !== payment.txRef) {
         return res.status(400).json({ error: "payment_verification_failed" });

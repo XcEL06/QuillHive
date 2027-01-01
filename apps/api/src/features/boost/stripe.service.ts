@@ -1,10 +1,10 @@
 import Stripe from "stripe";
-import { stripeMinorUnits } from "../payments/money.logic";
+import { firstEnvValue, stripeMinorUnits } from "../payments/money.logic";
 
 let stripeClient: Stripe | null = null;
 
 function getStripeClient(): Stripe {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
+  const secretKey = firstEnvValue(process.env, ["STRIPE_SECRET_KEY"]);
   if (!secretKey) throw new Error("stripe_not_configured");
   if (!stripeClient) stripeClient = new Stripe(secretKey, { timeout: 10_000, maxNetworkRetries: 1 });
   return stripeClient;
@@ -26,12 +26,12 @@ export function stripeWebhookSecret(
   kind: StripeWebhookKind,
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-  const specific = kind === "boost"
-    ? env.STRIPE_BOOST_WEBHOOK_SECRET
+  const specificName = kind === "boost"
+    ? "STRIPE_BOOST_WEBHOOK_SECRET"
     : kind === "ads"
-      ? env.STRIPE_ADS_WEBHOOK_SECRET
-      : env.STRIPE_WORKSPACE_WEBHOOK_SECRET;
-  return specific || env.STRIPE_WEBHOOK_SECRET || undefined;
+      ? "STRIPE_ADS_WEBHOOK_SECRET"
+      : "STRIPE_WORKSPACE_WEBHOOK_SECRET";
+  return firstEnvValue(env, [specificName, "STRIPE_WEBHOOK_SECRET"]);
 }
 
 export function isStripeConfigured(
@@ -39,14 +39,14 @@ export function isStripeConfigured(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
   return Boolean(
-    env.STRIPE_SECRET_KEY &&
+    firstEnvValue(env, ["STRIPE_SECRET_KEY"]) &&
     stripeWebhookSecret(kind, env) &&
-    env.STRIPE_PUBLISHABLE_KEY,
+    firstEnvValue(env, ["STRIPE_PUBLISHABLE_KEY"]),
   );
 }
 
 export function getStripePublishableKey(): string | null {
-  return process.env.STRIPE_PUBLISHABLE_KEY ?? null;
+  return firstEnvValue(process.env, ["STRIPE_PUBLISHABLE_KEY"]) ?? null;
 }
 
 export async function createBoostCheckoutSession(opts: {
@@ -96,7 +96,7 @@ export async function createBoostCheckoutSession(opts: {
 }
 
 export async function retrieveCheckoutSession(sessionId: string): Promise<Stripe.Checkout.Session> {
-  if (!process.env.STRIPE_SECRET_KEY) throw new Error("stripe_not_configured");
+  if (!firstEnvValue(process.env, ["STRIPE_SECRET_KEY"])) throw new Error("stripe_not_configured");
   return getStripeClient().checkout.sessions.retrieve(sessionId);
 }
 
@@ -150,7 +150,7 @@ export async function createAdCheckoutSession(opts: {
 }
 
 export async function retrievePaymentIntent(intentId: string): Promise<Stripe.PaymentIntent> {
-  if (!process.env.STRIPE_SECRET_KEY) throw new Error("stripe_not_configured");
+  if (!firstEnvValue(process.env, ["STRIPE_SECRET_KEY"])) throw new Error("stripe_not_configured");
   return getStripeClient().paymentIntents.retrieve(intentId);
 }
 

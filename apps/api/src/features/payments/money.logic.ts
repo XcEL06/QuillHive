@@ -55,15 +55,31 @@ export function verifyFlutterwaveWebhookHash(
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/**
+ * First non-blank value among alias names. A variable created empty in a
+ * host dashboard (Render creates sync:false vars blank until filled) must
+ * count as missing and must not shadow a filled alias via `??`.
+ */
+export function firstEnvValue(
+  env: Record<string, string | undefined>,
+  names: readonly string[],
+): string | undefined {
+  for (const name of names) {
+    const value = env[name]?.trim();
+    if (value) return value;
+  }
+  return undefined;
+}
+
 export function flutterwaveWebhookHashFromEnv(
   env: Record<string, string | undefined> = process.env,
 ): string | undefined {
-  return (
-    env.FLUTTERWAVE_WEBHOOK_HASH ??
-    env.FLW_WEBHOOK_HASH ??
-    env.FLW_WEBHOOK_SECRET ??
-    env.FLUTTERWAVE_WEBHOOK_SECRET
-  );
+  return firstEnvValue(env, [
+    "FLUTTERWAVE_WEBHOOK_HASH",
+    "FLW_WEBHOOK_HASH",
+    "FLW_WEBHOOK_SECRET",
+    "FLUTTERWAVE_WEBHOOK_SECRET",
+  ]);
 }
 
 /**
@@ -461,8 +477,8 @@ export function flutterwaveCheckoutConfigured(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
   return Boolean(
-    (env.FLW_PUBLIC_KEY ?? env.FLUTTERWAVE_PUBLIC_KEY) &&
-    (env.FLW_SECRET_KEY ?? env.FLUTTERWAVE_SECRET_KEY) &&
+    firstEnvValue(env, ["FLW_PUBLIC_KEY", "FLUTTERWAVE_PUBLIC_KEY"]) &&
+    firstEnvValue(env, ["FLW_SECRET_KEY", "FLUTTERWAVE_SECRET_KEY"]) &&
     flutterwaveWebhookHashFromEnv(env),
   );
 }
