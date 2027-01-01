@@ -9,6 +9,8 @@ export type AuthUser = User & {
   headline?: string | null;
   identityType?: string | null;
   sparksRailHidden?: boolean;
+  /** Account copy of the Settings text-size choice (see lib/textSizePref). */
+  textSize?: string;
 };
 
 /**

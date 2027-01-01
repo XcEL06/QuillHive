@@ -6,6 +6,7 @@ import { useUpdateMyProfile } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useTheme } from '@/hooks/use-theme';
+import { useTextSize, TEXT_SIZES, type TextSize } from '@/hooks/use-text-size';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -144,6 +145,16 @@ export default function Settings() {
   const passkeyEnabled = useFeature('passkey_enabled');
   const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
   const { theme, preference: themePreference, setTheme } = useTheme();
+  const { textSize, setTextSize } = useTextSize();
+  const handleTextSize = async (value: TextSize) => {
+    // Applies + persists on this device immediately; the account save
+    // carries it to other devices (re-saved on next sign-in if it fails).
+    const saved = await setTextSize(value, user?.id);
+    if (saved && user) setUser({ ...user, textSize: value });
+    if (!saved) {
+      toast({ title: t('settings.textSizeSaveFailed', 'Text size applied on this device, but could not be saved to your account yet.'), variant: 'destructive' });
+    }
+  };
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const token = getStoredToken();
@@ -1179,7 +1190,7 @@ export default function Settings() {
     ...((user as { role?: string } | null)?.role === 'super_admin'
       ? [{ id: 'apiKeys' as Section, icon: KeyRound, label: t('settings.apiKeys'), description: 'API keys for integrations', keywords: 'api keys tokens developer' }]
       : []),
-    { id: 'appearance', icon: Palette, label: t('settings.appearance'), description: 'Light, dark or follow your system', keywords: 'theme dark light mode system display', value: themePreference ? themePreference[0].toUpperCase() + themePreference.slice(1) : undefined },
+    { id: 'appearance', icon: Palette, label: t('settings.appearance'), description: 'Theme and text size', keywords: 'theme dark light mode system display text size font bigger smaller accessibility', value: themePreference ? themePreference[0].toUpperCase() + themePreference.slice(1) : undefined },
     { id: 'language', icon: Globe, label: t('settings.language'), description: 'The language QuillHive speaks with you', keywords: 'language locale translate', value: languageName },
     { id: 'billing', icon: CreditCard, label: t('settings.billingBoosts', 'Billing & Boosts'), description: 'Boosts, earnings and creator payouts', keywords: 'payments payout withdraw earnings balance boosts billing money' },
     { id: 'danger', icon: Trash2, label: 'Your data', description: 'Export your data, deactivate or delete your account', keywords: 'export download data deactivate delete account danger', danger: true },
@@ -2263,6 +2274,43 @@ export default function Settings() {
                           </button>
                         );
                       })}
+                    </div>
+                  </div>
+                  <Separator />
+                  <div>
+                    <h3 className="font-medium mb-2">{t('settings.textSize', 'Text size')}</h3>
+                    <p className="mb-4 text-sm text-muted-foreground">{t('settings.textSizeDesc', 'Make text bigger or smaller everywhere in QuillHive. Saved to your account and applied on this device right away.')}</p>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 max-w-xl" role="radiogroup" aria-label={t('settings.textSize', 'Text size')}>
+                      {TEXT_SIZES.map((value) => {
+                        const selected = textSize === value;
+                        const label = value === 'small'
+                          ? t('settings.textSizeSmall', 'Small')
+                          : value === 'default'
+                            ? t('settings.textSizeDefault', 'Default')
+                            : value === 'large'
+                              ? t('settings.textSizeLarge', 'Large')
+                              : t('settings.textSizeExtraLarge', 'Extra large');
+                        const glyphPx = value === 'small' ? 13 : value === 'default' ? 15 : value === 'large' ? 17 : 20;
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => void handleTextSize(value)}
+                            className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl border-2 px-2 py-3 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'}`}
+                          >
+                            <span aria-hidden="true" className="font-semibold leading-none" style={{ fontSize: glyphPx }}>A</span>
+                            <span className="text-sm font-medium">{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-4 max-w-xl rounded-xl border border-border/60 bg-card p-4" aria-live="polite">
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('settings.textSizePreview', 'Preview')}</p>
+                      <p className="text-base font-semibold">{t('settings.textSizePreviewTitle', 'Your hive, your voice')}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">{t('settings.textSizePreviewSample', 'This is how posts, messages and menus will look at the size you picked.')}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">{t('settings.textSizePreviewMeta', 'Just now · 12 appreciations')}</p>
                     </div>
                   </div>
                 </div>

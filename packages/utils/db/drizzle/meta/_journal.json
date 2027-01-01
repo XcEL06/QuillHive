@@ -575,6 +575,13 @@
       "when": 1797690918015,
       "tag": "0085_signed_direct_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797690919015,
+      "tag": "0086_text_size",
+      "breakpoints": true
     }
   ]
 }

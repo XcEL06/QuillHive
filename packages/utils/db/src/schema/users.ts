@@ -81,6 +81,10 @@ export const usersTable = pgTable("users", {
   // Display preference: user hid the sticky Sparks rail on Home.
   // localStorage mirrors it for instant paint; this is the cross-device copy.
   sparksRailHidden: boolean("sparks_rail_hidden").notNull().default(false),
+  // Display preference: Settings text size (small | default | large |
+  // extra-large). localStorage mirrors it for instant paint; this is
+  // the cross-device copy. See apps/web/src/lib/textSizePref.ts.
+  textSize: text("text_size").notNull().default("default"),
   emailDigestEnabled: boolean("email_digest_enabled").notNull().default(true),
   lastWeeklyDigestAt: timestamp("last_weekly_digest_at"),
   day3NurtureSentAt: timestamp("day3_nurture_sent_at"),

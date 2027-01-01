@@ -8,6 +8,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuthStore } from "@/store/auth";
 import { useT, useI18n } from "@/lib/i18n";
+import { useTextSize } from "@/hooks/use-text-size";
 import NotFound from "@/pages/not-found";
 import Auth from "@/pages/auth/Auth";
 import VerifyEmailPage from "@/pages/auth/VerifyEmailPage";
@@ -204,6 +205,18 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   const userLang = useAuthStore(
     (state) => ((state.user as any)?.lang || (state.user as any)?.languagePreference) as string | undefined,
   );
+  // Sync the account text-size preference after login / on a new
+  // device (localStorage already applied this device's copy pre-paint;
+  // reconcile adopts a size chosen elsewhere or re-saves an unsynced
+  // local choice). See lib/textSizePref.
+  const accountTextSize = useAuthStore((state) => state.user?.textSize);
+  const accountUserId = useAuthStore((state) => state.user?.id);
+  useEffect(() => {
+    if (isAuthenticated && accountUserId != null) {
+      useTextSize.getState().reconcileTextSize(accountTextSize, accountUserId);
+    }
+  }, [isAuthenticated, accountTextSize, accountUserId]);
+
   useEffect(() => {
     if (isAuthenticated && userLang && userLang !== useI18n.getState().lang) {
       useI18n.getState().setLang(userLang).catch((error) => {

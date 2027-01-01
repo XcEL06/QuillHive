@@ -481,7 +481,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                   {isCreate ? <Feather className="h-5 w-5" aria-hidden="true" /> : <Icon className="w-[18px] h-[18px]" />}
                   {active && !isCreate && <span className="absolute -bottom-0.5 h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />}
                 </div>
-                <span className={`max-w-full truncate text-[9px] leading-none mt-0 font-medium ${active || isCreate ? "text-primary" : "text-muted-foreground"}`}>
+                <span className={`qh-bottom-nav-label max-w-full truncate text-[9px] leading-none mt-0 font-medium ${active || isCreate ? "text-primary" : "text-muted-foreground"}`}>
                   {t(item.labelKey, item.label)}
                 </span>
               </button>

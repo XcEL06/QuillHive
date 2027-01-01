@@ -157,9 +157,11 @@ img, video {
 
   body {
     min-width: 0;
-    /* Compact professional density: unclassed text is 15px; components
-       that need 16px+ (inputs on mobile, article body) set it explicitly. */
-    @apply font-sans antialiased bg-background text-foreground text-[15px] leading-normal;
+    /* Compact professional density: unclassed text is 15px at the
+       default text size (0.9375rem, so the Settings text-size scale
+       below moves it too); components that need 16px+ (inputs on
+       mobile, article body) set it explicitly. */
+    @apply font-sans antialiased bg-background text-foreground text-[0.9375rem] leading-normal;
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -321,11 +323,51 @@ button:active, [role="button"]:active {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   textarea,
   select {
-    font-size: 16px !important;
+    /* 16px floor (iOS zoom guard), growing with the text-size setting. */
+    font-size: max(16px, calc(16px * var(--qh-text-scale, 1))) !important;
   }
 }
 /* Long labels/badges wrap inside their container instead of being
    clipped by the page-level overflow-x guard. */
 label {
   overflow-wrap: break-word;
+}
+
+/* ═══ Text size (Settings → Appearance) ═══════════════════════════════ */
+/* The chosen size scales the root font size, so every rem-based
+   utility in the app (posts, nav, Messages, Workspace, Admin, …)
+   grows/shrinks together — spacing and control heights included,
+   which is what keeps larger text from clipping inside fixed boxes.
+   Percentage (not px) so the browser/OS font-size preference the user
+   already set remains the base this multiplies. data-text-size is set
+   pre-paint by public/theme-init.js and kept current by
+   hooks/use-text-size.ts. */
+html {
+  --qh-text-scale: 1;
+  font-size: calc(100% * var(--qh-text-scale));
+}
+html[data-text-size="small"] { --qh-text-scale: 0.875; }
+html[data-text-size="default"] { --qh-text-scale: 1; }
+html[data-text-size="large"] { --qh-text-scale: 1.125; }
+html[data-text-size="extra-large"] { --qh-text-scale: 1.25; }
+
+/* Fixed-px text utilities in use across the app would otherwise ignore
+   the root scale (badges, counts, message bubbles, nav labels).
+   Attribute+class specificity beats the single-class utilities. */
+html[data-text-size] [class~="text-[8px]"] { font-size: calc(8px * var(--qh-text-scale)); }
+html[data-text-size] [class~="text-[9px]"] { font-size: calc(9px * var(--qh-text-scale)); }
+html[data-text-size] [class~="text-[10px]"] { font-size: calc(10px * var(--qh-text-scale)); }
+html[data-text-size] [class~="text-[11px]"] { font-size: calc(11px * var(--qh-text-scale)); }
+html[data-text-size] [class~="text-[13px]"] { font-size: calc(13px * var(--qh-text-scale)); }
+html[data-text-size] [class~="text-[15px]"] { font-size: calc(15px * var(--qh-text-scale)); }
+html[data-text-size] [class~="text-[28px]"] { font-size: calc(28px * var(--qh-text-scale)); }
+
+/* At larger sizes the mobile bottom-nav labels (e.g. "Workspace") no
+   longer fit one truncated line per slot; let them wrap instead of
+   clipping. The nav buttons are min-height, so the bar grows. */
+html[data-text-size="large"] .qh-bottom-nav-label,
+html[data-text-size="extra-large"] .qh-bottom-nav-label {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.1;
 }

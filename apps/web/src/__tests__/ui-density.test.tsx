@@ -47,7 +47,8 @@ describe("UI density (Emmanuel feedback)", () => {
     expect(html).toContain("min-h-11");
     const css = read("src/index.css");
     expect(css).toContain("@media (max-width: 767px)");
-    expect(css).toContain("font-size: 16px !important");
+    // 16px floor preserved; grows with the Settings text-size scale.
+    expect(css).toContain("font-size: max(16px, calc(16px * var(--qh-text-scale, 1))) !important;");
     expect(css).toContain("text-[15px]");
   });
 
