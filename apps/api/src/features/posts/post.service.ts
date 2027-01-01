@@ -158,37 +158,46 @@ export async function linkPostTopics(postId: number, tags: string[]) {
   await recomputeTopicCounts(tags);
 }
 
+function engagementOf(post: typeof postsTable.$inferSelect): number {
+  const p = post as unknown as Record<string, unknown>;
+  const n = (k: string) => (typeof p[k] === "number" ? (p[k] as number) : 0);
+  return n("likeCount") + n("commentCount") * 2 + n("shareCount") * 3 + Math.floor(n("viewCount") / 20);
+}
+
 function getFeedReason(post: typeof postsTable.$inferSelect, followingIds: number[]): string {
   if (followingIds.includes(post.authorId)) return "following_creator";
   const ageMs = Date.now() - new Date(post.createdAt).getTime();
   const ageHours = ageMs / (1000 * 60 * 60);
-  const ageDays = ageHours / 24;
-
+  // Trending is part of the feed algorithm: a post earns the trending
+  // reason from real engagement velocity, never from age alone.
+  const engagement = engagementOf(post);
+  const velocity = engagement / Math.max(ageHours, 1);
+  let topic: string | undefined;
   try {
     const tags = JSON.parse(post.tags || "[]") as string[];
-    if (tags.length > 0) {
-      if (ageHours < 12) return `trending_in_topic_${tags[0]}`;
-      if (ageHours < 48) return `popular_in_topic_${tags[0]}`;
-    }
+    if (tags.length > 0) topic = tags[0];
   } catch {}
-
-  if (ageHours < 3) return "high_engagement";
-  if (ageHours < 12) return "rising_fast";
-  if (ageDays < 3) return "popular_this_week";
-  if (ageDays < 7) return "readers_loved_this";
+  if (ageHours < 48 && engagement >= 10 && velocity >= 1) {
+    return topic ? `trending_in_topic_${topic}` : "trending_now";
+  }
+  if (ageHours < 24 && engagement >= 5) return "rising_fast";
+  if (topic && engagement >= 5) return `popular_in_topic_${topic}`;
+  if (ageHours < 72 && engagement >= 5) return "popular_this_week";
   return "similar_interests";
 }
 
 function getFeedReasonDetails(post: typeof postsTable.$inferSelect, followingIds: number[]): string | undefined {
   const raw = getFeedReason(post, followingIds);
+  if (raw === "trending_now") return "Trending now — lots of people are engaging with this post.";
   if (raw.startsWith("trending_in_topic_")) {
     const topic = raw.replace("trending_in_topic_", "");
-    return `This post is gaining momentum in #${topic}`;
+    return `Trending in #${topic} — lots of people are engaging with this post.`;
   }
   if (raw.startsWith("popular_in_topic_")) {
     const topic = raw.replace("popular_in_topic_", "");
     return `Popular among readers interested in #${topic}`;
   }
+  if (raw === "rising_fast") return "Rising fast — engagement is picking up quickly.";
   return undefined;
 }
 

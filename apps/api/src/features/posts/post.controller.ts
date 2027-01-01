@@ -333,6 +333,34 @@ export const updatePostArchive = async (req: Request, res: Response) => {
   return res.json({ archived, postId });
 };
 
+/** Ignite: author turns a 24h Spark into a full permanent post. */
+export const igniteSpark = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  const id = parseInt(req.params.id);
+  const [post] = await db.select({ authorId: postsTable.authorId, type: postsTable.type })
+    .from(postsTable).where(and(eq(postsTable.id, id), eq(postsTable.isDeleted, false)));
+  if (!post) return res.status(404).json({ error: "Spark not found" });
+  if (post.authorId !== viewerId) return res.status(403).json({ error: "Only the author can ignite this Spark" });
+  if (post.type !== "spark") return res.status(400).json({ error: "This is already a full post" });
+  await db.update(postsTable).set({ type: "post", expiresAt: null }).where(eq(postsTable.id, id));
+  return res.json({ id, type: "post", ignited: true });
+};
+
+/** Save to profile: author keeps the Spark past 24h on their profile. */
+export const saveSparkToProfile = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  const id = parseInt(req.params.id);
+  const [post] = await db.select({ authorId: postsTable.authorId, type: postsTable.type })
+    .from(postsTable).where(and(eq(postsTable.id, id), eq(postsTable.isDeleted, false)));
+  if (!post) return res.status(404).json({ error: "Spark not found" });
+  if (post.authorId !== viewerId) return res.status(403).json({ error: "Only the author can save this Spark to their profile" });
+  if (post.type !== "spark") return res.status(400).json({ error: "Only Sparks can be saved this way" });
+  await db.update(postsTable).set({ expiresAt: null }).where(eq(postsTable.id, id));
+  return res.json({ id, savedToProfile: true });
+};
+
 export const listRecentSparks = async (req: Request, res: Response) => {
   // Sparks off means off: no rail payload while quick_posts is disabled.
   if (!(await isFeatureEnabled("quick_posts_enabled"))) return res.json({ stories: [] });
@@ -343,6 +371,10 @@ export const listRecentSparks = async (req: Request, res: Response) => {
     .from(followsTable)
     .where(eq(followsTable.followerId, viewerId));
   const authorIds = [...new Set([viewerId, ...following.map(row => row.userId)])];
+  const memberGroups = await db.select({ groupId: groupMembersTable.groupId })
+    .from(groupMembersTable)
+    .where(and(eq(groupMembersTable.userId, viewerId), inArray(groupMembersTable.status, ["active", "muted"])));
+  const memberGroupIds = memberGroups.map(r => r.groupId);
   const [mutedIds, blockedSet] = await Promise.all([
     PostService.getMutedUserIds(viewerId),
     import("../safety/blocks.service").then(({ getMutualBlockSet }) => getMutualBlockSet(viewerId)),
@@ -362,6 +394,7 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       attachments: postsTable.attachments,
       createdAt: postsTable.createdAt,
       expiresAt: postsTable.expiresAt,
+      groupId: postsTable.groupId,
       viewedBy: postsTable.viewedBy,
     })
     .from(postsTable)
@@ -372,7 +405,8 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       eq(postsTable.isArchived, false),
       eq(postsTable.isDeleted, false),
       eq(postsTable.distributionLimited, false),
-      or(inArray(postsTable.authorId, authorIds), eq(usersTable.isAi, true))!,
+      or(inArray(postsTable.authorId, authorIds), eq(usersTable.isAi, true),
+        ...(memberGroupIds.length > 0 ? [inArray(postsTable.groupId, memberGroupIds)] : []))!,
       ...(hiddenAuthorIds.length > 0 ? [notInArray(postsTable.authorId, hiddenAuthorIds)] : []),
       eq(usersTable.isBanned, false),
       eq(usersTable.isDeleted, false),
@@ -386,6 +420,7 @@ export const listRecentSparks = async (req: Request, res: Response) => {
   const mine = new Set(authorIds);
   const aiShown = new Set<number>();
   const rows = allRows.filter(row => {
+    if (row.groupId != null && memberGroupIds.includes(row.groupId)) return true;
     if (mine.has(row.authorId)) return true;
     if (!row.authorIsAi) return false;
     if (!aiShown.has(row.authorId)) { if (aiShown.size >= 25) return false; aiShown.add(row.authorId); }
@@ -410,7 +445,7 @@ export const listRecentSparks = async (req: Request, res: Response) => {
     authorAvatarUrl: string | null;
     authorIsAi: boolean;
     isAi: boolean;
-    sparks: Array<{ id: number; content: string; sparkBackground: string | null; mediaUrl: string | null; attachments: SparkAttachment[]; createdAt: Date; expiresAt: Date | null; viewed: boolean; viewCount?: number; likesCount: number; isLiked: boolean }>;
+    sparks: Array<{ id: number; content: string; sparkBackground: string | null; mediaUrl: string | null; attachments: SparkAttachment[]; createdAt: Date; expiresAt: Date | null; viewed: boolean; viewCount?: number; likesCount: number; isLiked: boolean; groupId: number | null }>;
     hasUnviewed: boolean;
   }>();
 
@@ -443,6 +478,7 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       viewCount: row.authorId === viewerId ? viewCount : undefined,
       likesCount: likesBySpark.get(row.id) ?? 0,
       isLiked: likedSparkIds.has(row.id),
+      groupId: row.groupId ?? null,
     });
     story.hasUnviewed ||= !viewed;
     stories.set(row.authorId, story);

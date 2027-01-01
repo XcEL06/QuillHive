@@ -212,5 +212,6 @@ usersRouter.get("/:username", ProfileController.getUserByUsername);
 usersRouter.get("/:username/creator", ProfileController.getCreatorProfileByUsername);
 usersRouter.get("/:username/posts", ProfileController.getUserPosts);
 usersRouter.post("/:username/follow", ProfileController.followUser);
+usersRouter.delete("/:username/follower", requireAuth, ProfileController.removeFollower);
 usersRouter.get("/:username/followers", requireAuth, ProfileController.getFollowers);
 usersRouter.get("/:username/following", requireAuth, ProfileController.getFollowing);

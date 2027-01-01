@@ -155,6 +155,8 @@ sparksRouter.param("id", resolvePostPublicId);
 sparksRouter.get("/active", requireAuth, PostController.listRecentSparks);
 sparksRouter.get("/mine/expired", requireAuth, listMyExpiredSparks);
 sparksRouter.post("/:id/view", requireAuth, validateParams(idParamsSchema), PostController.viewSpark);
+sparksRouter.post("/:id/ignite", requireAuth, validateParams(idParamsSchema), PostController.igniteSpark);
+sparksRouter.post("/:id/save-to-profile", requireAuth, validateParams(idParamsSchema), PostController.saveSparkToProfile);
 
 const abClickParamsSchema = z.object({
   id: z.coerce.number().int().positive(),

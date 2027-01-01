@@ -6,10 +6,10 @@ import {
   userTrustScoresTable, topicsTable, moderationRulesTable, adminNotesTable,
   behaviorEventsTable, reputationEventsTable, blockedEmailAttemptsTable, translationCacheTable,
   boostRequestsTable,
-  inviteCodesTable, workHistoryTable, educationHistoryTable, messagesTable,
+  inviteCodesTable, workHistoryTable, educationHistoryTable, messagesTable, groupMembersTable, groupsTable,
 } from "@workspace/db/schema";
 import { eq, desc, asc, and, count, ne, lt, sql, inArray, or, gt, gte, isNotNull, ilike } from "drizzle-orm";
-import { requireAdmin, requireModeratorOrAdmin, requireSuperAdmin, requirePermission } from "../middleware/admin";
+import { requireAdmin, requireModeratorOrAdmin, requireSuperAdmin, requirePermission, hasPermission } from "../middleware/admin";
 import { getAllFeatureFlags, reloadFeatureFlags, isFeatureEnabled, parseFeatureFlagUpdates } from "../lib/featureFlags";
 import { maskEmail, canModerateTarget, clusterAccounts, bucketReports, parsePageParams } from "../features/admin/admin.logic";
 import { sendEmail } from "../features/email/email.service";
@@ -1329,14 +1329,14 @@ router.get("/reports", requirePermission("view_reports"), async (req, res) => {
     : [];
   const userMap = new Map(userPreviews.map((u) => [u.id, u]));
 
-  // Message reports: moderators need the reported content + sender to act
-  // (previously target was null, so DM reports were unactionable). Bounded
-  // to the single reported message, truncated, and audit-logged below.
+  // Message reports: private-message content is never shown in Admin.
+  // Only sender metadata is returned so staff can warn/strike the sender;
+  // the message body is not selected at all. Audit-logged below.
   const messageIds = reports.filter((r) => r.targetType === "message").map((r) => r.targetId);
   const messagePreviews = messageIds.length
     ? await db.select({
-        id: messagesTable.id, conversationId: messagesTable.conversationId,
-        senderId: messagesTable.senderId, content: messagesTable.content,
+        id: messagesTable.id,
+        senderId: messagesTable.senderId,
         createdAt: messagesTable.createdAt,
       }).from(messagesTable).where(inArray(messagesTable.id, messageIds))
     : [];
@@ -1348,10 +1348,8 @@ router.get("/reports", requirePermission("view_reports"), async (req, res) => {
   const senderMap = new Map(senders.map((u) => [u.id, u]));
   const messageMap = new Map(messagePreviews.map((m) => [m.id, {
     id: m.id,
-    conversationId: m.conversationId,
     senderId: m.senderId,
     sender: senderMap.get(m.senderId) ?? null,
-    content: m.content.slice(0, 500),
     createdAt: m.createdAt,
   }]));
   if (messageIds.length) {
@@ -1788,6 +1786,7 @@ router.get("/users/:id/detail", requirePermission("view_users"), async (req, res
     db.select({ count: count() }).from(followsTable).where(eq(followsTable.followerId, id)),
   ]);
 
+  await auditLog((req as any).currentUser.id, "user_inspected", "user", id, `@${user.username} (detail)`);
   return res.json({
     user: {
       ...user,
@@ -1805,6 +1804,213 @@ router.get("/users/:id/detail", requirePermission("view_users"), async (req, res
     workHistory,
     educationHistory,
     loginActivity: [],
+  });
+});
+
+
+// ============================================================================
+// INLINE INSPECTION (drawer inside Admin — staff never leave the console)
+// Permission-gated with the existing matrix (view_users / view_posts, which
+// moderators hold), every read audit-logged, explicit field allow-lists.
+// Private messages are never read here: no message/conversation table is
+// touched, and message-target reports are excluded so DM content cannot
+// leak through a report reason either.
+// ============================================================================
+
+router.get("/users/:id/inspect", requirePermission("view_users"), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid user id" });
+  const viewer = (req as any).currentUser;
+  const [user] = await db.select({
+    id: usersTable.id,
+    username: usersTable.username,
+    email: usersTable.email,
+    displayName: usersTable.displayName,
+    bio: usersTable.bio,
+    headline: usersTable.headline,
+    avatarUrl: usersTable.avatarUrl,
+    coverUrl: usersTable.coverUrl,
+    website: usersTable.website,
+    location: usersTable.location,
+    country: usersTable.country,
+    profileVisibility: usersTable.profileVisibility,
+    role: usersTable.role,
+    lang: usersTable.lang,
+    emailVerified: usersTable.emailVerified,
+    isBanned: usersTable.isBanned,
+    bannedAt: usersTable.bannedAt,
+    bannedUntil: usersTable.bannedUntil,
+    banReason: usersTable.banReason,
+    isDeleted: usersTable.isDeleted,
+    deletedAt: usersTable.deletedAt,
+    deactivatedAt: usersTable.deactivatedAt,
+    isPremium: usersTable.isPremium,
+    isOfficialAccount: usersTable.isOfficialAccount,
+    isAi: usersTable.isAi,
+    isFeatured: usersTable.isFeatured,
+    reachMultiplier: usersTable.reachMultiplier,
+    visibilityPenalty: usersTable.visibilityPenalty,
+    createdAt: usersTable.createdAt,
+    updatedAt: usersTable.updatedAt,
+  }).from(usersTable).where(eq(usersTable.id, id));
+  if (!user) return res.status(404).json({ error: "User not found" });
+  // Deleted-account tombstones stay super-admin only, as in /detail.
+  if (user.isDeleted && viewer.role !== "super_admin") {
+    return res.status(404).json({ error: "User not found" });
+  }
+
+  const countWhere = async (table: any, where: any) => {
+    const [row] = await db.select({ count: count() }).from(table).where(where);
+    return Number(row?.count ?? 0);
+  };
+  const [
+    trustScore, posts, reportsAgainst, reportsFiled, strikes,
+    followers, following, groupsJoined,
+    publishedPosts, draftPosts, deletedPosts, commentsMade,
+    likesGiven, likesReceived, lastPost, lastComment,
+  ] = await Promise.all([
+    getUserTrustScore(id),
+    db.select({
+      id: postsTable.id, title: postsTable.title, excerpt: postsTable.excerpt,
+      type: postsTable.type, isPublished: postsTable.isPublished,
+      isDeleted: postsTable.isDeleted, isArchived: postsTable.isArchived,
+      moderationHiddenAt: postsTable.moderationHiddenAt,
+      distributionLimited: postsTable.distributionLimited,
+      scheduledAt: postsTable.scheduledAt, createdAt: postsTable.createdAt,
+    }).from(postsTable)
+      .where(and(eq(postsTable.authorId, id), eq(postsTable.isDeleted, false)))
+      .orderBy(desc(postsTable.createdAt)).limit(20),
+    db.select({
+      id: reportsTable.id, targetType: reportsTable.targetType, targetId: reportsTable.targetId,
+      reason: reportsTable.reason, category: reportsTable.category,
+      priority: reportsTable.priority, status: reportsTable.status, createdAt: reportsTable.createdAt,
+    }).from(reportsTable)
+      .where(and(
+        or(
+          and(eq(reportsTable.targetType, "user"), eq(reportsTable.targetId, id)),
+          sql`${reportsTable.targetType} = 'post' AND ${reportsTable.targetId} IN (SELECT id FROM posts WHERE author_id = ${id})`,
+        ),
+        ne(reportsTable.targetType, "message"),
+      ))
+      .orderBy(desc(reportsTable.createdAt)).limit(20),
+    countWhere(reportsTable, eq(reportsTable.reporterId, id)),
+    db.select({
+      id: moderationStrikesTable.id, reason: moderationStrikesTable.reason,
+      severity: moderationStrikesTable.severity, appealStatus: moderationStrikesTable.appealStatus,
+      createdAt: moderationStrikesTable.createdAt, expiresAt: moderationStrikesTable.expiresAt,
+    }).from(moderationStrikesTable)
+      .where(eq(moderationStrikesTable.userId, id))
+      .orderBy(desc(moderationStrikesTable.createdAt)).limit(20),
+    countWhere(followsTable, eq(followsTable.followingId, id)),
+    countWhere(followsTable, eq(followsTable.followerId, id)),
+    countWhere(groupMembersTable, and(eq(groupMembersTable.userId, id), eq(groupMembersTable.status, "active"))),
+    countWhere(postsTable, and(eq(postsTable.authorId, id), eq(postsTable.isDeleted, false), eq(postsTable.isPublished, true))),
+    countWhere(postsTable, and(eq(postsTable.authorId, id), eq(postsTable.isDeleted, false), eq(postsTable.isPublished, false))),
+    countWhere(postsTable, and(eq(postsTable.authorId, id), eq(postsTable.isDeleted, true))),
+    countWhere(commentsTable, and(eq(commentsTable.authorId, id), eq(commentsTable.isDeleted, false))),
+    countWhere(likesTable, eq(likesTable.userId, id)),
+    db.select({ count: count() }).from(likesTable)
+      .innerJoin(postsTable, eq(postsTable.id, likesTable.postId))
+      .where(eq(postsTable.authorId, id)).then(([row]) => Number(row?.count ?? 0)),
+    db.select({ createdAt: postsTable.createdAt }).from(postsTable)
+      .where(and(eq(postsTable.authorId, id), eq(postsTable.isDeleted, false)))
+      .orderBy(desc(postsTable.createdAt)).limit(1).then(([row]) => row?.createdAt ?? null),
+    db.select({ createdAt: commentsTable.createdAt }).from(commentsTable)
+      .where(eq(commentsTable.authorId, id))
+      .orderBy(desc(commentsTable.createdAt)).limit(1).then(([row]) => row?.createdAt ?? null),
+  ]);
+
+  await auditLog(viewer.id, "user_inspected", "user", id, `@${user.username}`);
+  return res.json({
+    user: {
+      ...user,
+      // Moderators moderate accounts; they do not need raw emails.
+      email: viewer.role === "moderator" ? maskEmail(user.email) : user.email,
+      followersCount: followers,
+      followingCount: following,
+    },
+    trustScore: trustScore ?? {
+      userId: id, uti: 0, tier: "restricted", creatorLevel: "new_voice", visibilityMultiplier: 0.3,
+    },
+    activity: {
+      publishedPosts, draftPosts, deletedPosts, commentsMade,
+      likesGiven, likesReceived, followers, following, groupsJoined,
+      reportsFiled, reportsAgainst: reportsAgainst.length,
+      strikes: strikes.length, lastPostAt: lastPost, lastCommentAt: lastComment,
+    },
+    posts,
+    reportsAgainst,
+    strikes,
+  });
+});
+
+router.get("/posts/:id/inspect", requirePermission("view_posts"), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid post id" });
+  const viewer = (req as any).currentUser;
+  const [post] = await db.select({
+    id: postsTable.id, title: postsTable.title, content: postsTable.content,
+    excerpt: postsTable.excerpt, type: postsTable.type, imageUrl: postsTable.imageUrl,
+    externalUrl: postsTable.externalUrl, attachments: postsTable.attachments,
+    tags: postsTable.tags, visibility: postsTable.visibility,
+    isPublished: postsTable.isPublished, isDeleted: postsTable.isDeleted,
+    deletedAt: postsTable.deletedAt, moderationHiddenAt: postsTable.moderationHiddenAt,
+    distributionLimited: postsTable.distributionLimited, isArchived: postsTable.isArchived,
+    archiveType: postsTable.archiveType, contentWarning: postsTable.contentWarning,
+    scheduledAt: postsTable.scheduledAt, groupId: postsTable.groupId,
+    shareClickCount: postsTable.shareClickCount, editedCount: postsTable.editedCount,
+    createdAt: postsTable.createdAt, updatedAt: postsTable.updatedAt,
+    authorId: usersTable.id, authorUsername: usersTable.username,
+    authorDisplayName: usersTable.displayName, authorAvatarUrl: usersTable.avatarUrl,
+    authorRole: usersTable.role, authorIsBanned: usersTable.isBanned,
+    authorBannedUntil: usersTable.bannedUntil, authorCreatedAt: usersTable.createdAt,
+    authorIsOfficialAccount: usersTable.isOfficialAccount, authorIsAi: usersTable.isAi,
+    groupName: groupsTable.name, groupSlug: groupsTable.slug,
+  }).from(postsTable)
+    .leftJoin(usersTable, eq(usersTable.id, postsTable.authorId))
+    .leftJoin(groupsTable, eq(groupsTable.id, postsTable.groupId))
+    .where(eq(postsTable.id, id));
+  if (!post) return res.status(404).json({ error: "Post not found" });
+  if (post.isDeleted && viewer.role === "moderator") {
+    return res.status(404).json({ error: "Post not found" });
+  }
+
+  const canSeeComments = hasPermission(viewer, "manage_content");
+  const [likes, commentsTotal, shares, reposts, reports, comments] = await Promise.all([
+    db.select({ count: count() }).from(likesTable).where(eq(likesTable.postId, id)).then(([r]) => Number(r?.count ?? 0)),
+    db.select({ count: count() }).from(commentsTable).where(and(eq(commentsTable.postId, id), eq(commentsTable.isDeleted, false))).then(([r]) => Number(r?.count ?? 0)),
+    db.select({ count: count() }).from(postSharesTable).where(eq(postSharesTable.postId, id)).then(([r]) => Number(r?.count ?? 0)),
+    db.select({ count: count() }).from(repostsTable).where(eq(repostsTable.postId, id)).then(([r]) => Number(r?.count ?? 0)),
+    db.select({
+      id: reportsTable.id, reason: reportsTable.reason, category: reportsTable.category,
+      priority: reportsTable.priority, status: reportsTable.status, createdAt: reportsTable.createdAt,
+    }).from(reportsTable)
+      .where(and(eq(reportsTable.targetType, "post"), eq(reportsTable.targetId, id)))
+      .orderBy(desc(reportsTable.createdAt)).limit(20),
+    canSeeComments
+      ? db.select({
+          id: commentsTable.id, content: commentsTable.content,
+          parentCommentId: commentsTable.parentCommentId, likeCount: commentsTable.likeCount,
+          createdAt: commentsTable.createdAt, authorId: usersTable.id,
+          authorUsername: usersTable.username, authorDisplayName: usersTable.displayName,
+        }).from(commentsTable)
+          .innerJoin(usersTable, eq(usersTable.id, commentsTable.authorId))
+          .where(and(eq(commentsTable.postId, id), eq(commentsTable.isDeleted, false)))
+          .orderBy(desc(commentsTable.createdAt)).limit(50)
+      : Promise.resolve([]),
+  ]);
+
+  const authorTrust = post.authorId ? await getUserTrustScore(post.authorId) : null;
+  await auditLog(viewer.id, "post_inspected", "post", id, post.title?.slice(0, 120) ?? undefined);
+  return res.json({
+    post,
+    authorTrust: authorTrust ? {
+      uti: authorTrust.uti, tier: authorTrust.tier, creatorLevel: authorTrust.creatorLevel,
+    } : null,
+    engagement: { likes, comments: commentsTotal, shares, reposts },
+    reports,
+    comments,
+    commentsVisible: canSeeComments,
   });
 });
 

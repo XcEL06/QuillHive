@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { getSessionUserId } from "../../lib/auth";
 import * as MessagingService from "./messaging.service";
+import { MESSAGE_EDIT_WINDOW_ERROR } from "./messaging.logic";
 
 function getViewerId(req: Request): number | null {
   const auth = req.headers.authorization;
@@ -174,6 +175,7 @@ function messageActionError(res: Response, error: any) {
   if (error?.message === "Not found") return res.status(404).json({ error: "Message not found" });
   if (error?.message === "InvalidContent") return res.status(400).json({ error: "Message cannot be empty or over 5,000 characters." });
   if (error?.message === "InvalidReaction") return res.status(400).json({ error: "Unsupported reaction" });
+  if (error?.message === "EditWindowExpired") return res.status(403).json({ error: MESSAGE_EDIT_WINDOW_ERROR });
   throw error;
 }
 

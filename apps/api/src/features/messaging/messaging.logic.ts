@@ -174,6 +174,27 @@ export function canModifyOwnMessage(input: {
   return input.senderId === input.actorId && !input.deletedAt;
 }
 
+/**
+ * A message may only be edited within 15 minutes of being sent
+ * (Emmanuel, 2027-01-01). The boundary is inclusive: exactly 15:00
+ * after createdAt still edits, anything later is rejected. Delete
+ * has no such window. Enforced server-side in editMessage; the web
+ * UI mirrors this constant to hide Edit once the window closes.
+ */
+export const MESSAGE_EDIT_WINDOW_MS = 15 * 60_000;
+export const MESSAGE_EDIT_WINDOW_ERROR =
+  "Messages can only be edited within 15 minutes of sending.";
+
+export function isWithinMessageEditWindow(
+  createdAt: Date | string | number,
+  now: Date | number = Date.now(),
+): boolean {
+  const createdMs = createdAt instanceof Date ? createdAt.getTime() : new Date(createdAt).getTime();
+  const nowMs = now instanceof Date ? now.getTime() : now;
+  if (!Number.isFinite(createdMs) || !Number.isFinite(nowMs)) return false;
+  return nowMs - createdMs <= MESSAGE_EDIT_WINDOW_MS;
+}
+
 /** Conversation-list paging: legacy callers keep the 200 cap. */
 export const CONVERSATION_LIST_LEGACY_LIMIT = 200;
 export const CONVERSATION_LIST_PAGE_MAX = 100;

@@ -168,7 +168,7 @@ analyticsRouter.get("/weekly-report", requireAuth, async (req: any, res) => {
   return res.json(data);
 });
 
-analyticsRouter.get("/growth-score", requireCreatorIncomeEnabled, requireAuth, async (req: any, res) => {
+analyticsRouter.get("/growth-score", requireAuth, async (req: any, res) => {
   try {
     const data = await getCreatorGrowthScore(req.currentUser.id);
     return res.json(data);
@@ -177,7 +177,7 @@ analyticsRouter.get("/growth-score", requireCreatorIncomeEnabled, requireAuth, a
   }
 });
 
-analyticsRouter.get("/opportunity-readiness", requireCreatorIncomeEnabled, requireAuth, async (req: any, res) => {
+analyticsRouter.get("/opportunity-readiness", requireAuth, async (req: any, res) => {
   try {
     const data = await getOpportunityReadiness(req.currentUser.id);
     return res.json(data);

@@ -14,7 +14,7 @@ import {
   uploadedFilesTable,
   messageReactionsTable,
 } from "@workspace/db/schema";
-import { eq, and, desc, ne, isNull, inArray, lt, sql } from "drizzle-orm";
+import { eq, and, desc, ne, isNull, inArray, lt, gte, sql } from "drizzle-orm";
 import { getUserWithCounts } from "../profiles/profile.service";
 import { emitToConversation, emitToUser } from "../../lib/socket";
 import { getOfficialSystemAccountId } from "../../lib/officialSystemAccount";
@@ -26,6 +26,8 @@ import { resolveNotificationPrefs } from "../notifications/notificationPrefs";
 import { isFeatureEnabled } from "../../lib/featureFlags";
 import {
   canModifyOwnMessage,
+  isWithinMessageEditWindow,
+  MESSAGE_EDIT_WINDOW_MS,
   canTransitionPaymentProposal,
   clampPageLimit,
   parseConversationPage,
@@ -911,11 +913,24 @@ export async function editMessage(
   if (!canModifyOwnMessage({ senderId: message.senderId, actorId: viewerId, deletedAt: message.deletedAt })) {
     throw new Error("Forbidden");
   }
+  // 15-minute edit window, enforced here on the server (the UI hiding
+  // Edit is only a courtesy). The createdAt cutoff is repeated in the
+  // UPDATE so a request racing the boundary cannot slip past it.
+  const now = Date.now();
+  if (!isWithinMessageEditWindow(message.createdAt, now)) {
+    throw new Error("EditWindowExpired");
+  }
   const [updated] = await db.update(messagesTable)
-    .set({ content: validated.content, editedAt: new Date() })
-    .where(and(eq(messagesTable.id, messageId), isNull(messagesTable.deletedAt)))
+    .set({ content: validated.content, editedAt: new Date(now) })
+    .where(and(
+      eq(messagesTable.id, messageId),
+      isNull(messagesTable.deletedAt),
+      gte(messagesTable.createdAt, new Date(now - MESSAGE_EDIT_WINDOW_MS)),
+    ))
     .returning();
-  if (!updated) throw new Error("Not found");
+  if (!updated) {
+    throw new Error(isWithinMessageEditWindow(message.createdAt) ? "Not found" : "EditWindowExpired");
+  }
   emitToConversation(conversationId, "message:updated", publicMessage(updated));
   return publicMessage(updated);
 }

@@ -1220,6 +1220,20 @@ async function listFollowEdges(
   return res.json(await attachTrustBadges(result as any[], viewerId));
 }
 
+/** Remove someone from MY followers (they stop following me). Own list only. */
+export const removeFollower = async (req: Request, res: Response) => {
+  const viewerId = getViewerId(req);
+  if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
+  const { username } = req.params;
+  const [target] = await db.select({ id: usersTable.id }).from(usersTable)
+    .where(eq(usersTable.username, username as string));
+  if (!target) return res.status(404).json({ error: "User not found" });
+  const deleted = await db.delete(followsTable)
+    .where(and(eq(followsTable.followerId, target.id), eq(followsTable.followingId, viewerId)))
+    .returning({ id: followsTable.id });
+  return res.json({ removed: deleted.length > 0 });
+};
+
 export const getFollowers = async (req: Request, res: Response) =>
   listFollowEdges(req, res, "followers");
 
