@@ -111,15 +111,15 @@ function MotionShowcaseCard({
   const [deleting, setDeleting] = useState(false);
   const isOwner = user?.id === post.author.id;
   const deleteMotion = async () => {
-    if (deleting || !window.confirm('Delete this Motion permanently? This cannot be undone.')) return;
+    if (deleting || !window.confirm(t("ui.deleteThisMotionPermanentlyThisCannot", "Delete this Motion permanently? This cannot be undone."))) return;
     setDeleting(true);
     try {
       const response = await apiFetch(`/api/posts/${post.id}`, { method: 'DELETE' });
       if (!response.ok) throw new Error('Could not delete Motion');
-      toast({ title: 'Motion deleted' });
+      toast({ title: t("ui.motionDeleted", "Motion deleted") });
       onDelete(post.id);
     } catch {
-      toast({ title: 'Could not delete Motion', variant: 'destructive' });
+      toast({ title: t("ui.couldNotDeleteMotion", "Could not delete Motion"), variant: 'destructive' });
     } finally {
       setDeleting(false);
     }
@@ -286,7 +286,7 @@ function MotionShowcaseCard({
 
         {sourceMeta.length > 0 && (
           <p className="truncate text-xs text-muted-foreground/70" title={sourceMeta.join(' · ')}>
-            Source: {sourceMeta.join(' · ')}
+            {t("ui.source", "Source:")} {sourceMeta.join(' · ')}
           </p>
         )}
 
@@ -315,10 +315,10 @@ function MotionShowcaseCard({
               data-testid={`motion-delete-${post.id}`}
             >
               <Trash2 className="h-4 w-4" />
-              <span className="text-xs">Delete</span>
+              <span className="text-xs">{t("common.delete", "Delete")}</span>
             </Button>
           ) : user ? (
-            <ReportDialog targetType="post" targetId={post.id} label="Report" className="h-8 rounded-lg border-0 px-2 text-xs" />
+            <ReportDialog targetType="post" targetId={post.id} label={t("profile.report", "Report")} className="h-8 rounded-lg border-0 px-2 text-xs" />
           ) : null}
           <Button
             variant="ghost"
@@ -373,7 +373,7 @@ export default function Motion() {
           setPosts([]);
           setLoadError(err instanceof Error ? err.message : 'Could not load Motion.');
         } else if (!cancelled) {
-          toast({ title: 'Could not load more Motion', description: 'Your place is kept — try again.', variant: 'destructive' });
+          toast({ title: t("ui.couldNotLoadMoreMotion", "Could not load more Motion"), description: t("ui.yourPlaceIsKeptTryAgain", "Your place is kept — try again."), variant: 'destructive' });
         }
       })
       .finally(() => { if (!cancelled) { setLoading(false); setLoadingMore(false); } });
@@ -523,9 +523,9 @@ export default function Motion() {
             ) : loadError ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/20 p-16 text-center" role="alert">
                 <Film className="mb-3 h-10 w-10 text-destructive opacity-70" />
-                <p className="text-base font-semibold">Couldn't load Motion</p>
+                <p className="text-base font-semibold">{t("ui.couldnTLoadMotion", "Couldn't load Motion")}</p>
                 <p className="mt-1 max-w-sm text-sm text-muted-foreground">{loadError}</p>
-                <Button className="mt-4 rounded-xl" onClick={() => setReloadKey((k) => k + 1)}>Retry</Button>
+                <Button className="mt-4 rounded-xl" onClick={() => setReloadKey((k) => k + 1)}>{t("common.retry", "Retry")}</Button>
               </div>
             ) : visiblePosts.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/20 p-16 text-center">
@@ -565,7 +565,7 @@ export default function Motion() {
                 {hasMore && !activeTag && (
                   <div className="pt-2 text-center">
                     <Button variant="outline" className="rounded-xl" disabled={loadingMore} onClick={() => setPage((p) => p + 1)}>
-                      {loadingMore ? 'Loading…' : 'Load more'}
+                      {loadingMore ? t("settings.loading", "Loading…") : t("common.loadMore", "Load more")}
                     </Button>
                   </div>
                 )}

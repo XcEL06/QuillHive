@@ -8,6 +8,7 @@ import { ChainCard, type ChainSummary } from '@/components/chains/ChainCard';
 import { apiFetch, apiRequest } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { Link2, Plus, Globe, Trash2, Loader2 } from 'lucide-react';
+import { useT } from "@/lib/i18n";
 
 interface MineChainsResponse {
   created: ChainSummary[];
@@ -16,12 +17,13 @@ interface MineChainsResponse {
 }
 
 export default function ChainMine() {
+  const t = useT();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   async function deleteChain(chain: ChainSummary) {
-    if (!window.confirm(`Delete "${chain.title}"? The chain leaves discovery and can no longer be joined. Links already added stay on their authors' profiles.`)) return;
+    if (!window.confirm(t("ui.deleteTheChainLeavesDiscoveryAnd", "Delete \"{{v1}}\"? The chain leaves discovery and can no longer be joined. Links already added stay on their authors' profiles.", { v1: chain.title }))) return;
     setDeletingId(chain.id);
     try {
       const res = await apiFetch(`/api/chains/${chain.id}`, { method: 'DELETE' });
@@ -29,7 +31,7 @@ export default function ChainMine() {
         const data = await res.json().catch(() => null);
         throw new Error(data?.error ?? `Could not delete this chain (${res.status}).`);
       }
-      toast({ title: 'Chain deleted.' });
+      toast({ title: t("ui.chainDeleted", "Chain deleted.") });
       await queryClient.invalidateQueries({ queryKey: ['/api/chains/mine'] });
       queryClient.invalidateQueries({ queryKey: ['/api/chains'] });
     } catch (error) {
@@ -56,16 +58,16 @@ export default function ChainMine() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-              <Link2 className="w-6 h-6 text-primary" /> My Chains
+              <Link2 className="w-6 h-6 text-primary" /> {t("ui.myChains", "My Chains")}
             </h1>
-            <p className="text-sm text-muted-foreground mt-1">Chains you started or contributed to.</p>
+            <p className="text-sm text-muted-foreground mt-1">{t("ui.chainsYouStartedOrContributedTo", "Chains you started or contributed to.")}</p>
           </div>
           <div className="flex gap-2">
             <Button asChild variant="outline" size="sm" className="rounded-xl gap-1.5 text-xs"><Link href="/chains">
-                <Globe className="w-3 h-3" /> Discover
+                <Globe className="w-3 h-3" /> {t("groups.discover", "Discover")}
               </Link></Button>
             <Button asChild size="sm" className="rounded-xl gap-1.5 text-xs"><Link href="/chains/new">
-                <Plus className="w-3 h-3" /> New
+                <Plus className="w-3 h-3" /> {t("messages.new", "New")}
               </Link></Button>
           </div>
         </div>
@@ -77,14 +79,14 @@ export default function ChainMine() {
         ) : !hasAny ? (
           <div className="text-center py-16 bg-muted/20 rounded-3xl border border-dashed border-border">
             <Link2 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-            <h3 className="font-semibold text-foreground mb-1">No chains yet</h3>
+            <h3 className="font-semibold text-foreground mb-1">{t("ui.noChainsYet", "No chains yet")}</h3>
             <p className="text-sm text-muted-foreground mb-5">
-              Start a chain or add your link to an existing one.
+              {t("ui.startAChainOrAddYour", "Start a chain or add your link to an existing one.")}
             </p>
             <div className="flex gap-3 justify-center">
-              <Button asChild variant="outline" className="rounded-xl"><Link href="/chains">Discover Chains</Link></Button>
+              <Button asChild variant="outline" className="rounded-xl"><Link href="/chains">{t("ui.discoverChains", "Discover Chains")}</Link></Button>
               <Button asChild className="rounded-xl gap-2"><Link href="/chains/new">
-                  <Plus className="w-4 h-4" /> New Chain
+                  <Plus className="w-4 h-4" /> {t("chains.newChain", "New Chain")}
                 </Link></Button>
             </div>
           </div>
@@ -94,7 +96,7 @@ export default function ChainMine() {
               <section>
                 <h2 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                   <span className="w-2 h-2 bg-primary rounded-full" />
-                  Started by me ({created.length})
+                  {t("ui.startedByMe", "Started by me (")}{created.length})
                 </h2>
                 <div className="space-y-3">
                   {created.map((chain) => (
@@ -106,12 +108,12 @@ export default function ChainMine() {
                           className="min-h-11 gap-1.5 rounded-xl text-xs text-destructive hover:text-destructive"
                           disabled={deletingId === chain.id}
                           onClick={() => void deleteChain(chain)}
-                          aria-label={`Delete chain: ${chain.title}`}
+                          aria-label={t("ui.deleteChain", "Delete chain: {{v1}}", { v1: chain.title })}
                         >
                           {deletingId === chain.id
                             ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                             : <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                          Delete chain
+                          {t("ui.deleteChain_704f68", "Delete chain")}
                         </Button>
                       </div>
                     </div>
@@ -124,10 +126,10 @@ export default function ChainMine() {
               <section>
                 <h2 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                   <span className="w-2 h-2 bg-amber-500 rounded-full" />
-                  Invited to ({invited.length})
+                  {t("ui.invitedTo", "Invited to (")}{invited.length})
                 </h2>
                 <p className="text-xs text-muted-foreground mb-3">
-                  Private chains you were invited to. Open one to accept the invite and add your link.
+                  {t("ui.privateChainsYouWereInvitedTo", "Private chains you were invited to. Open one to accept the invite and add your link.")}
                 </p>
                 <div className="space-y-3">
                   {invited.map((chain) => <ChainCard key={chain.id} chain={chain} />)}
@@ -139,7 +141,7 @@ export default function ChainMine() {
               <section>
                 <h2 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
                   <span className="w-2 h-2 bg-violet-500 rounded-full" />
-                  Contributed to ({participated.length})
+                  {t("ui.contributedTo", "Contributed to (")}{participated.length})
                 </h2>
                 <div className="space-y-3">
                   {participated.map((chain) => <ChainCard key={chain.id} chain={chain} />)}

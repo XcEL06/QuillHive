@@ -22,12 +22,12 @@ export default function PaymentComplete() {
     const txRef = params.get('tx_ref');
     if (params.get('payment_cancelled')) {
       setState('error');
-      setMessage('Payment cancelled — you were not charged. You can buy the service again from Workspace whenever you are ready.');
+      setMessage(t("ui.paymentCancelledYouWereNotCharged", "Payment cancelled — you were not charged. You can buy the service again from Workspace whenever you are ready."));
       return;
     }
     if (!txRef || (!transactionId && !stripeSessionId)) {
       setState('error');
-      setMessage('The payment reference is missing. If you were charged, contact support with your receipt.');
+      setMessage(t("ui.thePaymentReferenceIsMissingIf", "The payment reference is missing. If you were charged, contact support with your receipt."));
       return;
     }
     const verifyQuery = stripeSessionId

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useT } from '@/lib/i18n';
+import { useI18n, useT } from '@/lib/i18n';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -36,12 +36,12 @@ const VISIBILITY_PLANS: VisibilityPlan[] = [
   {
     key: 'starter',
     icon: Zap,
-    name: 'Starter Boost',
-    label: 'Good for testing reach',
+    get name() { return useI18n.getState().t("boost.starter", "Starter Boost"); },
+    get label() { return useI18n.getState().t("ui.goodForTestingReach", "Good for testing reach"); },
     duration: '2 days',
     emoji: '⚡',
     color: 'from-orange-500 to-amber-500',
-    description: 'Give your post an initial push to reach more people beyond your current followers.',
+    get description() { return useI18n.getState().t("ui.giveYourPostAnInitialPush", "Give your post an initial push to reach more people beyond your current followers."); },
     perks: [
       'Elevated feed ranking for 2 days',
       'Shown to non-followers',
@@ -51,13 +51,13 @@ const VISIBILITY_PLANS: VisibilityPlan[] = [
   {
     key: 'growth',
     icon: Rocket,
-    name: 'Growth Boost',
-    label: 'Accelerate your growth',
+    get name() { return useI18n.getState().t("boost.growth", "Growth Boost"); },
+    get label() { return useI18n.getState().t("ui.accelerateYourGrowth", "Accelerate your growth"); },
     duration: '7 days',
     emoji: '🚀',
     color: 'from-violet-500 to-purple-500',
     featured: true,
-    description: 'Sustained exposure across Discover and Trending sections to build real momentum.',
+    get description() { return useI18n.getState().t("ui.sustainedExposureAcrossDiscoverAndTrending", "Sustained exposure across Discover and Trending sections to build real momentum."); },
     perks: [
       'Everything in Starter',
       'Higher placement priority than Starter',
@@ -69,11 +69,11 @@ const VISIBILITY_PLANS: VisibilityPlan[] = [
     key: 'spotlight',
     icon: Star,
     name: 'Spotlight',
-    label: 'Maximum visibility',
+    get label() { return useI18n.getState().t("ui.maximumVisibility", "Maximum visibility"); },
     duration: '15 days',
     emoji: '🌟',
     color: 'from-rose-500 to-pink-500',
-    description: 'The longest boost with the highest placement priority in Discover and Trending.',
+    get description() { return useI18n.getState().t("ui.theLongestBoostWithTheHighest", "The longest boost with the highest placement priority in Discover and Trending."); },
     perks: [
       'Everything in Growth',
       'Highest placement priority',
@@ -89,10 +89,11 @@ interface UserPost {
 }
 
 function PricingBadge({ featured }: { featured?: boolean }) {
+  const t = useT();
   if (!featured) return null;
   return (
     <Badge className="absolute -top-3 start-1/2 -translate-x-1/2 bg-gradient-to-r from-violet-600 to-purple-500 text-white border-0 px-4 py-1 text-xs font-semibold shadow-lg">
-      Most Popular
+      {t("ui.mostPopular", "Most Popular")}
     </Badge>
   );
 }
@@ -112,6 +113,7 @@ function BoostRequestDialog({
   posts: UserPost[];
   onCheckout: (post: UserPost, plan: BoostPlan) => void;
 }) {
+  const t = useT();
   const [selectedPostId, setSelectedPostId] = useState<string>(initialPostId ? String(initialPostId) : '');
   const [selectedPlan, setSelectedPlan] = useState<BoostPlan>(initialPlan);
 
@@ -139,31 +141,31 @@ function BoostRequestDialog({
       <DialogContent className="rounded-2xl border-border/50 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Rocket className="w-5 h-5 text-violet-500" /> Choose a post to boost
+            <Rocket className="w-5 h-5 text-violet-500" /> {t("ui.chooseAPostToBoost", "Choose a post to boost")}
           </DialogTitle>
           <DialogDescription>
-            Select a post and campaign. You will continue directly to secure payment.
+            {t("ui.selectAPostAndCampaignYou", "Select a post and campaign. You will continue directly to secure payment.")}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-1">
           {/* Post selector */}
           <div className="space-y-1.5">
-            <Label>Which post do you want to boost?</Label>
+            <Label>{t("ui.whichPostDoYouWantTo", "Which post do you want to boost?")}</Label>
             {posts.length === 0 ? (
               <p className="text-sm text-muted-foreground py-2">
-                You haven't published any posts yet.{' '}
-                <Link href="/write" className="text-primary hover:underline">Write one →</Link>
+                {t("ui.youHavenTPublishedAnyPosts", "You haven't published any posts yet.")}{' '}
+                <Link href="/write" className="text-primary hover:underline">{t("ui.writeOne", "Write one →")}</Link>
               </p>
             ) : (
               <Select value={selectedPostId} onValueChange={setSelectedPostId}>
                 <SelectTrigger className="rounded-xl">
-                  <SelectValue placeholder="Select a post…" />
+                  <SelectValue placeholder={t("ui.selectAPost", "Select a post…")} />
                 </SelectTrigger>
                 <SelectContent>
                   {posts.map(post => (
                     <SelectItem key={post.id} value={String(post.id)}>
-                      {post.title ?? `Post #${post.id}`}
+                      {post.title ?? t("ui.post", "Post #{{v1}}", { v1: post.id })}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -173,7 +175,7 @@ function BoostRequestDialog({
 
           {/* Plan selector */}
           <div className="space-y-1.5">
-            <Label>Boost type</Label>
+            <Label>{t("ui.boostType", "Boost type")}</Label>
             <div className="grid grid-cols-3 gap-2">
               {VISIBILITY_PLANS.map(plan => (
                 <button
@@ -200,14 +202,14 @@ function BoostRequestDialog({
 
         <DialogFooter className="gap-2">
           <Button variant="ghost" onClick={() => onOpenChange(false)} className="rounded-xl">
-            Cancel
+            {t("common.cancel", "Cancel")}
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={!selectedPostId}
             className="rounded-xl bg-gradient-to-r from-violet-600 to-purple-500 text-white border-0"
           >
-            Continue to payment
+            {t("ui.continueToPayment", "Continue to payment")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -259,14 +261,13 @@ export default function Pricing() {
         {/* Hero */}
         <div className="text-center mb-14">
           <Badge className="mb-4 bg-primary/10 text-primary border-primary/20">
-            Visibility Engine
+            {t("ui.visibilityEngine", "Visibility Engine")}
           </Badge>
           <h1 className="text-4xl font-bold mb-4">
             {t('pricing.title', 'Grow faster on QuillHive')}
           </h1>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Boost your content, reach more people, and unlock opportunities.
-            Pay once and your campaign goes live immediately after verification.
+            {t("pricing.subtitle", "Boost your content, reach more people, and unlock opportunities. Pay once and your campaign goes live immediately after verification.")}
           </p>
         </div>
 
@@ -274,7 +275,7 @@ export default function Pricing() {
         <section className="mb-16">
           <h2 className="text-2xl font-bold mb-2">{t('pricing.boosts', 'Post Visibility Boosts')}</h2>
           <p className="text-muted-foreground mb-8">
-            Choose a boost for your best work and watch it reach the right audience.
+            {t("ui.chooseABoostForYourBest", "Choose a boost for your best work and watch it reach the right audience.")}
           </p>
           <div className="grid md:grid-cols-3 gap-6">
             {VISIBILITY_PLANS.map((plan) => {
@@ -290,7 +291,7 @@ export default function Pricing() {
                       <Icon className="w-6 h-6" />
                     </div>
                     <h3 className="text-xl font-bold">{plan.name}</h3>
-                    <p className="text-sm text-muted-foreground">{plan.duration} visibility</p>
+                    <p className="text-sm text-muted-foreground">{plan.duration} {t("ui.visibility", "visibility")}</p>
                     <Badge variant="outline" className="mt-1 w-fit text-[10px] text-muted-foreground border-border/50">
                       {plan.label}
                     </Badge>
@@ -311,12 +312,12 @@ export default function Pricing() {
                         variant={plan.featured ? 'default' : 'outline'}
                         onClick={() => openDialog(plan.key)}
                       >
-                        <Rocket className="w-4 h-4 me-2" /> Boost a post
+                        <Rocket className="w-4 h-4 me-2" /> {t("ui.boostAPost", "Boost a post")}
                       </Button>
                     ) : (
                       <Button className="w-full rounded-xl" variant="outline" asChild>
                         <Link href="/login">
-                          <ArrowRight className="w-4 h-4 me-2" /> Sign in to boost
+                          <ArrowRight className="w-4 h-4 me-2" /> {t("post.signInToBoost", "Sign in to boost")}
                         </Link>
                       </Button>
                     )}
@@ -331,14 +332,14 @@ export default function Pricing() {
         <section className="mb-16">
           <h2 className="text-2xl font-bold mb-2">{t('pricing.howBoosting', 'How boosting works')}</h2>
           <p className="text-muted-foreground mb-8">
-            Boosting is straightforward: choose a plan, pay, and your campaign starts without a manual approval gate.
+            {t("ui.boostingIsStraightforwardChooseAPlan", "Boosting is straightforward: choose a plan, pay, and your campaign starts without a manual approval gate.")}
           </p>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {([
-              { icon: Rocket, color: 'text-violet-500 bg-violet-500/10', title: 'Choose a campaign', desc: 'Pick a post and boost type, then continue straight to checkout.' },
-              { icon: Eye, color: 'text-blue-500 bg-blue-500/10', title: 'Verification', desc: 'Secure payment verification confirms your campaign and starts the boost immediately.' },
-              { icon: TrendingUp, color: 'text-emerald-500 bg-emerald-500/10', title: 'Boost activates', desc: 'Your post gets elevated placement in the Discover feed and Trending section.' },
-              { icon: Users, color: 'text-orange-500 bg-orange-500/10', title: 'You grow', desc: 'More eyes on your work means more followers, feedback, and opportunities.' },
+              { icon: Rocket, color: 'text-violet-500 bg-violet-500/10', title: t("ui.chooseACampaign", "Choose a campaign"), desc: t("ui.pickAPostAndBoostType", "Pick a post and boost type, then continue straight to checkout.") },
+              { icon: Eye, color: 'text-blue-500 bg-blue-500/10', title: t("ui.verification", "Verification"), desc: t("ui.securePaymentVerificationConfirmsYourCampaign", "Secure payment verification confirms your campaign and starts the boost immediately.") },
+              { icon: TrendingUp, color: 'text-emerald-500 bg-emerald-500/10', title: t("ui.boostActivates", "Boost activates"), desc: t("ui.yourPostGetsElevatedPlacementIn", "Your post gets elevated placement in the Discover feed and Trending section.") },
+              { icon: Users, color: 'text-orange-500 bg-orange-500/10', title: t("ui.youGrow", "You grow"), desc: t("ui.moreEyesOnYourWorkMeans", "More eyes on your work means more followers, feedback, and opportunities.") },
             ] as const).map(({ icon: Icon, color, title, desc }) => (
               <div key={title} className="rounded-2xl border border-border/60 bg-card p-5 space-y-3">
                 <div className={`w-10 h-10 rounded-xl ${color} flex items-center justify-center`}>
@@ -352,7 +353,7 @@ export default function Pricing() {
 
           <div className="mt-6 rounded-2xl border border-border/50 bg-muted/30 p-5 space-y-3">
             <h3 className="font-semibold text-sm flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-primary" /> Where boosted posts appear
+              <Sparkles className="w-4 h-4 text-primary" /> {t("ui.whereBoostedPostsAppear", "Where boosted posts appear")}
             </h3>
             <ul className="grid sm:grid-cols-3 gap-2">
               {['Discover feed', 'Trending section', 'Explore feed', 'Topic pages', 'Search results', 'Similar-post recommendations'].map(place => (
@@ -368,18 +369,18 @@ export default function Pricing() {
         <section className="mb-16">
           <h2 className="text-2xl font-bold mb-2">{t('pricing.spotlight', 'Creator Spotlight')}</h2>
           <p className="text-muted-foreground mb-8">
-            Amplify your entire profile - great for creators launching a new project or growing their audience.
+            {t("ui.amplifyYourEntireProfileGreatFor", "Amplify your entire profile - great for creators launching a new project or growing their audience.")}
           </p>
           <div className="grid md:grid-cols-2 gap-6">
             {[
               {
-                name: 'Profile Boost',
+                name: t("ui.profileBoost", "Profile Boost"),
                 duration: '7 days',
                 featured: false,
                 perks: ['Featured in Suggested Creators', 'Boosted in search results', 'Follower growth amplification'],
               },
               {
-                name: 'Creator Feature',
+                name: t("ui.creatorFeature", "Creator Feature"),
                 duration: '30 days',
                 featured: true,
                 perks: ['Profile boost included', 'Homepage creator spotlight', 'Interview in QuillHive newsletter', 'Social media shoutout'],
@@ -401,7 +402,7 @@ export default function Pricing() {
                   </ul>
                   <Button className="w-full rounded-xl" variant="outline" asChild>
                     <a href={contactEmail() ? `mailto:${contactEmail()}?subject=Creator Spotlight Request` : "/contact"}>
-                      <ArrowRight className="w-4 h-4 me-2" /> Request Slot
+                      <ArrowRight className="w-4 h-4 me-2" /> {t("ui.requestSlot", "Request Slot")}
                     </a>
                   </Button>
                 </CardContent>
@@ -414,18 +415,18 @@ export default function Pricing() {
         <section className="mb-16">
           <h2 className="text-2xl font-bold mb-2">{t('pricing.workspaceListings', 'Workspace listings')}</h2>
           <p className="text-muted-foreground mb-8">
-            Reach skilled creators. Post an opportunity and connect with the right person.
+            {t("ui.reachSkilledCreatorsPostAnOpportunity", "Reach skilled creators. Post an opportunity and connect with the right person.")}
           </p>
           <div className="grid md:grid-cols-2 gap-6">
             {[
               {
-                name: 'Standard Listing',
+                name: t("ui.standardListing", "Standard Listing"),
                 duration: '30 days',
                 featured: false,
                 perks: ['Job visible to all creators', 'Searchable by skills & location', 'Application management'],
               },
               {
-                name: 'Featured Listing',
+                name: t("ui.featuredListing", "Featured Listing"),
                 duration: '30 days',
                 featured: true,
                 perks: ['Everything in Standard', 'Pinned to top of jobs feed', 'Badge for high visibility', 'Email digest inclusion'],
@@ -449,7 +450,7 @@ export default function Pricing() {
                   </ul>
                   <Button className="w-full rounded-xl" variant={plan.featured ? 'default' : 'outline'} asChild>
                     <Link href="/workspace?tab=work">
-                      <ArrowRight className="w-4 h-4 me-2" /> Post Opportunity
+                      <ArrowRight className="w-4 h-4 me-2" /> {t("opportunities.postOpportunity", "Post Opportunity")}
                     </Link>
                   </Button>
                 </CardContent>
@@ -460,15 +461,15 @@ export default function Pricing() {
 
         {/* FAQ / Note */}
         <div className="rounded-2xl bg-primary/5 border border-primary/20 p-8 text-center mb-12">
-          <h3 className="text-xl font-bold mb-3">How does payment work?</h3>
+          <h3 className="text-xl font-bold mb-3">{t("ui.howDoesPaymentWork", "How does payment work?")}</h3>
           <p className="text-muted-foreground max-w-xl mx-auto mb-6">
-            Choose a post and campaign, complete payment, and your boost activates as soon as verification succeeds.
+            {t("ui.chooseAPostAndCampaignComplete", "Choose a post and campaign, complete payment, and your boost activates as soon as verification succeeds.")}
           </p>
           <a
             href={contactEmail() ? `mailto:${contactEmail()}?subject=Pricing Enquiry` : "/contact"}
             className="text-primary hover:underline text-sm font-medium"
           >
-            Questions? Email us →
+            {t("ui.questionsEmailUs", "Questions? Email us →")}
           </a>
         </div>
 
@@ -476,20 +477,20 @@ export default function Pricing() {
         <section className="mb-8">
           <h2 className="text-2xl font-bold mb-2">{t('pricing.getInTouch', 'Get in touch')}</h2>
           <p className="text-muted-foreground mb-8">
-            Have a custom requirement or want to learn more? Send us a message and we'll get back to you within one business day.
+            {t("ui.haveACustomRequirementOrWant", "Have a custom requirement or want to learn more? Send us a message and we'll get back to you within one business day.")}
           </p>
           {submitted ? (
             <div className="rounded-2xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-900/20 p-8 text-center">
               <div className="text-3xl mb-3">✅</div>
-              <h3 className="text-lg font-semibold mb-1">Message received!</h3>
-              <p className="text-sm text-muted-foreground">We'll be in touch within one business day.</p>
-              <button onClick={() => { setSubmitted(false); setRequestForm({ name: '', email: '', message: '' }); }} className="mt-4 text-sm text-primary hover:underline">Send another message</button>
+              <h3 className="text-lg font-semibold mb-1">{t("ui.messageReceived", "Message received!")}</h3>
+              <p className="text-sm text-muted-foreground">{t("ui.weLlBeInTouchWithin", "We'll be in touch within one business day.")}</p>
+              <button onClick={() => { setSubmitted(false); setRequestForm({ name: '', email: '', message: '' }); }} className="mt-4 text-sm text-primary hover:underline">{t("ui.sendAnotherMessage", "Send another message")}</button>
             </div>
           ) : (
             <div className="rounded-2xl border border-border/60 bg-card p-6 max-w-xl space-y-4">
               <div className="grid sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="contact-name">Your name</Label>
+                  <Label htmlFor="contact-name">{t("legal.contact.name", "Your name")}</Label>
                   <input
                     id="contact-name"
                     value={requestForm.name}
@@ -500,7 +501,7 @@ export default function Pricing() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="contact-email">Email address</Label>
+                  <Label htmlFor="contact-email">{t("ui.emailAddress", "Email address")}</Label>
                   <input
                     id="contact-email"
                     type="email"
@@ -513,12 +514,12 @@ export default function Pricing() {
                 </div>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="contact-message">Message</Label>
+                <Label htmlFor="contact-message">{t("profile.message", "Message")}</Label>
                 <Textarea
                   id="contact-message"
                   value={requestForm.message}
                   onChange={e => setRequestForm(f => ({ ...f, message: e.target.value }))}
-                  placeholder="Tell us what you're looking for…"
+                  placeholder={t("ui.tellUsWhatYouReLooking", "Tell us what you're looking for…")}
                   className="rounded-xl resize-none text-sm"
                   rows={4}
                   maxLength={2000}
@@ -527,7 +528,7 @@ export default function Pricing() {
               <Button
                 onClick={async () => {
                   if (!requestForm.name.trim() || !requestForm.email.trim() || !requestForm.message.trim()) {
-                    toast({ title: 'Please fill in all fields', variant: 'destructive' }); return;
+                    toast({ title: t("ui.pleaseFillInAllFields", "Please fill in all fields"), variant: 'destructive' }); return;
                   }
                   setSubmitting(true);
                   try {
@@ -539,7 +540,7 @@ export default function Pricing() {
                     if (!res.ok) throw new Error('Failed');
                     setSubmitted(true);
                   } catch {
-                    toast({ title: 'Could not send message. Please try emailing us directly.', variant: 'destructive' });
+                    toast({ title: t("ui.couldNotSendMessagePleaseTry", "Could not send message. Please try emailing us directly."), variant: 'destructive' });
                   } finally {
                     setSubmitting(false);
                   }
@@ -547,7 +548,7 @@ export default function Pricing() {
                 disabled={submitting}
                 className="rounded-xl w-full sm:w-auto"
               >
-                {submitting ? 'Sending…' : 'Send message'}
+                {submitting ? t("ui.sending", "Sending…") : t("ui.sendMessage", "Send message")}
               </Button>
             </div>
           )}

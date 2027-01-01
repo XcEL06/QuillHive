@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useFeature } from "@/lib/features";
 import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
+import { useT } from "@/lib/i18n";
 
 const IDENTITY_LABELS: Record<string, string> = {
   everyone: "Member",
@@ -91,6 +92,7 @@ const TYPE_BG: Record<string, string> = {
 };
 
 export default function Portfolio() {
+  const t = useT();
   const params = useParams<{ username?: string }>();
   const [, setLocation] = useLocation();
   const { user: viewer } = useAuthStore();
@@ -135,7 +137,7 @@ export default function Portfolio() {
 
   const addPortfolioItem = async () => {
     if (!itemForm.title.trim() || !itemForm.mediaUrl.trim()) {
-      toast({ title: "Title and project image are required", variant: "destructive" });
+      toast({ title: t("ui.titleAndProjectImageAreRequired", "Title and project image are required"), variant: "destructive" });
       return;
     }
     const token = getStoredToken();
@@ -160,7 +162,7 @@ export default function Portfolio() {
       setEditingItemId(null);
       toast({ title: editingItemId ? "Portfolio project updated" : "Portfolio project added" });
     } catch (error) {
-      toast({ title: "Could not add portfolio project", description: error instanceof Error ? error.message : undefined, variant: "destructive" });
+      toast({ title: t("ui.couldNotAddPortfolioProject", "Could not add portfolio project"), description: error instanceof Error ? error.message : undefined, variant: "destructive" });
     } finally {
       setSavingItem(false);
     }
@@ -184,9 +186,9 @@ export default function Portfolio() {
       <AppLayout>
         <div className="max-w-2xl mx-auto p-12 text-center">
           <Briefcase className="w-16 h-16 text-muted-foreground mx-auto mb-4 opacity-30" />
-          <h1 className="text-2xl font-semibold mb-2">Portfolio not found</h1>
-          <p className="text-muted-foreground mb-6">We couldn&apos;t find a portfolio for that username.</p>
-          <Button asChild><Link href="/">Back to home</Link></Button>
+          <h1 className="text-2xl font-semibold mb-2">{t("ui.portfolioNotFound", "Portfolio not found")}</h1>
+          <p className="text-muted-foreground mb-6">{t("ui.weCouldnTFindAPortfolio", "We couldn't find a portfolio for that username.")}</p>
+          <Button asChild><Link href="/">{t("ui.backToHome", "Back to home")}</Link></Button>
         </div>
       </AppLayout>
     );
@@ -221,7 +223,7 @@ export default function Portfolio() {
                 <h1 className="text-3xl md:text-4xl font-bold" data-testid="portfolio-name">
                   {user.displayName}
                 </h1>
-                {user.isPremium && <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20">Premium</Badge>}
+                {user.isPremium && <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20">{t("nav.premium", "Premium")}</Badge>}
                 <AiBadge isAi={resolveIsAi(user)} />
                 <Badge variant="outline">{identityLabel}</Badge>
               </div>
@@ -238,11 +240,11 @@ export default function Portfolio() {
                   }}
                   data-testid="button-hire"
                 >
-                  <Mail className="w-4 h-4" /> Work Together
+                  <Mail className="w-4 h-4" /> {t("ui.workTogether", "Work Together")}
                 </Button>
               )}
               <Button asChild variant="outline" className="rounded-xl gap-2" data-testid="button-back-to-profile"><Link href={`/profile/${user.username}`}>
-                  View full profile
+                  {t("ui.viewFullProfile", "View full profile")}
                 </Link></Button>
             </div>
           </div>
@@ -261,10 +263,10 @@ export default function Portfolio() {
               </span>
             )}
             <span className="font-medium text-foreground">
-              {stats.postCount} <span className="text-muted-foreground font-normal">Posts</span>
+              {stats.postCount} <span className="text-muted-foreground font-normal">{t("common.posts", "Posts")}</span>
             </span>
             <span className="font-medium text-foreground">
-              {stats.followerCount} <span className="text-muted-foreground font-normal">Followers</span>
+              {stats.followerCount} <span className="text-muted-foreground font-normal">{t("profile.followers", "Followers")}</span>
             </span>
           </div>
 
@@ -308,72 +310,72 @@ export default function Portfolio() {
 
           {data.creatorProfile && data.creatorProfile.skills.length > 0 && (
             <section className="mt-8" aria-labelledby="portfolio-skills-heading">
-              <h2 id="portfolio-skills-heading" className="mb-3 text-lg font-semibold">Self-reported skills and expertise</h2>
+              <h2 id="portfolio-skills-heading" className="mb-3 text-lg font-semibold">{t("ui.selfReportedSkillsAndExpertise", "Self-reported skills and expertise")}</h2>
               <div className="flex flex-wrap gap-2">
                 {data.creatorProfile.skills.map(skill => <Badge key={skill} variant="secondary">{skill}</Badge>)}
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">Skills are provided by the creator; peer endorsements are separate signals, not platform verification.</p>
+              <p className="mt-2 text-xs text-muted-foreground">{t("ui.skillsAreProvidedByTheCreator", "Skills are provided by the creator; peer endorsements are separate signals, not platform verification.")}</p>
             </section>
           )}
 
           <section className="mt-10" aria-labelledby="portfolio-projects-heading">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
-                <h2 id="portfolio-projects-heading" className="text-2xl font-semibold">Projects</h2>
-                <p className="mt-1 text-xs text-muted-foreground">Creator-submitted items are self-reported unless explicitly marked as having evidence attached.</p>
+                <h2 id="portfolio-projects-heading" className="text-2xl font-semibold">{t("cv.projects", "Projects")}</h2>
+                <p className="mt-1 text-xs text-muted-foreground">{t("ui.creatorSubmittedItemsAreSelfReported", "Creator-submitted items are self-reported unless explicitly marked as having evidence attached.")}</p>
               </div>
             </div>
             {isMe && (
               <div className="mb-5 space-y-3 rounded-2xl border border-border bg-card p-4">
-                <h3 className="font-semibold">{editingItemId ? "Edit portfolio project" : "Add a portfolio project"}</h3>
+                <h3 className="font-semibold">{editingItemId ? t("ui.editPortfolioProject", "Edit portfolio project") : t("ui.addAPortfolioProject", "Add a portfolio project")}</h3>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1"><Label htmlFor="portfolio-title">Title</Label><Input id="portfolio-title" value={itemForm.title} onChange={event => setItemForm(form => ({ ...form, title: event.target.value }))} maxLength={200} /></div>
-                  <div className="space-y-1"><Label htmlFor="portfolio-category">Category</Label><Input id="portfolio-category" value={itemForm.category} onChange={event => setItemForm(form => ({ ...form, category: event.target.value }))} maxLength={80} /></div>
+                  <div className="space-y-1"><Label htmlFor="portfolio-title">{t("cv.entryTitle", "Title")}</Label><Input id="portfolio-title" value={itemForm.title} onChange={event => setItemForm(form => ({ ...form, title: event.target.value }))} maxLength={200} /></div>
+                  <div className="space-y-1"><Label htmlFor="portfolio-category">{t("groups.category", "Category")}</Label><Input id="portfolio-category" value={itemForm.category} onChange={event => setItemForm(form => ({ ...form, category: event.target.value }))} maxLength={80} /></div>
                 </div>
-                <div className="space-y-1"><Label>Project image</Label><ImageUploadField value={itemForm.mediaUrl} onChange={media => setItemForm(form => ({ ...form, mediaUrl: media }))} category="gallery" label="Upload project image" previewClassName="aspect-video" /></div>
-                <div className="space-y-1"><Label htmlFor="portfolio-description">Description</Label><Textarea id="portfolio-description" value={itemForm.description} onChange={event => setItemForm(form => ({ ...form, description: event.target.value }))} maxLength={2000} /></div>
-                <div className="space-y-1"><Label htmlFor="portfolio-evidence">Evidence link (optional)</Label><Input id="portfolio-evidence" value={itemForm.evidenceUrl} onChange={event => setItemForm(form => ({ ...form, evidenceUrl: event.target.value }))} maxLength={2048} placeholder="A supporting document or public reference" /><p className="text-xs text-muted-foreground">Evidence links are visible only to you. Adding a link does not mean QuillHive has reviewed or verified it.</p></div>
+                <div className="space-y-1"><Label>{t("ui.projectImage", "Project image")}</Label><ImageUploadField value={itemForm.mediaUrl} onChange={media => setItemForm(form => ({ ...form, mediaUrl: media }))} category="gallery" label={t("ui.uploadProjectImage", "Upload project image")} previewClassName="aspect-video" /></div>
+                <div className="space-y-1"><Label htmlFor="portfolio-description">{t("series.description", "Description")}</Label><Textarea id="portfolio-description" value={itemForm.description} onChange={event => setItemForm(form => ({ ...form, description: event.target.value }))} maxLength={2000} /></div>
+                <div className="space-y-1"><Label htmlFor="portfolio-evidence">{t("ui.evidenceLinkOptional", "Evidence link (optional)")}</Label><Input id="portfolio-evidence" value={itemForm.evidenceUrl} onChange={event => setItemForm(form => ({ ...form, evidenceUrl: event.target.value }))} maxLength={2048} placeholder={t("ui.aSupportingDocumentOrPublicReference", "A supporting document or public reference")} /><p className="text-xs text-muted-foreground">{t("ui.evidenceLinksAreVisibleOnlyTo", "Evidence links are visible only to you. Adding a link does not mean QuillHive has reviewed or verified it.")}</p></div>
                 <div className="flex flex-wrap items-center gap-3">
-                  <Label htmlFor="portfolio-visibility">Visibility</Label>
+                  <Label htmlFor="portfolio-visibility">{t("trust.visibility", "Visibility")}</Label>
                   <select id="portfolio-visibility" className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={itemForm.visibility} onChange={event => setItemForm(form => ({ ...form, visibility: event.target.value }))}>
-                    <option value="public">Public</option><option value="followers">Followers</option><option value="private">Only me</option>
+                    <option value="public">{t("groups.public", "Public")}</option><option value="followers">{t("profile.followers", "Followers")}</option><option value="private">{t("ui.onlyMe", "Only me")}</option>
                   </select>
-                  <Button type="button" onClick={() => void addPortfolioItem()} disabled={savingItem}>{savingItem ? "Saving…" : editingItemId ? "Save changes" : "Add project"}</Button>
-                  {editingItemId && <Button type="button" variant="ghost" onClick={() => { setEditingItemId(null); setItemForm({ title: "", description: "", mediaUrl: "", evidenceUrl: "", category: "project", visibility: "public" }); }}>Cancel edit</Button>}
+                  <Button type="button" onClick={() => void addPortfolioItem()} disabled={savingItem}>{savingItem ? t("settings.trustSaving", "Saving…") : editingItemId ? t("settings.save", "Save changes") : t("ui.addProject", "Add project")}</Button>
+                  {editingItemId && <Button type="button" variant="ghost" onClick={() => { setEditingItemId(null); setItemForm({ title: "", description: "", mediaUrl: "", evidenceUrl: "", category: "project", visibility: "public" }); }}>{t("ui.cancelEdit", "Cancel edit")}</Button>}
                 </div>
               </div>
             )}
-            {portfolioItems.length === 0 ? <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">{isMe ? "Create your professional portfolio by adding your first project above." : "No portfolio projects have been added yet."}</p> : (
+            {portfolioItems.length === 0 ? <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">{isMe ? t("ui.createYourProfessionalPortfolioByAdding", "Create your professional portfolio by adding your first project above.") : t("ui.noPortfolioProjectsHaveBeenAdded", "No portfolio projects have been added yet.")}</p> : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {portfolioItems.map(item => (
                   <article key={item.id} className="overflow-hidden rounded-2xl border border-border bg-card">
-                    <img src={mediaUrl(item.mediaUrl)} alt={item.title || "Portfolio item"} className="aspect-video w-full object-cover" />
+                    <img src={mediaUrl(item.mediaUrl)} alt={item.title || t("ui.portfolioItem", "Portfolio item")} className="aspect-video w-full object-cover" />
                     <div className="space-y-2 p-4">
-                      <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" className="capitalize">{item.category}</Badge><Badge variant="secondary">{item.evidenceStatus === "evidence_attached" ? "Evidence attached · unreviewed" : "Self-reported"}</Badge></div>
+                      <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" className="capitalize">{item.category}</Badge><Badge variant="secondary">{item.evidenceStatus === "evidence_attached" ? t("ui.evidenceAttachedUnreviewed", "Evidence attached · unreviewed") : t("ui.selfReported", "Self-reported")}</Badge></div>
                       <h3 className="font-semibold">{item.title}</h3>
                       {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}
-                      {isMe && item.evidenceUrl && <a href={item.evidenceUrl} target="_blank" rel="noreferrer" className="text-xs text-primary underline">View your supporting evidence</a>}
+                      {isMe && item.evidenceUrl && <a href={item.evidenceUrl} target="_blank" rel="noreferrer" className="text-xs text-primary underline">{t("ui.viewYourSupportingEvidence", "View your supporting evidence")}</a>}
                       {isMe && (
                         <div className="flex gap-2 pt-1">
                           <Button type="button" size="sm" variant="outline" onClick={() => {
                             setEditingItemId(item.id);
                             setItemForm({ title: item.title, description: item.description ?? "", mediaUrl: item.mediaUrl, evidenceUrl: item.evidenceUrl ?? "", category: item.category, visibility: item.visibility });
                             document.getElementById("portfolio-projects-heading")?.scrollIntoView({ behavior: "smooth" });
-                          }}>Edit</Button>
+                          }}>{t("common.edit", "Edit")}</Button>
                           <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={async () => {
-                            if (!window.confirm("Delete this portfolio project?")) return;
+                            if (!window.confirm(t("ui.deleteThisPortfolioProject", "Delete this portfolio project?"))) return;
                             try {
                               const response = await apiFetch(`/api/gallery/${item.id}`, { method: "DELETE" });
                               if (!response.ok) throw new Error("Could not delete portfolio project");
                               setData(current => current ? { ...current, portfolioItems: current.portfolioItems.filter(row => row.id !== item.id) } : current);
-                              toast({ title: "Portfolio project deleted" });
+                              toast({ title: t("ui.portfolioProjectDeleted", "Portfolio project deleted") });
                             } catch (error) {
-                              toast({ title: "Could not delete portfolio project", description: error instanceof Error ? error.message : undefined, variant: "destructive" });
+                              toast({ title: t("ui.couldNotDeletePortfolioProject", "Could not delete portfolio project"), description: error instanceof Error ? error.message : undefined, variant: "destructive" });
                             }
-                          }}>Delete</Button>
+                          }}>{t("common.delete", "Delete")}</Button>
                         </div>
                       )}
-                      {!isMe && viewer && <Button asChild size="sm" variant="outline"><Link href={`/messages?userId=${user.id}&contextType=project&contextId=${item.id}`}>Discuss this project</Link></Button>}
+                      {!isMe && viewer && <Button asChild size="sm" variant="outline"><Link href={`/messages?userId=${user.id}&contextType=project&contextId=${item.id}`}>{t("ui.discussThisProject", "Discuss this project")}</Link></Button>}
                     </div>
                   </article>
                 ))}
@@ -384,31 +386,31 @@ export default function Portfolio() {
           {(verifiedOutcomes.length > 0 || achievements.length > 0) && (
             <section className="mt-10 grid gap-6 md:grid-cols-2">
               {verifiedOutcomes.length > 0 && <div>
-                <h2 className="mb-3 text-xl font-semibold">Verified project outcomes</h2>
-                <p className="mb-3 text-xs text-muted-foreground">Shown only after both opportunity participants confirm completion in QuillHive.</p>
-                <ul className="space-y-2">{verifiedOutcomes.map(outcome => <li key={outcome.id} className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3"><p className="font-medium">{outcome.title}</p><p className="text-xs text-muted-foreground">QuillHive-confirmed completion{outcome.completedAt ? ` · ${new Date(outcome.completedAt).toLocaleDateString()}` : ""}</p></li>)}</ul>
+                <h2 className="mb-3 text-xl font-semibold">{t("ui.verifiedProjectOutcomes", "Verified project outcomes")}</h2>
+                <p className="mb-3 text-xs text-muted-foreground">{t("ui.shownOnlyAfterBothOpportunityParticipants", "Shown only after both opportunity participants confirm completion in QuillHive.")}</p>
+                <ul className="space-y-2">{verifiedOutcomes.map(outcome => <li key={outcome.id} className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3"><p className="font-medium">{outcome.title}</p><p className="text-xs text-muted-foreground">{t("ui.quillHiveConfirmedCompletion", "QuillHive-confirmed completion")}{outcome.completedAt ? ` · ${new Date(outcome.completedAt).toLocaleDateString()}` : ""}</p></li>)}</ul>
               </div>}
               {achievements.length > 0 && <div>
-                <h2 className="mb-3 text-xl font-semibold">Platform achievements</h2>
+                <h2 className="mb-3 text-xl font-semibold">{t("ui.platformAchievements", "Platform achievements")}</h2>
                 <div className="flex flex-wrap gap-2">{achievements.map(achievement => <Badge key={achievement.id} title={achievement.description} variant="outline">{achievement.name}</Badge>)}</div>
-                <p className="mt-2 text-xs text-muted-foreground">Achievements are based on QuillHive activity records.</p>
+                <p className="mt-2 text-xs text-muted-foreground">{t("ui.achievementsAreBasedOnQuillHiveActivity", "Achievements are based on QuillHive activity records.")}</p>
               </div>}
             </section>
           )}
 
           {((seriesEnabled && publishedSeries.length > 0) || (chainsEnabled && publicChains.length > 0)) && <section className="mt-10">
-            <h2 className="mb-3 text-xl font-semibold">Series and Chains</h2>
+            <h2 className="mb-3 text-xl font-semibold">{t("ui.seriesAndChains", "Series and Chains")}</h2>
             <div className="grid gap-4 sm:grid-cols-2">
-              {seriesEnabled && publishedSeries.map(series => <article key={`series-${series.id}`} className="rounded-xl border border-border p-4"><Badge variant="outline">Public Series</Badge><h3 className="mt-2 font-semibold">{series.title}</h3>{series.description && <p className="mt-1 text-sm text-muted-foreground">{series.description}</p>}</article>)}
-              {chainsEnabled && publicChains.map(chain => <article key={`chain-${chain.id}`} className="rounded-xl border border-border p-4"><Badge variant="outline">{chain.isComplete ? "Completed Chain" : "Public Chain"}</Badge><h3 className="mt-2 font-semibold">{chain.title}</h3>{chain.description && <p className="mt-1 text-sm text-muted-foreground">{chain.description}</p>}</article>)}
+              {seriesEnabled && publishedSeries.map(series => <article key={`series-${series.id}`} className="rounded-xl border border-border p-4"><Badge variant="outline">{t("ui.publicSeries", "Public Series")}</Badge><h3 className="mt-2 font-semibold">{series.title}</h3>{series.description && <p className="mt-1 text-sm text-muted-foreground">{series.description}</p>}</article>)}
+              {chainsEnabled && publicChains.map(chain => <article key={`chain-${chain.id}`} className="rounded-xl border border-border p-4"><Badge variant="outline">{chain.isComplete ? t("ui.completedChain", "Completed Chain") : t("ui.publicChain", "Public Chain")}</Badge><h3 className="mt-2 font-semibold">{chain.title}</h3>{chain.description && <p className="mt-1 text-sm text-muted-foreground">{chain.description}</p>}</article>)}
             </div>
           </section>}
 
           <section className="mt-12 mb-16">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-2xl font-semibold">Featured Works</h2>
+              <h2 className="text-2xl font-semibold">{t("ui.featuredWorks", "Featured Works")}</h2>
               <Button asChild variant="ghost" size="sm" className="gap-1"><Link href={`/profile/${user.username}`}>
-                  See all <ArrowRight className="w-3 h-3" />
+                  {t("home.seeAll", "See all")} <ArrowRight className="w-3 h-3" />
                 </Link></Button>
             </div>
 
@@ -416,10 +418,10 @@ export default function Portfolio() {
               <div className="text-center py-16 border border-dashed border-border rounded-2xl">
                 <Briefcase className="w-12 h-12 text-muted-foreground mx-auto mb-3 opacity-30" />
                 <p className="text-muted-foreground">
-                  No published work yet.{" "}
+                  {t("ui.noPublishedWorkYet", "No published work yet.")}{" "}
                   {isMe && (
                     <Link href="/write" className="text-primary hover:underline">
-                      Share your first post →
+                      {t("ui.shareYourFirstPost", "Share your first post →")}
                     </Link>
                   )}
                 </p>
@@ -443,7 +445,7 @@ export default function Portfolio() {
                           {p.type}
                         </Badge>
                         <h3 className="font-semibold text-base mb-1 line-clamp-2 group-hover:text-primary transition-colors">
-                          {p.title ?? "Untitled"}
+                          {p.title ?? t("common.untitled", "Untitled")}
                         </h3>
                         {p.excerpt && <p className="text-sm text-muted-foreground line-clamp-2">{p.excerpt}</p>}
                       </div>

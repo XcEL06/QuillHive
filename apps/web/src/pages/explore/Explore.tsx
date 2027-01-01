@@ -21,20 +21,22 @@ const EXPLORE_PAGE = 24;
 const TOPICS_PAGE = 24;
 
 function SignInPrompt({ action }: { action: string }) {
+  const t = useT();
   return (
     <div className="mb-6 flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm">
-      <span className="text-muted-foreground">Sign in to {action}.</span>
-      <Button asChild size="sm" className="rounded-lg"><Link href="/login">Sign in</Link></Button>
+      <span className="text-muted-foreground">{t("ui.signInTo", "Sign in to")} {action}.</span>
+      <Button asChild size="sm" className="rounded-lg"><Link href="/login">{t("auth.signIn", "Sign in")}</Link></Button>
     </div>
   );
 }
 
 function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const t = useT();
   return (
     <div className="py-14 text-center" role="alert">
       <p className="font-medium text-foreground">{message}</p>
-      <p className="mt-1 text-sm text-muted-foreground">This is a loading problem, not an empty result.</p>
-      <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={onRetry}>Retry</Button>
+      <p className="mt-1 text-sm text-muted-foreground">{t("ui.thisIsALoadingProblemNot_bdf2b0", "This is a loading problem, not an empty result.")}</p>
+      <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={onRetry}>{t("common.retry", "Retry")}</Button>
     </div>
   );
 }
@@ -114,13 +116,13 @@ function TopicsGrid() {
       setTopics(merged.rows);
       setHasMore(page.length === TOPICS_PAGE && merged.added > 0);
     } catch {
-      toast({ title: 'Could not load more topics', variant: 'destructive' });
+      toast({ title: t("ui.couldNotLoadMoreTopics", "Could not load more topics"), variant: 'destructive' });
     } finally { setLoadingMore(false); }
   };
 
   const handleToggle = async (topic: ExploreTopicItem) => {
     if (!token) {
-      toast({ title: 'Sign in to follow topics', variant: 'destructive' });
+      toast({ title: t("ui.signInToFollowTopics", "Sign in to follow topics"), variant: 'destructive' });
       return;
     }
     if (pendingIds.has(topic.id)) return;
@@ -141,7 +143,7 @@ function TopicsGrid() {
       toast({ title: isFollowing ? t('explore.unfollowedTopic', 'Unfollowed') : t('explore.followingTopic', 'Following topic!') });
     } catch {
       apply(isFollowing);
-      toast({ title: t('common.failed', 'Failed'), description: 'Your follow was not changed.', variant: 'destructive' });
+      toast({ title: t('common.failed', 'Failed'), description: t("ui.yourFollowWasNotChanged", "Your follow was not changed."), variant: 'destructive' });
     } finally {
       setPendingIds(s => { const next = new Set(s); next.delete(topic.id); return next; });
     }
@@ -156,7 +158,7 @@ function TopicsGrid() {
   }
   if (loadError) return <LoadError message="Topics could not be loaded." onRetry={() => setRetryCount(c => c + 1)} />;
   if (topics.length === 0 && trending.length === 0) {
-    return <p className="py-14 text-center text-sm text-muted-foreground">No topics yet. Check back as the hive grows.</p>;
+    return <p className="py-14 text-center text-sm text-muted-foreground">{t("ui.noTopicsYetCheckBackAs", "No topics yet. Check back as the hive grows.")}</p>;
   }
 
   return (
@@ -216,7 +218,7 @@ function TopicsGrid() {
         {hasMore && (
           <div className="mt-5 text-center">
             <Button variant="outline" size="sm" className="rounded-lg" disabled={loadingMore} onClick={() => void loadMore()}>
-              {loadingMore ? 'Loading…' : 'Load more topics'}
+              {loadingMore ? t("settings.loading", "Loading…") : t("ui.loadMoreTopics", "Load more topics")}
             </Button>
           </div>
         )}
@@ -311,13 +313,13 @@ function CreatorDiscovery() {
       if (Array.isArray(rows)) setRecommended(current => appendPage(current, rows).rows);
       setRecLimit(nextLimit);
     } catch {
-      toast({ title: 'Could not load more people', variant: 'destructive' });
+      toast({ title: t("ui.couldNotLoadMorePeople", "Could not load more people"), variant: 'destructive' });
     } finally { setLoadingMore(false); }
   };
 
   const handleFollow = async (username: string) => {
     if (!token) {
-      toast({ title: 'Sign in to follow people', variant: 'destructive' });
+      toast({ title: t("ui.signInToFollowPeople", "Sign in to follow people"), variant: 'destructive' });
       return;
     }
     if (pendingFollow) return;
@@ -336,7 +338,7 @@ function CreatorDiscovery() {
     } catch {
       setRecommended(previousRecommended);
       setFeatured(previousFeatured);
-      toast({ title: t('explore.followFailed', 'Failed to follow'), description: 'Nothing was changed.', variant: 'destructive' });
+      toast({ title: t('explore.followFailed', 'Failed to follow'), description: t("ui.nothingWasChanged", "Nothing was changed."), variant: 'destructive' });
     } finally { setPendingFollow(null); }
   };
 
@@ -382,7 +384,7 @@ function CreatorDiscovery() {
           </div>
         )}
         {!loading && !loadError && recommended.length === 0 && featured.length === 0 && (
-          <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><UserPlus className="w-5 h-5 text-muted-foreground" /></div><p className="text-sm font-medium">{t('explore.allCaughtUp')}</p><p className="text-xs text-muted-foreground mt-1">You are caught up for now. Explore topics to find more creators.</p><Button asChild size="sm" variant="outline" className="mt-4 rounded-xl"><Link href="/explore"><Hash className="w-4 h-4 me-1.5" />Explore topics</Link></Button></div>
+          <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><UserPlus className="w-5 h-5 text-muted-foreground" /></div><p className="text-sm font-medium">{t('explore.allCaughtUp')}</p><p className="text-xs text-muted-foreground mt-1">{t("ui.youAreCaughtUpForNow", "You are caught up for now. Explore topics to find more creators.")}</p><Button asChild size="sm" variant="outline" className="mt-4 rounded-xl"><Link href="/explore"><Hash className="w-4 h-4 me-1.5" />{t("network.exploreTopics", "Explore topics")}</Link></Button></div>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {recommended.map(creator => (
@@ -392,7 +394,7 @@ function CreatorDiscovery() {
         {recommended.length > 0 && recLimit < 20 && (
           <div className="mt-5 text-center">
             <Button variant="outline" size="sm" className="rounded-lg" disabled={loadingMore} onClick={() => void loadMoreCreators()}>
-              {loadingMore ? 'Loading…' : 'Show more people'}
+              {loadingMore ? t("settings.loading", "Loading…") : t("ui.showMorePeople", "Show more people")}
             </Button>
           </div>
         )}
@@ -416,6 +418,7 @@ interface FeaturedPost {
 }
 
 function FeaturedThisWeek() {
+  const t = useT();
   const token = getStoredToken();
   const { data: featured } = useQuery<{ posts: FeaturedPost[] }>({
     queryKey: ["featured-posts"],
@@ -436,7 +439,7 @@ function FeaturedThisWeek() {
       <div className="flex items-center gap-2 mb-4">
         <span className="text-amber-500 text-lg">✦</span>
         <h2 className="text-sm font-bold uppercase tracking-widest text-muted-foreground">
-          Featured by QuillHive
+          {t("ui.featuredByQuillHive", "Featured by QuillHive")}
         </h2>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -571,15 +574,15 @@ export default function Explore() {
             )}
             {!isError && !isLoading && explorePosts.length === 0 && (
               <p className="py-14 text-center text-sm text-muted-foreground">
-                Nothing here yet in this category. Try another one, or be the first to post.
+                {t("ui.nothingHereYetInThisCategory", "Nothing here yet in this category. Try another one, or be the first to post.")}
               </p>
             )}
             {explorePosts.length > 0 && hasMore && (
               <div className="pb-8 text-center">
                 <Button variant="outline" className="rounded-lg" disabled={isFetching} onClick={() => (isError ? void refetch() : setPage(p => p + 1))}>
-                  {isFetching ? 'Loading…' : 'Load more'}
+                  {isFetching ? t("settings.loading", "Loading…") : t("common.loadMore", "Load more")}
                 </Button>
-                {isError && <p className="mt-2 text-xs text-destructive">That page failed to load — your place is kept. Try again.</p>}
+                {isError && <p className="mt-2 text-xs text-destructive">{t("ui.thatPageFailedToLoadYour", "That page failed to load — your place is kept. Try again.")}</p>}
               </div>
             )}
           </TabsContent>

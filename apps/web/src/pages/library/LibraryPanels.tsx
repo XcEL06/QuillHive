@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { getInitials } from "@/lib/utils";
 
 /**
@@ -763,11 +763,11 @@ export function LibraryAdminQueue({ onCountChange }: { onCountChange?: (count: n
 /* ── Report an entry ──────────────────────────────────────────────────── */
 
 const REPORT_REASONS = [
-  { value: "spam", label: "Spam" },
-  { value: "copyright", label: "Copyright / plagiarism" },
-  { value: "misinformation", label: "Misinformation" },
-  { value: "harassment", label: "Harassment" },
-  { value: "other", label: "Other" },
+  { value: "spam", get label() { return useI18n.getState().t("ui.spam", "Spam"); } },
+  { value: "copyright", get label() { return useI18n.getState().t("ui.copyrightPlagiarism", "Copyright / plagiarism"); } },
+  { value: "misinformation", get label() { return useI18n.getState().t("ui.misinformation", "Misinformation"); } },
+  { value: "harassment", get label() { return useI18n.getState().t("ui.harassment", "Harassment"); } },
+  { value: "other", get label() { return useI18n.getState().t("profile.otherIdentity", "Other"); } },
 ];
 
 export function ReportLibraryEntryButton({ entryId, entryTitle }: { entryId: number; entryTitle?: string }) {

@@ -26,7 +26,7 @@ export default function NotFound() {
               </Link>
             </Button>
             <Link href="/explore" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-              Explore QuillHive
+              {t("notFound.explore", "Explore QuillHive")}
             </Link>
           </div>
         </CardContent>

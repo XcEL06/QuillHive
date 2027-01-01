@@ -158,7 +158,7 @@ export default function LibraryEntry() {
 
   async function toggleSave() {
     if (!isAuthenticated) {
-      toast({ title: "Sign in to save entries", variant: "destructive" });
+      toast({ title: t("ui.signInToSaveEntries", "Sign in to save entries"), variant: "destructive" });
       return;
     }
     if (!entry || savingToggle) return;
@@ -173,7 +173,7 @@ export default function LibraryEntry() {
       setSaved(d.saved);
       toast({ title: d.saved ? "Saved to My Saves" : "Removed from saves" });
     } else {
-      toast({ title: "Could not update your saves. Please try again.", variant: "destructive" });
+      toast({ title: t("ui.couldNotUpdateYourSavesPlease", "Could not update your saves. Please try again."), variant: "destructive" });
     }
     setSavingToggle(false);
   }
@@ -184,7 +184,7 @@ export default function LibraryEntry() {
       await navigator.share({ title: entry?.title, url }).catch(() => {});
     } else {
       await navigator.clipboard.writeText(url).catch(() => {});
-      toast({ title: "Link copied to clipboard" });
+      toast({ title: t("ui.linkCopiedToClipboard", "Link copied to clipboard") });
     }
   }
 
@@ -205,16 +205,16 @@ export default function LibraryEntry() {
       <AppLayout>
         <div className="text-center py-24" role={loadError ? "alert" : undefined}>
           <BookOpen className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold">{loadError ? "Could not load this entry" : "Entry not found"}</h2>
+          <h2 className="text-xl font-semibold">{loadError ? t("ui.couldNotLoadThisEntry", "Could not load this entry") : t("ui.entryNotFound", "Entry not found")}</h2>
           <p className="text-muted-foreground text-sm mt-1">
-            {loadError || "It may have been removed, made private, or still be waiting for approval."}
+            {loadError || t("ui.itMayHaveBeenRemovedMade", "It may have been removed, made private, or still be waiting for approval.")}
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {loadError && (
-              <Button className="min-h-11" onClick={() => setReloadKey(k => k + 1)}>Retry</Button>
+              <Button className="min-h-11" onClick={() => setReloadKey(k => k + 1)}>{t("common.retry", "Retry")}</Button>
             )}
             <Button asChild variant={loadError ? "outline" : "default"} className="min-h-11">
-              <Link href="/library">Browse Library</Link>
+              <Link href="/library">{t("ui.browseLibrary", "Browse Library")}</Link>
             </Button>
           </div>
         </div>
@@ -231,7 +231,7 @@ export default function LibraryEntry() {
         {/* Breadcrumb */}
         <nav className="flex items-center gap-1.5 text-sm text-muted-foreground mb-6">
           <Link href="/library" className="hover:text-foreground transition-colors">
-            Library
+            {t("nav.library", "Library")}
           </Link>
           <ChevronRight className="w-3 h-3" />
           <span className="hover:text-foreground cursor-pointer" onClick={() => window.location.href = `/library?category=${entry.category}`}>
@@ -250,7 +250,7 @@ export default function LibraryEntry() {
         <div className="flex flex-wrap items-center gap-2 mb-6">
           {entry.isFeatured && (
             <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border-0">
-              ⭐ Featured
+              {t("ui.featured", "⭐ Featured")}
             </Badge>
           )}
           <Badge variant="secondary" className="gap-1">
@@ -293,7 +293,7 @@ export default function LibraryEntry() {
             )}
           </div>
           <Button asChild variant="outline" size="sm">
-            <Link href={`/profile/${entry.authorUsername}`}>View Profile</Link>
+            <Link href={`/profile/${entry.authorUsername}`}>{t("ui.viewProfile", "View Profile")}</Link>
           </Button>
         </div>
 
@@ -301,17 +301,17 @@ export default function LibraryEntry() {
         <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mb-4">
           <span className="flex items-center gap-1.5">
             <Calendar className="w-3.5 h-3.5" />
-            Published <Timestamp value={entry.publishedAt} mode="date" />
+            {t("library.publishedOn", "Published")} <Timestamp value={entry.publishedAt} mode="date" />
           </span>
           <span className="flex items-center gap-1.5">
             <RefreshCw className="w-3.5 h-3.5" />
-            Updated <Timestamp value={entry.updatedAt} />
+            {t("library.updatedOn", "Updated")} <Timestamp value={entry.updatedAt} />
           </span>
           <span className="flex items-center gap-1.5">
-            <Eye className="w-3.5 h-3.5" /> {entry.viewCount} views
+            <Eye className="w-3.5 h-3.5" /> {entry.viewCount} {t("library.views", "views")}
           </span>
           <span className="flex items-center gap-1.5">
-            <Bookmark className="w-3.5 h-3.5" /> {entry.saveCount} saves
+            <Bookmark className="w-3.5 h-3.5" /> {entry.saveCount} {t("library.saves", "saves")}
           </span>
         </div>
 
@@ -336,10 +336,10 @@ export default function LibraryEntry() {
         {entry.contentType === "audio" && entry.mediaUrl && (
           <div className="mb-6 bg-muted rounded-2xl p-4">
             <p className="text-sm font-medium mb-2 flex items-center gap-2">
-              <Headphones className="w-4 h-4" /> Audio
+              <Headphones className="w-4 h-4" /> {t("library.contentTypes.audio", "Audio")}
             </p>
             <audio controls className="w-full" src={entry.mediaUrl}>
-              Your browser does not support audio playback.
+              {t("ui.yourBrowserDoesNotSupportAudio", "Your browser does not support audio playback.")}
             </audio>
           </div>
         )}
@@ -347,7 +347,7 @@ export default function LibraryEntry() {
         {entry.contentType === "video" && entry.mediaUrl && (
           <div className="mb-6 rounded-2xl overflow-hidden">
             <video controls className="w-full max-h-96" src={entry.mediaUrl}>
-              Your browser does not support video playback.
+              {t("ui.yourBrowserDoesNotSupportVideo", "Your browser does not support video playback.")}
             </video>
           </div>
         )}
@@ -356,7 +356,7 @@ export default function LibraryEntry() {
           <div className="mb-6">
             <Button asChild variant="outline" className="gap-2">
               <a href={entry.mediaUrl} target="_blank" rel="noopener noreferrer">
-                <FileText className="w-4 h-4" /> Open Document
+                <FileText className="w-4 h-4" /> {t("ui.openDocument", "Open Document")}
               </a>
             </Button>
           </div>
@@ -366,7 +366,7 @@ export default function LibraryEntry() {
           <div className="mb-6">
             <Button asChild variant="outline" className="gap-2">
               <a href={entry.externalUrl} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="w-4 h-4" /> Visit Source →
+                <ExternalLink className="w-4 h-4" /> {t("ui.visitSource", "Visit Source →")}
               </a>
             </Button>
           </div>
@@ -392,17 +392,17 @@ export default function LibraryEntry() {
             aria-pressed={saved}
           >
             {saved ? (
-              <><BookMarked className="w-4 h-4" /> Saved ✓</>
+              <><BookMarked className="w-4 h-4" /> {t("library.savedEntry", "Saved ✓")}</>
             ) : (
-              <><Bookmark className="w-4 h-4" /> Save to Library</>
+              <><Bookmark className="w-4 h-4" /> {t("library.saveEntry", "Save to Library")}</>
             )}
           </Button>
           <Button onClick={handleShare} variant="outline" className="min-h-11 gap-2">
-            <Share2 className="w-4 h-4" /> Share
+            <Share2 className="w-4 h-4" /> {t("common.share", "Share")}
           </Button>
           {isOwnEntry ? (
             <Button asChild variant="outline" className="min-h-11 gap-2">
-              <Link href="/library?tab=mine">Edit in My Entries</Link>
+              <Link href="/library?tab=mine">{t("ui.editInMyEntries", "Edit in My Entries")}</Link>
             </Button>
           ) : isAuthenticated ? (
             <ReportLibraryEntryButton entryId={entry.id} entryTitle={entry.title} />
@@ -412,7 +412,7 @@ export default function LibraryEntry() {
         {/* More from this category */}
         {moreEntries.length > 0 && (
           <div>
-            <h2 className="text-lg font-semibold mb-4">More in this category</h2>
+            <h2 className="text-lg font-semibold mb-4">{t("ui.moreInThisCategory", "More in this category")}</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {moreEntries.map(e => (
                 <Link

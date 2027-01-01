@@ -12,7 +12,7 @@ import { BarChart3, Eye, Heart, MessageCircle, TrendingUp, Users, ArrowUpRight, 
 import { formatDistanceToNow } from "date-fns";
 import { getStoredToken, apiFetch } from "@/lib/api";
 import { useAuthStore } from "@/store/auth";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { useFeature } from "@/lib/features";
 import { GrowthScoreCard } from "@/components/dashboard/GrowthScoreCard";
 import { OpportunityPanel } from "@/components/dashboard/OpportunityPanel";
@@ -113,11 +113,11 @@ function SparkLine({ data, color = "#8b5cf6" }: { data: DailyPoint[]; color?: st
 }
 
 const LEVEL_LABELS: Record<string, { label: string; color: string; description: string }> = {
-  new_voice: { label: "New Voice", color: "text-slate-500", description: "starting without an earned track record" },
-  rising: { label: "Rising Creator", color: "text-amber-500", description: "building consistent contribution and community trust" },
-  established: { label: "Established Creator", color: "text-blue-500", description: "showing a sustained, trusted contribution history" },
-  featured: { label: "Featured Creator", color: "text-violet-500", description: "demonstrating strong quality and community value" },
-  luminary: { label: "Luminary", color: "text-emerald-500", description: "an exceptional, consistently trusted contributor" },
+  new_voice: { get label() { return useI18n.getState().t("levels.new_voice", "New Voice"); }, color: "text-slate-500", get description() { return useI18n.getState().t("ui.startingWithoutAnEarnedTrackRecord", "starting without an earned track record"); } },
+  rising: { get label() { return useI18n.getState().t("trust.level.rising", "Rising Creator"); }, color: "text-amber-500", get description() { return useI18n.getState().t("ui.buildingConsistentContributionAndCommunityTrust", "building consistent contribution and community trust"); } },
+  established: { get label() { return useI18n.getState().t("trust.level.established", "Established Creator"); }, color: "text-blue-500", get description() { return useI18n.getState().t("ui.showingASustainedTrustedContributionHistory", "showing a sustained, trusted contribution history"); } },
+  featured: { get label() { return useI18n.getState().t("trust.level.featured", "Featured Creator"); }, color: "text-violet-500", get description() { return useI18n.getState().t("ui.demonstratingStrongQualityAndCommunityValue", "demonstrating strong quality and community value"); } },
+  luminary: { get label() { return useI18n.getState().t("levels.luminary", "Luminary"); }, color: "text-emerald-500", get description() { return useI18n.getState().t("ui.anExceptionalConsistentlyTrustedContributor", "an exceptional, consistently trusted contributor"); } },
 };
 
 export default function CreatorDashboard() {
@@ -258,7 +258,7 @@ export default function CreatorDashboard() {
               <p className="text-muted-foreground text-sm mt-1">{t("home.tagline", "Build proof of work.")} {t("home.taglineHighlight", "Earn trust through consistency.")} {t("home.taglineEnd", "Get discovered for opportunities.")}</p>
             </div>
             <Badge variant="secondary" className="rounded-xl px-3 py-1.5 text-xs font-medium gap-1.5">
-              <TrendingUp className="w-3.5 h-3.5" /> QuillHive Member
+              <TrendingUp className="w-3.5 h-3.5" /> {t("ui.quillHiveMember", "QuillHive Member")}
             </Badge>
           </div>
         </div>
@@ -300,7 +300,7 @@ export default function CreatorDashboard() {
             </div>
 
             <Link href="/profile-viewers" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-              See who&apos;s been checking you out → <ArrowUpRight className="w-4 h-4" />
+              {t("ui.seeWhoSBeenCheckingYou", "See who's been checking you out →")} <ArrowUpRight className="w-4 h-4" />
             </Link>
 
             {/* Growth Intelligence Section */}
@@ -330,18 +330,18 @@ export default function CreatorDashboard() {
                 id: string; label: string; badge: string; metric: Metric;
                 threshold: number; ringColor: string; dotColor: string; barColor: string;
               }> = [
-                { id: "first_post",    label: "First Post Published",  badge: "✍️",  metric: "posts",      threshold: 1,       ringColor: "border-primary",       dotColor: "bg-primary",        barColor: "bg-primary"       },
-                { id: "first_view",    label: "First 100 Views",        badge: "👁️",  metric: "views",      threshold: 100,     ringColor: "border-blue-500",      dotColor: "bg-blue-500",       barColor: "bg-blue-500"      },
-                { id: "first_follow",  label: "First Follower",         badge: "👥",  metric: "followers",  threshold: 1,       ringColor: "border-emerald-500",   dotColor: "bg-emerald-500",    barColor: "bg-emerald-500"   },
-                { id: "posts_5",       label: "5 Posts Published",      badge: "📝",  metric: "posts",      threshold: 5,       ringColor: "border-violet-500",    dotColor: "bg-violet-500",     barColor: "bg-violet-500"    },
-                { id: "views_1k",      label: "1,000 Views",            badge: "🎯",  metric: "views",      threshold: 1000,    ringColor: "border-blue-500",      dotColor: "bg-blue-500",       barColor: "bg-blue-500"      },
-                { id: "followers_10",  label: "10 Followers",           badge: "🌱",  metric: "followers",  threshold: 10,      ringColor: "border-emerald-500",   dotColor: "bg-emerald-500",    barColor: "bg-emerald-500"   },
-                { id: "posts_10",      label: "10 Posts Published",     badge: "🔥",  metric: "posts",      threshold: 10,      ringColor: "border-orange-500",    dotColor: "bg-orange-500",     barColor: "bg-orange-500"    },
-                { id: "views_10k",     label: "10,000 Views",           badge: "🚀",  metric: "views",      threshold: 10000,   ringColor: "border-amber-500",     dotColor: "bg-amber-500",      barColor: "bg-amber-500"     },
-                { id: "followers_50",  label: "50 Followers",           badge: "⭐",  metric: "followers",  threshold: 50,      ringColor: "border-emerald-500",   dotColor: "bg-emerald-500",    barColor: "bg-emerald-500"   },
-                { id: "views_100k",    label: "100K Views",             badge: "💫",  metric: "views",      threshold: 100000,  ringColor: "border-rose-500",      dotColor: "bg-rose-500",       barColor: "bg-rose-500"      },
-                { id: "followers_100", label: "100 Followers",          badge: "🏆",  metric: "followers",  threshold: 100,     ringColor: "border-amber-500",     dotColor: "bg-amber-500",      barColor: "bg-amber-500"     },
-                { id: "followers_1k",  label: "1,000 Followers",        badge: "👑",  metric: "followers",  threshold: 1000,    ringColor: "border-yellow-500",    dotColor: "bg-yellow-400",     barColor: "bg-yellow-400"    },
+                { id: "first_post",    label: t("ui.firstPostPublished", "First Post Published"),  badge: "✍️",  metric: "posts",      threshold: 1,       ringColor: "border-primary",       dotColor: "bg-primary",        barColor: "bg-primary"       },
+                { id: "first_view",    label: t("ui.first100Views", "First 100 Views"),        badge: "👁️",  metric: "views",      threshold: 100,     ringColor: "border-blue-500",      dotColor: "bg-blue-500",       barColor: "bg-blue-500"      },
+                { id: "first_follow",  label: t("ui.firstFollower", "First Follower"),         badge: "👥",  metric: "followers",  threshold: 1,       ringColor: "border-emerald-500",   dotColor: "bg-emerald-500",    barColor: "bg-emerald-500"   },
+                { id: "posts_5",       label: t("ui.5PostsPublished", "5 Posts Published"),      badge: "📝",  metric: "posts",      threshold: 5,       ringColor: "border-violet-500",    dotColor: "bg-violet-500",     barColor: "bg-violet-500"    },
+                { id: "views_1k",      label: t("ui.1000Views", "1,000 Views"),            badge: "🎯",  metric: "views",      threshold: 1000,    ringColor: "border-blue-500",      dotColor: "bg-blue-500",       barColor: "bg-blue-500"      },
+                { id: "followers_10",  label: t("ui.10Followers", "10 Followers"),           badge: "🌱",  metric: "followers",  threshold: 10,      ringColor: "border-emerald-500",   dotColor: "bg-emerald-500",    barColor: "bg-emerald-500"   },
+                { id: "posts_10",      label: t("ui.10PostsPublished", "10 Posts Published"),     badge: "🔥",  metric: "posts",      threshold: 10,      ringColor: "border-orange-500",    dotColor: "bg-orange-500",     barColor: "bg-orange-500"    },
+                { id: "views_10k",     label: t("ui.10000Views", "10,000 Views"),           badge: "🚀",  metric: "views",      threshold: 10000,   ringColor: "border-amber-500",     dotColor: "bg-amber-500",      barColor: "bg-amber-500"     },
+                { id: "followers_50",  label: t("ui.50Followers", "50 Followers"),           badge: "⭐",  metric: "followers",  threshold: 50,      ringColor: "border-emerald-500",   dotColor: "bg-emerald-500",    barColor: "bg-emerald-500"   },
+                { id: "views_100k",    label: t("ui.100KViews", "100K Views"),             badge: "💫",  metric: "views",      threshold: 100000,  ringColor: "border-rose-500",      dotColor: "bg-rose-500",       barColor: "bg-rose-500"      },
+                { id: "followers_100", label: t("ui.100Followers", "100 Followers"),          badge: "🏆",  metric: "followers",  threshold: 100,     ringColor: "border-amber-500",     dotColor: "bg-amber-500",      barColor: "bg-amber-500"     },
+                { id: "followers_1k",  label: t("ui.1000Followers", "1,000 Followers"),        badge: "👑",  metric: "followers",  threshold: 1000,    ringColor: "border-yellow-500",    dotColor: "bg-yellow-400",     barColor: "bg-yellow-400"    },
               ];
 
               const metricValue = (m: Metric) => {
@@ -651,16 +651,12 @@ export default function CreatorDashboard() {
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <p className="text-xs text-muted-foreground">
-                      This explainable activity score is based on platform records, not proof of authorship, character, or trustworthiness.
-                      The feed uses the Trust Score and visibility multiplier as ranking inputs. Established, Featured, and Luminary creators
-                      also receive a 4× author-ranking multiplier on posts that meet a basic quality threshold. Relevance, recency, engagement,
-                      post quality, and optional boosts also affect ranking, so these multipliers do not guarantee impressions. Marketplace
-                      fees are not changed by this score.
+                      {t("ui.thisExplainableActivityScoreIsBased", "This explainable activity score is based on platform records, not proof of authorship, character, or trustworthiness. The feed uses the Trust Score and visibility multiplier as ranking inputs. Established, Featured, and Luminary creators also receive a 4× author-ranking multiplier on posts that meet a basic quality threshold. Relevance, recency, engagement, post quality, and optional boosts also affect ranking, so these multipliers do not guarantee impressions. Marketplace fees are not changed by this score.")}
                     </p>
                     <details className="rounded-lg border border-border/60 p-3 text-xs">
-                      <summary className="cursor-pointer font-medium">How the indicators are calculated</summary>
+                      <summary className="cursor-pointer font-medium">{t("ui.howTheIndicatorsAreCalculated", "How the indicators are calculated")}</summary>
                       <ul className="mt-2 space-y-2 text-muted-foreground">
-                        {trust.indicators?.map((indicator) => <li key={indicator.key}><strong className="text-foreground">{indicator.label}:</strong> {indicator.criteria} Source: {indicator.source}.</li>)}
+                        {trust.indicators?.map((indicator) => <li key={indicator.key}><strong className="text-foreground">{indicator.label}:</strong> {indicator.criteria} {t("ui.source", "Source:")} {indicator.source}.</li>)}
                       </ul>
                     </details>
                     <div className="flex items-center gap-4">
@@ -670,12 +666,12 @@ export default function CreatorDashboard() {
                       </div>
                       {trust.isDisputed ? (
                         <p className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">
-                          Your correction request is marked for review{trust.disputeReason ? `: ${trust.disputeReason}` : ""}.
+                          {t("ui.yourCorrectionRequestIsMarkedFor", "Your correction request is marked for review")}{trust.disputeReason ? `: ${trust.disputeReason}` : ""}.
                         </p>
                       ) : (
                         <div className="space-y-2">
-                          <Textarea value={trustCorrection} onChange={(event) => setTrustCorrection(event.target.value)} maxLength={2000} rows={2} placeholder="Request a correction to your trust indicators" aria-label="Request trust score correction" />
-                          <Button type="button" size="sm" variant="outline" onClick={() => void submitTrustCorrection()}>Request a correction</Button>
+                          <Textarea value={trustCorrection} onChange={(event) => setTrustCorrection(event.target.value)} maxLength={2000} rows={2} placeholder={t("ui.requestACorrectionToYourTrust", "Request a correction to your trust indicators")} aria-label={t("ui.requestTrustScoreCorrection", "Request trust score correction")} />
+                          <Button type="button" size="sm" variant="outline" onClick={() => void submitTrustCorrection()}>{t("ui.requestACorrection", "Request a correction")}</Button>
                           {trustCorrectionStatus && <p role="status" className="text-xs text-muted-foreground">{trustCorrectionStatus}</p>}
                         </div>
                       )}
@@ -713,19 +709,19 @@ export default function CreatorDashboard() {
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-4">
                       <div className="bg-muted/30 rounded-xl p-3">
-                        <p className="font-medium text-foreground mb-1">Content Value</p>
+                        <p className="font-medium text-foreground mb-1">{t("ui.contentValue", "Content Value")}</p>
                         <p className="text-lg font-bold text-violet-500">{Math.round(trust.cvs)}</p>
-                        <p>quality and meaningful engagement</p>
+                        <p>{t("ui.qualityAndMeaningfulEngagement", "quality and meaningful engagement")}</p>
                       </div>
                       <div className="bg-muted/30 rounded-xl p-3">
-                        <p className="font-medium text-foreground mb-1">Community Trust</p>
+                        <p className="font-medium text-foreground mb-1">{t("ui.communityTrust", "Community Trust")}</p>
                         <p className="text-lg font-bold text-rose-500">{Math.round(trust.cts)}</p>
-                        <p>reciprocity and contribution</p>
+                        <p>{t("ui.reciprocityAndContribution", "reciprocity and contribution")}</p>
                       </div>
                       <div className="bg-muted/30 rounded-xl p-3">
-                        <p className="font-medium text-foreground mb-1">Content Impact</p>
+                        <p className="font-medium text-foreground mb-1">{t("ui.contentImpact", "Content Impact")}</p>
                         <p className="text-lg font-bold text-emerald-500">{Math.round(trust.avgCis)}</p>
-                        <p>post-level engagement</p>
+                        <p>{t("ui.postLevelEngagement", "post-level engagement")}</p>
                       </div>
                       <div className="bg-muted/30 rounded-xl p-3">
                         <p className="font-medium text-foreground mb-1">{t("dashboard.visibility", "Visibility")}</p>
@@ -872,7 +868,7 @@ export default function CreatorDashboard() {
                       return (
                         <div key={g.country} className="flex items-center gap-3">
                           <span className="text-xs text-muted-foreground w-6 text-end">{i + 1}</span>
-                          <span className="text-sm font-medium w-32 truncate">{g.country || 'Unknown'}</span>
+                          <span className="text-sm font-medium w-32 truncate">{g.country || t("ui.unknown", "Unknown")}</span>
                           <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
                             <div className="h-full bg-sky-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
                           </div>

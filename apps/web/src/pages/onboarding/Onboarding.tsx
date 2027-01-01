@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useT } from '@/lib/i18n';
+import { useI18n, useT } from '@/lib/i18n';
 import { useLocation } from 'wouter';
 import { useAuthStore } from '@/store/auth';
 import { Button } from '@/components/ui/button';
@@ -24,53 +24,53 @@ const INTERESTS = [
 ];
 
 const IDENTITY_TYPES = [
-  { id: 'everyone', label: 'Just here', icon: Globe, desc: 'I want to read, learn, and connect' },
-  { id: 'creator', label: 'Creator', icon: Sparkles, desc: 'I create and share things I love' },
-  { id: 'reader', label: 'Reader', icon: BookOpen, desc: 'I discover stories and ideas I love' },
-  { id: 'writer', label: 'Writer', icon: Feather, desc: 'I share words, essays, or stories' },
-  { id: 'artist', label: 'Artist', icon: Palette, desc: 'I share visual art or photography' },
-  { id: 'professional', label: 'Professional', icon: Briefcase, desc: 'I share work, expertise, or insight' },
-  { id: 'student', label: 'Student / Learner', icon: GraduationCap, desc: 'I am here to learn and grow' },
-  { id: 'builder', label: 'Builder / Maker', icon: Code, desc: 'I build things and share what I make' },
-  { id: 'hobbyist', label: 'Hobbyist', icon: Heart, desc: 'I share a hobby or passion project' },
-  { id: 'community', label: 'Community member', icon: Users, desc: 'I want to be part of a kind community' },
-  { id: 'other', label: 'Other', icon: Globe, desc: 'Something else brings me here' },
+  { id: 'everyone', get label() { return useI18n.getState().t("ui.justHere", "Just here"); }, icon: Globe, get desc() { return useI18n.getState().t("ui.iWantToReadLearnAnd", "I want to read, learn, and connect"); } },
+  { id: 'creator', get label() { return useI18n.getState().t("profile.creator", "Creator"); }, icon: Sparkles, get desc() { return useI18n.getState().t("ui.iCreateAndShareThingsI", "I create and share things I love"); } },
+  { id: 'reader', get label() { return useI18n.getState().t("profile.reader", "Reader"); }, icon: BookOpen, get desc() { return useI18n.getState().t("ui.iDiscoverStoriesAndIdeasI", "I discover stories and ideas I love"); } },
+  { id: 'writer', get label() { return useI18n.getState().t("profile.writer", "Writer"); }, icon: Feather, get desc() { return useI18n.getState().t("ui.iShareWordsEssaysOrStories", "I share words, essays, or stories"); } },
+  { id: 'artist', get label() { return useI18n.getState().t("profile.artist", "Artist"); }, icon: Palette, get desc() { return useI18n.getState().t("ui.iShareVisualArtOrPhotography", "I share visual art or photography"); } },
+  { id: 'professional', get label() { return useI18n.getState().t("profile.professional", "Professional"); }, icon: Briefcase, get desc() { return useI18n.getState().t("ui.iShareWorkExpertiseOrInsight", "I share work, expertise, or insight"); } },
+  { id: 'student', get label() { return useI18n.getState().t("ui.studentLearner", "Student / Learner"); }, icon: GraduationCap, get desc() { return useI18n.getState().t("ui.iAmHereToLearnAnd", "I am here to learn and grow"); } },
+  { id: 'builder', get label() { return useI18n.getState().t("ui.builderMaker", "Builder / Maker"); }, icon: Code, get desc() { return useI18n.getState().t("ui.iBuildThingsAndShareWhat", "I build things and share what I make"); } },
+  { id: 'hobbyist', get label() { return useI18n.getState().t("profile.hobbyist", "Hobbyist"); }, icon: Heart, get desc() { return useI18n.getState().t("ui.iShareAHobbyOrPassion", "I share a hobby or passion project"); } },
+  { id: 'community', get label() { return useI18n.getState().t("ui.communityMember", "Community member"); }, icon: Users, get desc() { return useI18n.getState().t("ui.iWantToBePartOf", "I want to be part of a kind community"); } },
+  { id: 'other', get label() { return useI18n.getState().t("profile.otherIdentity", "Other"); }, icon: Globe, get desc() { return useI18n.getState().t("ui.somethingElseBringsMeHere", "Something else brings me here"); } },
 ];
 
 const CREATOR_GOALS = [
-  { id: 'grow_audience', label: 'Grow my audience', icon: TrendingUp, desc: 'Reach more readers and build a following', color: 'primary' },
-  { id: 'get_discovered', label: 'Get discovered', icon: Compass, desc: 'Be found by the right people for my work', color: 'violet' },
-  { id: 'earn_opportunities', label: 'Earn opportunities', icon: DollarSign, desc: 'Land freelance work, collabs, or commissions', color: 'amber' },
-  { id: 'build_portfolio', label: 'Build my portfolio', icon: Layers, desc: 'Showcase my best work in one place', color: 'blue' },
-  { id: 'improve_craft', label: 'Improve my craft', icon: Star, desc: 'Get feedback and grow as a creator', color: 'green' },
-  { id: 'connect_creators', label: 'Connect with creators', icon: Users, desc: 'Collaborate and network with peers', color: 'pink' },
-  { id: 'share_ideas', label: 'Share my ideas', icon: Sparkles, desc: 'Express myself and contribute perspectives', color: 'indigo' },
-  { id: 'build_brand', label: 'Build my brand', icon: Building2, desc: 'Establish my name and reputation', color: 'orange' },
+  { id: 'grow_audience', get label() { return useI18n.getState().t("ui.growMyAudience", "Grow my audience"); }, icon: TrendingUp, get desc() { return useI18n.getState().t("ui.reachMoreReadersAndBuildA", "Reach more readers and build a following"); }, color: 'primary' },
+  { id: 'get_discovered', get label() { return useI18n.getState().t("ui.getDiscovered", "Get discovered"); }, icon: Compass, get desc() { return useI18n.getState().t("ui.beFoundByTheRightPeople", "Be found by the right people for my work"); }, color: 'violet' },
+  { id: 'earn_opportunities', get label() { return useI18n.getState().t("ui.earnOpportunities", "Earn opportunities"); }, icon: DollarSign, get desc() { return useI18n.getState().t("ui.landFreelanceWorkCollabsOrCommissions", "Land freelance work, collabs, or commissions"); }, color: 'amber' },
+  { id: 'build_portfolio', get label() { return useI18n.getState().t("ui.buildMyPortfolio", "Build my portfolio"); }, icon: Layers, get desc() { return useI18n.getState().t("ui.showcaseMyBestWorkInOne", "Showcase my best work in one place"); }, color: 'blue' },
+  { id: 'improve_craft', get label() { return useI18n.getState().t("ui.improveMyCraft", "Improve my craft"); }, icon: Star, get desc() { return useI18n.getState().t("ui.getFeedbackAndGrowAsA", "Get feedback and grow as a creator"); }, color: 'green' },
+  { id: 'connect_creators', get label() { return useI18n.getState().t("ui.connectWithCreators", "Connect with creators"); }, icon: Users, get desc() { return useI18n.getState().t("ui.collaborateAndNetworkWithPeers", "Collaborate and network with peers"); }, color: 'pink' },
+  { id: 'share_ideas', get label() { return useI18n.getState().t("ui.shareMyIdeas", "Share my ideas"); }, icon: Sparkles, get desc() { return useI18n.getState().t("ui.expressMyselfAndContributePerspectives", "Express myself and contribute perspectives"); }, color: 'indigo' },
+  { id: 'build_brand', get label() { return useI18n.getState().t("ui.buildMyBrand", "Build my brand"); }, icon: Building2, get desc() { return useI18n.getState().t("ui.establishMyNameAndReputation", "Establish my name and reputation"); }, color: 'orange' },
 ];
 
 const SKILL_CATEGORIES = [
   {
-    label: 'Writing & Content',
+    get label() { return useI18n.getState().t("ui.writingContent", "Writing & Content"); },
     icon: PenTool,
     skills: ['Copywriting', 'Ghostwriting', 'Content Strategy', 'Blogging', 'Screenwriting', 'Technical Writing', 'UX Writing', 'Journalism', 'Editing', 'SEO Writing'],
   },
   {
-    label: 'Visual & Design',
+    get label() { return useI18n.getState().t("ui.visualDesign", "Visual & Design"); },
     icon: Palette,
     skills: ['Illustration', 'Graphic Design', 'UI/UX Design', 'Brand Identity', 'Motion Graphics', 'Infographics', 'Typography', 'Concept Art'],
   },
   {
-    label: 'Photography & Video',
+    get label() { return useI18n.getState().t("ui.photographyVideo", "Photography & Video"); },
     icon: Camera,
     skills: ['Photography', 'Photo Editing', 'Videography', 'Video Editing', 'Color Grading', 'Documentary', 'Product Photography'],
   },
   {
-    label: 'Audio & Music',
+    get label() { return useI18n.getState().t("ui.audioMusic", "Audio & Music"); },
     icon: Mic,
     skills: ['Podcasting', 'Music Production', 'Voiceover', 'Sound Design', 'Mixing & Mastering', 'Songwriting'],
   },
   {
-    label: 'Marketing & Growth',
+    get label() { return useI18n.getState().t("ui.marketingGrowth", "Marketing & Growth"); },
     icon: BarChart2,
     skills: ['Social Media', 'Email Marketing', 'Growth Hacking', 'Community Building', 'Influencer Strategy', 'Analytics', 'PR & Outreach'],
   },
@@ -200,11 +200,11 @@ export default function Onboarding() {
 
   const handleNext = async () => {
     if (currentStepName === 'interests' && selectedInterests.length < 3) {
-      toast({ title: 'Pick at least 3 interests', variant: 'destructive' });
+      toast({ title: t("ui.pickAtLeast3Interests", "Pick at least 3 interests"), variant: 'destructive' });
       return;
     }
     if (currentStepName === 'type' && !identityType) {
-      toast({ title: 'Pick what brings you here', variant: 'destructive' });
+      toast({ title: t("ui.pickWhatBringsYouHere", "Pick what brings you here"), variant: 'destructive' });
       return;
     }
     if (currentStepName === 'profile') {
@@ -253,7 +253,7 @@ export default function Onboarding() {
         }
       } catch (error) {
         toast({
-          title: 'Could not save your profile',
+          title: t("ui.couldNotSaveYourProfile", "Could not save your profile"),
           description: error instanceof Error ? error.message : 'Please try again.',
           variant: 'destructive',
         });
@@ -294,29 +294,29 @@ export default function Onboarding() {
   const getGoalCta = (goals: string[]): GoalCta => {
     if (goals.includes('earn_opportunities') || goals.includes('build_portfolio')) {
       return {
-        label: 'Open your opportunity workspace',
+        label: t("ui.openYourOpportunityWorkspace", "Open your opportunity workspace"),
         href: '/workspace',
-        description: 'Turn your skills and growing body of work into a profile people can hire',
+        description: t("ui.turnYourSkillsAndGrowingBody", "Turn your skills and growing body of work into a profile people can hire"),
       };
     }
     if (goals.includes('grow_audience') || goals.includes('get_discovered') || goals.includes('build_brand')) {
       return {
-        label: 'Write your first post',
+        label: t("ui.writeYourFirstPost", "Write your first post"),
         href: '/write',
-        description: 'Start building your audience with your first piece',
+        description: t("ui.startBuildingYourAudienceWithYour", "Start building your audience with your first piece"),
       };
     }
     if (goals.includes('connect_creators') || goals.includes('share_ideas')) {
       return {
-        label: 'Explore the community',
+        label: t("ui.exploreTheCommunity", "Explore the community"),
         href: '/explore',
-        description: 'Find creators who share your interests',
+        description: t("ui.findCreatorsWhoShareYourInterests", "Find creators who share your interests"),
       };
     }
     return {
-      label: 'Start exploring',
+      label: t("ui.startExploring", "Start exploring"),
       href: '/',
-      description: 'Discover what other creators are sharing',
+      description: t("ui.discoverWhatOtherCreatorsAreSharing", "Discover what other creators are sharing"),
     };
   };
 
@@ -337,7 +337,7 @@ export default function Onboarding() {
       setLocation(goalCta.href);
     } catch (error) {
       toast({
-        title: 'Could not finish onboarding',
+        title: t("ui.couldNotFinishOnboarding", "Could not finish onboarding"),
         description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
       });
@@ -352,7 +352,7 @@ export default function Onboarding() {
         {step > 0 && (
           <div className="mb-8">
             <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
-              <span>Step {step} of {totalSteps}</span>
+              <span>{t("ui.step", "Step")} {step} {t("ui.of", "of")} {totalSteps}</span>
               <span>{Math.round(progress)}%</span>
             </div>
             <div className="h-1.5 bg-muted rounded-full overflow-hidden">
@@ -371,26 +371,26 @@ export default function Onboarding() {
               <div>
                 <h1 className="text-4xl font-bold text-foreground mb-3">{t('onboarding.welcome', 'Welcome to QuillHive')}</h1>
                   <p className="text-foreground/80 text-lg font-medium leading-snug">
-                  Welcome to QuillHive. Your Trust Score starts at zero — build it with real work, not followers.
+                  {t("ui.welcomeToQuillHiveYourTrustScore", "Welcome to QuillHive. Your Trust Score starts at zero — build it with real work, not followers.")}
                 </p>
               </div>
               <div className="grid grid-cols-3 gap-3 text-start">
                 <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4 flex flex-col items-center gap-2">
                   <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center"><TrendingUp className="w-5 h-5 text-primary" /></div>
-                  <p className="text-xs font-semibold text-center text-foreground">Grow an audience that knows your work</p>
+                  <p className="text-xs font-semibold text-center text-foreground">{t("ui.growAnAudienceThatKnowsYour", "Grow an audience that knows your work")}</p>
                 </div>
                 <div className="bg-violet-500/5 border border-violet-500/20 rounded-2xl p-4 flex flex-col items-center gap-2">
                   <div className="w-9 h-9 rounded-xl bg-violet-500/10 flex items-center justify-center"><Eye className="w-5 h-5 text-violet-500" /></div>
-                  <p className="text-xs font-semibold text-center text-foreground">Get discovered for your skills</p>
+                  <p className="text-xs font-semibold text-center text-foreground">{t("ui.getDiscoveredForYourSkills", "Get discovered for your skills")}</p>
                 </div>
                 <div className="bg-amber-500/5 border border-amber-500/20 rounded-2xl p-4 flex flex-col items-center gap-2">
                   <div className="w-9 h-9 rounded-xl bg-amber-500/10 flex items-center justify-center"><Trophy className="w-5 h-5 text-amber-500" /></div>
-                  <p className="text-xs font-semibold text-center text-foreground">Turn proof into paid work</p>
+                  <p className="text-xs font-semibold text-center text-foreground">{t("ui.turnProofIntoPaidWork", "Turn proof into paid work")}</p>
                 </div>
               </div>
-              <p className="text-sm text-muted-foreground">In under 2 minutes, you'll start building your public proof of work.</p>
+              <p className="text-sm text-muted-foreground">{t("ui.inUnder2MinutesYouLl", "In under 2 minutes, you'll start building your public proof of work.")}</p>
               <Button size="lg" className="rounded-2xl px-8 bg-gradient-to-r from-primary to-violet-500 border-0 text-white shadow-lg" onClick={() => setStep(1)}>
-                Start Growing <ChevronRight className="w-4 h-4 ms-1" />
+                {t("ui.startGrowing", "Start Growing")} <ChevronRight className="w-4 h-4 ms-1" />
               </Button>
             </motion.div>
           )}
@@ -400,7 +400,7 @@ export default function Onboarding() {
             <motion.div key="interests" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
                 <h2 className="text-2xl font-bold text-foreground mb-1">{t('onboarding.pickInterests', 'Pick your interests')}</h2>
-                <p className="text-muted-foreground text-sm">Choose at least 3 topics to personalize your feed.</p>
+                <p className="text-muted-foreground text-sm">{t("ui.chooseAtLeast3TopicsTo", "Choose at least 3 topics to personalize your feed.")}</p>
               </div>
               <Input
                 value={topicQuery}
@@ -431,9 +431,9 @@ export default function Onboarding() {
                 )}
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-xs text-muted-foreground">{selectedInterests.length} selected</span>
+                <span className="text-xs text-muted-foreground">{selectedInterests.length} {t("ui.selected", "selected")}</span>
                 <Button onClick={handleNext} disabled={selectedInterests.length < 3} className="rounded-xl">
-                  Continue <ChevronRight className="w-4 h-4 ms-1" />
+                  {t("ui.continue", "Continue")} <ChevronRight className="w-4 h-4 ms-1" />
                 </Button>
               </div>
             </motion.div>
@@ -444,7 +444,7 @@ export default function Onboarding() {
             <motion.div key="type" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
                 <h2 className="text-2xl font-bold text-foreground mb-1">{t('onboarding.whatBringsYou', 'What brings you to QuillHive?')}</h2>
-                <p className="text-muted-foreground text-sm">Pick whatever fits best - you can change this later.</p>
+                <p className="text-muted-foreground text-sm">{t("ui.pickWhateverFitsBestYouCan", "Pick whatever fits best - you can change this later.")}</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {IDENTITY_TYPES.map(type => {
@@ -468,7 +468,7 @@ export default function Onboarding() {
               </div>
               <div className="flex justify-end">
                 <Button onClick={handleNext} disabled={!identityType} className="rounded-xl">
-                  Continue <ChevronRight className="w-4 h-4 ms-1" />
+                  {t("ui.continue", "Continue")} <ChevronRight className="w-4 h-4 ms-1" />
                 </Button>
               </div>
             </motion.div>
@@ -479,7 +479,7 @@ export default function Onboarding() {
             <motion.div key="goals" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
                 <h2 className="text-2xl font-bold text-foreground mb-1">{t('onboarding.achieve', 'What are you here to achieve?')}</h2>
-                <p className="text-muted-foreground text-sm">Pick up to 3 goals - we'll personalise your experience around them.</p>
+                <p className="text-muted-foreground text-sm">{t("ui.pickUpTo3GoalsWe", "Pick up to 3 goals - we'll personalise your experience around them.")}</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {CREATOR_GOALS.map(goal => {
@@ -502,11 +502,11 @@ export default function Onboarding() {
                 })}
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-xs text-muted-foreground">{selectedGoals.length}/3 selected</span>
+                <span className="text-xs text-muted-foreground">{selectedGoals.length}{t("ui.3Selected", "/3 selected")}</span>
                 <div className="flex gap-2">
-                  <Button variant="ghost" onClick={handleNext} className="rounded-xl text-muted-foreground text-sm">Skip</Button>
+                  <Button variant="ghost" onClick={handleNext} className="rounded-xl text-muted-foreground text-sm">{t("ui.skip", "Skip")}</Button>
                   <Button onClick={handleNext} className="rounded-xl">
-                    Continue <ChevronRight className="w-4 h-4 ms-1" />
+                    {t("ui.continue", "Continue")} <ChevronRight className="w-4 h-4 ms-1" />
                   </Button>
                 </div>
               </div>
@@ -518,7 +518,7 @@ export default function Onboarding() {
             <motion.div key="skills" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-5">
               <div>
                 <h2 className="text-2xl font-bold text-foreground mb-1">{t('onboarding.skills', 'What are your skills?')}</h2>
-                <p className="text-muted-foreground text-sm">Tag your expertise so clients and collaborators can find the right proof of work. Pick up to 12.</p>
+                <p className="text-muted-foreground text-sm">{t("ui.tagYourExpertiseSoClientsAnd", "Tag your expertise so clients and collaborators can find the right proof of work. Pick up to 12.")}</p>
               </div>
               <div className="flex gap-2 overflow-x-auto pb-1">
                 {SKILL_CATEGORIES.map((cat, idx) => {
@@ -566,11 +566,11 @@ export default function Onboarding() {
                 </div>
               )}
               <div className="flex justify-between items-center">
-                <span className="text-xs text-muted-foreground">{selectedSkills.length}/12 selected</span>
+                <span className="text-xs text-muted-foreground">{selectedSkills.length}{t("ui.12Selected", "/12 selected")}</span>
                 <div className="flex gap-2">
-                  <Button variant="ghost" onClick={handleNext} className="rounded-xl text-muted-foreground text-sm">Skip</Button>
+                  <Button variant="ghost" onClick={handleNext} className="rounded-xl text-muted-foreground text-sm">{t("ui.skip", "Skip")}</Button>
                   <Button onClick={handleNext} className="rounded-xl">
-                    Continue <ChevronRight className="w-4 h-4 ms-1" />
+                    {t("ui.continue", "Continue")} <ChevronRight className="w-4 h-4 ms-1" />
                   </Button>
                 </div>
               </div>
@@ -582,14 +582,14 @@ export default function Onboarding() {
             <motion.div key="profile" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
                 <h2 className="text-2xl font-bold text-foreground mb-1">{t('onboarding.tellStory', 'Tell your story')}</h2>
-                <p className="text-muted-foreground text-sm">This is the first line of the profile people will use to decide whether to reach out.</p>
+                <p className="text-muted-foreground text-sm">{t("ui.thisIsTheFirstLineOf", "This is the first line of the profile people will use to decide whether to reach out.")}</p>
               </div>
               <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="headline">Headline</Label>
+                  <Label htmlFor="headline">{t("settings.headline", "Headline")}</Label>
                   <Input
                     id="headline"
-                    placeholder="e.g., Novelist & Poet | Writing about identity and belonging"
+                    placeholder={t("ui.eGNovelistPoetWritingAbout", "e.g., Novelist & Poet | Writing about identity and belonging")}
                     value={headline}
                     onChange={e => setHeadline(e.target.value)}
                     className="rounded-xl"
@@ -597,10 +597,10 @@ export default function Onboarding() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="bio">Bio</Label>
+                  <Label htmlFor="bio">{t("settings.bio", "Bio")}</Label>
                   <Textarea
                     id="bio"
-                    placeholder="Share a little about who you are and what you're into..."
+                    placeholder={t("ui.shareALittleAboutWhoYou", "Share a little about who you are and what you're into...")}
                     value={bio}
                     onChange={e => setBio(e.target.value)}
                     className="rounded-xl min-h-[100px] resize-none"
@@ -609,9 +609,9 @@ export default function Onboarding() {
                 </div>
               </div>
               <div className="flex justify-between">
-                <Button variant="ghost" onClick={handleNext} disabled={isLoading} className="rounded-xl text-muted-foreground">Skip for now</Button>
+                <Button variant="ghost" onClick={handleNext} disabled={isLoading} className="rounded-xl text-muted-foreground">{t("ui.skipForNow", "Skip for now")}</Button>
                 <Button onClick={handleNext} disabled={isLoading} className="rounded-xl">
-                  {isLoading ? 'Saving...' : 'Continue'} <ChevronRight className="w-4 h-4 ms-1" />
+                  {isLoading ? t("common.saving", "Saving...") : t("ui.continue", "Continue")} <ChevronRight className="w-4 h-4 ms-1" />
                 </Button>
               </div>
             </motion.div>
@@ -622,7 +622,7 @@ export default function Onboarding() {
             <motion.div key="follow" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
               <div>
                 <h2 className="text-2xl font-bold text-foreground mb-1">{t('onboarding.buildNetwork', 'Build your opportunity network')}</h2>
-                <p className="text-muted-foreground text-sm">Follow creators, clients, and collaborators whose work matches your direction. Your consistent work becomes your resume here.</p>
+                <p className="text-muted-foreground text-sm">{t("ui.followCreatorsClientsAndCollaboratorsWhose", "Follow creators, clients, and collaborators whose work matches your direction. Your consistent work becomes your resume here.")}</p>
               </div>
               <div className="space-y-3">
                 {suggestedCreators.length === 0 && suggestedError && (
@@ -634,7 +634,7 @@ export default function Onboarding() {
                   </div>
                 )}
                 {suggestedCreators.length === 0 && !suggestedError && (
-                  <p className="text-sm text-muted-foreground text-center py-6">No suggestions yet - you'll discover great people in your feed.</p>
+                  <p className="text-sm text-muted-foreground text-center py-6">{t("ui.noSuggestionsYetYouLlDiscover", "No suggestions yet - you'll discover great people in your feed.")}</p>
                 )}
                 {suggestedCreators.map((creator) => (
                   <div key={creator.id as number} className="flex items-center gap-3 p-3 rounded-2xl border border-border/60 bg-card">
@@ -656,14 +656,14 @@ export default function Onboarding() {
                       disabled={followedIds.has(creator.id as number)}
                       className="rounded-xl gap-1.5 flex-shrink-0"
                     >
-                      {followedIds.has(creator.id as number) ? <><Check className="w-3.5 h-3.5" /> Following</> : <><UserPlus className="w-3.5 h-3.5" /> Follow</>}
+                      {followedIds.has(creator.id as number) ? <><Check className="w-3.5 h-3.5" /> {t("common.following", "Following")}</> : <><UserPlus className="w-3.5 h-3.5" /> {t("common.follow", "Follow")}</>}
                     </Button>
                   </div>
                 ))}
               </div>
               <div className="bg-primary/5 border border-primary/20 rounded-2xl p-3 flex items-center gap-3">
                 <Zap className="w-4 h-4 text-primary flex-shrink-0" />
-                <p className="text-xs text-foreground/80">Your first post in the next 24h gets an automatic visibility boost. Start your proof of work while your profile is fresh.</p>
+                <p className="text-xs text-foreground/80">{t("ui.yourFirstPostInTheNext", "Your first post in the next 24h gets an automatic visibility boost. Start your proof of work while your profile is fresh.")}</p>
               </div>
               {(() => {
                 const goalCta = getGoalCta(selectedGoals);
@@ -675,7 +675,7 @@ export default function Onboarding() {
                       className="w-full rounded-xl gap-2 bg-gradient-to-r from-primary to-violet-500 border-0 text-white"
                       size="lg"
                     >
-                      {isLoading ? 'Setting up...' : goalCta.label} <ChevronRight className="w-4 h-4" />
+                      {isLoading ? t("ui.settingUp", "Setting up...") : goalCta.label} <ChevronRight className="w-4 h-4" />
                     </Button>
                     <p className="text-xs text-muted-foreground text-center">{goalCta.description}</p>
                   </div>

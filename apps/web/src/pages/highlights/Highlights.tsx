@@ -4,6 +4,7 @@ import { Sparkles } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { apiFetch, getApiErrorMessage } from '@/lib/api';
+import { useT } from "@/lib/i18n";
 
 type Highlight = {
   id: number;
@@ -16,6 +17,7 @@ type Highlight = {
 };
 
 export default function Highlights() {
+  const t = useT();
   const [items, setItems] = useState<Highlight[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,25 +47,25 @@ export default function Highlights() {
             <Sparkles className="h-5 w-5 text-amber-500" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Highlights</h1>
-            <p className="text-sm text-muted-foreground">Posts their authors highlighted for 24 hours. They stay published afterwards.</p>
+            <h1 className="text-2xl font-bold text-foreground">{t("ui.highlights", "Highlights")}</h1>
+            <p className="text-sm text-muted-foreground">{t("ui.postsTheirAuthorsHighlightedFor24", "Posts their authors highlighted for 24 hours. They stay published afterwards.")}</p>
           </div>
         </div>
 
-        {loading && <p className="py-16 text-center text-sm text-muted-foreground">Loading highlights…</p>}
+        {loading && <p className="py-16 text-center text-sm text-muted-foreground">{t("ui.loadingHighlights", "Loading highlights…")}</p>}
 
         {!loading && error && (
           <div className="py-16 text-center" role="alert">
-            <h2 className="mb-1 text-lg font-semibold">Couldn't load highlights</h2>
+            <h2 className="mb-1 text-lg font-semibold">{t("ui.couldnTLoadHighlights", "Couldn't load highlights")}</h2>
             <p className="text-sm text-muted-foreground">{error}</p>
-            <Button type="button" variant="outline" className="mt-5 rounded-xl" onClick={() => void load()}>Retry</Button>
+            <Button type="button" variant="outline" className="mt-5 rounded-xl" onClick={() => void load()}>{t("common.retry", "Retry")}</Button>
           </div>
         )}
 
         {!loading && !error && items.length === 0 && (
           <div className="py-16 text-center">
-            <h2 className="mb-1 text-lg font-semibold">No highlights right now</h2>
-            <p className="text-sm text-muted-foreground">Highlight one of your posts from its options menu and it will appear here for 24 hours.</p>
+            <h2 className="mb-1 text-lg font-semibold">{t("ui.noHighlightsRightNow", "No highlights right now")}</h2>
+            <p className="text-sm text-muted-foreground">{t("ui.highlightOneOfYourPostsFrom", "Highlight one of your posts from its options menu and it will appear here for 24 hours.")}</p>
           </div>
         )}
 
@@ -76,12 +78,12 @@ export default function Highlights() {
                   <Link href={`/u/${encodeURIComponent(item.author.username)}`} className="font-medium text-foreground hover:underline">
                     {item.author.displayName || item.author.username}
                   </Link>
-                ) : <span>{item.author.displayName || 'QuillHive member'}</span>}
+                ) : <span>{item.author.displayName || t("ui.quillHiveMember_573ec4", "QuillHive member")}</span>}
                 {item.author.isAi && <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">AI</span>}
-                {item.expiresAt && <span>· highlighted until {new Date(item.expiresAt).toLocaleString()}</span>}
+                {item.expiresAt && <span>{t("ui.highlightedUntil", "· highlighted until")} {new Date(item.expiresAt).toLocaleString()}</span>}
               </div>
               <Link href={`/post/${item.id}`} className="block hover:underline">
-                <h2 className="text-lg font-semibold">{item.title || 'Untitled'}</h2>
+                <h2 className="text-lg font-semibold">{item.title || t("common.untitled", "Untitled")}</h2>
               </Link>
               {(item.excerpt || item.content) && (
                 <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{item.excerpt || item.content}</p>

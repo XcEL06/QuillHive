@@ -13,18 +13,18 @@ import { useSocketEvent } from '@/hooks/useSocket';
 import { apiFetch } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { clsx } from 'clsx';
-import { useT } from '@/lib/i18n';
+import { useI18n, useT } from '@/lib/i18n';
 import { OFFICIAL_NOTICE_WARNING } from '@/lib/official-notice';
 import { enablePushNotifications } from '@/hooks/usePushNotifications';
 import { useAuthStore } from '@/store/auth';
 
 const FILTER_TABS = [
-  { key: 'all', label: 'All' },
-  { key: 'unread', label: 'Unread' },
-  { key: 'mentions', label: 'Mentions' },
-  { key: 'social', label: 'Social' },
-  { key: 'opportunities', label: 'Opportunities' },
-  { key: 'system', label: 'System' },
+  { key: 'all', get label() { return useI18n.getState().t("motion.all", "All"); } },
+  { key: 'unread', get label() { return useI18n.getState().t("messages.unread", "Unread"); } },
+  { key: 'mentions', get label() { return useI18n.getState().t("ui.mentions", "Mentions"); } },
+  { key: 'social', get label() { return useI18n.getState().t("ui.social", "Social"); } },
+  { key: 'opportunities', get label() { return useI18n.getState().t("admin.nav.opportunities", "Opportunities"); } },
+  { key: 'system', get label() { return useI18n.getState().t("admin.nav.system", "System"); } },
 ] as const;
 type NotificationFilter = (typeof FILTER_TABS)[number]['key'];
 
@@ -112,7 +112,7 @@ export default function Notifications() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Dismiss this notification?')) return;
+    if (!window.confirm(t("ui.dismissThisNotification", "Dismiss this notification?"))) return;
     setDeletingIds(s => new Set([...s, id]));
     try {
       // apiFetch: API origin + fresh token. A relative fetch 404'd in
@@ -169,7 +169,7 @@ export default function Notifications() {
     }).catch((error) => {
       queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
       queryClient.invalidateQueries({ queryKey: ['/api/notifications/count'] });
-      toast({ title: 'Could not mark notification as read', variant: 'destructive' });
+      toast({ title: t("ui.couldNotMarkNotificationAsRead", "Could not mark notification as read"), variant: 'destructive' });
       console.error('Could not mark notification as read', error);
     });
   };
@@ -181,7 +181,7 @@ export default function Notifications() {
       queryClient.invalidateQueries({ queryKey: ['/api/notifications'] });
       queryClient.invalidateQueries({ queryKey: ['/api/notifications/count'] });
     } catch {
-      toast({ title: 'Could not mark notification as unread', variant: 'destructive' });
+      toast({ title: t("ui.couldNotMarkNotificationAsUnread", "Could not mark notification as unread"), variant: 'destructive' });
     }
   };
 
@@ -191,13 +191,13 @@ export default function Notifications() {
     const result = await enablePushNotifications(user.id);
     if (result === 'subscribed') {
       setPushState('done');
-      toast({ title: 'Push notifications on for this device' });
+      toast({ title: t("ui.pushNotificationsOnForThisDevice", "Push notifications on for this device") });
     } else if (result === 'denied') {
       setPushState('denied');
-      toast({ title: 'Notifications are blocked in your browser settings', variant: 'destructive' });
+      toast({ title: t("ui.notificationsAreBlockedInYourBrowser", "Notifications are blocked in your browser settings"), variant: 'destructive' });
     } else {
       setPushState('unavailable');
-      toast({ title: 'Push notifications are not available on this device', variant: 'destructive' });
+      toast({ title: t("ui.pushNotificationsAreNotAvailableOn", "Push notifications are not available on this device"), variant: 'destructive' });
     }
   };
 
@@ -226,7 +226,7 @@ export default function Notifications() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 mb-4" role="tablist" aria-label="Notification filters">
+        <div className="flex flex-wrap items-center gap-2 mb-4" role="tablist" aria-label={t("ui.notificationFilters", "Notification filters")}>
           {FILTER_TABS.map(tab => (
             <Button
               key={tab.key}
@@ -248,7 +248,7 @@ export default function Notifications() {
               disabled={pushState === 'working'}
             >
               <Bell className="w-4 h-4 me-2" />
-              {pushState === 'working' ? 'Enabling…' : 'Enable push on this device'}
+              {pushState === 'working' ? t("ui.enabling", "Enabling…") : t("ui.enablePushOnThisDevice", "Enable push on this device")}
             </Button>
           )}
         </div>
@@ -290,7 +290,7 @@ export default function Notifications() {
             >
               <div className="flex-1 flex items-start gap-4 min-w-0">
                 <div className="relative shrink-0">
-                  {notif.actor?.username ? <Link href={`/u/${encodeURIComponent(notif.actor.username)}`} onClick={() => markNotificationRead(notif)} aria-label={`View ${notif.actor.displayName || notif.actor.username}'s profile`}>
+                  {notif.actor?.username ? <Link href={`/u/${encodeURIComponent(notif.actor.username)}`} onClick={() => markNotificationRead(notif)} aria-label={t("ui.viewSProfile", "View {{v1}}'s profile", { v1: notif.actor.displayName || notif.actor.username })}>
                     <Avatar className="w-12 h-12 border border-border">
                       <AvatarImage src={notif.actor?.avatarUrl || ''} />
                       <AvatarFallback>{notif.actor?.displayName?.substring(0, 2) ?? 'S'}</AvatarFallback>
@@ -306,11 +306,11 @@ export default function Notifications() {
                   <p className="text-sm text-foreground/90 leading-snug">
                     {notif.type === 'official_notice'
                       ? <Link href={getLink(notif)} onClick={() => markNotificationRead(notif)} className="hover:text-primary hover:underline">
-                          <span className="block font-semibold text-foreground">{notif.title || 'Official QuillHive notice'}</span>
+                          <span className="block font-semibold text-foreground">{notif.title || t("ui.officialQuillHiveNotice", "Official QuillHive notice")}</span>
                           <span className="block whitespace-pre-wrap">{notif.message}</span>
                         </Link>
                       : notif.type === 'like' && notif.groupCount > 1
-                      ? <Link href={getLink(notif)} onClick={() => markNotificationRead(notif)} className="hover:text-primary hover:underline">{notif.title || `${notif.groupCount} people liked your post`}</Link>
+                      ? <Link href={getLink(notif)} onClick={() => markNotificationRead(notif)} className="hover:text-primary hover:underline">{notif.title || t("ui.peopleLikedYourPost", "{{v1}} people liked your post", { v1: notif.groupCount })}</Link>
                       : notif.title && notif.title !== notif.message
                       ? <Link href={getLink(notif)} onClick={() => markNotificationRead(notif)} className="hover:text-primary hover:underline">
                           <span className="block font-semibold text-foreground">{notif.title}</span>
@@ -324,13 +324,13 @@ export default function Notifications() {
                           ) : notif.actor?.displayName ? (
                             <span className="font-bold text-foreground">{notif.actor.displayName}</span>
                           ) : (
-                            <span className="font-bold text-foreground">{notif.type === 'birthday' ? 'QuillHive' : 'System'}</span>
+                            <span className="font-bold text-foreground">{notif.type === 'birthday' ? 'QuillHive' : t("admin.nav.system", "System")}</span>
                           )}{' '}<Link href={getLink(notif)} onClick={() => markNotificationRead(notif)} className="hover:text-primary hover:underline">{verbOnlyMessage(notif)}</Link>
                         </>}
                   </p>
 
                   <div className="flex items-center gap-2 mt-1.5">
-                    {notif.type === 'official_notice' && <Badge className="bg-amber-600 px-2 py-0 text-[10px] text-white hover:bg-amber-600">Official notice</Badge>}
+                    {notif.type === 'official_notice' && <Badge className="bg-amber-600 px-2 py-0 text-[10px] text-white hover:bg-amber-600">{t("ui.officialNotice", "Official notice")}</Badge>}
                     <p className="text-xs text-muted-foreground font-medium">
                       <Timestamp value={notif.createdAt} />
                     </p>
@@ -349,8 +349,8 @@ export default function Notifications() {
                   <button
                     onClick={() => handleMarkUnread(notif)}
                     className="p-1 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
-                    title="Mark as unread"
-                    aria-label="Mark as unread"
+                    title={t("ui.markAsUnread", "Mark as unread")}
+                    aria-label={t("ui.markAsUnread", "Mark as unread")}
                   >
                     <Bell className="w-3.5 h-3.5" />
                   </button>

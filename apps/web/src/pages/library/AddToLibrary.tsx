@@ -17,40 +17,41 @@ import { ImageUploadField } from "@/components/media/ImageUploadField";
 import { BackButton } from "@/components/ui/BackButton";
 import { useAuthStore } from "@/store/auth";
 import { libraryEntryStatus } from "./LibraryPanels";
+import { useT, useI18n } from "@/lib/i18n";
 
 const CATEGORIES = [
-  { key: "writing_literature", label: "📝 Writing & Literature" },
-  { key: "science_research", label: "🔬 Science & Research" },
-  { key: "technology_code", label: "💻 Technology & Code" },
-  { key: "business_strategy", label: "📊 Business & Strategy" },
-  { key: "art_design", label: "🎨 Art & Design" },
-  { key: "music_audio", label: "🎵 Music & Audio" },
-  { key: "film_motion", label: "🎬 Film & Motion" },
-  { key: "philosophy_ideas", label: "💡 Philosophy & Ideas" },
-  { key: "history_culture", label: "🏛️ History & Culture" },
-  { key: "education_learning", label: "📚 Education & Learning" },
-  { key: "health_wellbeing", label: "🌿 Health & Wellbeing" },
-  { key: "environment_nature", label: "🌍 Environment & Nature" },
-  { key: "law_society", label: "⚖️ Law & Society" },
-  { key: "language_communication", label: "🗣️ Language & Communication" },
-  { key: "open_reference", label: "📖 Open Reference" },
+  { key: "writing_literature", get label() { return useI18n.getState().t("ui.writingLiterature", "📝 Writing & Literature"); } },
+  { key: "science_research", get label() { return useI18n.getState().t("ui.scienceResearch", "🔬 Science & Research"); } },
+  { key: "technology_code", get label() { return useI18n.getState().t("ui.technologyCode", "💻 Technology & Code"); } },
+  { key: "business_strategy", get label() { return useI18n.getState().t("ui.businessStrategy", "📊 Business & Strategy"); } },
+  { key: "art_design", get label() { return useI18n.getState().t("ui.artDesign", "🎨 Art & Design"); } },
+  { key: "music_audio", get label() { return useI18n.getState().t("ui.musicAudio", "🎵 Music & Audio"); } },
+  { key: "film_motion", get label() { return useI18n.getState().t("ui.filmMotion", "🎬 Film & Motion"); } },
+  { key: "philosophy_ideas", get label() { return useI18n.getState().t("ui.philosophyIdeas", "💡 Philosophy & Ideas"); } },
+  { key: "history_culture", get label() { return useI18n.getState().t("ui.historyCulture", "🏛️ History & Culture"); } },
+  { key: "education_learning", get label() { return useI18n.getState().t("ui.educationLearning", "📚 Education & Learning"); } },
+  { key: "health_wellbeing", get label() { return useI18n.getState().t("ui.healthWellbeing", "🌿 Health & Wellbeing"); } },
+  { key: "environment_nature", get label() { return useI18n.getState().t("ui.environmentNature", "🌍 Environment & Nature"); } },
+  { key: "law_society", get label() { return useI18n.getState().t("ui.lawSociety", "⚖️ Law & Society"); } },
+  { key: "language_communication", get label() { return useI18n.getState().t("ui.languageCommunication", "🗣️ Language & Communication"); } },
+  { key: "open_reference", get label() { return useI18n.getState().t("ui.openReference", "📖 Open Reference"); } },
 ];
 
 const CONTENT_TYPES = [
-  { key: "article", label: "Article" },
-  { key: "audio", label: "Audio" },
-  { key: "video", label: "Video" },
-  { key: "document", label: "Document" },
-  { key: "collection", label: "Collection" },
-  { key: "reference", label: "Reference" },
+  { key: "article", get label() { return useI18n.getState().t("create.article", "Article"); } },
+  { key: "audio", get label() { return useI18n.getState().t("library.contentTypes.audio", "Audio"); } },
+  { key: "video", get label() { return useI18n.getState().t("library.contentTypes.video", "Video"); } },
+  { key: "document", get label() { return useI18n.getState().t("library.contentTypes.document", "Document"); } },
+  { key: "collection", get label() { return useI18n.getState().t("library.contentTypes.collection", "Collection"); } },
+  { key: "reference", get label() { return useI18n.getState().t("library.contentTypes.reference", "Reference"); } },
 ];
 
 const LICENSES = [
-  { key: "cc_by", label: "CC BY - Free with attribution" },
-  { key: "cc_by_sa", label: "CC BY-SA - Share alike" },
-  { key: "cc_by_nc", label: "CC BY-NC - Non-commercial" },
-  { key: "cc0", label: "CC0 - Public domain" },
-  { key: "all_rights_reserved", label: "© All Rights Reserved" },
+  { key: "cc_by", get label() { return useI18n.getState().t("ui.cCBYFreeWithAttribution", "CC BY - Free with attribution"); } },
+  { key: "cc_by_sa", get label() { return useI18n.getState().t("ui.cCBYSAShareAlike", "CC BY-SA - Share alike"); } },
+  { key: "cc_by_nc", get label() { return useI18n.getState().t("ui.cCBYNCNonCommercial", "CC BY-NC - Non-commercial"); } },
+  { key: "cc0", get label() { return useI18n.getState().t("ui.cC0PublicDomain", "CC0 - Public domain"); } },
+  { key: "all_rights_reserved", get label() { return useI18n.getState().t("ui.allRightsReserved", "© All Rights Reserved"); } },
 ];
 
 interface FormState {
@@ -97,6 +98,7 @@ function postContentToText(content: string): string {
 }
 
 export default function AddToLibrary() {
+  const t = useT();
   const [, setLocation] = useLocation();
   const { user } = useAuthStore();
   const { toast } = useToast();
@@ -197,7 +199,7 @@ export default function AddToLibrary() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.title.trim() || !form.summary.trim() || !form.category) {
-      toast({ title: "Please fill in all required fields", variant: "destructive" });
+      toast({ title: t("ui.pleaseFillInAllRequiredFields", "Please fill in all required fields"), variant: "destructive" });
       return;
     }
 
@@ -229,21 +231,21 @@ export default function AddToLibrary() {
       const entry = data?.entry ?? data ?? {};
       const status = libraryEntryStatus(entry);
       if (status === "approved" && entry.slug) {
-        toast({ title: "Entry approved and live in the Library!" });
+        toast({ title: t("ui.entryApprovedAndLiveInThe", "Entry approved and live in the Library!") });
         setLocation(`/library/${entry.slug}`);
       } else {
         // Pending is the default for new submissions; never claim the entry
         // is public before a reviewer has approved it.
         toast({
-          title: "Submitted for review",
-          description: "Your entry is pending approval and is not public yet. We will notify you of the decision.",
+          title: t("ui.submittedForReview", "Submitted for review"),
+          description: t("ui.yourEntryIsPendingApprovalAnd", "Your entry is pending approval and is not public yet. We will notify you of the decision."),
         });
         setLocation("/library?tab=mine");
       }
     } else {
       const err = await res?.json().catch(() => null);
       toast({
-        title: "Failed to add entry",
+        title: t("ui.failedToAddEntry", "Failed to add entry"),
         description: err?.error?.fieldErrors
           ? Object.values(err.error.fieldErrors).flat().join(", ")
           : typeof err?.error === "string"
@@ -258,19 +260,19 @@ export default function AddToLibrary() {
     <AppLayout>
       <div className="max-w-2xl mx-auto py-8">
         <BackButton fallback="/library" />
-        {sourceLoading && <p className="mb-4 text-sm text-muted-foreground">Loading your post…</p>}
+        {sourceLoading && <p className="mb-4 text-sm text-muted-foreground">{t("ui.loadingYourPost", "Loading your post…")}</p>}
         {sourceError && <p role="alert" className="mb-4 text-sm text-destructive">{sourceError}</p>}
         {sourcePostId && !sourceLoading && !sourceError && (
-          <p className="mb-4 text-sm text-muted-foreground">Prefilled from your post. Publishing here creates a separate public Library entry.</p>
+          <p className="mb-4 text-sm text-muted-foreground">{t("ui.prefilledFromYourPostPublishingHere", "Prefilled from your post. Publishing here creates a separate public Library entry.")}</p>
         )}
         <div className="flex items-center gap-3 mb-8">
           <div className="p-2 bg-primary/10 rounded-xl">
             <BookOpen className="w-5 h-5 text-primary" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold">Add to Library</h1>
+            <h1 className="text-2xl font-bold">{t("library.contribute", "Add to Library")}</h1>
             <p className="text-muted-foreground text-sm">
-              Once approved, your contribution is publicly indexed and credited to you.
+              {t("ui.onceApprovedYourContributionIsPublicly", "Once approved, your contribution is publicly indexed and credited to you.")}
             </p>
           </div>
         </div>
@@ -279,14 +281,14 @@ export default function AddToLibrary() {
           {/* Title */}
           <div className="space-y-1.5">
             <Label htmlFor="title">
-              Title <span className="text-destructive">*</span>
+              {t("cv.entryTitle", "Title")} <span className="text-destructive">*</span>
             </Label>
             <Input
               id="title"
               maxLength={200}
               value={form.title}
               onChange={e => set("title", e.target.value)}
-              placeholder="A clear, descriptive title for your entry"
+              placeholder={t("ui.aClearDescriptiveTitleForYour", "A clear, descriptive title for your entry")}
               required
             />
             <p className="text-xs text-muted-foreground">{form.title.length}/200</p>
@@ -295,8 +297,8 @@ export default function AddToLibrary() {
           {/* Summary */}
           <div className="space-y-1.5">
             <Label htmlFor="summary">
-              Summary <span className="text-destructive">*</span>
-              <span className="text-xs text-muted-foreground ms-2">(used as meta description by search engines)</span>
+              {t("ui.summary", "Summary")} <span className="text-destructive">*</span>
+              <span className="text-xs text-muted-foreground ms-2">{t("ui.usedAsMetaDescriptionBySearch", "(used as meta description by search engines)")}</span>
             </Label>
             <Textarea
               id="summary"
@@ -304,7 +306,7 @@ export default function AddToLibrary() {
               rows={3}
               value={form.summary}
               onChange={e => set("summary", e.target.value)}
-              placeholder="1–3 sentences describing what this entry covers..."
+              placeholder={t("ui.13SentencesDescribingWhatThis", "1–3 sentences describing what this entry covers...")}
               required
             />
             <p className="text-xs text-muted-foreground">{form.summary.length}/400</p>
@@ -313,7 +315,7 @@ export default function AddToLibrary() {
           {/* Category & Content Type */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label>Category <span className="text-destructive">*</span></Label>
+              <Label>{t("groups.category", "Category")} <span className="text-destructive">*</span></Label>
               <Select value={form.category} onValueChange={v => set("category", v)}>
                 <SelectTrigger>
                   <SelectValue />
@@ -327,7 +329,7 @@ export default function AddToLibrary() {
             </div>
 
             <div className="space-y-1.5">
-              <Label>Content Type <span className="text-destructive">*</span></Label>
+              <Label>{t("ui.contentType", "Content Type")} <span className="text-destructive">*</span></Label>
               <Select value={form.contentType} onValueChange={v => set("contentType", v)}>
                 <SelectTrigger>
                   <SelectValue />
@@ -344,14 +346,14 @@ export default function AddToLibrary() {
           {/* Body */}
           <div className="space-y-1.5">
             <Label htmlFor="body">
-              Body Content <span className="text-muted-foreground text-xs">(optional, for articles)</span>
+              {t("ui.bodyContent", "Body Content")} <span className="text-muted-foreground text-xs">{t("ui.optionalForArticles", "(optional, for articles)")}</span>
             </Label>
             <Textarea
               id="body"
               rows={8}
               value={form.body}
               onChange={e => set("body", e.target.value)}
-              placeholder="Write your full article content here..."
+              placeholder={t("ui.writeYourFullArticleContentHere", "Write your full article content here...")}
               className="font-mono text-sm"
             />
           </div>
@@ -359,7 +361,7 @@ export default function AddToLibrary() {
           {/* Media URL */}
           <div className="space-y-1.5">
             <Label htmlFor="mediaUrl">
-              Media URL <span className="text-muted-foreground text-xs">(audio/video/document link)</span>
+              {t("ui.mediaURL", "Media URL")} <span className="text-muted-foreground text-xs">{t("ui.audioVideoDocumentLink", "(audio/video/document link)")}</span>
             </Label>
             <Input
               id="mediaUrl"
@@ -373,7 +375,7 @@ export default function AddToLibrary() {
           {/* External URL */}
           <div className="space-y-1.5">
             <Label htmlFor="externalUrl">
-              External Source URL <span className="text-muted-foreground text-xs">(optional link)</span>
+              {t("ui.externalSourceURL", "External Source URL")} <span className="text-muted-foreground text-xs">{t("ui.optionalLink", "(optional link)")}</span>
             </Label>
             <Input
               id="externalUrl"
@@ -386,18 +388,18 @@ export default function AddToLibrary() {
 
           {/* Thumbnail */}
           <div className="space-y-1.5">
-            <ImageUploadField value={form.thumbnailUrl} onChange={thumbnailUrl => set("thumbnailUrl", thumbnailUrl)} category="library" label="Choose thumbnail (optional)" />
+            <ImageUploadField value={form.thumbnailUrl} onChange={thumbnailUrl => set("thumbnailUrl", thumbnailUrl)} category="library" label={t("ui.chooseThumbnailOptional", "Choose thumbnail (optional)")} />
           </div>
 
           {/* Tags */}
           <div className="space-y-1.5">
-            <Label>Tags <span className="text-muted-foreground text-xs">(up to 10)</span></Label>
+            <Label>{t("write.tags", "Tags")} <span className="text-muted-foreground text-xs">{t("ui.upTo10", "(up to 10)")}</span></Label>
             <div className="flex gap-2">
               <Input
                 value={tagInput}
                 onChange={e => setTagInput(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addTag(); } }}
-                placeholder="Add a tag..."
+                placeholder={t("ui.addATag", "Add a tag...")}
                 maxLength={50}
                 disabled={form.tags.length >= 10}
               />
@@ -421,7 +423,7 @@ export default function AddToLibrary() {
 
           {/* License */}
           <div className="space-y-1.5">
-            <Label>License</Label>
+            <Label>{t("library.licenseLabel", "License")}</Label>
             <Select value={form.license} onValueChange={v => set("license", v)}>
               <SelectTrigger>
                 <SelectValue />
@@ -439,11 +441,11 @@ export default function AddToLibrary() {
             <div className="flex items-start gap-3">
               <Info className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
               <div>
-                <p className="text-sm font-medium">Public - indexed by search engines</p>
+                <p className="text-sm font-medium">{t("ui.publicIndexedBySearchEngines", "Public - indexed by search engines")}</p>
                 <p className="text-xs text-muted-foreground">
                   {form.isPublic
-                    ? "After approval, Google and other search engines can index this entry. Your name will be credited."
-                    : "This entry will NOT be indexed by search engines or visible to non-logged-in users, even after approval."}
+                    ? t("ui.afterApprovalGoogleAndOtherSearch", "After approval, Google and other search engines can index this entry. Your name will be credited.")
+                    : t("ui.thisEntryWillNOTBeIndexed", "This entry will NOT be indexed by search engines or visible to non-logged-in users, even after approval.")}
                 </p>
               </div>
             </div>
@@ -456,10 +458,10 @@ export default function AddToLibrary() {
           {/* Submit */}
           <div className="flex items-center gap-3 pt-2">
             <Button type="submit" disabled={submitting || sourceLoading} className="min-h-11 flex-1">
-              {submitting ? "Submitting…" : "Submit for review"}
+              {submitting ? t("ui.submitting", "Submitting…") : t("ui.submitForReview", "Submit for review")}
             </Button>
             <Button type="button" variant="outline" onClick={() => window.history.back()}>
-              Cancel
+              {t("common.cancel", "Cancel")}
             </Button>
           </div>
         </form>

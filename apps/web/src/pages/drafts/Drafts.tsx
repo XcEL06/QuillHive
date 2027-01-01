@@ -63,7 +63,7 @@ export default function Drafts() {
 
           if (res.status === 401) {
             setRequiresAuth(true);
-            setError("Your session has expired. Please sign in again to view your drafts.");
+            setError(t("ui.yourSessionHasExpiredPleaseSign", "Your session has expired. Please sign in again to view your drafts."));
             return;
           }
           if (!res.ok) {
@@ -71,14 +71,14 @@ export default function Drafts() {
               await new Promise((resolve) => window.setTimeout(resolve, 250));
               continue;
             }
-            setError("Drafts are temporarily unavailable. Please try again.");
+            setError(t("ui.draftsAreTemporarilyUnavailablePleaseTry", "Drafts are temporarily unavailable. Please try again."));
             return;
           }
 
           const data = await res.json();
           const result = Array.isArray(data) ? data : data?.drafts;
           if (!Array.isArray(result)) {
-            setError("Drafts could not be read. Please try again.");
+            setError(t("ui.draftsCouldNotBeReadPlease", "Drafts could not be read. Please try again."));
             return;
           }
 
@@ -86,7 +86,7 @@ export default function Drafts() {
           return;
         } catch {
           if (attempt === 1) {
-            setError("Could not connect to load drafts. Please try again.");
+            setError(t("ui.couldNotConnectToLoadDrafts", "Could not connect to load drafts. Please try again."));
           } else {
             await new Promise((resolve) => window.setTimeout(resolve, 250));
           }
@@ -120,17 +120,17 @@ export default function Drafts() {
         if (!res.ok) throw new Error();
       }).catch(() => {
         setDrafts(prev => [...prev, draft]);
-        toast({ title: "Failed to delete draft", variant: "destructive" });
+        toast({ title: t("ui.failedToDeleteDraft", "Failed to delete draft"), variant: "destructive" });
       });
     }, 5_000);
     toast({
-      title: "Draft deleted",
+      title: t("ui.draftDeleted", "Draft deleted"),
       action: (
         <ToastAction altText="Undo draft deletion" onClick={() => {
           window.clearTimeout(timeoutId);
           setDrafts(prev => [...prev, draft]);
         }}>
-          Undo
+          {t("ui.undo", "Undo")}
         </ToastAction>
       ),
     });
@@ -148,9 +148,9 @@ export default function Drafts() {
               <FileText className="w-5 h-5 text-primary" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-foreground">My Drafts</h1>
+              <h1 className="text-2xl font-bold text-foreground">{t("ui.myDrafts", "My Drafts")}</h1>
               <p className="text-sm text-muted-foreground">
-                {loading ? "Loading…" : `${drafts.length} saved draft${drafts.length !== 1 ? "s" : ""}`}
+                {loading ? t("settings.loading", "Loading…") : `${drafts.length} saved draft${drafts.length !== 1 ? "s" : ""}`}
               </p>
             </div>
           </div>
@@ -160,7 +160,7 @@ export default function Drafts() {
             </Button>
             <Button size="sm" onClick={handleNewDraft} className="gap-2">
               <PlusCircle className="w-4 h-4" />
-              New Draft
+              {t("ui.newDraft", "New Draft")}
             </Button>
           </div>
         </div>
@@ -171,9 +171,9 @@ export default function Drafts() {
             <AlertCircle className="w-4 h-4 shrink-0" />
             {error}
             {requiresAuth ? (
-              <Button size="sm" variant="ghost" className="ms-auto" onClick={() => setLocation("/login")}>Sign in</Button>
+              <Button size="sm" variant="ghost" className="ms-auto" onClick={() => setLocation("/login")}>{t("auth.signIn", "Sign in")}</Button>
             ) : (
-              <Button size="sm" variant="ghost" className="ms-auto" onClick={fetchDrafts}>Retry</Button>
+              <Button size="sm" variant="ghost" className="ms-auto" onClick={fetchDrafts}>{t("common.retry", "Retry")}</Button>
             )}
           </div>
         )}
@@ -208,14 +208,14 @@ export default function Drafts() {
               <Sparkles className="w-10 h-10 text-primary/60" />
             </div>
             <div className="space-y-2">
-              <h2 className="text-xl font-semibold text-foreground">No drafts yet</h2>
+              <h2 className="text-xl font-semibold text-foreground">{t("ui.noDraftsYet", "No drafts yet")}</h2>
               <p className="text-sm text-muted-foreground max-w-xs">
-                Start writing and your work will auto-save here every 2 minutes. Pick up where you left off any time.
+                {t("ui.startWritingAndYourWorkWill", "Start writing and your work will auto-save here every 2 minutes. Pick up where you left off any time.")}
               </p>
             </div>
             <Button onClick={handleNewDraft} className="gap-2">
               <PenLine className="w-4 h-4" />
-              Start writing
+              {t("ui.startWriting", "Start writing")}
             </Button>
           </div>
         )}
@@ -241,7 +241,7 @@ export default function Drafts() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <h2 className="font-semibold text-foreground leading-snug truncate">
-                        {draft.title?.trim() || <span className="italic text-muted-foreground">Untitled draft</span>}
+                        {draft.title?.trim() || <span className="italic text-muted-foreground">{t("ui.untitledDraft", "Untitled draft")}</span>}
                       </h2>
                       <div className="flex items-center gap-2 mt-0.5">
                         <Clock className="w-3 h-3 text-muted-foreground" />
@@ -269,12 +269,12 @@ export default function Drafts() {
                       disabled={isDel}
                     >
                       <PenLine className="w-3.5 h-3.5" />
-                      Resume editing
+                      {t("ui.resumeEditing", "Resume editing")}
                     </Button>
 
                     {confirmingDel ? (
                       <div className="flex items-center gap-1.5 ms-auto">
-                        <span className="text-xs text-destructive">Delete this draft?</span>
+                        <span className="text-xs text-destructive">{t("ui.deleteThisDraft", "Delete this draft?")}</span>
                         <Button
                           size="sm"
                           variant="destructive"
@@ -282,7 +282,7 @@ export default function Drafts() {
                           disabled={isDel}
                           className="h-7 px-3 text-xs"
                         >
-                          Yes, delete
+                          {t("ui.yesDelete", "Yes, delete")}
                         </Button>
                         <Button
                           size="sm"
@@ -290,7 +290,7 @@ export default function Drafts() {
                           onClick={() => setConfirmDelete(null)}
                           className="h-7 px-3 text-xs"
                         >
-                          Cancel
+                          {t("common.cancel", "Cancel")}
                         </Button>
                       </div>
                     ) : (
@@ -302,7 +302,7 @@ export default function Drafts() {
                         disabled={isDel}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        Delete
+                        {t("common.delete", "Delete")}
                       </Button>
                     )}
                   </div>
@@ -315,7 +315,7 @@ export default function Drafts() {
         {/* Info banner at bottom */}
         {!loading && drafts.length > 0 && (
           <p className="text-center text-xs text-muted-foreground pt-2">
-            Drafts auto-save every 2 minutes while you write. You can also save manually at any time.
+            {t("ui.draftsAutoSaveEvery2Minutes", "Drafts auto-save every 2 minutes while you write. You can also save manually at any time.")}
           </p>
         )}
       </div>

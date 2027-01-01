@@ -31,6 +31,7 @@ import {
   Calendar,
   Trophy,
 } from 'lucide-react';
+import { useT } from "@/lib/i18n";
 
 interface Contributor {
   id: number;
@@ -111,6 +112,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 };
 
 export default function ChainAnalytics() {
+  const t = useT();
   const [, params] = useRoute('/chains/:id/analytics');
   const chainId = Number(params?.id);
 
@@ -140,8 +142,8 @@ export default function ChainAnalytics() {
       <AppLayout>
         <div className="max-w-3xl mx-auto py-16 text-center">
           <BarChart3 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-          <p className="text-muted-foreground">Analytics unavailable. Only the chain creator can view this.</p>
-          <Button asChild variant="outline" className="mt-4 rounded-xl"><Link href={`/chains/${chainId}`}>Back to Chain</Link></Button>
+          <p className="text-muted-foreground">{t("ui.analyticsUnavailableOnlyTheChainCreator", "Analytics unavailable. Only the chain creator can view this.")}</p>
+          <Button asChild variant="outline" className="mt-4 rounded-xl"><Link href={`/chains/${chainId}`}>{t("ui.backToChain", "Back to Chain")}</Link></Button>
         </div>
       </AppLayout>
     );
@@ -156,7 +158,7 @@ export default function ChainAnalytics() {
         {/* Header */}
         <div className="flex items-start gap-3">
           <Button asChild variant="ghost" size="sm" className="rounded-xl gap-1.5 text-xs -ms-2 mt-0.5"><Link href={`/chains/${chainId}`}>
-              <ArrowLeft className="w-3 h-3" /> Back
+              <ArrowLeft className="w-3 h-3" /> {t("common.back", "Back")}
             </Link></Button>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -165,7 +167,7 @@ export default function ChainAnalytics() {
               </h1>
               {data.isComplete && (
                 <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border-0 text-xs gap-1">
-                  <CheckCircle2 className="w-3 h-3" /> Complete
+                  <CheckCircle2 className="w-3 h-3" /> {t("ui.complete", "Complete")}
                 </Badge>
               )}
               {data.chainCategory && (
@@ -174,7 +176,7 @@ export default function ChainAnalytics() {
             </div>
             <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
               <Calendar className="w-3 h-3" />
-              Started <Timestamp value={data.chainCreatedAt} mode="date" />
+              {t("ui.started", "Started")} <Timestamp value={data.chainCreatedAt} mode="date" />
             </p>
           </div>
           <BarChart3 className="w-5 h-5 text-primary shrink-0 mt-1" />
@@ -184,26 +186,26 @@ export default function ChainAnalytics() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <StatCard
             icon={Eye}
-            label="Total Views"
+            label={t("dashboard.totalViews", "Total Views")}
             value={data.totalViews.toLocaleString()}
             color="text-blue-500"
           />
           <StatCard
             icon={Link2}
-            label="Links Added"
+            label={t("ui.linksAdded", "Links Added")}
             value={data.maxEntries ? `${data.totalEntries} / ${data.maxEntries}` : data.totalEntries}
             sub={data.completionRate !== null ? `${data.completionRate}% complete` : undefined}
             color="text-primary"
           />
           <StatCard
             icon={Users}
-            label="Contributors"
+            label={t("ui.contributors", "Contributors")}
             value={data.contributors.length}
             color="text-violet-500"
           />
           <StatCard
             icon={TrendingUp}
-            label="Completion"
+            label={t("ui.completion", "Completion")}
             value={data.isComplete ? '100%' : data.completionRate !== null ? `${data.completionRate}%` : '-'}
             sub={data.isComplete ? 'Chain complete!' : 'In progress'}
             color={data.isComplete ? 'text-emerald-500' : 'text-amber-500'}
@@ -214,7 +216,7 @@ export default function ChainAnalytics() {
         {data.funnelStages.length > 0 && (
           <div className="bg-card border border-border/60 rounded-2xl p-5">
             <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
-              <Link2 className="w-4 h-4 text-primary" /> Chain Progress Funnel
+              <Link2 className="w-4 h-4 text-primary" /> {t("ui.chainProgressFunnel", "Chain Progress Funnel")}
             </h2>
             <div className="flex items-end gap-1.5 h-24">
               {data.funnelStages.map((stage) => (
@@ -232,9 +234,9 @@ export default function ChainAnalytics() {
               ))}
             </div>
             <p className="text-xs text-muted-foreground mt-3 text-center">
-              {data.totalEntries} of {data.maxEntries} links filled
+              {data.totalEntries} {t("ui.of", "of")} {data.maxEntries} {t("ui.linksFilled", "links filled")}
               {!data.isComplete && data.maxEntries && (
-                <> · <span className="text-primary font-medium">{data.maxEntries - data.totalEntries} remaining</span></>
+                <> · <span className="text-primary font-medium">{data.maxEntries - data.totalEntries} {t("ui.remaining", "remaining")}</span></>
               )}
             </p>
           </div>
@@ -244,7 +246,7 @@ export default function ChainAnalytics() {
         {hasTimeline && (
           <div className="bg-card border border-border/60 rounded-2xl p-5">
             <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-primary" /> Daily Link Activity
+              <BarChart3 className="w-4 h-4 text-primary" /> {t("ui.dailyLinkActivity", "Daily Link Activity")}
             </h2>
             <ResponsiveContainer width="100%" height={180}>
               <BarChart data={data.dailyTimeline} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
@@ -277,7 +279,7 @@ export default function ChainAnalytics() {
         {hasGrowth && data.growthCurve.length > 1 && (
           <div className="bg-card border border-border/60 rounded-2xl p-5">
             <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-violet-500" /> Growth Over Time
+              <TrendingUp className="w-4 h-4 text-violet-500" /> {t("ui.growthOverTime", "Growth Over Time")}
             </h2>
             <ResponsiveContainer width="100%" height={160}>
               <LineChart data={data.growthCurve} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
@@ -314,7 +316,7 @@ export default function ChainAnalytics() {
         {data.contributors.length > 0 && (
           <div className="bg-card border border-border/60 rounded-2xl p-5">
             <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-amber-500" /> Contributor Leaderboard
+              <Trophy className="w-4 h-4 text-amber-500" /> {t("ui.contributorLeaderboard", "Contributor Leaderboard")}
             </h2>
             <div className="space-y-3">
               {data.contributors
@@ -340,7 +342,7 @@ export default function ChainAnalytics() {
                     </div>
                     <div className="shrink-0 text-end">
                       <span className="text-sm font-bold text-primary">{c.count}</span>
-                      <span className="text-xs text-muted-foreground ms-1">link{c.count !== 1 ? 's' : ''}</span>
+                      <span className="text-xs text-muted-foreground ms-1">{t("ui.link", "link")}{c.count !== 1 ? 's' : ''}</span>
                     </div>
                     {/* Mini bar */}
                     <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden hidden sm:block">
@@ -361,9 +363,9 @@ export default function ChainAnalytics() {
         {data.totalEntries === 0 && (
           <div className="text-center py-12 bg-muted/20 rounded-2xl border border-dashed border-border">
             <BarChart3 className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
-            <p className="text-sm text-muted-foreground">No data yet - share your chain to get contributors!</p>
+            <p className="text-sm text-muted-foreground">{t("ui.noDataYetShareYourChain", "No data yet - share your chain to get contributors!")}</p>
             <Button asChild size="sm" className="mt-4 rounded-xl gap-2"><Link href={`/chains/${chainId}`}>
-                <Link2 className="w-3 h-3" /> View Chain
+                <Link2 className="w-3 h-3" /> {t("ui.viewChain", "View Chain")}
               </Link></Button>
           </div>
         )}

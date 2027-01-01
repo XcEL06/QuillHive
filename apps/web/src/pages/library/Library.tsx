@@ -10,7 +10,7 @@ import {
   Search, BookOpen, Eye, Bookmark, Star, FileText,
   Headphones, Video, FolderOpen, Link as LinkIcon, ChevronDown,
 } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { getInitials } from "@/lib/utils";
 import { getStoredToken, apiFetch } from "@/lib/api";
 import { useAuthStore } from "@/store/auth";
@@ -44,32 +44,32 @@ interface LibraryEntryCard {
 type LibraryTab = "browse" | "saves" | "mine" | "queue";
 
 const CATEGORIES = [
-  { key: "all", label: "📖 All" },
-  { key: "writing_literature", label: "📝 Writing & Literature" },
-  { key: "science_research", label: "🔬 Science & Research" },
-  { key: "technology_code", label: "💻 Technology & Code" },
-  { key: "business_strategy", label: "📊 Business & Strategy" },
-  { key: "art_design", label: "🎨 Art & Design" },
-  { key: "music_audio", label: "🎵 Music & Audio" },
-  { key: "film_motion", label: "🎬 Film & Motion" },
-  { key: "philosophy_ideas", label: "💡 Philosophy & Ideas" },
-  { key: "history_culture", label: "🏛️ History & Culture" },
-  { key: "education_learning", label: "📚 Education & Learning" },
-  { key: "health_wellbeing", label: "🌿 Health & Wellbeing" },
-  { key: "environment_nature", label: "🌍 Environment & Nature" },
-  { key: "law_society", label: "⚖️ Law & Society" },
-  { key: "language_communication", label: "🗣️ Language & Communication" },
-  { key: "open_reference", label: "📖 Open Reference" },
+  { key: "all", get label() { return useI18n.getState().t("ui.all", "📖 All"); } },
+  { key: "writing_literature", get label() { return useI18n.getState().t("ui.writingLiterature", "📝 Writing & Literature"); } },
+  { key: "science_research", get label() { return useI18n.getState().t("ui.scienceResearch", "🔬 Science & Research"); } },
+  { key: "technology_code", get label() { return useI18n.getState().t("ui.technologyCode", "💻 Technology & Code"); } },
+  { key: "business_strategy", get label() { return useI18n.getState().t("ui.businessStrategy", "📊 Business & Strategy"); } },
+  { key: "art_design", get label() { return useI18n.getState().t("ui.artDesign", "🎨 Art & Design"); } },
+  { key: "music_audio", get label() { return useI18n.getState().t("ui.musicAudio", "🎵 Music & Audio"); } },
+  { key: "film_motion", get label() { return useI18n.getState().t("ui.filmMotion", "🎬 Film & Motion"); } },
+  { key: "philosophy_ideas", get label() { return useI18n.getState().t("ui.philosophyIdeas", "💡 Philosophy & Ideas"); } },
+  { key: "history_culture", get label() { return useI18n.getState().t("ui.historyCulture", "🏛️ History & Culture"); } },
+  { key: "education_learning", get label() { return useI18n.getState().t("ui.educationLearning", "📚 Education & Learning"); } },
+  { key: "health_wellbeing", get label() { return useI18n.getState().t("ui.healthWellbeing", "🌿 Health & Wellbeing"); } },
+  { key: "environment_nature", get label() { return useI18n.getState().t("ui.environmentNature", "🌍 Environment & Nature"); } },
+  { key: "law_society", get label() { return useI18n.getState().t("ui.lawSociety", "⚖️ Law & Society"); } },
+  { key: "language_communication", get label() { return useI18n.getState().t("ui.languageCommunication", "🗣️ Language & Communication"); } },
+  { key: "open_reference", get label() { return useI18n.getState().t("ui.openReference", "📖 Open Reference"); } },
 ];
 
 const CONTENT_TYPES = [
-  { key: "all", label: "All" },
-  { key: "article", label: "Articles" },
-  { key: "audio", label: "Audio" },
-  { key: "video", label: "Video" },
-  { key: "document", label: "Documents" },
-  { key: "collection", label: "Collections" },
-  { key: "reference", label: "Reference" },
+  { key: "all", get label() { return useI18n.getState().t("motion.all", "All"); } },
+  { key: "article", get label() { return useI18n.getState().t("ui.articles", "Articles"); } },
+  { key: "audio", get label() { return useI18n.getState().t("library.contentTypes.audio", "Audio"); } },
+  { key: "video", get label() { return useI18n.getState().t("library.contentTypes.video", "Video"); } },
+  { key: "document", get label() { return useI18n.getState().t("ui.documents", "Documents"); } },
+  { key: "collection", get label() { return useI18n.getState().t("collections.title", "Collections"); } },
+  { key: "reference", get label() { return useI18n.getState().t("library.contentTypes.reference", "Reference"); } },
 ];
 
 function ContentTypeIcon({ type }: { type: string }) {
@@ -198,13 +198,13 @@ export default function Library() {
         <div className="text-center mb-10">
           <div className="inline-flex items-center gap-2 bg-primary/10 text-primary rounded-full px-4 py-1.5 text-sm font-medium mb-4">
             <BookOpen className="w-4 h-4" />
-            QuillHive Library
+            {t("library.title", "QuillHive Library")}
           </div>
           <h1 className="text-4xl font-bold mb-3">
-            Free knowledge, creator-attributed,<br className="hidden sm:block" /> open to the world.
+            {t("ui.freeKnowledgeCreatorAttributed", "Free knowledge, creator-attributed,")}<br className="hidden sm:block" /> {t("ui.openToTheWorld", "open to the world.")}
           </h1>
           <p className="text-muted-foreground max-w-xl mx-auto">
-            Permanently indexed. Search-engine accessible. Every entry attributes its creator.
+            {t("ui.permanentlyIndexedSearchEngineAccessibleEvery", "Permanently indexed. Search-engine accessible. Every entry attributes its creator.")}
           </p>
           <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
             <form onSubmit={handleSearch} className="flex gap-2 flex-1 max-w-md">
@@ -212,15 +212,15 @@ export default function Library() {
                 <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
                   className="ps-9"
-                  placeholder="Search the library..."
+                  placeholder={t("ui.searchTheLibrary", "Search the library...")}
                   value={searchInput}
                   onChange={e => setSearchInput(e.target.value)}
                 />
               </div>
-              <Button type="submit">Search</Button>
+              <Button type="submit">{t("common.search", "Search")}</Button>
             </form>
             <Button asChild variant="outline">
-              <Link href="/library/new">+ Add to Library</Link>
+              <Link href="/library/new">{t("ui.addToLibrary", "+ Add to Library")}</Link>
             </Button>
           </div>
         </div>
@@ -313,8 +313,8 @@ export default function Library() {
         {/* Results count */}
         {!loading && (
           <p className="text-sm text-muted-foreground mb-4">
-            {total === 0 ? "No entries found." : `${total} ${total === 1 ? "entry" : "entries"}`}
-            {q && ` for "${q}"`}
+            {total === 0 ? t("ui.noEntriesFound", "No entries found.") : `${total} ${total === 1 ? "entry" : "entries"}`}
+            {q && t("ui.for_43540a", "for \"{{v1}}\"", { v1: q })}
           </p>
         )}
 
@@ -339,12 +339,12 @@ export default function Library() {
         ) : entries.length === 0 ? (
           <div className="text-center py-24">
             <BookOpen className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
-            <p className="text-lg font-medium">No entries found.</p>
+            <p className="text-lg font-medium">{t("ui.noEntriesFound", "No entries found.")}</p>
             <p className="text-muted-foreground text-sm mt-1">
-              Be the first to contribute to this category.
+              {t("ui.beTheFirstToContributeTo", "Be the first to contribute to this category.")}
             </p>
             <Button asChild className="mt-4">
-              <Link href="/library/new">Add to Library</Link>
+              <Link href="/library/new">{t("library.contribute", "Add to Library")}</Link>
             </Button>
           </div>
         ) : (
@@ -372,7 +372,7 @@ export default function Library() {
                     <div className="flex items-center gap-2 flex-wrap">
                       {entry.isFeatured && (
                         <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border-0 text-[10px]">
-                          ⭐ Featured
+                          {t("ui.featured", "⭐ Featured")}
                         </Badge>
                       )}
                       <Badge variant="secondary" className="text-[10px] gap-1">
@@ -428,8 +428,8 @@ export default function Library() {
                   disabled={loadingMore}
                   className="gap-2"
                 >
-                  {loadingMore ? "Loading..." : (
-                    <>Load more <ChevronDown className="w-4 h-4" /></>
+                  {loadingMore ? t("common.loading", "Loading...") : (
+                    <>{t("common.loadMore", "Load more")} <ChevronDown className="w-4 h-4" /></>
                   )}
                 </Button>
               </div>

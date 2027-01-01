@@ -11,10 +11,12 @@ import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/api';
 import { Link2, ArrowLeft, Loader2 } from 'lucide-react';
 import { Link } from 'wouter';
+import { useT } from "@/lib/i18n";
 
 const CATEGORIES = ['Fiction', 'Poetry', 'Essay', 'Art', 'Humor', 'Tech', 'Lifestyle', 'Other'];
 
 export default function ChainNew() {
+  const t = useT();
   const [, navigate] = useLocation();
   const { toast } = useToast();
 
@@ -36,11 +38,11 @@ export default function ChainNew() {
         category: category || undefined,
       }) as unknown) as Promise<{ id: number }>,
     onSuccess: (chain) => {
-      toast({ title: 'Chain created!', description: 'Others can now add their links.' });
+      toast({ title: t("ui.chainCreated", "Chain created!"), description: t("ui.othersCanNowAddTheirLinks", "Others can now add their links.") });
       navigate(`/chains/${chain.id}`);
     },
     onError: () => {
-      toast({ title: 'Failed to create chain', variant: 'destructive' });
+      toast({ title: t("ui.failedToCreateChain", "Failed to create chain"), variant: 'destructive' });
     },
   });
 
@@ -56,10 +58,10 @@ export default function ChainNew() {
             </Link></Button>
           <div>
             <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
-              <Link2 className="w-5 h-5 text-primary" /> Start a Chain
+              <Link2 className="w-5 h-5 text-primary" /> {t("ui.startAChain", "Start a Chain")}
             </h1>
             <p className="text-xs text-muted-foreground">
-              Set a theme, invite collaboration, build something together.
+              {t("ui.setAThemeInviteCollaborationBuild", "Set a theme, invite collaboration, build something together.")}
             </p>
           </div>
         </div>
@@ -69,11 +71,11 @@ export default function ChainNew() {
           {/* Title */}
           <div className="space-y-1.5">
             <Label htmlFor="chain-title" className="text-sm font-medium">
-              Chain Title <span className="text-destructive">*</span>
+              {t("ui.chainTitle", "Chain Title")} <span className="text-destructive">*</span>
             </Label>
             <Input
               id="chain-title"
-              placeholder="e.g. 'A story told in turns'"
+              placeholder={t("ui.eGAStoryToldIn", "e.g. 'A story told in turns'")}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               maxLength={120}
@@ -85,29 +87,29 @@ export default function ChainNew() {
           {/* Prompt */}
           <div className="space-y-1.5">
             <Label htmlFor="chain-prompt" className="text-sm font-medium">
-              Prompt / Theme
+              {t("ui.promptTheme", "Prompt / Theme")}
             </Label>
             <Input
               id="chain-prompt"
-              placeholder="e.g. 'Each entry must end with a cliffhanger'"
+              placeholder={t("ui.eGEachEntryMustEnd", "e.g. 'Each entry must end with a cliffhanger'")}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               maxLength={300}
               className="rounded-xl"
             />
             <p className="text-xs text-muted-foreground">
-              Give contributors a creative constraint or direction.
+              {t("ui.giveContributorsACreativeConstraintOr", "Give contributors a creative constraint or direction.")}
             </p>
           </div>
 
           {/* Description */}
           <div className="space-y-1.5">
             <Label htmlFor="chain-description" className="text-sm font-medium">
-              Description
+              {t("series.description", "Description")}
             </Label>
             <Textarea
               id="chain-description"
-              placeholder="Describe what this chain is about..."
+              placeholder={t("ui.describeWhatThisChainIsAbout", "Describe what this chain is about...")}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               maxLength={500}
@@ -118,7 +120,7 @@ export default function ChainNew() {
 
           {/* Category */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium">Category</Label>
+            <Label className="text-sm font-medium">{t("groups.category", "Category")}</Label>
             <div className="flex flex-wrap gap-2">
               {CATEGORIES.map((cat) => (
                 <button
@@ -140,7 +142,7 @@ export default function ChainNew() {
           {/* Max entries */}
           <div className="space-y-1.5">
             <Label className="text-sm font-medium">
-              Max Links: <span className="text-primary font-semibold">{maxEntries}</span>
+              {t("ui.maxLinks", "Max Links:")} <span className="text-primary font-semibold">{maxEntries}</span>
             </Label>
             <input
               type="range"
@@ -151,16 +153,16 @@ export default function ChainNew() {
               className="w-full accent-primary"
             />
             <div className="flex justify-between text-xs text-muted-foreground">
-              <span>2 min</span>
-              <span>50 max</span>
+              <span>{t("ui.2Min", "2 min")}</span>
+              <span>{t("ui.50Max", "50 max")}</span>
             </div>
           </div>
 
           {/* Public toggle */}
           <div className="flex items-center justify-between py-2 border-t border-border/40">
             <div>
-              <p className="text-sm font-medium">Public chain</p>
-              <p className="text-xs text-muted-foreground">Anyone can discover and join this chain</p>
+              <p className="text-sm font-medium">{t("ui.publicChain_4f399a", "Public chain")}</p>
+              <p className="text-xs text-muted-foreground">{t("ui.anyoneCanDiscoverAndJoinThis", "Anyone can discover and join this chain")}</p>
             </div>
             <Switch checked={isPublic} onCheckedChange={setIsPublic} />
           </div>
@@ -169,13 +171,13 @@ export default function ChainNew() {
         {/* Preview */}
         {title && (
           <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4">
-            <p className="text-xs text-muted-foreground mb-2 font-medium uppercase tracking-wide">Preview</p>
+            <p className="text-xs text-muted-foreground mb-2 font-medium uppercase tracking-wide">{t("cv.preview", "Preview")}</p>
             <p className="font-semibold text-foreground">{title}</p>
             {prompt && <p className="text-sm text-muted-foreground italic mt-1">"{prompt}"</p>}
             <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
               {category && <span className="capitalize">{category}</span>}
-              <span>{maxEntries} max links</span>
-              <span>{isPublic ? 'Public' : 'Private'}</span>
+              <span>{maxEntries} {t("ui.maxLinks_7f1b00", "max links")}</span>
+              <span>{isPublic ? t("groups.public", "Public") : t("groups.private", "Private")}</span>
             </div>
           </div>
         )}
@@ -187,7 +189,7 @@ export default function ChainNew() {
           className="w-full rounded-xl gap-2 bg-primary hover:bg-primary/90 h-11"
         >
           {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />}
-          {isPending ? 'Creating...' : 'Create Chain'}
+          {isPending ? t("ui.creating", "Creating...") : t("ui.createChain", "Create Chain")}
         </Button>
       </div>
     </AppLayout>

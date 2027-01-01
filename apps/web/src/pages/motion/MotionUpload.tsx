@@ -11,8 +11,10 @@ import { uploadWithProgress } from '@/lib/uploadWithProgress';
 import { Film, Upload, X, Loader2, CheckCircle2 } from 'lucide-react';
 import { ImageUploadField } from '@/components/media/ImageUploadField';
 import { BackButton } from '@/components/ui/BackButton';
+import { useT } from "@/lib/i18n";
 
 export default function MotionUpload() {
+  const t = useT();
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -33,10 +35,10 @@ export default function MotionUpload() {
 
   const handleFile = useCallback((f: File) => {
     if (!ACCEPTED.includes(f.type)) {
-      toast({ title: 'Unsupported format', description: 'Please upload MP4, MOV, or WebM.', variant: 'destructive' }); return;
+      toast({ title: t("ui.unsupportedFormat", "Unsupported format"), description: t("ui.pleaseUploadMP4MOVOrWebM", "Please upload MP4, MOV, or WebM."), variant: 'destructive' }); return;
     }
     if (f.size > MAX_SIZE) {
-      toast({ title: 'File too large', description: 'Maximum size is 50MB.', variant: 'destructive' }); return;
+      toast({ title: t("ui.fileTooLarge", "File too large"), description: t("ui.maximumSizeIs50MB", "Maximum size is 50MB."), variant: 'destructive' }); return;
     }
     setFile(f);
     void startUpload(f);
@@ -54,7 +56,7 @@ export default function MotionUpload() {
       setUploadProgress(0);
       setUploadedUrl('');
       toast({
-        title: 'Upload failed',
+        title: t("upload.uploadFailed", "Upload failed"),
         description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
       });
@@ -71,10 +73,10 @@ export default function MotionUpload() {
   }, [handleFile]);
 
   const handlePublish = async () => {
-    if (!title.trim()) { toast({ title: 'Title required', variant: 'destructive' }); return; }
-    if (uploading) { toast({ title: 'Upload still in progress', description: 'Wait for the video to finish uploading.', variant: 'destructive' }); return; }
+    if (!title.trim()) { toast({ title: t("ui.titleRequired", "Title required"), variant: 'destructive' }); return; }
+    if (uploading) { toast({ title: t("ui.uploadStillInProgress", "Upload still in progress"), description: t("ui.waitForTheVideoToFinish", "Wait for the video to finish uploading."), variant: 'destructive' }); return; }
     if (!uploadedUrl) {
-      toast({ title: 'Video not uploaded', description: 'The video upload did not complete. Remove the file and try again.', variant: 'destructive' });
+      toast({ title: t("ui.videoNotUploaded", "Video not uploaded"), description: t("ui.theVideoUploadDidNotComplete", "The video upload did not complete. Remove the file and try again."), variant: 'destructive' });
       return;
     }
     setPublishing(true);
@@ -95,10 +97,10 @@ export default function MotionUpload() {
       });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Failed to publish'));
       const post = await res.json() as { id?: number };
-      toast({ title: 'Motion published!', description: 'Your video is live.' });
+      toast({ title: t("ui.motionPublished", "Motion published!"), description: t("ui.yourVideoIsLive", "Your video is live.") });
       navigate(post.id ? `/post/${post.id}` : '/motion');
     } catch (e) {
-      toast({ title: 'Error', description: (e as Error).message, variant: 'destructive' });
+      toast({ title: t("write.publishError", "Error"), description: (e as Error).message, variant: 'destructive' });
     } finally {
       setPublishing(false);
     }
@@ -113,8 +115,8 @@ export default function MotionUpload() {
             <Film className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-lg font-bold">Upload Motion</h1>
-            <p className="text-xs text-muted-foreground">Share video or visual content with your audience</p>
+            <h1 className="text-lg font-bold">{t("ui.uploadMotion", "Upload Motion")}</h1>
+            <p className="text-xs text-muted-foreground">{t("ui.shareVideoOrVisualContentWith", "Share video or visual content with your audience")}</p>
           </div>
         </div>
 
@@ -141,10 +143,10 @@ export default function MotionUpload() {
                 <Upload className="w-8 h-8 text-muted-foreground" />
               </div>
               <div>
-                <p className="font-semibold text-foreground">Drop your video here or click to browse</p>
-                <p className="text-sm text-muted-foreground mt-1">MP4, MOV, WebM - max 50MB</p>
+                <p className="font-semibold text-foreground">{t("ui.dropYourVideoHereOrClick", "Drop your video here or click to browse")}</p>
+                <p className="text-sm text-muted-foreground mt-1">{t("ui.mP4MOVWebMMax50MB", "MP4, MOV, WebM - max 50MB")}</p>
               </div>
-              <Button variant="outline" className="rounded-xl mt-2">Browse files</Button>
+              <Button variant="outline" className="rounded-xl mt-2">{t("ui.browseFiles", "Browse files")}</Button>
             </div>
           </div>
         ) : (
@@ -155,7 +157,7 @@ export default function MotionUpload() {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-medium text-sm truncate">{file.name}</p>
-                <p className="text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(1)} MB</p>
+                <p className="text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(1)} {t("ui.mB", "MB")}</p>
               </div>
               {!uploading && (
                 <button onClick={() => { setFile(null); setUploadedUrl(''); setUploadProgress(0); }} className="text-muted-foreground hover:text-destructive p-1">
@@ -166,7 +168,7 @@ export default function MotionUpload() {
             {(uploading || uploadProgress > 0) && (
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>{uploading ? 'Uploading...' : 'Upload complete'}</span>
+                  <span>{uploading ? t("ui.uploading", "Uploading...") : t("upload.uploadComplete", "Upload complete")}</span>
                   <span>{Math.round(uploadProgress)}%</span>
                 </div>
                 <Progress value={uploadProgress} className="h-2" />
@@ -174,7 +176,7 @@ export default function MotionUpload() {
             )}
             {uploadProgress === 100 && !uploading && (
               <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 text-sm">
-                <CheckCircle2 className="w-4 h-4" /> Video uploaded successfully
+                <CheckCircle2 className="w-4 h-4" /> {t("ui.videoUploadedSuccessfully", "Video uploaded successfully")}
               </div>
             )}
           </div>
@@ -184,33 +186,33 @@ export default function MotionUpload() {
         {file && (
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label className="text-sm font-semibold">Title <span className="text-destructive">*</span></Label>
-              <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="Give your motion a title..." className="rounded-xl" maxLength={180} />
+              <Label className="text-sm font-semibold">{t("cv.entryTitle", "Title")} <span className="text-destructive">*</span></Label>
+              <Input value={title} onChange={e => setTitle(e.target.value)} placeholder={t("ui.giveYourMotionATitle", "Give your motion a title...")} className="rounded-xl" maxLength={180} />
             </div>
             <div className="space-y-2">
-              <Label className="text-sm font-semibold">Description</Label>
+              <Label className="text-sm font-semibold">{t("series.description", "Description")}</Label>
               <textarea
                 value={description}
                 onChange={e => setDescription(e.target.value)}
-                placeholder="What's this video about?"
+                placeholder={t("ui.whatSThisVideoAbout", "What's this video about?")}
                 rows={3}
                 className="w-full resize-none rounded-xl border border-input bg-background px-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 transition-shadow"
               />
             </div>
             <div className="space-y-2">
-              <Label className="text-sm font-semibold">Tags <span className="text-xs font-normal text-muted-foreground">(comma-separated, max 5)</span></Label>
-              <Input value={tagsStr} onChange={e => setTagsStr(e.target.value)} placeholder="filmmaking, creative, vlog..." className="rounded-xl" />
+              <Label className="text-sm font-semibold">{t("write.tags", "Tags")} <span className="text-xs font-normal text-muted-foreground">{t("ui.commaSeparatedMax5", "(comma-separated, max 5)")}</span></Label>
+              <Input value={tagsStr} onChange={e => setTagsStr(e.target.value)} placeholder={t("ui.filmmakingCreativeVlog", "filmmaking, creative, vlog...")} className="rounded-xl" />
             </div>
-            <ImageUploadField value={thumbnail} onChange={setThumbnail} category="post" label="Choose custom thumbnail" />
+            <ImageUploadField value={thumbnail} onChange={setThumbnail} category="post" label={t("ui.chooseCustomThumbnail", "Choose custom thumbnail")} />
 
             <div className="flex gap-3 pt-2">
-              <Button variant="outline" onClick={() => navigate('/motion')} className="rounded-xl flex-1">Cancel</Button>
+              <Button variant="outline" onClick={() => navigate('/motion')} className="rounded-xl flex-1">{t("common.cancel", "Cancel")}</Button>
               <Button
                 onClick={handlePublish}
                 disabled={!title.trim() || publishing || uploading || !uploadedUrl}
                 className="rounded-xl flex-1 bg-pink-600 hover:bg-pink-700 text-white"
               >
-                {publishing ? <><Loader2 className="w-4 h-4 animate-spin me-2" />Publishing...</> : 'Publish Motion'}
+                {publishing ? <><Loader2 className="w-4 h-4 animate-spin me-2" />{t("write.publishing", "Publishing...")}</> : t("ui.publishMotion", "Publish Motion")}
               </Button>
             </div>
           </div>

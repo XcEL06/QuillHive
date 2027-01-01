@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { SmartProjectDraft } from "@/components/collaboration/SmartProjectDraft";
 import { getInitials } from "@/lib/utils";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { useFeature } from "@/lib/features";
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -65,10 +65,10 @@ interface CollaborationRoom {
 // ── Status helpers ───────────────────────────────────────────────────────────
 
 const COMMISSION_STATUS: Record<string, { label: string; icon: typeof Clock; cls: string }> = {
-  pending:        { label: "Pending",        icon: Clock,         cls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800" },
-  accepted:       { label: "Accepted",       icon: CheckCircle2,  cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800" },
-  declined:       { label: "Declined",       icon: XCircle,       cls: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800" },
-  counter_offered:{ label: "Counter Offer",  icon: RefreshCw,     cls: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800" },
+  pending:        { get label() { return useI18n.getState().t("groups.pending", "Pending"); },        icon: Clock,         cls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800" },
+  accepted:       { get label() { return useI18n.getState().t("ui.accepted", "Accepted"); },       icon: CheckCircle2,  cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800" },
+  declined:       { get label() { return useI18n.getState().t("ui.declined", "Declined"); },       icon: XCircle,       cls: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800" },
+  counter_offered:{ get label() { return useI18n.getState().t("ui.counterOffer", "Counter Offer"); },  icon: RefreshCw,     cls: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800" },
 };
 
 function CommissionStatusBadge({ status }: { status: string }) {
@@ -141,9 +141,9 @@ function CommissionCard({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-xs text-muted-foreground">
-                  {mode === "received" ? "From" : "To"}{" "}
+                  {mode === "received" ? t("ui.from", "From") : t("ui.to", "To")}{" "}
                   <Link href={`/profile/${counterpart?.username ?? ""}`} className="font-semibold text-foreground hover:text-primary transition-colors">
-                    {counterpart?.displayName || counterpart?.username || "Unknown"}
+                    {counterpart?.displayName || counterpart?.username || t("ui.unknown", "Unknown")}
                   </Link>
                 </p>
                 <h3 className="font-semibold text-foreground leading-tight mt-0.5 line-clamp-1">{commission.title}</h3>
@@ -159,7 +159,7 @@ function CommissionCard({
               )}
               {formatDeadline() && (
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <Calendar className="w-3 h-3" />By {formatDeadline()}
+                  <Calendar className="w-3 h-3" />{t("ui.by", "By")} {formatDeadline()}
                 </span>
               )}
               <span className="text-xs text-muted-foreground ms-auto">
@@ -175,7 +175,7 @@ function CommissionCard({
           onClick={() => setExpanded(v => !v)}
         >
           {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-          {expanded ? "Hide details" : "Show details & brief"}
+          {expanded ? t("ui.hideDetails", "Hide details") : t("ui.showDetailsBrief", "Show details & brief")}
         </button>
       </div>
 
@@ -184,7 +184,7 @@ function CommissionCard({
         <div className="px-4 pb-4 border-t border-border pt-3 space-y-3">
           {/* Brief */}
           <div>
-            <p className="text-xs font-medium text-muted-foreground mb-1">Project Brief</p>
+            <p className="text-xs font-medium text-muted-foreground mb-1">{t("ui.projectBrief", "Project Brief")}</p>
             <div className="bg-muted/40 rounded-xl p-3 text-sm text-foreground whitespace-pre-wrap leading-relaxed">
               {commission.description}
             </div>
@@ -195,7 +195,7 @@ function CommissionCard({
             <div>
               <p className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
                 <MessageSquare className="w-3 h-3" />
-                Creator Response
+                {t("ui.creatorResponse", "Creator Response")}
                 {commission.respondedAt && (
                   <span className="ms-1 font-normal">· <Timestamp value={commission.respondedAt} mode="date" /></span>
                 )}
@@ -211,11 +211,11 @@ function CommissionCard({
             <div className="space-y-2">
               {responding && (
                 <div>
-                  <p className="text-xs font-medium text-muted-foreground mb-1">Your response (optional)</p>
+                  <p className="text-xs font-medium text-muted-foreground mb-1">{t("ui.yourResponseOptional", "Your response (optional)")}</p>
                   <Textarea
                     value={respText}
                     onChange={e => setRespText(e.target.value)}
-                    placeholder="Add a note, counter-offer details, or questions…"
+                    placeholder={t("ui.addANoteCounterOfferDetails", "Add a note, counter-offer details, or questions…")}
                     className="text-sm resize-none"
                     rows={3}
                     maxLength={1000}
@@ -230,7 +230,7 @@ function CommissionCard({
                     className="gap-1 text-xs"
                     onClick={() => setResponding(true)}
                   >
-                    <MessageSquare className="w-3.5 h-3.5" /> Add Response
+                    <MessageSquare className="w-3.5 h-3.5" /> {t("ui.addResponse", "Add Response")}
                   </Button>
                 )}
                 <Button
@@ -241,7 +241,7 @@ function CommissionCard({
                   disabled={acting}
                 >
                   {acting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}
-                  Decline
+                  {t("messages.decline", "Decline")}
                 </Button>
                 <Button
                   variant="outline"
@@ -251,7 +251,7 @@ function CommissionCard({
                   disabled={acting}
                 >
                   {acting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                  Counter
+                  {t("ui.counter", "Counter")}
                 </Button>
                 <Button
                   size="sm"
@@ -260,7 +260,7 @@ function CommissionCard({
                   disabled={acting}
                 >
                   {acting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                  Accept
+                  {t("messages.accept", "Accept")}
                 </Button>
               </div>
             </div>
@@ -321,7 +321,7 @@ export default function Inbox() {
       }
       if (roomsRes.ok) setRooms(await roomsRes.json());
     } catch {
-      toast({ title: "Failed to load inbox", variant: "destructive" });
+      toast({ title: t("ui.failedToLoadInbox", "Failed to load inbox"), variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -342,7 +342,7 @@ export default function Inbox() {
       toast({ title: status === "accepted" ? "Request accepted" : "Request rejected" });
       await load();
     } catch {
-      toast({ title: "Action failed", variant: "destructive" });
+      toast({ title: t("ui.actionFailed", "Action failed"), variant: "destructive" });
     } finally {
       setActingId(null);
     }
@@ -364,9 +364,9 @@ export default function Inbox() {
       if (!res.ok) throw new Error("Failed");
       const room = await res.json();
       setRooms(previous => [room, ...previous.filter(item => item.id !== room.id)]);
-      toast({ title: "Project room created" });
+      toast({ title: t("ui.projectRoomCreated", "Project room created") });
     } catch {
-      toast({ title: "Could not create project room", variant: "destructive" });
+      toast({ title: t("ui.couldNotCreateProjectRoom", "Could not create project room"), variant: "destructive" });
     }
   };
 
@@ -380,9 +380,9 @@ export default function Inbox() {
       });
       if (!res.ok) throw new Error("Failed");
       setRooms(previous => previous.map(item => item.id === room.id ? { ...item, updatedAt: new Date().toISOString() } : item));
-      toast({ title: "Room updated" });
+      toast({ title: t("ui.roomUpdated", "Room updated") });
     } catch {
-      toast({ title: "Could not update room", variant: "destructive" });
+      toast({ title: t("ui.couldNotUpdateRoom", "Could not update room"), variant: "destructive" });
     } finally {
       setSavingRoomId(null);
     }
@@ -402,7 +402,7 @@ export default function Inbox() {
       toast({ title: `Commission ${label}` });
       await load();
     } catch {
-      toast({ title: "Failed to respond", variant: "destructive" });
+      toast({ title: t("ui.failedToRespond", "Failed to respond"), variant: "destructive" });
     }
   };
 
@@ -420,7 +420,7 @@ export default function Inbox() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-semibold">Inbox</h1>
+              <h1 className="text-2xl font-semibold">{t("messages.inbox", "Inbox")}</h1>
               {totalPending > 0 && (
                 <span className="text-xs bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 font-bold">
                   {totalPending}
@@ -428,7 +428,7 @@ export default function Inbox() {
               )}
             </div>
             <p className="text-sm text-muted-foreground">
-              {creatorIncomeEnabled ? "Collaboration requests and commission inquiries." : "Collaboration requests."}
+              {creatorIncomeEnabled ? t("ui.collaborationRequestsAndCommissionInquiries", "Collaboration requests and commission inquiries.") : t("ui.collaborationRequests", "Collaboration requests.")}
             </p>
           </div>
         </div>
@@ -436,24 +436,24 @@ export default function Inbox() {
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="mb-5 h-auto flex-wrap gap-1">
             <TabsTrigger value="received-collab" className="gap-1.5 text-xs">
-              <InboxIcon className="w-3.5 h-3.5" /> Collaborations
+              <InboxIcon className="w-3.5 h-3.5" /> {t("ui.collaborations", "Collaborations")}
               {pendingCollab > 0 && (
                 <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[10px] font-bold">{pendingCollab}</span>
               )}
             </TabsTrigger>
             <TabsTrigger value="sent-collab" className="gap-1.5 text-xs">
-              <Send className="w-3.5 h-3.5" /> Sent Collabs
+              <Send className="w-3.5 h-3.5" /> {t("ui.sentCollabs", "Sent Collabs")}
             </TabsTrigger>
             {creatorIncomeEnabled && (
               <>
                 <TabsTrigger value="received-comm" className="gap-1.5 text-xs">
-                  <Briefcase className="w-3.5 h-3.5" /> Commissions
+                  <Briefcase className="w-3.5 h-3.5" /> {t("ui.commissions", "Commissions")}
                   {pendingComm > 0 && (
                     <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[10px] font-bold">{pendingComm}</span>
                   )}
                 </TabsTrigger>
                 <TabsTrigger value="sent-comm" className="gap-1.5 text-xs">
-                  <Send className="w-3.5 h-3.5" /> Sent Commissions
+                  <Send className="w-3.5 h-3.5" /> {t("ui.sentCommissions", "Sent Commissions")}
                 </TabsTrigger>
               </>
             )}
@@ -462,8 +462,8 @@ export default function Inbox() {
           {rooms.length > 0 && (
             <section className="mb-6 space-y-3">
               <div>
-                <h2 className="text-sm font-semibold">Project rooms</h2>
-                <p className="text-xs text-muted-foreground">Private workspaces for accepted collaborations and selected opportunity applications. Acceptance is not payment.</p>
+                <h2 className="text-sm font-semibold">{t("ui.projectRooms", "Project rooms")}</h2>
+                <p className="text-xs text-muted-foreground">{t("ui.privateWorkspacesForAcceptedCollaborationsAnd", "Private workspaces for accepted collaborations and selected opportunity applications. Acceptance is not payment.")}</p>
               </div>
               {rooms.map(room => (
                 <Card key={room.id} className="p-4 border-primary/20 bg-primary/[0.03]">
@@ -473,24 +473,24 @@ export default function Inbox() {
                         value={room.title}
                         onChange={event => setRooms(previous => previous.map(item => item.id === room.id ? { ...item, title: event.target.value } : item))}
                         className="w-full bg-transparent text-sm font-semibold outline-none border-b border-transparent focus:border-primary/40"
-                        aria-label="Project room title"
+                        aria-label={t("ui.projectRoomTitle", "Project room title")}
                       />
-                      <p className="text-[11px] text-muted-foreground mt-1">Updated <Timestamp value={room.updatedAt} mode="date" /></p>
-                      {room.opportunity && <Link className="mt-1 inline-block text-xs text-primary underline" href="/workspace?tab=work">Opportunity: {room.opportunity.title}</Link>}
+                      <p className="text-[11px] text-muted-foreground mt-1">{t("library.updatedOn", "Updated")} <Timestamp value={room.updatedAt} mode="date" /></p>
+                      {room.opportunity && <Link className="mt-1 inline-block text-xs text-primary underline" href="/workspace?tab=work">{t("ui.opportunity", "Opportunity:")} {room.opportunity.title}</Link>}
                     </div>
                     <Button size="sm" variant="outline" className="gap-1.5 text-xs shrink-0" onClick={() => saveRoom(room)} disabled={savingRoomId === room.id}>
                       {savingRoomId === room.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                      Save
+                      {t("common.save", "Save")}
                     </Button>
                   </div>
                   <Textarea
                     value={room.brief}
                     onChange={event => setRooms(previous => previous.map(item => item.id === room.id ? { ...item, brief: event.target.value } : item))}
-                    placeholder="Shared project brief"
+                    placeholder={t("ui.sharedProjectBrief", "Shared project brief")}
                     className="mt-3 min-h-[72px] text-sm resize-y"
                   />
                   <div className="flex flex-wrap items-center gap-2 mt-3 text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">Suggested split</span>
+                    <span className="font-medium text-foreground">{t("ui.suggestedSplit", "Suggested split")}</span>
                     {Object.entries(room.splitSuggestion).map(([name, share]) => (
                       <Badge key={name} variant="outline">{name}: {share}%</Badge>
                     ))}
@@ -502,11 +502,11 @@ export default function Inbox() {
 
           {/* ── Received Collaborations ── */}
           <TabsContent value="received-collab" className="space-y-3">
-            {loading && <p className="text-sm text-muted-foreground">Loading…</p>}
+            {loading && <p className="text-sm text-muted-foreground">{t("settings.loading", "Loading…")}</p>}
             {!loading && collabReceived.length === 0 && (
               <Card className="p-10 text-center">
                 <Handshake className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
-                <p className="text-sm text-muted-foreground">No collaboration requests yet.</p>
+                <p className="text-sm text-muted-foreground">{t("ui.noCollaborationRequestsYet", "No collaboration requests yet.")}</p>
               </Card>
             )}
             {collabReceived.map(r => (
@@ -515,9 +515,9 @@ export default function Inbox() {
                   <div>
                     <div className="text-sm">
                       <Link href={`/profile/${r.sender?.username ?? ""}`} className="font-medium hover:underline">
-                        {r.sender?.displayName || r.sender?.username || "Unknown"}
+                        {r.sender?.displayName || r.sender?.username || t("ui.unknown", "Unknown")}
                       </Link>{" "}
-                      wants to collaborate
+                      {t("ui.wantsToCollaborate", "wants to collaborate")}
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5"><Timestamp value={r.createdAt} mode="datetime" /></div>
                   </div>
@@ -527,20 +527,20 @@ export default function Inbox() {
                 {r.status === "pending" && (
                   <div className="flex gap-2 mt-3 justify-end">
                     <Button variant="outline" size="sm" className="rounded-xl gap-1 min-h-[44px]" onClick={() => decideCollab(r.id, "rejected")} disabled={actingId === r.id}>
-                      <X className="w-4 h-4" /> Reject
+                      <X className="w-4 h-4" /> {t("ui.reject", "Reject")}
                     </Button>
                     <Button size="sm" className="rounded-xl gap-1 min-h-[44px]" onClick={() => decideCollab(r.id, "accepted")} disabled={actingId === r.id}>
-                      <Check className="w-4 h-4" /> Accept
+                      <Check className="w-4 h-4" /> {t("messages.accept", "Accept")}
                     </Button>
                   </div>
                 )}
                 {r.status === "accepted" && (
                   <div className="flex justify-end mt-3">
                     <Button variant="outline" size="sm" className="rounded-xl gap-1.5 text-xs min-h-[44px]" onClick={() => createRoom(r)} disabled={rooms.some(room => room.requestId === r.id)}>
-                      <Handshake className="w-3.5 h-3.5" /> {rooms.some(room => room.requestId === r.id) ? "Room Created" : "Create Project Room"}
+                      <Handshake className="w-3.5 h-3.5" /> {rooms.some(room => room.requestId === r.id) ? t("ui.roomCreated", "Room Created") : t("ui.createProjectRoom", "Create Project Room")}
                     </Button>
                     <Button variant="ghost" size="sm" className="rounded-xl gap-1.5 text-xs min-h-[44px]" onClick={() => setDraftCollab(r)}>
-                      <FileText className="w-3.5 h-3.5" /> Create Project Draft
+                      <FileText className="w-3.5 h-3.5" /> {t("ui.createProjectDraft", "Create Project Draft")}
                     </Button>
                   </div>
                 )}
@@ -550,11 +550,11 @@ export default function Inbox() {
 
           {/* ── Sent Collaborations ── */}
           <TabsContent value="sent-collab" className="space-y-3">
-            {loading && <p className="text-sm text-muted-foreground">Loading…</p>}
+            {loading && <p className="text-sm text-muted-foreground">{t("settings.loading", "Loading…")}</p>}
             {!loading && collabSent.length === 0 && (
               <Card className="p-10 text-center">
                 <Send className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
-                <p className="text-sm text-muted-foreground">You haven't sent any requests yet.</p>
+                <p className="text-sm text-muted-foreground">{t("ui.youHavenTSentAnyRequests", "You haven't sent any requests yet.")}</p>
               </Card>
             )}
             {collabSent.map(r => (
@@ -562,9 +562,9 @@ export default function Inbox() {
                 <div className="flex items-start justify-between gap-3 mb-2">
                   <div>
                     <div className="text-sm">
-                      To{" "}
+                      {t("ui.to", "To")}{" "}
                       <Link href={`/profile/${r.receiver?.username ?? ""}`} className="font-medium hover:underline">
-                        {r.receiver?.displayName || r.receiver?.username || "Unknown"}
+                        {r.receiver?.displayName || r.receiver?.username || t("ui.unknown", "Unknown")}
                       </Link>
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5"><Timestamp value={r.createdAt} mode="datetime" /></div>
@@ -578,15 +578,15 @@ export default function Inbox() {
 
           {/* ── Received Commissions ── */}
           {creatorIncomeEnabled && <TabsContent value="received-comm" className="space-y-3">
-            {loading && <p className="text-sm text-muted-foreground">Loading…</p>}
+            {loading && <p className="text-sm text-muted-foreground">{t("settings.loading", "Loading…")}</p>}
             {!loading && commReceived.length === 0 && (
               <Card className="p-10 text-center">
                 <Briefcase className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
-                <p className="text-sm text-muted-foreground">No commission requests yet.</p>
+                <p className="text-sm text-muted-foreground">{t("ui.noCommissionRequestsYet", "No commission requests yet.")}</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Set up your availability on the{" "}
-                  <Link href="/workspace?tab=work" className="text-primary hover:underline">Workspace</Link>{" "}
-                  to attract clients.
+                  {t("ui.setUpYourAvailabilityOnThe", "Set up your availability on the")}{" "}
+                  <Link href="/workspace?tab=work" className="text-primary hover:underline">{t("nav.workspace", "Workspace")}</Link>{" "}
+                  {t("ui.toAttractClients", "to attract clients.")}
                 </p>
               </Card>
             )}
@@ -597,15 +597,15 @@ export default function Inbox() {
 
           {/* ── Sent Commissions ── */}
           {creatorIncomeEnabled && <TabsContent value="sent-comm" className="space-y-3">
-            {loading && <p className="text-sm text-muted-foreground">Loading…</p>}
+            {loading && <p className="text-sm text-muted-foreground">{t("settings.loading", "Loading…")}</p>}
             {!loading && commSent.length === 0 && (
               <Card className="p-10 text-center">
                 <Send className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
-                <p className="text-sm text-muted-foreground">No commissions sent yet.</p>
+                <p className="text-sm text-muted-foreground">{t("ui.noCommissionsSentYet", "No commissions sent yet.")}</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Browse the{" "}
-                  <Link href="/workspace?tab=work" className="text-primary hover:underline">Workspace</Link>{" "}
-                  to hire a creator.
+                  {t("ui.browseThe", "Browse the")}{" "}
+                  <Link href="/workspace?tab=work" className="text-primary hover:underline">{t("nav.workspace", "Workspace")}</Link>{" "}
+                  {t("ui.toHireACreator", "to hire a creator.")}
                 </p>
               </Card>
             )}

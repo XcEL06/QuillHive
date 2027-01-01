@@ -9,14 +9,22 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { ArrowLeft, Send, Users, Search, MessageCircle, PenSquare, Check, CheckCheck, BadgeCheck, Heart, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, Send, Users, Search, MessageCircle, PenSquare, Check, CheckCheck, BadgeCheck, Heart, Pencil, Trash2, Copy, MoreHorizontal } from 'lucide-react';
 import NewConversationModal from '@/components/messages/NewConversationModal';
 import { ReportDialog } from '@/components/report/ReportDialog';
 import { Timestamp, formatPostTimestamp } from '@/lib/postTimestamp';
 import { useSocketEvent, useJoinConversation, useSocketConnected } from '@/hooks/useSocket';
 import { getSocket } from '@/lib/socket';
 import { useT } from '@/lib/i18n';
-import { apiFetch, apiUrl, getStoredToken } from '@/lib/api';
+import { apiFetch, apiUrl, copyTextToClipboard, getStoredToken } from '@/lib/api';
+import {
+  MESSAGE_BUBBLE_CLASS,
+  MESSAGE_GROUPED_GAP_CLASS,
+  MESSAGE_NEW_GROUP_GAP_CLASS,
+  MESSAGE_ROW_CLASS,
+  canEditMessage,
+  isGroupedWithPrevious,
+} from './messageBubble';
 import { reportCaughtError } from '@/lib/reportCaughtError';
 import { AttachmentPicker, type Attachment } from '@/components/post/AttachmentPicker';
 import { useToast } from '@/hooks/use-toast';
@@ -134,8 +142,6 @@ export default function Messages() {
   const [mutedIds, setMutedIds] = useState<Set<number>>(new Set());
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const [proposalAmount, setProposalAmount] = useState('');
-  const [proposalCurrency, setProposalCurrency] = useState('USD');
   const socketConnected = useSocketConnected();
   const [localMessages, setLocalMessages] = useState<LocalMessage[]>([]);
   const [typingUsers, setTypingUsers] = useState<Set<number>>(new Set());
@@ -459,6 +465,40 @@ export default function Messages() {
   const [editingMessageId, setEditingMessageId] = useState<number | null>(null);
   const [editingDraft, setEditingDraft] = useState('');
   const [messageActingId, setMessageActingId] = useState<number | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Live clock so Edit disappears from the menu the moment the
+  // 15-minute window closes, without needing a reload. The server
+  // enforces the same window; this only keeps the UI honest.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const copyMessage = async (msg: LocalMessage) => {
+    try {
+      await copyTextToClipboard(msg.content);
+      setOpenMenuId(null);
+      toast({ title: 'Message copied' });
+    } catch {
+      toast({
+        title: 'Could not copy this message',
+        description: 'Select the message text to copy it manually.',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const startLongPress = (msg: LocalMessage) => {
+    if (msg.deletedAt) return;
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = setTimeout(() => setOpenMenuId(msg.id), 500);
+  };
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = null;
+  };
 
   const applyMessageUpdate = useCallback((updated: LocalMessage) => {
     setLocalMessages(prev => prev.map(msg => msg.id === updated.id ? { ...msg, ...updated } : msg));
@@ -492,7 +532,9 @@ export default function Messages() {
       applyMessageUpdate(data as LocalMessage);
       setEditingMessageId(null);
     } catch (error) {
-      toast({ title: error instanceof Error ? error.message : 'Could not edit this message.', variant: 'destructive' });
+      const message = error instanceof Error ? error.message : 'Could not edit this message.';
+      if (message.includes('15 minutes')) setEditingMessageId(null);
+      toast({ title: message, variant: 'destructive' });
     } finally {
       setMessageActingId(null);
     }
@@ -577,59 +619,6 @@ export default function Messages() {
     }
   };
 
-  const { data: paymentProposals = [], refetch: refetchProposals } = useQuery<Array<{
-    id: number; proposerId: number; amount: number; currency: string;
-    note?: string | null; status: string; createdAt: string;
-  }>>({
-    queryKey: ['/api/messages/payment-proposals', activeConvId],
-    enabled: !!activeConvId && activeConvRequest?.requestStatus === 'accepted',
-    queryFn: async () => {
-      const response = await apiFetch(`/api/messages/conversations/${activeConvId}/payment-proposals`);
-      if (!response.ok) return [];
-      return response.json();
-    },
-  });
-  useSocketEvent('payment:proposal', useCallback(() => { void refetchProposals(); }, [refetchProposals]));
-  useSocketEvent('payment:proposal-updated', useCallback(() => { void refetchProposals(); }, [refetchProposals]));
-
-  const createProposal = async () => {
-    if (!activeConvId) return;
-    const amount = Number(proposalAmount);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) {
-      toast({ title: 'Enter a valid amount', description: 'Amount must be between 0 and 1,000,000.', variant: 'destructive' });
-      return;
-    }
-    try {
-      const response = await apiFetch(`/api/messages/conversations/${activeConvId}/payment-proposals`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount, currency: proposalCurrency }),
-      });
-      const result = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result?.error || 'Could not propose payment terms.');
-      setProposalAmount('');
-      await refetchProposals();
-      toast({ title: 'Payment terms proposed', description: 'The other person can accept or reject them. No money moves yet.' });
-    } catch (error) {
-      toast({ title: 'Could not propose payment terms', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
-    }
-  };
-
-  const respondProposal = async (proposalId: number, status: 'accepted' | 'rejected') => {
-    if (!activeConvId) return;
-    try {
-      const response = await apiFetch(
-        `/api/messages/conversations/${activeConvId}/payment-proposals/${proposalId}`,
-        { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) },
-      );
-      const result = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result?.error || 'Could not update this proposal.');
-      await refetchProposals();
-    } catch (error) {
-      toast({ title: 'Could not update proposal', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
-    }
-  };
-
   const respondToRequest = async (conversationId: number, action: 'accept' | 'decline') => {
     setRespondingRequestId(conversationId);
     try {
@@ -664,6 +653,7 @@ export default function Messages() {
   const handleSelectConv = (convId: number) => {
     setConversationFolder('inbox');
     setActiveConvId(convId);
+    setOpenMenuId(null);
     setLocalMessages([]);
     setTypingUsers(new Set());
     if (Number(new URLSearchParams(search).get('conv')) !== convId) {
@@ -1043,8 +1033,8 @@ export default function Messages() {
                 </div>
               )}
               {/* Messages */}
-              <ScrollArea className="min-h-0 flex-1 p-3 sm:p-5">
-                <div className="flex min-h-full flex-col justify-end gap-3">
+              <ScrollArea className="min-h-0 flex-1 p-2.5 sm:p-4">
+                <div className="flex min-h-full flex-col justify-end">
                   {!activeConv && (
                     <div className="my-auto text-center text-sm text-muted-foreground">
                       {t('messages.conversationUnavailable', 'This conversation is unavailable in your inbox. Check Requests to review a message request.')}
@@ -1056,7 +1046,7 @@ export default function Messages() {
                     </div>
                   )}
                   {hasOlder && localMessages.length > 0 && (
-                    <div className="flex justify-center">
+                    <div className="mb-2 flex justify-center">
                       <Button size="sm" variant="outline" className="h-8 rounded-full text-xs" disabled={loadingOlder} onClick={() => void loadOlder()}>
                         {loadingOlder ? t('messages.loadingOlder', 'Loading…') : t('messages.loadOlder', 'Load older messages')}
                       </Button>
@@ -1068,136 +1058,192 @@ export default function Messages() {
                   {!isMsgsLoading && localMessages.length === 0 && (
                     <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><MessageCircle className="w-5 h-5 text-muted-foreground" /></div><p className="text-sm font-medium">{t('messages.noMessagesYet', 'No messages yet')}</p><p className="text-xs text-muted-foreground mt-1">{t('messages.startConversation', 'Start the conversation and say hello.')}</p></div>
                   )}
-                  {localMessages.map((msg) => {
+                  {localMessages.map((msg, index) => {
                     const isMine = msg.senderId === currentUser?.id;
                     const sender = msg.sender;
                     const messageSeenAt = msg.seenAt ? new Date(msg.seenAt) : null;
                     const showSeenLabel = isMine && msg.id === latestSeenMessage?.id && !!messageSeenAt;
+                    // Consecutive same-sender messages group tightly;
+                    // only the group's last bubble carries the time row
+                    // (edited / reactions / sending always show theirs).
+                    const grouped = isGroupedWithPrevious(localMessages[index - 1], msg);
+                    const next = localMessages[index + 1];
+                    const isGroupLast = !next || !isGroupedWithPrevious(msg, next);
+                    const reactionCount = msg.deletedAt ? 0 : (msg.reactions?.length ?? 0);
+                    const showMeta = isGroupLast || !!msg.pending || !!msg.editedAt
+                      || reactionCount > 0 || showSeenLabel;
+                    const editable = isMine && !msg.deletedAt && !msg.pending && msg.id > 0
+                      && editingMessageId !== msg.id && canEditMessage(msg.createdAt, nowMs);
+                    const menuOpen = openMenuId === msg.id;
+                    const menuButtonClass = 'inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-[11px] text-foreground/80 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+                    const menuButton = !msg.deletedAt && msg.content ? (
+                      <button
+                        type="button"
+                        aria-label="Message actions"
+                        aria-expanded={menuOpen}
+                        onClick={() => setOpenMenuId(menuOpen ? null : msg.id)}
+                        className="mb-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-70 hover:bg-muted hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    ) : null;
 
                     return (
-                      <div key={msg.id} className={`flex max-w-[88%] ${isMine ? 'ms-auto justify-end' : 'me-auto justify-start'}`}>
-                        {!isMine && sender && (
-                          sender.username ? (
-                            <Link href={`/profile/${sender.username}`} className="shrink-0 me-2 self-end rounded-full focus-visible:ring-2 focus-visible:ring-ring">
-                              <Avatar className="w-7 h-7 border border-border/50">
-                                <AvatarImage src={sender.avatarUrl || ''} />
-                                <AvatarFallback className="text-[10px]">{sender.displayName?.substring(0, 2)}</AvatarFallback>
-                              </Avatar>
-                            </Link>
-                          ) : (
-                            <Avatar className="w-7 h-7 border border-border/50 shrink-0 me-2 self-end">
+                      <div
+                        key={msg.id}
+                        className={`${MESSAGE_ROW_CLASS} ${index === 0 ? '' : grouped ? MESSAGE_GROUPED_GAP_CLASS : MESSAGE_NEW_GROUP_GAP_CLASS} ${isMine ? 'ms-auto justify-end' : 'me-auto justify-start'}`}
+                      >
+                        {!isMine && (grouped || !sender ? (
+                          <span aria-hidden="true" className="w-6 shrink-0" />
+                        ) : sender.username ? (
+                          <Link href={`/profile/${sender.username}`} className="shrink-0 self-end rounded-full focus-visible:ring-2 focus-visible:ring-ring">
+                            <Avatar className="h-6 w-6 border border-border/50">
                               <AvatarImage src={sender.avatarUrl || ''} />
-                              <AvatarFallback className="text-[10px]">{sender.displayName?.substring(0, 2)}</AvatarFallback>
+                              <AvatarFallback className="text-[9px]">{sender.displayName?.substring(0, 2)}</AvatarFallback>
                             </Avatar>
-                          )
-                        )}
-                        <div className={`rounded-2xl px-3.5 py-2 text-sm shadow-sm sm:px-4 ${isMine ? 'bg-primary text-primary-foreground rounded-tr-sm' : 'bg-muted/60 text-foreground border border-border/50 rounded-tl-sm'}`}>
-                          {!isMine && sender?.isAi && (
-                            <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold text-violet-600 dark:text-violet-300">
-                              AI account · @{sender.username}
-                            </p>
-                          )}
-                          {!isMine && sender?.isOfficialAccount && (
-                            <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
-                              <BadgeCheck className="h-3.5 w-3.5" /> {t('messages.officialAccount', 'Official QuillHive account')} · @{sender.username}
-                            </p>
-                          )}
-                          {msg.deletedAt ? (
-                            <p className="italic opacity-70">Message deleted</p>
-                          ) : editingMessageId === msg.id ? (
-                            <div className="space-y-2">
-                              <textarea
-                                value={editingDraft}
-                                onChange={e => setEditingDraft(e.target.value)}
-                                rows={3}
-                                maxLength={5000}
-                                aria-label="Edit message"
-                                className="w-full min-w-48 rounded-lg bg-background px-2 py-1.5 text-sm text-foreground"
-                              />
-                              <div className="flex justify-end gap-1.5">
-                                <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs"
-                                  onClick={() => setEditingMessageId(null)}>Cancel</Button>
-                                <Button type="button" size="sm" className="h-8 px-2 text-xs"
-                                  disabled={messageActingId === msg.id || !editingDraft.trim()}
-                                  onClick={() => void saveMessageEdit(msg)}>Save</Button>
+                          </Link>
+                        ) : (
+                          <Avatar className="h-6 w-6 shrink-0 self-end border border-border/50">
+                            <AvatarImage src={sender.avatarUrl || ''} />
+                            <AvatarFallback className="text-[9px]">{sender.displayName?.substring(0, 2)}</AvatarFallback>
+                          </Avatar>
+                        ))}
+                        {isMine && menuButton}
+                        <div className={`flex min-w-0 flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+                          <div
+                            onContextMenu={(event) => {
+                              if (msg.deletedAt) return;
+                              event.preventDefault();
+                              setOpenMenuId(msg.id);
+                            }}
+                            onTouchStart={() => startLongPress(msg)}
+                            onTouchEnd={cancelLongPress}
+                            onTouchMove={cancelLongPress}
+                            onTouchCancel={cancelLongPress}
+                            className={`${MESSAGE_BUBBLE_CLASS} ${editingMessageId === msg.id ? 'w-[min(300px,74vw)]' : ''} ${isMine ? `bg-primary text-primary-foreground ${grouped ? 'rounded-tr-md' : 'rounded-tr-sm'}` : `border border-border/50 bg-muted/60 text-foreground ${grouped ? 'rounded-tl-md' : 'rounded-tl-sm'}`}`}
+                          >
+                            {!grouped && !isMine && sender?.isAi && (
+                              <p className="mb-0.5 flex items-center gap-1 text-[10px] leading-3 font-semibold text-violet-600 dark:text-violet-300">
+                                AI account · @{sender.username}
+                              </p>
+                            )}
+                            {!grouped && !isMine && sender?.isOfficialAccount && (
+                              <p className="mb-0.5 flex items-center gap-1 text-[10px] leading-3 font-semibold text-blue-600 dark:text-blue-400">
+                                <BadgeCheck className="h-3 w-3" /> {t('messages.officialAccount', 'Official QuillHive account')} · @{sender.username}
+                              </p>
+                            )}
+                            {msg.deletedAt ? (
+                              <p className="italic opacity-70">Message deleted</p>
+                            ) : editingMessageId === msg.id ? (
+                              <div className="space-y-1.5">
+                                <textarea
+                                  value={editingDraft}
+                                  onChange={e => setEditingDraft(e.target.value)}
+                                  rows={3}
+                                  maxLength={5000}
+                                  aria-label="Edit message"
+                                  className="w-full min-w-0 rounded-lg bg-background px-2 py-1.5 text-[13px] leading-[18px] text-foreground"
+                                />
+                                <div className="flex justify-end gap-1.5">
+                                  <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs"
+                                    onClick={() => setEditingMessageId(null)}>Cancel</Button>
+                                  <Button type="button" size="sm" className="h-8 px-2 text-xs"
+                                    disabled={messageActingId === msg.id || !editingDraft.trim()}
+                                    onClick={() => void saveMessageEdit(msg)}>Save</Button>
+                                </div>
                               </div>
-                            </div>
-                          ) : (
-                            <p className="whitespace-pre-wrap break-words">{renderMessageContent(msg.content)}</p>
-                          )}
-                          {!msg.deletedAt && (msg.reactions?.length ?? 0) > 0 && (
-                            <p className="mt-1 flex items-center gap-1 text-[11px]" aria-label={`${msg.reactions?.length} heart reactions`}>
-                              <Heart className="h-3 w-3 fill-current" aria-hidden="true" />
-                              {msg.reactions?.length}
-                            </p>
-                          )}
-                          <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] opacity-80">
-                            {msg.pending ? <span>Sending…</span> : <Timestamp value={msg.createdAt} />}
-                            {isMine && (
-                              <div className="inline-flex items-center gap-0.5" title={msg.seenAt ? `${t('messages.seen', 'Seen')} ${formatPostTimestamp(msg.seenAt)?.title ?? ''}` : msg.deliveredAt ? t('messages.delivered', 'Delivered') : t('messages.sent', 'Sent')}>
-                                {msg.seenAt ? (
-                                  <CheckCheck className="h-3.5 w-3.5 text-sky-200" aria-label={t('messages.seen', 'Seen')} />
-                                ) : msg.deliveredAt ? (
-                                  <CheckCheck className="h-3.5 w-3.5 text-primary-foreground/80" aria-label={t('messages.delivered', 'Delivered')} />
-                                ) : (
-                                  <Check className="h-3.5 w-3.5 text-primary-foreground/60" aria-label={t('messages.sent', 'Sent')} />
+                            ) : (
+                              <p className="whitespace-pre-wrap break-words">{renderMessageContent(msg.content)}</p>
+                            )}
+                            {showMeta && (
+                              <div className="mt-0.5 flex items-center justify-end gap-1.5 text-[10px] leading-3 opacity-80">
+                                {reactionCount > 0 && (
+                                  <span className="me-auto inline-flex items-center gap-0.5" aria-label={`${reactionCount} heart reactions`}>
+                                    <Heart className="h-3 w-3 fill-current" aria-hidden="true" />
+                                    {reactionCount}
+                                  </span>
+                                )}
+                                {msg.editedAt && !msg.deletedAt && <span>edited</span>}
+                                {msg.pending ? <span>Sending…</span> : <Timestamp value={msg.createdAt} />}
+                                {isMine && (
+                                  <span className="inline-flex items-center" title={msg.seenAt ? `${t('messages.seen', 'Seen')} ${formatPostTimestamp(msg.seenAt)?.title ?? ''}` : msg.deliveredAt ? t('messages.delivered', 'Delivered') : t('messages.sent', 'Sent')}>
+                                    {msg.seenAt ? (
+                                      <CheckCheck className="h-3 w-3 text-sky-200" aria-label={t('messages.seen', 'Seen')} />
+                                    ) : msg.deliveredAt ? (
+                                      <CheckCheck className="h-3 w-3 text-primary-foreground/80" aria-label={t('messages.delivered', 'Delivered')} />
+                                    ) : (
+                                      <Check className="h-3 w-3 text-primary-foreground/60" aria-label={t('messages.sent', 'Sent')} />
+                                    )}
+                                  </span>
                                 )}
                               </div>
                             )}
-                          </div>
-                          {showSeenLabel && messageSeenAt && (
-                            <div className="mt-1 text-[10px] text-primary-foreground/80 text-end">
-                              {t('messages.seen', 'Seen')} <Timestamp value={messageSeenAt} />
-                            </div>
-                          )}
-                          <div className="mt-1 flex flex-wrap items-center gap-1">
-                            {!msg.deletedAt && !msg.pending && msg.id > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => void toggleReaction(msg)}
-                                aria-pressed={(msg.reactions ?? []).some(r => r.userId === currentUser?.id && r.reaction === 'heart')}
-                                aria-label="React with a heart"
-                                className="inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-[11px] opacity-80 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              >
-                                <Heart
-                                  className={`h-3.5 w-3.5 ${(msg.reactions ?? []).some(r => r.userId === currentUser?.id && r.reaction === 'heart') ? 'fill-current' : ''}`}
-                                  aria-hidden="true"
-                                />
-                              </button>
+                            {showSeenLabel && messageSeenAt && (
+                              <div className="mt-0.5 text-end text-[10px] leading-3 text-primary-foreground/80">
+                                {t('messages.seen', 'Seen')} <Timestamp value={messageSeenAt} />
+                              </div>
                             )}
-                            {isMine && !msg.deletedAt && !msg.pending && msg.id > 0 && editingMessageId !== msg.id && (
-                              <>
+                          </div>
+                          {menuOpen && !msg.deletedAt && (
+                            <div
+                              role="menu"
+                              aria-label="Message actions"
+                              className="mt-1 flex max-w-full flex-wrap items-center gap-0.5 rounded-2xl border border-border/60 bg-card px-1 py-0.5 shadow-sm"
+                            >
+                              <button type="button" role="menuitem" onClick={() => void copyMessage(msg)} className={menuButtonClass}>
+                                <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy
+                              </button>
+                              {!msg.pending && msg.id > 0 && (
                                 <button
                                   type="button"
-                                  onClick={() => { setEditingMessageId(msg.id); setEditingDraft(msg.content); }}
+                                  role="menuitem"
+                                  onClick={() => { setOpenMenuId(null); void toggleReaction(msg); }}
+                                  aria-pressed={(msg.reactions ?? []).some(r => r.userId === currentUser?.id && r.reaction === 'heart')}
+                                  aria-label="React with a heart"
+                                  className={menuButtonClass}
+                                >
+                                  <Heart
+                                    className={`h-3.5 w-3.5 ${(msg.reactions ?? []).some(r => r.userId === currentUser?.id && r.reaction === 'heart') ? 'fill-current' : ''}`}
+                                    aria-hidden="true"
+                                  /> React
+                                </button>
+                              )}
+                              {editable && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => { setOpenMenuId(null); setEditingMessageId(msg.id); setEditingDraft(msg.content); }}
                                   aria-label="Edit message"
-                                  className="inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-[11px] opacity-80 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  className={menuButtonClass}
                                 >
                                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
                                 </button>
+                              )}
+                              {isMine && !msg.pending && msg.id > 0 && (
                                 <button
                                   type="button"
+                                  role="menuitem"
                                   disabled={messageActingId === msg.id}
-                                  onClick={() => void deleteOwnMessage(msg)}
+                                  onClick={() => { setOpenMenuId(null); void deleteOwnMessage(msg); }}
                                   aria-label="Delete message"
-                                  className="inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-[11px] opacity-80 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  className={menuButtonClass}
                                 >
                                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete
                                 </button>
-                              </>
-                            )}
-                            {msg.editedAt && !msg.deletedAt && (
-                              <span className="text-[10px] opacity-70">edited</span>
-                            )}
-                            {!isMine && !msg.deletedAt && <ReportDialog targetType="message" targetId={msg.id} label={t('messages.report', 'Report')} className="h-5 px-1 text-[10px]" />}
-                          </div>
+                              )}
+                              {!isMine && msg.id > 0 && (
+                                <ReportDialog targetType="message" targetId={msg.id} label={t('messages.report', 'Report')} className="h-8 px-2 text-[11px]" />
+                              )}
+                            </div>
+                          )}
                         </div>
+                        {!isMine && menuButton}
                       </div>
                     );
                   })}
                   {typingUsers.size > 0 && (
-                    <div className="flex justify-start me-auto">
-                      <div className="bg-muted/60 border border-border/50 rounded-2xl rounded-tl-sm px-4 py-3">
+                    <div className="mt-2.5 flex justify-start me-auto">
+                      <div className="bg-muted/60 border border-border/50 rounded-2xl rounded-tl-sm px-3 py-2">
                         <div className="flex gap-1 items-center h-3">
                           <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground animate-bounce [animation-delay:0ms]" />
                           <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground animate-bounce [animation-delay:150ms]" />
@@ -1210,45 +1256,6 @@ export default function Messages() {
                 </div>
               </ScrollArea>
 
-              {activeConv && activeConvRequest?.requestStatus === 'accepted' && (
-                <div className="shrink-0 border-t border-border/50 bg-muted/20 px-4 py-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{t('messages.paymentTerms', 'Payment terms')}</span>
-                    <Input
-                      type="number" min="0" step="0.01" placeholder="Amount"
-                      value={proposalAmount} onChange={e => setProposalAmount(e.target.value)}
-                      className="h-8 w-28 text-xs" aria-label="Proposal amount"
-                    />
-                    <select
-                      value={proposalCurrency} onChange={e => setProposalCurrency(e.target.value)}
-                      className="h-8 rounded-md border border-border/60 bg-background px-2 text-xs" aria-label="Proposal currency"
-                    >
-                      {['USD', 'NGN', 'EUR', 'GBP', 'GHS', 'KES', 'ZAR'].map(code => (
-                        <option key={code} value={code}>{code}</option>
-                      ))}
-                    </select>
-                    <Button size="sm" variant="outline" className="h-8 px-3 text-xs" onClick={() => void createProposal()}>
-                      {t('messages.propose', 'Propose')}
-                    </Button>
-                    <span className="text-muted-foreground">{t('messages.proposalNote', 'Proposals record agreed terms only; no money moves.')}</span>
-                  </div>
-                  {paymentProposals.length > 0 && (
-                    <ul className="mt-2 space-y-1">
-                      {paymentProposals.map(proposal => (
-                        <li key={proposal.id} className="flex flex-wrap items-center gap-2">
-                          <span>{proposal.currency} {Number(proposal.amount).toLocaleString()} — {proposal.status}{proposal.proposerId === currentUser?.id ? ' (proposed by you)' : ''}</span>
-                          {proposal.status === 'proposed' && proposal.proposerId !== currentUser?.id && (
-                            <>
-                              <Button size="sm" className="h-7 px-2 text-[11px]" onClick={() => void respondProposal(proposal.id, 'accepted')}>Accept</Button>
-                              <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => void respondProposal(proposal.id, 'rejected')}>Reject</Button>
-                            </>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
               {/* Input */}
               {activeConv && (isOutgoingRequest && localMessages.length > 0) ? (
                   <div className="border-t border-border/50 bg-card px-4 py-3 text-center text-xs text-muted-foreground">

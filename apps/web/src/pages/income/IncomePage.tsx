@@ -49,7 +49,7 @@ export default function IncomePage() {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Request failed';
       setLoadError(message);
-      toast({ title: 'Could not load income', description: message, variant: 'destructive' });
+      toast({ title: t("ui.couldNotLoadIncome", "Could not load income"), description: message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -67,7 +67,7 @@ export default function IncomePage() {
 
   const handleAdd = async () => {
     const amount = parseFloat(form.amount);
-    if (!amount || amount <= 0) { toast({ title: 'Enter a valid amount', variant: 'destructive' }); return; }
+    if (!amount || amount <= 0) { toast({ title: t("ui.enterAValidAmount", "Enter a valid amount"), variant: 'destructive' }); return; }
     setSaving(true);
     try {
       const res = await apiFetch('/api/income', {
@@ -122,7 +122,7 @@ export default function IncomePage() {
                   <span key={currency}>{currency} {amount.toFixed(2)}</span>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground mt-1">{entries.length} {entries.length === 1 ? 'entry' : 'entries'}</p>
+              <p className="text-xs text-muted-foreground mt-1">{entries.length} {entries.length === 1 ? t("ui.entry", "entry") : t("ui.entries", "entries")}</p>
             </CardContent>
           </Card>
           {Object.entries(bySource).slice(0, 4).map(([src, amounts]) => (
@@ -151,7 +151,7 @@ export default function IncomePage() {
               <div className="text-center py-12 text-muted-foreground">
                 <DollarSign className="w-10 h-10 mx-auto mb-3 opacity-30" />
                 <p className="font-medium">{t('income.empty', 'No income logged yet')}</p>
-                <p className="text-sm mt-1">Log sponsorships, tips, and freelance payments here.</p>
+                <p className="text-sm mt-1">{t("ui.logSponsorshipsTipsAndFreelancePayments", "Log sponsorships, tips, and freelance payments here.")}</p>
                 <Button className="mt-3 rounded-xl" size="sm" onClick={() => setShowAdd(true)}>
                   <Plus className="w-4 h-4 me-2" /> {t('income.logFirst', 'Log your first entry')}
                 </Button>
@@ -234,7 +234,7 @@ export default function IncomePage() {
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setShowAdd(false)} className="rounded-xl">Cancel</Button>
+              <Button variant="outline" onClick={() => setShowAdd(false)} className="rounded-xl">{t("common.cancel", "Cancel")}</Button>
               <Button onClick={handleAdd} disabled={saving} className="rounded-xl">
                 {saving ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <DollarSign className="w-4 h-4 me-2" />}
                 {t('income.logIncome', 'Log Income')}

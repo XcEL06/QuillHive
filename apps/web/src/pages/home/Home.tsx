@@ -325,14 +325,14 @@ function NewVoicesSection() {
                   </div>
                 </div>
                 <p className="text-sm font-medium text-foreground leading-snug line-clamp-2 group-hover:text-violet-600 transition-colors">
-                  {post.title || 'Untitled'}
+                  {post.title || t("common.untitled", "Untitled")}
                 </p>
                 {excerpt && (
                   <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{excerpt}</p>
                 )}
                 <div className="flex items-center gap-2 pt-0.5">
                   <Badge variant="secondary" className="text-[10px] px-1.5 py-0.5 bg-violet-500/8 text-violet-600 dark:text-violet-400 border-violet-500/15">
-                    ✨ New creator
+                    {t("ui.newCreator", "✨ New creator")}
                   </Badge>
                 </div>
               </div>

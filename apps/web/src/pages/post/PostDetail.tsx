@@ -70,6 +70,7 @@ interface CuratorEntry {
 }
 
 function CuratingExperts({ postId }: { postId: number }) {
+  const t = useT();
   const [curators, setCurators] = useState<CuratorEntry[]>([]);
   const [total, setTotal]       = useState(0);
   const [loaded, setLoaded]     = useState(false);
@@ -93,9 +94,9 @@ function CuratingExperts({ postId }: { postId: number }) {
     <div className="mb-10 rounded-2xl border border-primary/15 bg-primary/[0.03] p-5">
       <div className="flex items-center gap-2 mb-4">
         <Award className="w-4 h-4 text-primary" />
-        <h3 className="text-sm font-semibold">Curating Experts</h3>
+        <h3 className="text-sm font-semibold">{t("ui.curatingExperts", "Curating Experts")}</h3>
         <span className="text-xs text-muted-foreground ms-auto">
-          {total > curators.length ? `${total} total curations · top verified shown` : `${total} curation${total !== 1 ? 's' : ''}`}
+          {total > curators.length ? t("ui.totalCurationsTopVerifiedShown", "{{v1}} total curations · top verified shown", { v1: total }) : `${total} curation${total !== 1 ? 's' : ''}`}
         </span>
       </div>
       <div className="flex flex-wrap gap-3">
@@ -156,6 +157,7 @@ function CommentNode({
   likesEnabled: boolean;
   postAuthorId?: number;
 }) {
+  const t = useT();
   const { user } = useAuthStore();
   const { toast } = useToast();
   const token = getStoredToken();
@@ -209,7 +211,7 @@ function CommentNode({
     } catch {
       targetLoadStarted.current = false;
       setShowReplies(false);
-      toast({ title: 'Failed to load replies', variant: 'destructive' });
+      toast({ title: t("ui.failedToLoadReplies", "Failed to load replies"), variant: 'destructive' });
     } finally {
       setLoadingReplies(false);
     }
@@ -229,7 +231,7 @@ function CommentNode({
 
   const handleLike = async () => {
     if (!user) {
-      toast({ title: 'Sign in to like comments', variant: 'destructive' });
+      toast({ title: t("ui.signInToLikeComments", "Sign in to like comments"), variant: 'destructive' });
       return;
     }
     if (isLiking) return;
@@ -245,7 +247,7 @@ function CommentNode({
       setLikeCount(Number(data.likeCount ?? 0));
     } catch (error) {
       toast({
-        title: 'Failed to like comment',
+        title: t("ui.failedToLikeComment", "Failed to like comment"),
         description: error instanceof Error ? error.message : undefined,
         variant: 'destructive',
       });
@@ -256,7 +258,7 @@ function CommentNode({
 
   const handleReply = async () => {
     if (!replyText.trim()) return;
-    if (!user) { toast({ title: 'Sign in to reply', variant: 'destructive' }); return; }
+    if (!user) { toast({ title: t("ui.signInToReply", "Sign in to reply"), variant: 'destructive' }); return; }
     setIsReplying(true);
     try {
       const res = await apiFetch(`/api/comments/${comment.id}/reply`, {
@@ -275,9 +277,9 @@ function CommentNode({
       setReplyText('');
       setShowReplyBox(false);
       onReplyPosted();
-      toast({ title: 'Reply posted!' });
+      toast({ title: t("ui.replyPosted", "Reply posted!") });
     } catch {
-      toast({ title: 'Failed to post reply', variant: 'destructive' });
+      toast({ title: t("ui.failedToPostReply", "Failed to post reply"), variant: 'destructive' });
     } finally {
       setIsReplying(false);
     }
@@ -307,24 +309,24 @@ function CommentNode({
               </span>
               <Timestamp value={comment.createdAt} className="text-xs text-muted-foreground" />
             </div>
-            {pinned && <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-primary">Pinned by post author</p>}
+            {pinned && <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-primary">{t("ui.pinnedByPostAuthor", "Pinned by post author")}</p>}
             {editing ? (
               <div>
                 <MentionInput value={editText} onChange={setEditText} className="text-sm min-h-[70px]" rows={2} />
                 <div className="mt-2 flex gap-2">
-                  <Button size="sm" variant="ghost" className="rounded-xl text-xs" onClick={() => { setEditing(false); setEditText(content); }}>Cancel</Button>
+                  <Button size="sm" variant="ghost" className="rounded-xl text-xs" onClick={() => { setEditing(false); setEditText(content); }}>{t("common.cancel", "Cancel")}</Button>
                   <Button size="sm" className="rounded-xl text-xs" disabled={!editText.trim()} onClick={async () => {
                     try {
                       const data = await commentAction(`/api/comments/${comment.id}`, 'PATCH', { content: editText.trim() });
                       setContent(data.content ?? editText.trim()); setEdited(true); setEditing(false);
-                      toast({ title: 'Comment updated' });
-                    } catch (error) { toast({ title: 'Could not edit comment', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
-                  }}>Save</Button>
+                      toast({ title: t("ui.commentUpdated", "Comment updated") });
+                    } catch (error) { toast({ title: t("ui.couldNotEditComment", "Could not edit comment"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
+                  }}>{t("common.save", "Save")}</Button>
                 </div>
               </div>
             ) : (
               <>
-                <p className="text-sm text-foreground/90 whitespace-pre-wrap">{content}{edited && <span className="ms-1.5 text-[11px] text-muted-foreground">(edited)</span>}</p>
+                <p className="text-sm text-foreground/90 whitespace-pre-wrap">{content}{edited && <span className="ms-1.5 text-[11px] text-muted-foreground">{t("ui.edited", "(edited)")}</span>}</p>
                 <InlineTranslate entityType="comment" entityId={comment.id} text={content} className="mt-1" />
               </>
             )}
@@ -334,7 +336,7 @@ function CommentNode({
             {likesEnabled && <button
               onClick={handleLike}
               disabled={isLiking}
-              aria-label={liked ? 'Unlike comment' : 'Like comment'}
+              aria-label={liked ? t("ui.unlikeComment", "Unlike comment") : t("ui.likeComment", "Like comment")}
               aria-pressed={liked}
               className={clsx(
                 'flex items-center gap-1 text-xs font-medium transition-colors disabled:opacity-60',
@@ -350,7 +352,7 @@ function CommentNode({
                 onClick={() => setShowReplyBox(s => !s)}
                 className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
               >
-                <CornerDownRight className="w-3.5 h-3.5" /> Reply
+                <CornerDownRight className="w-3.5 h-3.5" /> {t("post.reply", "Reply")}
               </button>
             )}
 
@@ -361,23 +363,23 @@ function CommentNode({
                 className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
-                {loadingReplies ? 'Loading...' : `${comment.replyCount ?? replies.length} repl${(comment.replyCount ?? replies.length) === 1 ? 'y' : 'ies'}`}
+                {loadingReplies ? t("common.loading", "Loading...") : `${comment.replyCount ?? replies.length} repl${(comment.replyCount ?? replies.length) === 1 ? 'y' : 'ies'}`}
               </button>
             )}
 
             {user && user.id !== comment.author.id && (
-              <ReportDialog targetType="comment" targetId={comment.id} label="Report" className="text-xs" />
+              <ReportDialog targetType="comment" targetId={comment.id} label={t("profile.report", "Report")} className="text-xs" />
             )}
 
             {isOwnComment && !editing && (
-              <button type="button" className="text-xs font-medium text-muted-foreground hover:text-primary" onClick={() => { setEditText(content); setEditing(true); }}>Edit</button>
+              <button type="button" className="text-xs font-medium text-muted-foreground hover:text-primary" onClick={() => { setEditText(content); setEditing(true); }}>{t("common.edit", "Edit")}</button>
             )}
             {(isOwnComment || isPostAuthor) && (
               <button type="button" className="text-xs font-medium text-muted-foreground hover:text-destructive" onClick={async () => {
                 if (!window.confirm(isOwnComment ? 'Delete your comment?' : 'Remove this comment from your post?')) return;
-                try { await commentAction(`/api/comments/${comment.id}`, 'DELETE'); setGone(true); toast({ title: 'Comment removed' }); }
-                catch (error) { toast({ title: 'Could not remove comment', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
-              }}>{isOwnComment ? 'Delete' : 'Remove'}</button>
+                try { await commentAction(`/api/comments/${comment.id}`, 'DELETE'); setGone(true); toast({ title: t("ui.commentRemoved", "Comment removed") }); }
+                catch (error) { toast({ title: t("ui.couldNotRemoveComment", "Could not remove comment"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
+              }}>{isOwnComment ? t("common.delete", "Delete") : t("ui.remove", "Remove")}</button>
             )}
             {isPostAuthor && depth === 0 && (
               <button type="button" className="text-xs font-medium text-muted-foreground hover:text-primary" onClick={async () => {
@@ -385,8 +387,8 @@ function CommentNode({
                   const data = await commentAction(`/api/comments/${comment.id}/pin`, pinned ? 'DELETE' : 'POST');
                   setPinned(Boolean(data.isPinned));
                   toast({ title: data.isPinned ? 'Comment pinned' : 'Comment unpinned' });
-                } catch (error) { toast({ title: 'Could not update pin', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
-              }}>{pinned ? 'Unpin' : 'Pin'}</button>
+                } catch (error) { toast({ title: t("ui.couldNotUpdatePin", "Could not update pin"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
+              }}>{pinned ? t("ui.unpin", "Unpin") : t("ui.pin", "Pin")}</button>
             )}
 
             {showReplies && replies.length > 0 && (
@@ -394,7 +396,7 @@ function CommentNode({
                 onClick={() => setShowReplies(false)}
                 className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
               >
-                <ChevronDown className="w-3.5 h-3.5" /> Collapse
+                <ChevronDown className="w-3.5 h-3.5" /> {t("ui.collapse", "Collapse")}
               </button>
             )}
           </div>
@@ -402,7 +404,7 @@ function CommentNode({
           {commentsEnabled && showReplyBox && (
             <div className="mt-2 ms-1">
               <MentionInput
-                placeholder={`Reply to ${comment.author.displayName}...`}
+                placeholder={t("ui.replyTo", "Reply to {{v1}}...", { v1: comment.author.displayName })}
                 value={replyText}
                 onChange={setReplyText}
                 className="text-sm min-h-[70px]"
@@ -410,10 +412,10 @@ function CommentNode({
               />
               <div className="flex gap-2 mt-2">
                 <Button size="sm" variant="ghost" onClick={() => { setShowReplyBox(false); setReplyText(''); }} className="rounded-xl text-xs">
-                  Cancel
+                  {t("common.cancel", "Cancel")}
                 </Button>
                 <Button size="sm" onClick={handleReply} disabled={!replyText.trim() || isReplying} className="rounded-xl text-xs gap-1">
-                  <Send className="w-3 h-3" /> {isReplying ? 'Posting...' : 'Reply'}
+                  <Send className="w-3 h-3" /> {isReplying ? t("ui.posting", "Posting...") : t("post.reply", "Reply")}
                 </Button>
               </div>
             </div>
@@ -452,6 +454,7 @@ type GroupPostContext = {
 };
 
 function GroupPollDetail({ groupId, postId, poll, canVote }: { groupId: number; postId: number; poll: NonNullable<GroupPostContext['poll']>; canVote: boolean }) {
+  const t = useT();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [choices, setChoices] = useState<number[]>(poll.myVotes ?? []);
@@ -470,11 +473,11 @@ function GroupPollDetail({ groupId, postId, poll, canVote }: { groupId: number; 
       if (!res.ok) throw new Error(result?.error ?? 'Could not save your vote.');
       void queryClient.invalidateQueries({ queryKey: [`/api/posts/${postId}`] });
     } catch (error) {
-      toast({ title: 'Could not vote', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+      toast({ title: t("ui.couldNotVote", "Could not vote"), description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
     } finally { setVoting(false); }
   };
-  return <section className="mb-8 space-y-2 rounded-xl border border-border p-4" aria-label="Group poll">
-    <h2 className="flex items-center gap-2 text-sm font-semibold"><BarChart3 className="h-4 w-4" />Group poll</h2>
+  return <section className="mb-8 space-y-2 rounded-xl border border-border p-4" aria-label={t("ui.groupPoll", "Group poll")}>
+    <h2 className="flex items-center gap-2 text-sm font-semibold"><BarChart3 className="h-4 w-4" />{t("ui.groupPoll", "Group poll")}</h2>
     {poll.options.map((option, index) => {
       const count = poll.voteCounts[index] ?? 0;
       const pct = total ? Math.round(count / total * 100) : 0;
@@ -488,8 +491,8 @@ function GroupPollDetail({ groupId, postId, poll, canVote }: { groupId: number; 
       </button>;
     })}
     <div className="flex items-center justify-between gap-3">
-      <span className="text-xs text-muted-foreground">{total} votes{ended ? ' · Poll ended' : ''}{!canVote && !ended ? ' · Join the group to vote' : ''}</span>
-      {canVote && !ended && <Button type="button" size="sm" variant="outline" disabled={voting || !choices.length} onClick={() => void vote()}>{voting ? 'Saving…' : 'Vote'}</Button>}
+      <span className="text-xs text-muted-foreground">{total} {t("ui.votes", "votes")}{ended ? t("ui.pollEnded", "· Poll ended") : ''}{!canVote && !ended ? t("ui.joinTheGroupToVote", "· Join the group to vote") : ''}</span>
+      {canVote && !ended && <Button type="button" size="sm" variant="outline" disabled={voting || !choices.length} onClick={() => void vote()}>{voting ? t("settings.trustSaving", "Saving…") : t("ui.vote", "Vote")}</Button>}
     </div>
   </section>;
 }
@@ -572,7 +575,7 @@ export default function PostDetail() {
       void refetchPost();
       toast({ title: pending ? 'Join request sent' : 'You joined the group', description: pending ? 'A group manager needs to approve you before you can comment.' : undefined });
     } catch (error) {
-      toast({ title: 'Could not join group', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+      toast({ title: t("ui.couldNotJoinGroup", "Could not join group"), description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
     } finally { setJoiningGroup(false); }
   };
   const progress = useReadingProgress(postId, { enabled: !!post });
@@ -645,7 +648,7 @@ export default function PostDetail() {
         const data = await response.json() as { ok?: boolean; error?: string };
         if (!response.ok || !data.ok) throw new Error(data.error ?? 'Stripe payment verification failed');
         queryClient.invalidateQueries({ queryKey: [`/api/posts/${postId}`] });
-        toast({ title: 'Your boost is live!' });
+        toast({ title: t("ui.yourBoostIsLive", "Your boost is live!") });
       })
       .catch(error => toast({ title: error instanceof Error ? error.message : 'Stripe payment verification failed', variant: 'destructive' }));
     window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
@@ -653,7 +656,7 @@ export default function PostDetail() {
 
   const handleReact = async (requested?: ReactionType) => {
     if (!user) {
-      toast({ title: 'Sign in to react to posts', variant: 'destructive' });
+      toast({ title: t("ui.signInToReactToPosts", "Sign in to react to posts"), variant: 'destructive' });
       return;
     }
     if (isReacting || !post) return;
@@ -684,7 +687,7 @@ export default function PostDetail() {
       setReactionCount(previousCount);
       setReactionCounts(previousCounts);
       toast({
-        title: 'Could not react to post',
+        title: t("ui.couldNotReactToPost", "Could not react to post"),
         description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
       });
@@ -697,10 +700,10 @@ export default function PostDetail() {
         setCommentText('');
         queryClient.invalidateQueries({ queryKey: [`/api/posts/${postId}/comments`] });
         queryClient.invalidateQueries({ queryKey: [`/api/posts/${postId}`] });
-        toast({ title: 'Comment posted!' });
+        toast({ title: t("ui.commentPosted", "Comment posted!") });
       },
       onError: (error) => toast({
-        title: 'Could not post comment',
+        title: t("ui.couldNotPostComment", "Could not post comment"),
         description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
       }),
@@ -729,10 +732,10 @@ export default function PostDetail() {
       <AppLayout>
         <div className="py-20 text-center" role={postError ? 'alert' : undefined}>
           <p className="text-muted-foreground">
-            {postError ? 'This post could not be loaded. It may still exist.' : 'Post not found'}
+            {postError ? t("ui.thisPostCouldNotBeLoaded", "This post could not be loaded. It may still exist.") : t("ui.postNotFound", "Post not found")}
           </p>
           {postError && (
-            <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void refetchPost()}>Retry</Button>
+            <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void refetchPost()}>{t("common.retry", "Retry")}</Button>
           )}
         </div>
       </AppLayout>
@@ -760,7 +763,7 @@ export default function PostDetail() {
     if (!pollDraft || !pollDraft.question.trim()) return;
     const cleanOptions = pollDraft.options.map((o) => o.trim()).filter(Boolean);
     if (cleanOptions.length < 2) {
-      toast({ title: 'Add at least 2 options', variant: 'destructive' });
+      toast({ title: t("ui.addAtLeast2Options", "Add at least 2 options"), variant: 'destructive' });
       return;
     }
     try {
@@ -770,7 +773,7 @@ export default function PostDetail() {
         options: cleanOptions,
         allowMultiple: pollDraft.allowMultiple,
       });
-      toast({ title: 'Poll added' });
+      toast({ title: t("ui.pollAdded", "Poll added") });
       setShowPollDialog(false);
       setPollDraft(null);
       queryClient.invalidateQueries({ queryKey: ['/api/polls/post', postId] });
@@ -787,35 +790,35 @@ export default function PostDetail() {
         <BackButton />
 
         {isGroupPost && groupContext && (
-          <nav aria-label="Group" className="mb-5 flex flex-wrap items-center gap-2 text-sm">
-            <Link href="/groups" className="text-muted-foreground hover:text-foreground hover:underline">Groups</Link>
+          <nav aria-label={t("nav.group", "Group")} className="mb-5 flex flex-wrap items-center gap-2 text-sm">
+            <Link href="/groups" className="text-muted-foreground hover:text-foreground hover:underline">{t("nav.groups", "Groups")}</Link>
             <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
             <Link href={`/g/${groupContext.slug || groupContext.id}`} className="inline-flex min-w-0 items-center gap-1.5 font-semibold hover:text-primary hover:underline">
               <Users className="h-4 w-4 shrink-0" /><span className="truncate">{groupContext.name}</span>
             </Link>
-            {groupPost?.type === 'announcement' && <Badge className="gap-1 border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300"><Megaphone className="h-3 w-3" />Announcement</Badge>}
-            {groupPost?.type === 'question' && <Badge variant="outline" className="gap-1 text-[11px]"><HelpCircle className="h-3 w-3" />Question{groupPost.question?.isAnswered ? ' · Answered' : ' · Open'}</Badge>}
-            {groupPost?.type === 'poll' && <Badge variant="outline" className="gap-1 text-[11px]"><BarChart3 className="h-3 w-3" />Poll</Badge>}
-            {isGroupMember && <Badge variant="secondary" className="text-[11px]">Joined</Badge>}
+            {groupPost?.type === 'announcement' && <Badge className="gap-1 border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300"><Megaphone className="h-3 w-3" />{t("groups.announcement", "Announcement")}</Badge>}
+            {groupPost?.type === 'question' && <Badge variant="outline" className="gap-1 text-[11px]"><HelpCircle className="h-3 w-3" />{t("groups.question", "Question")}{groupPost.question?.isAnswered ? t("ui.answered", "· Answered") : t("ui.open", "· Open")}</Badge>}
+            {groupPost?.type === 'poll' && <Badge variant="outline" className="gap-1 text-[11px]"><BarChart3 className="h-3 w-3" />{t("create.poll", "Poll")}</Badge>}
+            {isGroupMember && <Badge variant="secondary" className="text-[11px]">{t("groups.joined", "Joined")}</Badge>}
           </nav>
         )}
         {needsJoinToComment && groupContext && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 px-4 py-3">
             <p className="min-w-0 text-sm">
-              <span className="font-semibold">This post is in {groupContext.name}.</span>{' '}
+              <span className="font-semibold">{t("ui.thisPostIsIn", "This post is in")} {groupContext.name}.</span>{' '}
               <span className="text-muted-foreground">{groupContext.privacy === 'private' || groupContext.type === 'secret'
-                ? 'This group is private — members only. You need an invite to join.'
+                ? t("ui.thisGroupIsPrivateMembersOnly", "This group is private — members only. You need an invite to join.")
                 : groupContext.privacy === 'public'
-                  ? 'Anyone can read, but joining needs approval before you can comment.'
-                  : 'Join the group to comment and take part.'}</span>
+                  ? t("ui.anyoneCanReadButJoiningNeeds", "Anyone can read, but joining needs approval before you can comment.")
+                  : t("ui.joinTheGroupToCommentAnd", "Join the group to comment and take part.")}</span>
             </p>
             {groupContext.hasPendingJoinRequest
-              ? <Button size="sm" variant="outline" disabled>Request pending</Button>
+              ? <Button size="sm" variant="outline" disabled>{t("groups.requestPending", "Request pending")}</Button>
               : groupContext.privacy === 'private' || groupContext.type === 'secret'
-                ? <Badge variant="outline">Invite-only</Badge>
+                ? <Badge variant="outline">{t("groups.inviteOnly", "Invite-only")}</Badge>
                 : !user
-                  ? <Button asChild size="sm"><Link href="/login">Sign in to join</Link></Button>
-                  : <Button size="sm" disabled={joiningGroup} onClick={() => void joinGroupFromPost()}>{joiningGroup ? 'Joining…' : groupContext.privacy === 'public' ? 'Request to join' : 'Join group'}</Button>}
+                  ? <Button asChild size="sm"><Link href="/login">{t("ui.signInToJoin", "Sign in to join")}</Link></Button>
+                  : <Button size="sm" disabled={joiningGroup} onClick={() => void joinGroupFromPost()}>{joiningGroup ? t("ui.joining", "Joining…") : groupContext.privacy === 'public' ? t("groups.requestToJoin", "Request to join") : t("groups.join", "Join group")}</Button>}
           </div>
         )}
 
@@ -840,7 +843,7 @@ export default function PostDetail() {
                   <AiBadge isAi={resolveIsAi(post, post.author)} />
                   {isGroupPost && (groupPost?.authorRole ?? (post as any).authorGroupRole) && (
                     <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-                      {{ owner: 'Owner', admin: 'Admin', moderator: 'Moderator', member: 'Member' }[String(groupPost?.authorRole ?? (post as any).authorGroupRole)] ?? 'Member'}
+                      {{ owner: 'Owner', admin: 'Admin', moderator: 'Moderator', member: 'Member' }[String(groupPost?.authorRole ?? (post as any).authorGroupRole)] ?? t("profile.member", "Member")}
                     </Badge>
                   )}
                   {(post as any).authorIsOfficial && (
@@ -850,7 +853,7 @@ export default function PostDetail() {
                           <BadgeCheck className="w-4 h-4 text-blue-500" />
                         </span>
                       </TooltipTrigger>
-                      <TooltipContent side="top" className="text-xs">Official QuillHive Account</TooltipContent>
+                      <TooltipContent side="top" className="text-xs">{t("post.officialAccount", "Official QuillHive Account")}</TooltipContent>
                     </Tooltip>
                   )}
                 </h3>
@@ -861,7 +864,7 @@ export default function PostDetail() {
                       type="button"
                       onClick={() => setHistoryOpen(true)}
                       className="inline-flex items-center whitespace-nowrap text-[11px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors"
-                      title={`Edited ${formatPostTimestamp(post.updatedAt || post.createdAt)?.title ?? ''}`}
+                      title={t("ui.edited_be05cd", "Edited {{v1}}", { v1: formatPostTimestamp(post.updatedAt || post.createdAt)?.title ?? '' })}
                       data-testid="button-edit-history"
                     >
                       · {t('post.edited')}
@@ -879,7 +882,7 @@ export default function PostDetail() {
               </div>
             </Link>
             {user && !isOwner && (
-              <Button asChild size="sm" variant="outline" className="shrink-0"><Link href={`/messages?userId=${post.author.id}&contextType=post&contextId=${post.id}`}>Message about this post</Link></Button>
+              <Button asChild size="sm" variant="outline" className="shrink-0"><Link href={`/messages?userId=${post.author.id}&contextType=post&contextId=${post.id}`}>{t("ui.messageAboutThisPost", "Message about this post")}</Link></Button>
             )}
 
             <div className="flex gap-2 items-center flex-wrap justify-end">
@@ -889,7 +892,7 @@ export default function PostDetail() {
                 <>
                   {isPollPost ? (
                     <Link href={`/write?edit=${post.id}`} className="inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
-                      <BarChart3 className="w-4 h-4" /> Edit poll
+                      <BarChart3 className="w-4 h-4" /> {t("ui.editPoll", "Edit poll")}
                     </Link>
                   ) : (
                     <Button
@@ -897,7 +900,7 @@ export default function PostDetail() {
                       variant="ghost"
                       onClick={() => setShowPollDialog(true)}
                       className="text-muted-foreground"
-                      title="Add a poll"
+                      title={t("ui.addAPoll", "Add a poll")}
                     >
                       <BarChart3 className="w-4 h-4" />
                     </Button>
@@ -907,7 +910,7 @@ export default function PostDetail() {
                     variant="ghost"
                     onClick={() => setShowBoostModal(true)}
                     className="text-amber-400 hover:text-amber-300 hover:bg-amber-500/10"
-                    title="Boost this post"
+                    title={t("boost.title", "Boost this post")}
                   >
                     <Zap className="w-4 h-4" />
                   </Button>
@@ -929,8 +932,8 @@ export default function PostDetail() {
                     aria-pressed={viewerReaction !== null}
                     aria-haspopup="true"
                     aria-expanded={pickerOpen}
-                    aria-label={viewerReaction ? 'Change your reaction' : 'React to this post'}
-                    title="React — right-click or long-press for more reactions"
+                    aria-label={viewerReaction ? t("ui.changeYourReaction", "Change your reaction") : t("ui.reactToThisPost", "React to this post")}
+                    title={t("ui.reactRightClickOrLongPress", "React — right-click or long-press for more reactions")}
                     onClick={() => void handleReact()}
                     onContextMenu={(event) => { event.preventDefault(); setPickerOpen(true); }}
                     className={viewerReaction ? 'text-rose-500 hover:text-rose-600' : 'text-muted-foreground'}
@@ -948,7 +951,7 @@ export default function PostDetail() {
               )}
               {user && !isOwner && (
                 <Button size="icon" variant="ghost" className="text-muted-foreground hover:text-destructive"
-                  aria-label="Report this post" title="Report this post" onClick={() => setReportPostOpen(true)}>
+                  aria-label={t("ui.reportThisPost", "Report this post")} title={t("ui.reportThisPost", "Report this post")} onClick={() => setReportPostOpen(true)}>
                   <Flag className="w-5 h-5" />
                 </Button>
               )}
@@ -987,12 +990,12 @@ export default function PostDetail() {
                       variant="ghost"
                       className="text-muted-foreground hover:text-amber-500"
                       onClick={() => setShowLibraryDialog(true)}
-                      title="Add to Library"
+                      title={t("library.contribute", "Add to Library")}
                     >
                       <BookOpen className="w-5 h-5" />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>Add to Library</TooltipContent>
+                  <TooltipContent>{t("library.contribute", "Add to Library")}</TooltipContent>
                 </Tooltip>
               )}
             </div>
@@ -1008,7 +1011,7 @@ export default function PostDetail() {
               <div className="mb-10 rounded-2xl overflow-hidden border border-border shadow-sm">
                 <ImageLightbox
                   src={post.imageUrl}
-                  alt={post.title || 'Artwork'}
+                  alt={post.title || t("write.typeArtwork", "Artwork")}
                   className="bg-muted/50"
                   imageClassName="w-full h-auto max-h-[70vh] object-contain"
                 />
@@ -1017,7 +1020,7 @@ export default function PostDetail() {
 
             {duplicatePollCopy ? null : (post as any).contentWarning && !cwAcknowledged ? (
               <div className="mb-8 rounded-2xl border border-amber-500/40 bg-amber-500/5 p-6 text-center">
-                <div className="text-amber-600 dark:text-amber-400 font-semibold mb-2">Content warning</div>
+                <div className="text-amber-600 dark:text-amber-400 font-semibold mb-2">{t("ui.contentWarning", "Content warning")}</div>
                 <p className="text-sm text-foreground/80 mb-4">{(post as any).contentWarning}</p>
                 <button
                   type="button"
@@ -1025,7 +1028,7 @@ export default function PostDetail() {
                   data-testid="cw-acknowledge"
                   className="px-4 py-2 rounded-md border border-border bg-background hover:bg-muted text-sm font-medium"
                 >
-                  Show content
+                  {t("ui.showContent", "Show content")}
                 </button>
               </div>
             ) : (
@@ -1079,30 +1082,30 @@ export default function PostDetail() {
         <section className="mt-12" id="comments">
           <h3 className="text-2xl font-serif font-bold flex items-center gap-2 mb-8">
             <MessageCircle className="w-6 h-6 text-primary" />
-            Comments ({post.commentsCount})
+            {t("ui.comments", "Comments (")}{post.commentsCount})
           </h3>
 
           {commentsEnabled && needsJoinToComment && groupContext && (
             <div className="mb-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm">
-              <span className="text-muted-foreground">Join {groupContext.name} to comment on this post.</span>
+              <span className="text-muted-foreground">{t("groups.joinShort", "Join")} {groupContext.name} {t("ui.toCommentOnThisPost", "to comment on this post.")}</span>
               {groupContext.hasPendingJoinRequest
-                ? <Button size="sm" variant="outline" disabled>Request pending</Button>
+                ? <Button size="sm" variant="outline" disabled>{t("groups.requestPending", "Request pending")}</Button>
                 : groupContext.privacy === 'private' || groupContext.type === 'secret'
-                  ? <Badge variant="outline">Invite-only</Badge>
+                  ? <Badge variant="outline">{t("groups.inviteOnly", "Invite-only")}</Badge>
                   : !user
-                    ? <Button asChild size="sm" className="rounded-lg"><Link href="/login">Sign in to join</Link></Button>
-                    : <Button size="sm" className="rounded-lg" disabled={joiningGroup} onClick={() => void joinGroupFromPost()}>{joiningGroup ? 'Joining…' : groupContext.privacy === 'public' ? 'Request to join' : 'Join to comment'}</Button>}
+                    ? <Button asChild size="sm" className="rounded-lg"><Link href="/login">{t("ui.signInToJoin", "Sign in to join")}</Link></Button>
+                    : <Button size="sm" className="rounded-lg" disabled={joiningGroup} onClick={() => void joinGroupFromPost()}>{joiningGroup ? t("ui.joining", "Joining…") : groupContext.privacy === 'public' ? t("groups.requestToJoin", "Request to join") : t("ui.joinToComment", "Join to comment")}</Button>}
             </div>
           )}
           {commentsEnabled && !needsJoinToComment && !user && (
             <div className="mb-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm">
-              <span className="text-muted-foreground">Sign in to join the conversation.</span>
-              <Button asChild size="sm" className="rounded-lg"><Link href="/login">Sign in</Link></Button>
+              <span className="text-muted-foreground">{t("ui.signInToJoinTheConversation", "Sign in to join the conversation.")}</span>
+              <Button asChild size="sm" className="rounded-lg"><Link href="/login">{t("auth.signIn", "Sign in")}</Link></Button>
             </div>
           )}
           {canComment && user && <div className="bg-card border border-border/50 rounded-2xl p-4 mb-10 shadow-sm focus-within:border-primary/50 focus-within:shadow-md transition-all">
             <MentionInput
-              placeholder="Share your thoughts on this piece... (@mention someone)"
+              placeholder={t("ui.shareYourThoughtsOnThisPiece", "Share your thoughts on this piece... (@mention someone)")}
               className="min-h-[100px] border-0 focus-visible:ring-0 bg-transparent p-2 text-base"
               value={commentText}
               onChange={setCommentText}
@@ -1114,7 +1117,7 @@ export default function PostDetail() {
                 disabled={!user || !commentText.trim() || isCommenting}
                 className="rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground"
               >
-                <Send className="w-4 h-4 me-2" /> Post Comment
+                <Send className="w-4 h-4 me-2" /> {t("ui.postComment", "Post Comment")}
               </Button>
             </div>
           </div>}
@@ -1124,11 +1127,11 @@ export default function PostDetail() {
               <Skeleton className="h-24 w-full rounded-2xl" />
             ) : commentsError && comments.length === 0 ? (
               <div className="py-10 text-center" role="alert">
-                <p className="text-muted-foreground">Comments could not be loaded.</p>
-                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void refetchComments()}>Retry</Button>
+                <p className="text-muted-foreground">{t("ui.commentsCouldNotBeLoaded", "Comments could not be loaded.")}</p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void refetchComments()}>{t("common.retry", "Retry")}</Button>
               </div>
             ) : comments.length === 0 ? (
-              <p className="text-center text-muted-foreground py-8">Be the first to comment!</p>
+              <p className="text-center text-muted-foreground py-8">{t("ui.beTheFirstToComment", "Be the first to comment!")}</p>
             ) : (
               comments.map(comment => (
                 <CommentNode
@@ -1150,10 +1153,10 @@ export default function PostDetail() {
             <div className="mt-8 text-center">
               <Button variant="outline" size="sm" className="rounded-lg" disabled={loadingMoreComments}
                 onClick={() => void loadMoreComments()}>
-                {loadingMoreComments ? 'Loading…' : 'Load more comments'}
+                {loadingMoreComments ? t("settings.loading", "Loading…") : t("ui.loadMoreComments", "Load more comments")}
               </Button>
               {loadMoreCommentsError && (
-                <p className="mt-2 text-xs text-destructive" role="alert">That page failed to load — try again.</p>
+                <p className="mt-2 text-xs text-destructive" role="alert">{t("ui.thatPageFailedToLoadTry", "That page failed to load — try again.")}</p>
               )}
             </div>
           )}
@@ -1164,12 +1167,12 @@ export default function PostDetail() {
       <Dialog open={showPollDialog} onOpenChange={(o) => { setShowPollDialog(o); if (!o) setPollDraft(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-serif">Add a poll to this post</DialogTitle>
+            <DialogTitle className="font-serif">{t("ui.addAPollToThisPost", "Add a poll to this post")}</DialogTitle>
           </DialogHeader>
           <PollComposer value={pollDraft} onChange={setPollDraft} />
           <DialogFooter>
-            <Button variant="ghost" onClick={() => { setShowPollDialog(false); setPollDraft(null); }}>Cancel</Button>
-            <Button onClick={createPoll} disabled={!pollDraft || !pollDraft.question.trim()}>Save poll</Button>
+            <Button variant="ghost" onClick={() => { setShowPollDialog(false); setPollDraft(null); }}>{t("common.cancel", "Cancel")}</Button>
+            <Button onClick={createPoll} disabled={!pollDraft || !pollDraft.question.trim()}>{t("ui.savePoll", "Save poll")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1191,21 +1194,21 @@ export default function PostDetail() {
           <DialogHeader>
             <DialogTitle className="font-serif flex items-center gap-2">
               <BookOpen className="w-5 h-5 text-amber-500" />
-              Add to Library
+              {t("library.contribute", "Add to Library")}
             </DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Contribute this post as a Library entry - a free, SEO-indexed knowledge resource open to the world.
+            {t("ui.contributeThisPostAsALibrary", "Contribute this post as a Library entry - a free, SEO-indexed knowledge resource open to the world.")}
           </p>
           <div className="flex gap-2 justify-end pt-2">
-            <Button variant="ghost" onClick={() => setShowLibraryDialog(false)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setShowLibraryDialog(false)}>{t("common.cancel", "Cancel")}</Button>
             <Button
               onClick={() => {
                 setShowLibraryDialog(false);
                 window.location.href = `/library/new?postId=${post.id}`;
               }}
             >
-              Continue to Library Form
+              {t("ui.continueToLibraryForm", "Continue to Library Form")}
             </Button>
           </div>
         </DialogContent>

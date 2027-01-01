@@ -21,6 +21,7 @@ import {
   Link2, ArrowLeft, Plus, CheckCircle2, Eye, Users,
   ExternalLink, Lock, BarChart3, Loader2, ChevronRight, Share2, Trash2
 } from 'lucide-react';
+import { useT } from "@/lib/i18n";
 
 interface ChainEntry {
   id: number;
@@ -69,6 +70,7 @@ interface UserPost {
 }
 
 function EntryCard({ entry, index, chainId, viewerId, onModerated }: { entry: ChainEntry; index: number; chainId: number; viewerId?: number; onModerated: () => void }) {
+  const t = useT();
   return (
     <div className="relative flex gap-4">
       {/* Connector line */}
@@ -107,7 +109,7 @@ function EntryCard({ entry, index, chainId, viewerId, onModerated }: { entry: Ch
               <p className="text-xs text-muted-foreground line-clamp-2">{entry.postExcerpt}</p>
             )}
             <div className="mt-2 flex items-center gap-1 text-xs text-primary opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-              Read <ExternalLink className="w-3 h-3" />
+              {t("ui.read", "Read")} <ExternalLink className="w-3 h-3" />
             </div>
           </div>
         </Link>
@@ -140,6 +142,7 @@ function AddLinkDialog({
   chainId: number;
   onSuccess: () => void;
 }) {
+  const t = useT();
   const [selectedPostId, setSelectedPostId] = useState<number | null>(null);
   const { toast } = useToast();
   const { token } = useAuthStore();
@@ -159,7 +162,7 @@ function AddLinkDialog({
   const { mutate: addEntry, isPending } = useMutation({
     mutationFn: () => apiRequest('POST', `/api/chains/${chainId}/entries`, { postId: selectedPostId }) as Promise<unknown>,
     onSuccess: () => {
-      toast({ title: 'Your link was added to the chain!' });
+      toast({ title: t("ui.yourLinkWasAddedToThe", "Your link was added to the chain!") });
       onClose();
       onSuccess();
     },
@@ -173,12 +176,12 @@ function AddLinkDialog({
       <DialogContent className="rounded-2xl max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Link2 className="w-5 h-5 text-primary" /> Add Your Link
+            <Link2 className="w-5 h-5 text-primary" /> {t("ui.addYourLink", "Add Your Link")}
           </DialogTitle>
         </DialogHeader>
 
         <p className="text-sm text-muted-foreground">
-          Choose one of your published posts to add as the next link in this chain.
+          {t("ui.chooseOneOfYourPublishedPosts", "Choose one of your published posts to add as the next link in this chain.")}
         </p>
 
         <div className="space-y-2 max-h-64 overflow-y-auto pe-1">
@@ -186,8 +189,8 @@ function AddLinkDialog({
             <Skeleton className="h-24 w-full rounded-xl" />
           ) : !myPosts?.length ? (
             <div className="text-center py-8 text-sm text-muted-foreground">
-              No published posts found.{' '}
-              <Link href="/write" className="text-primary hover:underline">Write one first</Link>.
+              {t("ui.noPublishedPostsFound", "No published posts found.")}{' '}
+              <Link href="/write" className="text-primary hover:underline">{t("ui.writeOneFirst", "Write one first")}</Link>.
             </div>
           ) : (
             myPosts.map((post) => (
@@ -201,7 +204,7 @@ function AddLinkDialog({
                 }`}
               >
                 <p className="font-medium text-sm text-foreground line-clamp-1">
-                  {post.title ?? '(Untitled)'}
+                  {post.title ?? t("ui.untitled", "(Untitled)")}
                 </p>
                 {post.excerpt && (
                   <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{post.excerpt}</p>
@@ -212,14 +215,14 @@ function AddLinkDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose} className="rounded-xl">Cancel</Button>
+          <Button variant="ghost" onClick={onClose} className="rounded-xl">{t("common.cancel", "Cancel")}</Button>
           <Button
             onClick={() => addEntry()}
             disabled={!selectedPostId || isPending}
             className="rounded-xl gap-2"
           >
             {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />}
-            Add to Chain
+            {t("ui.addToChain", "Add to Chain")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -228,6 +231,7 @@ function AddLinkDialog({
 }
 
 export default function ChainView() {
+  const t = useT();
   const [, params] = useRoute('/chains/:id');
   const chainId = Number(params?.id);
   const queryClient = useQueryClient();
@@ -239,7 +243,7 @@ export default function ChainView() {
 
   async function deleteChain() {
     if (!chain) return;
-    if (!window.confirm(`Delete "${chain.title}"? The chain leaves discovery and can no longer be joined. Links already added stay on their authors' profiles.`)) return;
+    if (!window.confirm(t("ui.deleteTheChainLeavesDiscoveryAnd", "Delete \"{{v1}}\"? The chain leaves discovery and can no longer be joined. Links already added stay on their authors' profiles.", { v1: chain.title }))) return;
     setDeleting(true);
     try {
       const res = await apiFetch(`/api/chains/${chain.id}`, { method: 'DELETE' });
@@ -247,7 +251,7 @@ export default function ChainView() {
         const data = await res.json().catch(() => null);
         throw new Error(data?.error ?? `Could not delete this chain (${res.status}).`);
       }
-      toast({ title: 'Chain deleted.' });
+      toast({ title: t("ui.chainDeleted", "Chain deleted.") });
       queryClient.invalidateQueries({ queryKey: ['/api/chains'] });
       queryClient.invalidateQueries({ queryKey: ['/api/chains/mine'] });
       window.location.href = '/chains/mine';
@@ -282,18 +286,18 @@ export default function ChainView() {
         <div className="max-w-2xl mx-auto py-16 text-center" role={isError ? 'alert' : undefined}>
           <p className="text-muted-foreground">
             {isError
-              ? 'This chain could not be loaded. It may be private, hidden, or no longer exist.'
-              : 'Chain not found.'}
+              ? t("ui.thisChainCouldNotBeLoaded", "This chain could not be loaded. It may be private, hidden, or no longer exist.")
+              : t("ui.chainNotFound", "Chain not found.")}
           </p>
           {/* Private chains 404 for non-invitees; an invitee gets an
               accept-then-view path instead of a dead end. */}
           <PrivateChainInviteGate chainId={chainId} onAccepted={() => void refetch()} />
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void refetch()}>
-              Retry
+              {t("common.retry", "Retry")}
             </Button>
             <Button asChild variant="ghost" className="min-h-11 rounded-xl">
-              <Link href="/chains">All Chains</Link>
+              <Link href="/chains">{t("ui.allChains", "All Chains")}</Link>
             </Button>
           </div>
         </div>
@@ -311,7 +315,7 @@ export default function ChainView() {
       <div className="max-w-2xl mx-auto py-6 space-y-6">
         {/* Back */}
         <Button asChild variant="ghost" size="sm" className="rounded-xl gap-1.5 -ms-2 text-xs"><Link href="/chains">
-            <ArrowLeft className="w-3 h-3" /> All Chains
+            <ArrowLeft className="w-3 h-3" /> {t("ui.allChains", "All Chains")}
           </Link></Button>
 
         {/* Chain header */}
@@ -325,17 +329,17 @@ export default function ChainView() {
                 <h1 className="text-xl font-bold text-foreground">{chain.title}</h1>
                 {chain.isComplete && (
                   <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border-0 text-xs gap-1">
-                    <CheckCircle2 className="w-3 h-3" /> Complete
+                    <CheckCircle2 className="w-3 h-3" /> {t("ui.complete", "Complete")}
                   </Badge>
                 )}
                 {!chain.isPublic && (
                   <Badge variant="outline" className="text-xs gap-1">
-                    <Lock className="w-3 h-3" /> Private
+                    <Lock className="w-3 h-3" /> {t("groups.private", "Private")}
                   </Badge>
                 )}
                 {(chain.isHidden || chain.hidden) && (
                   <Badge className="border border-amber-500/30 bg-amber-500/15 text-xs text-amber-700 dark:text-amber-300">
-                    Hidden by admin
+                    {t("ui.hiddenByAdmin", "Hidden by admin")}
                   </Badge>
                 )}
                 {chain.category && (
@@ -359,7 +363,7 @@ export default function ChainView() {
                   </span>
                 )}
                 <span className="flex items-center gap-1"><Eye className="w-3 h-3" /> {(chain.totalViews ?? 0).toLocaleString()}</span>
-                <span className="flex items-center gap-1"><Users className="w-3 h-3" /> {chain.entryCount} links</span>
+                <span className="flex items-center gap-1"><Users className="w-3 h-3" /> {chain.entryCount} {t("ui.links", "links")}</span>
                 <span><Timestamp value={chain.createdAt} /></span>
               </div>
             </div>
@@ -367,7 +371,7 @@ export default function ChainView() {
 
           {chain.prompt && (
             <div className="bg-primary/5 border border-primary/20 rounded-xl px-4 py-3">
-              <p className="text-xs text-primary font-medium uppercase tracking-wide mb-1">Prompt</p>
+              <p className="text-xs text-primary font-medium uppercase tracking-wide mb-1">{t("ui.prompt", "Prompt")}</p>
               <p className="text-sm italic text-foreground">"{chain.prompt}"</p>
             </div>
           )}
@@ -380,9 +384,9 @@ export default function ChainView() {
           {progress !== null && (
             <div>
               <div className="flex justify-between text-xs text-muted-foreground mb-1.5">
-                <span>{chain.entryCount} / {chain.maxEntries} links</span>
+                <span>{chain.entryCount} / {chain.maxEntries} {t("ui.links", "links")}</span>
                 {spotsLeft !== null && !chain.isComplete && (
-                  <span>{spotsLeft} spot{spotsLeft !== 1 ? 's' : ''} remaining</span>
+                  <span>{spotsLeft} {t("ui.spot", "spot")}{spotsLeft !== 1 ? 's' : ''} {t("ui.remaining", "remaining")}</span>
                 )}
               </div>
               <div className="h-2 bg-muted rounded-full overflow-hidden">
@@ -398,19 +402,19 @@ export default function ChainView() {
           <div className="flex flex-wrap gap-2 pt-1">
             {canJoin && (
               <Button onClick={() => setAddOpen(true)} className="rounded-xl gap-2 flex-1">
-                <Plus className="w-4 h-4" /> Add Your Link
+                <Plus className="w-4 h-4" /> {t("ui.addYourLink", "Add Your Link")}
               </Button>
             )}
             {chain.hasJoined && (
               <div className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400 font-medium">
-                <CheckCircle2 className="w-4 h-4" /> You've linked to this chain
+                <CheckCircle2 className="w-4 h-4" /> {t("ui.youVeLinkedToThisChain", "You've linked to this chain")}
               </div>
             )}
             {user && !isOwner && chain.creatorId && (
-              <Button asChild variant="outline" className="rounded-xl"><Link href={`/messages?userId=${chain.creatorId}&contextType=chain&contextId=${chain.id}`}>Discuss this Chain</Link></Button>
+              <Button asChild variant="outline" className="rounded-xl"><Link href={`/messages?userId=${chain.creatorId}&contextType=chain&contextId=${chain.id}`}>{t("ui.discussThisChain", "Discuss this Chain")}</Link></Button>
             )}
             {chain.isComplete && !chain.hasJoined && (
-              <p className="text-sm text-muted-foreground">This chain is complete.</p>
+              <p className="text-sm text-muted-foreground">{t("ui.thisChainIsComplete", "This chain is complete.")}</p>
             )}
             <Button
               variant="outline"
@@ -418,11 +422,11 @@ export default function ChainView() {
               onClick={() => setShareOpen(true)}
               className="rounded-xl gap-1.5 text-xs"
             >
-              <Share2 className="w-3 h-3" /> Share
+              <Share2 className="w-3 h-3" /> {t("common.share", "Share")}
             </Button>
             {isOwner && (
               <Button asChild variant="outline" size="sm" className="min-h-11 rounded-xl gap-1.5 text-xs"><Link href={`/chains/${chain.id}/analytics`}>
-                  <BarChart3 className="w-3 h-3" /> Analytics
+                  <BarChart3 className="w-3 h-3" /> {t("dashboard.analytics", "Analytics")}
                 </Link></Button>
             )}
             {!isOwner && <ReportChainButton chainId={chain.id} chainTitle={chain.title} />}
@@ -433,10 +437,10 @@ export default function ChainView() {
                 disabled={deleting}
                 onClick={() => void deleteChain()}
                 className="min-h-11 rounded-xl gap-1.5 text-xs text-destructive hover:text-destructive"
-                aria-label={`Delete chain: ${chain.title}`}
+                aria-label={t("ui.deleteChain", "Delete chain: {{v1}}", { v1: chain.title })}
               >
                 {deleting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
-                Delete chain
+                {t("ui.deleteChain_704f68", "Delete chain")}
               </Button>
             )}
           </div>
@@ -457,16 +461,16 @@ export default function ChainView() {
         <div>
           <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
             <Link2 className="w-4 h-4 text-primary" />
-            The Chain ({chain.entryCount} link{chain.entryCount !== 1 ? 's' : ''})
+            {t("ui.theChain", "The Chain (")}{chain.entryCount} {t("ui.link", "link")}{chain.entryCount !== 1 ? 's' : ''})
           </h2>
 
           {chain.entries.length === 0 ? (
             <div className="text-center py-12 bg-muted/20 rounded-2xl border border-dashed border-border">
               <Link2 className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
-              <p className="text-sm text-muted-foreground">No links yet. Be the first to add yours!</p>
+              <p className="text-sm text-muted-foreground">{t("ui.noLinksYetBeTheFirst", "No links yet. Be the first to add yours!")}</p>
               {canJoin && (
                 <Button onClick={() => setAddOpen(true)} className="mt-4 rounded-xl gap-2" size="sm">
-                  <Plus className="w-3 h-3" /> Add First Link
+                  <Plus className="w-3 h-3" /> {t("ui.addFirstLink", "Add First Link")}
                 </Button>
               )}
             </div>
@@ -489,11 +493,11 @@ export default function ChainView() {
                     onClick={() => setAddOpen(true)}
                     className="text-sm text-primary hover:underline flex items-center gap-1"
                   >
-                    <Plus className="w-3 h-3" /> Add your link <ChevronRight className="w-3 h-3" />
+                    <Plus className="w-3 h-3" /> {t("ui.addYourLink_3262a2", "Add your link")} <ChevronRight className="w-3 h-3" />
                   </button>
                 )}
                 {chain.isComplete && (
-                  <p className="text-sm text-muted-foreground italic">Chain complete</p>
+                  <p className="text-sm text-muted-foreground italic">{t("ui.chainComplete", "Chain complete")}</p>
                 )}
               </div>
             </div>

@@ -42,12 +42,12 @@ export default function CvBuilder() {
     <section className="space-y-3"><h2 className="font-semibold">{label}</h2>
       {cv[key].map((e, i) => <div key={i} className="space-y-2 rounded-lg border p-3">
         <div className="grid gap-2 sm:grid-cols-2">
-          <Input aria-label={`${label} title`} value={e.title} placeholder={t("cv.entryTitle", "Title")} onChange={ev => { const list = [...cv[key]]; list[i] = { ...e, title: ev.target.value }; set({ [key]: list } as Partial<CvData>); }} />
-          <Input aria-label={`${label} organization`} value={e.organization} placeholder={t("cv.organization", "Organization")} onChange={ev => { const list = [...cv[key]]; list[i] = { ...e, organization: ev.target.value }; set({ [key]: list } as Partial<CvData>); }} />
-          <Input aria-label="Start year" type="number" value={e.startYear ?? ""} placeholder="2022" onChange={ev => { const list = [...cv[key]]; list[i] = { ...e, startYear: ev.target.value ? Number(ev.target.value) : null }; set({ [key]: list } as Partial<CvData>); }} />
-          <Input aria-label="End year" type="number" value={e.endYear ?? ""} placeholder={t("cv.present", "Present")} onChange={ev => { const list = [...cv[key]]; list[i] = { ...e, endYear: ev.target.value ? Number(ev.target.value) : null }; set({ [key]: list } as Partial<CvData>); }} />
+          <Input aria-label={t("ui.title", "{{v1}} title", { v1: label })} value={e.title} placeholder={t("cv.entryTitle", "Title")} onChange={ev => { const list = [...cv[key]]; list[i] = { ...e, title: ev.target.value }; set({ [key]: list } as Partial<CvData>); }} />
+          <Input aria-label={t("ui.organization", "{{v1}} organization", { v1: label })} value={e.organization} placeholder={t("cv.organization", "Organization")} onChange={ev => { const list = [...cv[key]]; list[i] = { ...e, organization: ev.target.value }; set({ [key]: list } as Partial<CvData>); }} />
+          <Input aria-label={t("ui.startYear", "Start year")} type="number" value={e.startYear ?? ""} placeholder="2022" onChange={ev => { const list = [...cv[key]]; list[i] = { ...e, startYear: ev.target.value ? Number(ev.target.value) : null }; set({ [key]: list } as Partial<CvData>); }} />
+          <Input aria-label={t("ui.endYear", "End year")} type="number" value={e.endYear ?? ""} placeholder={t("cv.present", "Present")} onChange={ev => { const list = [...cv[key]]; list[i] = { ...e, endYear: ev.target.value ? Number(ev.target.value) : null }; set({ [key]: list } as Partial<CvData>); }} />
         </div>
-        <Textarea aria-label={`${label} bullets`} value={e.bullets.join("\n")} placeholder={t("cv.bulletsHint", "One achievement per line: action + task + result")} onChange={ev => { const list = [...cv[key]]; list[i] = { ...e, bullets: ev.target.value.split("\n") }; set({ [key]: list } as Partial<CvData>); }} />
+        <Textarea aria-label={t("ui.bullets", "{{v1}} bullets", { v1: label })} value={e.bullets.join("\n")} placeholder={t("cv.bulletsHint", "One achievement per line: action + task + result")} onChange={ev => { const list = [...cv[key]]; list[i] = { ...e, bullets: ev.target.value.split("\n") }; set({ [key]: list } as Partial<CvData>); }} />
         <div className="flex gap-2">
           <Button type="button" variant="outline" size="sm" disabled={i === 0} onClick={() => { const list = [...cv[key]]; [list[i-1], list[i]] = [list[i], list[i-1]]; set({ [key]: list } as Partial<CvData>); }}>↑</Button>
           <Button type="button" variant="outline" size="sm" disabled={i === cv[key].length - 1} onClick={() => { const list = [...cv[key]]; [list[i+1], list[i]] = [list[i], list[i+1]]; set({ [key]: list } as Partial<CvData>); }}>↓</Button>
@@ -66,26 +66,26 @@ export default function CvBuilder() {
         <div className="mt-3 h-2 rounded bg-muted"><div className="h-2 rounded bg-primary" style={{ width: `${meter.score}%` }} /></div>
         <p className="mt-1 text-sm">{t("cv.completeness", "Completeness")}: {meter.score}%{meter.tips.length ? ` — ${meter.tips.join("; ")}` : ""}</p></header>
       <section className="space-y-2">
-        <Input aria-label="Full name" value={cv.fullName} onChange={e => set({ fullName: e.target.value })} placeholder={t("cv.fullName", "Full name")} />
-        <Input aria-label="Target job title" value={cv.targetTitle} onChange={e => set({ targetTitle: e.target.value })} placeholder={t("cv.targetTitle", "Target job title")} />
-        <Textarea aria-label="Summary" value={cv.summary} onChange={e => set({ summary: e.target.value })} placeholder={t("cv.summary", "Professional summary")} />
-        <Input aria-label="Phone" value={cv.phone} onChange={e => set({ phone: e.target.value })} placeholder={t("cv.phone", "Phone (CV only)")} />
-        <Input aria-label="Location" value={cv.location} onChange={e => set({ location: e.target.value })} placeholder={t("cv.location", "Location")} />
-        <Input aria-label="Website" value={cv.website} onChange={e => set({ website: e.target.value })} placeholder="Website" />
+        <Input aria-label={t("cv.fullName", "Full name")} value={cv.fullName} onChange={e => set({ fullName: e.target.value })} placeholder={t("cv.fullName", "Full name")} />
+        <Input aria-label={t("cv.targetTitle", "Target job title")} value={cv.targetTitle} onChange={e => set({ targetTitle: e.target.value })} placeholder={t("cv.targetTitle", "Target job title")} />
+        <Textarea aria-label={t("ui.summary", "Summary")} value={cv.summary} onChange={e => set({ summary: e.target.value })} placeholder={t("cv.summary", "Professional summary")} />
+        <Input aria-label={t("ui.phone", "Phone")} value={cv.phone} onChange={e => set({ phone: e.target.value })} placeholder={t("cv.phone", "Phone (CV only)")} />
+        <Input aria-label={t("cv.location", "Location")} value={cv.location} onChange={e => set({ location: e.target.value })} placeholder={t("cv.location", "Location")} />
+        <Input aria-label={t("settings.website", "Website")} value={cv.website} onChange={e => set({ website: e.target.value })} placeholder={t("settings.website", "Website")} />
         <Input aria-label="LinkedIn" value={cv.linkedin} onChange={e => set({ linkedin: e.target.value })} placeholder="LinkedIn" />
         <div className="flex flex-wrap gap-4">{toggle(t("cv.includeEmail", "Include email"), "includeEmail")}{toggle(t("cv.includePhone", "Include phone"), "includePhone")}{toggle(t("cv.includeLocation", "Include location"), "includeLocation")}{cv.trust ? toggle(t("cv.includeTrust", "Include Trust Score"), "includeTrust") : null}</div>
       </section>
       <section className="space-y-2"><h2 className="font-semibold">{t("cv.skills", "Skills")}</h2>
-        <Textarea aria-label="Skills" value={cv.skills.join(", ")} onChange={e => set({ skills: e.target.value.split(",").map(x => x.trim()).filter(Boolean) })} /></section>
+        <Textarea aria-label={t("common.skills", "Skills")} value={cv.skills.join(", ")} onChange={e => set({ skills: e.target.value.split(",").map(x => x.trim()).filter(Boolean) })} /></section>
       {entryEditor(t("cv.experience", "Experience"), "experience")}
       {entryEditor(t("cv.projects", "Projects"), "projects")}
       {entryEditor(t("cv.education", "Education"), "education")}
       <section className="space-y-2"><h2 className="font-semibold">{t("cv.certifications", "Certifications")}</h2>
-        <Textarea aria-label="Certifications" value={cv.certifications.join("\n")} onChange={e => set({ certifications: e.target.value.split("\n").filter(Boolean) })} />
+        <Textarea aria-label={t("cv.certifications", "Certifications")} value={cv.certifications.join("\n")} onChange={e => set({ certifications: e.target.value.split("\n").filter(Boolean) })} />
         <h2 className="font-semibold">{t("cv.languages", "Languages")}</h2>
-        <Input aria-label="Languages" value={cv.languages.join(", ")} onChange={e => set({ languages: e.target.value.split(",").map(x => x.trim()).filter(Boolean) })} /></section>
+        <Input aria-label={t("cv.languages", "Languages")} value={cv.languages.join(", ")} onChange={e => set({ languages: e.target.value.split(",").map(x => x.trim()).filter(Boolean) })} /></section>
       <section className="space-y-2 rounded-lg border p-4"><h2 className="font-semibold">{t("cv.keywords", "Keyword match")}</h2>
-        <Textarea aria-label="Job description" value={jobText} onChange={e => setJobText(e.target.value)} placeholder={t("cv.pasteJob", "Paste a job description to check keyword coverage")} />
+        <Textarea aria-label={t("ui.jobDescription", "Job description")} value={jobText} onChange={e => setJobText(e.target.value)} placeholder={t("cv.pasteJob", "Paste a job description to check keyword coverage")} />
         {match && keywords.length > 0 && <div className="space-y-2 text-sm">
           <p>{t("cv.coverage", "Coverage")}: {match.coverage}%</p>
           <p>{t("cv.matched", "Already in your CV")}: {match.matched.join(", ") || "—"}</p>

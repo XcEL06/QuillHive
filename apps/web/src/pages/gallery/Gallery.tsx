@@ -21,8 +21,10 @@ import {
   Upload, Heart, ExternalLink, Image as ImageIcon, Trash2, X, Loader2, ImageOff, Filter
 } from 'lucide-react';
 import type { Post } from '@workspace/api-client-react';
+import { useT } from "@/lib/i18n";
 
 export default function Gallery() {
+  const t = useT();
   const { user } = useAuthStore();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -35,16 +37,16 @@ export default function Gallery() {
   const [deleting, setDeleting] = useState(false);
 
   const deleteGalleryPost = async (postId: number) => {
-    if (deleting || !window.confirm('Delete this gallery post permanently? This cannot be undone.')) return;
+    if (deleting || !window.confirm(t("ui.deleteThisGalleryPostPermanentlyThis", "Delete this gallery post permanently? This cannot be undone."))) return;
     setDeleting(true);
     try {
       const response = await apiFetch(`/api/posts/${postId}`, { method: 'DELETE' });
       if (!response.ok) throw new Error('Could not delete gallery post');
-      toast({ title: 'Gallery post deleted' });
+      toast({ title: t("ui.galleryPostDeleted", "Gallery post deleted") });
       setViewPost(null);
       void queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
     } catch {
-      toast({ title: 'Could not delete gallery post', variant: 'destructive' });
+      toast({ title: t("ui.couldNotDeleteGalleryPost", "Could not delete gallery post"), variant: 'destructive' });
     } finally {
       setDeleting(false);
     }
@@ -66,11 +68,11 @@ export default function Gallery() {
     mutation: {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
-        toast({ title: 'Uploaded!', description: 'Your artwork is now in the gallery.' });
+        toast({ title: t("ui.uploaded", "Uploaded!"), description: t("ui.yourArtworkIsNowInThe", "Your artwork is now in the gallery.") });
         setUploadOpen(false);
         setForm({ title: '', description: '', imageUrl: '', externalLink: '' });
       },
-      onError: (error: Error) => toast({ title: 'Upload failed', description: error?.message || 'Please try again.', variant: 'destructive' })
+      onError: (error: Error) => toast({ title: t("upload.uploadFailed", "Upload failed"), description: error?.message || 'Please try again.', variant: 'destructive' })
     }
   });
 
@@ -80,7 +82,7 @@ export default function Gallery() {
 
   const handleUpload = () => {
     if (!form.imageUrl) {
-      toast({ title: 'Image required', variant: 'destructive' });
+      toast({ title: t("ui.imageRequired", "Image required"), variant: 'destructive' });
       return;
     }
     createPost({
@@ -108,11 +110,11 @@ export default function Gallery() {
       <div className="max-w-6xl mx-auto py-4">
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="text-3xl font-bold">Gallery</h1>
-            <p className="text-muted-foreground mt-1">Artwork, photos, and visual stories from the community</p>
+            <h1 className="text-3xl font-bold">{t("nav.gallery", "Gallery")}</h1>
+            <p className="text-muted-foreground mt-1">{t("ui.artworkPhotosAndVisualStoriesFrom", "Artwork, photos, and visual stories from the community")}</p>
           </div>
           <Button onClick={() => setUploadOpen(true)} className="rounded-xl bg-primary text-primary-foreground gap-2">
-            <Upload className="w-4 h-4" /> Upload
+            <Upload className="w-4 h-4" /> {t("nav.upload", "Upload")}
           </Button>
         </div>
 
@@ -134,9 +136,9 @@ export default function Gallery() {
         {isError && galleryPosts.length === 0 ? (
           <div className="text-center py-24 bg-muted/20 rounded-3xl border border-dashed border-border" role="alert">
             <ImageOff className="w-16 h-16 mx-auto mb-4 text-destructive/60" />
-            <h3 className="text-xl font-medium mb-2">Couldn't load the gallery</h3>
-            <p className="text-muted-foreground mb-6">This is a loading problem, not an empty gallery. Please try again.</p>
-            <Button onClick={() => void refetch()} className="rounded-xl">Retry</Button>
+            <h3 className="text-xl font-medium mb-2">{t("ui.couldnTLoadTheGallery", "Couldn't load the gallery")}</h3>
+            <p className="text-muted-foreground mb-6">{t("ui.thisIsALoadingProblemNot_c401a9", "This is a loading problem, not an empty gallery. Please try again.")}</p>
+            <Button onClick={() => void refetch()} className="rounded-xl">{t("common.retry", "Retry")}</Button>
           </div>
         ) : isLoading && galleryPosts.length === 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
@@ -147,10 +149,10 @@ export default function Gallery() {
         ) : galleryPosts.length === 0 ? (
           <div className="text-center py-24 bg-muted/20 rounded-3xl border border-dashed border-border">
             <ImageOff className="w-16 h-16 mx-auto mb-4 text-muted-foreground/30" />
-            <h3 className="text-xl font-medium mb-2">Gallery is empty</h3>
-            <p className="text-muted-foreground mb-6">Be the first to upload artwork to the community gallery.</p>
+            <h3 className="text-xl font-medium mb-2">{t("ui.galleryIsEmpty", "Gallery is empty")}</h3>
+            <p className="text-muted-foreground mb-6">{t("ui.beTheFirstToUploadArtwork", "Be the first to upload artwork to the community gallery.")}</p>
             <Button onClick={() => setUploadOpen(true)} className="rounded-xl">
-              <Upload className="w-4 h-4 me-2" /> Upload Artwork
+              <Upload className="w-4 h-4 me-2" /> {t("ui.uploadArtwork", "Upload Artwork")}
             </Button>
           </div>
         ) : (
@@ -170,7 +172,7 @@ export default function Gallery() {
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
                   <div className="absolute bottom-0 start-0 end-0 p-3">
-                    <p className="text-white text-sm font-medium truncate">{post.title || 'Untitled'}</p>
+                    <p className="text-white text-sm font-medium truncate">{post.title || t("common.untitled", "Untitled")}</p>
                     <div className="flex items-center gap-2 mt-1">
                       <Avatar className="w-5 h-5 border border-white/30">
                         <AvatarImage src={post.author.avatarUrl || ''} />
@@ -190,9 +192,9 @@ export default function Gallery() {
         {galleryPosts.length > 0 && hasMore && (
           <div className="py-8 text-center">
             <Button variant="outline" className="rounded-xl" disabled={isFetching} onClick={() => setPage((p) => p + 1)}>
-              {isFetching ? 'Loading…' : 'Load more'}
+              {isFetching ? t("settings.loading", "Loading…") : t("common.loadMore", "Load more")}
             </Button>
-            {isError && <p className="mt-2 text-xs text-destructive" role="alert">Couldn't load more. Your place is kept — try again.</p>}
+            {isError && <p className="mt-2 text-xs text-destructive" role="alert">{t("ui.couldnTLoadMoreYourPlace", "Couldn't load more. Your place is kept — try again.")}</p>}
           </div>
         )}
       </div>
@@ -202,29 +204,29 @@ export default function Gallery() {
         <DialogContent className="sm:max-w-lg rounded-3xl border-border/50">
           <DialogHeader>
             <DialogTitle className="text-xl flex items-center gap-2">
-              <Upload className="w-5 h-5 text-primary" /> Upload to Gallery
+              <Upload className="w-5 h-5 text-primary" /> {t("ui.uploadToGallery", "Upload to Gallery")}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <ImageUploadField value={form.imageUrl} onChange={imageUrl => setForm(f => ({ ...f, imageUrl }))} category="gallery" label="Choose artwork image" previewClassName="aspect-video" />
+            <ImageUploadField value={form.imageUrl} onChange={imageUrl => setForm(f => ({ ...f, imageUrl }))} category="gallery" label={t("ui.chooseArtworkImage", "Choose artwork image")} previewClassName="aspect-video" />
             <div>
-              <Label>Title</Label>
+              <Label>{t("cv.entryTitle", "Title")}</Label>
               <Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-                placeholder="Name your piece" className="mt-1.5 rounded-xl" />
+                placeholder={t("ui.nameYourPiece", "Name your piece")} className="mt-1.5 rounded-xl" />
             </div>
             <div>
-              <Label>Description</Label>
+              <Label>{t("series.description", "Description")}</Label>
               <Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-                placeholder="Tell the story behind this piece..." className="mt-1.5 rounded-xl resize-none" rows={3} />
+                placeholder={t("ui.tellTheStoryBehindThisPiece", "Tell the story behind this piece...")} className="mt-1.5 rounded-xl resize-none" rows={3} />
             </div>
             <div>
-              <Label>External Link</Label>
+              <Label>{t("ui.externalLink", "External Link")}</Label>
               <Input value={form.externalLink} onChange={e => setForm(f => ({ ...f, externalLink: e.target.value }))}
-                placeholder="Link to full project, portfolio, etc." className="mt-1.5 rounded-xl" />
+                placeholder={t("ui.linkToFullProjectPortfolioEtc", "Link to full project, portfolio, etc.")} className="mt-1.5 rounded-xl" />
             </div>
             <Button onClick={handleUpload} disabled={isUploading} className="w-full rounded-xl">
               {isUploading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Upload className="w-4 h-4 me-2" />}
-              Upload to Gallery
+              {t("ui.uploadToGallery", "Upload to Gallery")}
             </Button>
           </div>
         </DialogContent>
@@ -279,14 +281,14 @@ export default function Gallery() {
                   </button>
                   {user?.id === (viewPost as { authorId?: number }).authorId || user?.id === viewPost.author.id ? (
                     <Button type="button" variant="ghost" size="sm" disabled={deleting} onClick={() => void deleteGalleryPost(viewPost.id)} className="gap-1.5 text-destructive hover:text-destructive" data-testid={`gallery-delete-${viewPost.id}`}>
-                      <Trash2 className="h-4 w-4" /> Delete
+                      <Trash2 className="h-4 w-4" /> {t("common.delete", "Delete")}
                     </Button>
                   ) : user ? (
-                    <ReportDialog targetType="post" targetId={viewPost.id} label="Report" className="h-8 rounded-lg px-2 text-xs" />
+                    <ReportDialog targetType="post" targetId={viewPost.id} label={t("profile.report", "Report")} className="h-8 rounded-lg px-2 text-xs" />
                   ) : null}
                   {viewPost.externalUrl && (
                     <a href={viewPost.externalUrl} target="_blank" rel="noopener noreferrer" className="ms-auto flex items-center gap-1.5 text-sm text-primary hover:underline">
-                      <ExternalLink className="w-4 h-4" /> View Project
+                      <ExternalLink className="w-4 h-4" /> {t("ui.viewProject", "View Project")}
                     </a>
                   )}
                 </div>

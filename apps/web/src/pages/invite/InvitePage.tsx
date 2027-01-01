@@ -6,6 +6,7 @@ import { apiFetch, copyTextToClipboard, getApiErrorMessage } from "@/lib/api";
 import { BackButton } from "@/components/ui/BackButton";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useToast } from "@/hooks/use-toast";
+import { useT } from "@/lib/i18n";
 
 interface InviteCode {
   id: number;
@@ -29,6 +30,7 @@ interface GenerateInviteResponse {
 }
 
 export default function InvitePage() {
+  const t = useT();
   const { user } = useAuthStore();
   const { toast } = useToast();
   const [data, setData] = useState<InviteStats | null>(null);
@@ -90,7 +92,7 @@ export default function InvitePage() {
       setCopiedCode(code);
       setTimeout(() => setCopiedCode(null), 2000);
     } catch {
-      toast({ title: "Could not copy invite link", description: "Try copying the link from the field.", variant: "destructive" });
+      toast({ title: t("ui.couldNotCopyInviteLink", "Could not copy invite link"), description: t("ui.tryCopyingTheLinkFromThe", "Try copying the link from the field."), variant: "destructive" });
     }
   };
 
@@ -102,9 +104,9 @@ export default function InvitePage() {
     <AppLayout><div className="mx-auto max-w-2xl py-2">
       <div className="mb-8">
         <BackButton />
-        <h1 className="text-2xl font-bold text-foreground">Invite creators</h1>
+        <h1 className="text-2xl font-bold text-foreground">{t("ui.inviteCreators", "Invite creators")}</h1>
         <p className="text-muted-foreground text-sm mt-1">
-          Invite creators to QuillHive. When they join, you both grow together.
+          {t("ui.inviteCreatorsToQuillHiveWhenThey", "Invite creators to QuillHive. When they join, you both grow together.")}
         </p>
       </div>
 
@@ -114,8 +116,8 @@ export default function InvitePage() {
             <Users className="w-5 h-5 text-amber-400" />
           </div>
           <div>
-            <h2 className="text-foreground font-bold">Your Invite Link</h2>
-            <p className="text-muted-foreground text-xs">{data?.totalInvited ?? 0} creators joined via your invites</p>
+            <h2 className="text-foreground font-bold">{t("ui.yourInviteLink", "Your Invite Link")}</h2>
+            <p className="text-muted-foreground text-xs">{data?.totalInvited ?? 0} {t("ui.creatorsJoinedViaYourInvites", "creators joined via your invites")}</p>
           </div>
         </div>
 
@@ -134,22 +136,22 @@ export default function InvitePage() {
               className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-black font-bold px-4 py-2.5 rounded-xl transition-colors whitespace-nowrap text-sm"
             >
               {copiedCode === activeCode.code ? (
-                <><Check className="w-4 h-4" /> Copied!</>
+                <><Check className="w-4 h-4" /> {t("common.copied", "Copied!")}</>
               ) : (
-                <><Copy className="w-4 h-4" /> Copy</>
+                <><Copy className="w-4 h-4" /> {t("common.copy", "Copy")}</>
               )}
             </button>
           </div>
         ) : (
           <div className="space-y-3">
-            <p className="text-muted-foreground text-sm">You don&apos;t have an active invite code yet.</p>
+            <p className="text-muted-foreground text-sm">{t("ui.youDonTHaveAnActive", "You don't have an active invite code yet.")}</p>
             <button
               onClick={() => void generateCode()}
               disabled={generating}
               className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-black font-bold px-4 py-2 rounded-xl transition-colors text-sm disabled:opacity-60"
             >
               <Gift className="w-4 h-4" />
-              {generating ? "Generating…" : "Generate Invite Link"}
+              {generating ? t("settings.generating", "Generating…") : t("ui.generateInviteLink", "Generate Invite Link")}
             </button>
           </div>
         )}
@@ -159,9 +161,9 @@ export default function InvitePage() {
 
       <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-3 mb-6">
         {[
-          { icon: Share2, label: "Share your link", desc: "Send to creators you know" },
-          { icon: Users, label: "They join QuillHive", desc: "New creator signs up" },
-          { icon: Gift, label: "You both grow", desc: "Build the community together" },
+          { icon: Share2, label: t("ui.shareYourLink", "Share your link"), desc: t("ui.sendToCreatorsYouKnow", "Send to creators you know") },
+          { icon: Users, label: t("ui.theyJoinQuillHive", "They join QuillHive"), desc: t("ui.newCreatorSignsUp", "New creator signs up") },
+          { icon: Gift, label: t("ui.youBothGrow", "You both grow"), desc: t("ui.buildTheCommunityTogether", "Build the community together") },
         ].map(({ icon: Icon, label, desc }) => (
           <div key={label} className="bg-muted/40 border border-border rounded-xl p-4 text-center">
             <Icon className="w-5 h-5 text-amber-400 mx-auto mb-2" />
@@ -175,7 +177,7 @@ export default function InvitePage() {
         <div>
           <h2 className="text-foreground font-semibold mb-4 flex items-center gap-2">
             <Users className="w-4 h-4 text-muted-foreground" />
-            Creators You&apos;ve Invited
+            {t("ui.creatorsYouVeInvited", "Creators You've Invited")}
             <span className="text-xs text-muted-foreground font-normal">({usedCodes.length})</span>
           </h2>
           <div className="space-y-2">
@@ -186,7 +188,7 @@ export default function InvitePage() {
                     <Users className="w-4 h-4 text-amber-400" />
                   </div>
                   <div>
-                    <p className="text-foreground text-sm font-medium">Invited creator</p>
+                    <p className="text-foreground text-sm font-medium">{t("ui.invitedCreator", "Invited creator")}</p>
                   </div>
                 </div>
               </div>
@@ -197,19 +199,19 @@ export default function InvitePage() {
 
       <div className="mt-8 p-4 bg-muted/40 border border-border rounded-xl">
         <p className="text-muted-foreground text-xs text-center">
-          Want to manage all your invite codes?{" "}
+          {t("ui.wantToManageAllYourInvite", "Want to manage all your invite codes?")}{" "}
           <a href="/settings#invites" className="text-amber-400 hover:underline">
-            Go to Settings → Invite Friends
+            {t("ui.goToSettingsInviteFriends", "Go to Settings → Invite Friends")}
           </a>
         </p>
       </div>
 
       {user && (
         <div className="mt-4 flex items-center justify-center gap-1 text-xs text-muted-foreground">
-          <span>Signed in as</span>
+          <span>{t("ui.signedInAs", "Signed in as")}</span>
           <span className="text-muted-foreground font-medium">@{user.username}</span>
           <ChevronRight className="w-3 h-3" />
-          <a href="/profile" className="text-amber-400 hover:underline">View Profile</a>
+          <a href="/profile" className="text-amber-400 hover:underline">{t("ui.viewProfile", "View Profile")}</a>
         </div>
       )}
     </div></AppLayout>

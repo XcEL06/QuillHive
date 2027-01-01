@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useT } from '@/lib/i18n';
+import { useI18n, useT } from '@/lib/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -13,12 +13,12 @@ import { Link2, Plus, Sparkles, BookOpen, Feather, Mic2, Laugh, Search } from 'l
 import { Input } from '@/components/ui/input';
 
 const CATEGORIES = [
-  { label: 'All', value: '' },
-  { label: 'Fiction', value: 'fiction', icon: BookOpen },
-  { label: 'Poetry', value: 'poetry', icon: Feather },
-  { label: 'Essay', value: 'essay', icon: Sparkles },
-  { label: 'Art', value: 'art', icon: Mic2 },
-  { label: 'Humor', value: 'humor', icon: Laugh },
+  { get label() { return useI18n.getState().t("motion.all", "All"); }, value: '' },
+  { get label() { return useI18n.getState().t("ui.fiction", "Fiction"); }, value: 'fiction', icon: BookOpen },
+  { get label() { return useI18n.getState().t("explore.categoryPoetry", "Poetry"); }, value: 'poetry', icon: Feather },
+  { get label() { return useI18n.getState().t("ui.essay", "Essay"); }, value: 'essay', icon: Sparkles },
+  { get label() { return useI18n.getState().t("ui.art", "Art"); }, value: 'art', icon: Mic2 },
+  { get label() { return useI18n.getState().t("ui.humor", "Humor"); }, value: 'humor', icon: Laugh },
 ];
 
 const PAGE_SIZE = 20;
@@ -127,9 +127,9 @@ export default function ChainDiscover() {
         {/* Tab selector */}
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="bg-muted/50 rounded-xl">
-            <TabsTrigger value="recent" className="rounded-lg text-xs">Recent</TabsTrigger>
-            <TabsTrigger value="active" className="rounded-lg text-xs">Active</TabsTrigger>
-            <TabsTrigger value="complete" className="rounded-lg text-xs">Complete</TabsTrigger>
+            <TabsTrigger value="recent" className="rounded-lg text-xs">{t("groups.recent", "Recent")}</TabsTrigger>
+            <TabsTrigger value="active" className="rounded-lg text-xs">{t("settings.activeStatus", "Active")}</TabsTrigger>
+            <TabsTrigger value="complete" className="rounded-lg text-xs">{t("ui.complete", "Complete")}</TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -139,7 +139,7 @@ export default function ChainDiscover() {
         {/* My Chains shortcut */}
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm" className="rounded-xl text-xs gap-1.5"><Link href="/chains/mine">
-              <Link2 className="w-3 h-3" /> My Chains
+              <Link2 className="w-3 h-3" /> {t("ui.myChains", "My Chains")}
             </Link></Button>
         </div>
 
@@ -153,8 +153,8 @@ export default function ChainDiscover() {
         ) : isError ? (
           <div role="alert" className="text-center py-16 bg-muted/20 rounded-3xl border border-dashed border-border">
             <Link2 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-            <h3 className="font-semibold text-foreground mb-1">Could not load chains</h3>
-            <p className="text-sm text-muted-foreground mb-5">Check your connection and try again.</p>
+            <h3 className="font-semibold text-foreground mb-1">{t("ui.couldNotLoadChains", "Could not load chains")}</h3>
+            <p className="text-sm text-muted-foreground mb-5">{t("saved.loadErrorDesc", "Check your connection and try again.")}</p>
             <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void refetch()}>
               {t('common.retry', 'Retry')}
             </Button>
@@ -162,12 +162,12 @@ export default function ChainDiscover() {
         ) : displayed.length === 0 ? (
           <div className="text-center py-16 bg-muted/20 rounded-3xl border border-dashed border-border">
             <Link2 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-            <h3 className="font-semibold text-foreground mb-1">{query ? 'No chains match your search' : 'No chains yet'}</h3>
+            <h3 className="font-semibold text-foreground mb-1">{query ? t("ui.noChainsMatchYourSearch", "No chains match your search") : t("ui.noChainsYet", "No chains yet")}</h3>
             <p className="text-sm text-muted-foreground mb-5">
-              {query ? 'Try a different search term or category.' : 'Be the first to start a collaborative chain!'}
+              {query ? t("ui.tryADifferentSearchTermOr", "Try a different search term or category.") : t("ui.beTheFirstToStartA", "Be the first to start a collaborative chain!")}
             </p>
             <Button asChild className="rounded-xl gap-2"><Link href="/chains/new">
-                <Plus className="w-4 h-4" /> Start a Chain
+                <Plus className="w-4 h-4" /> {t("ui.startAChain", "Start a Chain")}
               </Link></Button>
           </div>
         ) : (
@@ -182,7 +182,7 @@ export default function ChainDiscover() {
                   disabled={isFetching}
                   onClick={() => setOffset((current) => data?.nextOffset ?? current + PAGE_SIZE)}
                 >
-                  {isFetching ? 'Loading…' : 'Load more chains'}
+                  {isFetching ? t("settings.loading", "Loading…") : t("ui.loadMoreChains", "Load more chains")}
                 </Button>
               </div>
             )}
