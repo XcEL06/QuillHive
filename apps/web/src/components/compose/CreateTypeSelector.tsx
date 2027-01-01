@@ -1,6 +1,6 @@
 import { useLocation } from 'wouter';
 import { motion } from 'framer-motion';
-import { FileText, Zap, Film, BarChart2, Link2, X } from 'lucide-react';
+import { FileText, Film, BarChart2, Link2, X } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -48,12 +48,12 @@ function SelectorContent({ onClose }: { onClose: () => void }) {
   const { user } = useAuthStore();
   const t = useT();
   const postCreationEnabled = useFeature("post_creation_enabled");
-  const quickPostsEnabled = useFeature("quick_posts_enabled");
   const motionEnabled = useFeature("motion_enabled");
   const pollsEnabled = useFeature("polls_enabled");
   const chainsEnabled = useFeature("chains_enabled");
   const canAccessStudio = postCreationEnabled && motionEnabled && ["admin", "super_admin"].includes((user as any)?.role ?? "");
 
+  // No Spark here: Sparks are created from the rail plus only.
   const CREATE_OPTIONS = [
     ...(postCreationEnabled ? [{
       href: '/write',
@@ -63,15 +63,6 @@ function SelectorContent({ onClose }: { onClose: () => void }) {
       color: 'bg-violet-500',
       lightBg: 'bg-violet-50 dark:bg-violet-950/40',
       border: 'border-violet-200 dark:border-violet-800',
-    }] : []),
-    ...(postCreationEnabled && quickPostsEnabled ? [{
-      href: '/sparks/new',
-      icon: Zap,
-      label: t('create.spark', 'Spark'),
-      description: t('create.sparkDescLong', 'A quick idea or update. 280 chars max.'),
-      color: 'bg-amber-500',
-      lightBg: 'bg-amber-50 dark:bg-amber-950/40',
-      border: 'border-amber-200 dark:border-amber-800',
     }] : []),
     ...(canAccessStudio ? [{
       href: '/motion/upload',

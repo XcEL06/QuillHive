@@ -345,6 +345,9 @@ function CreatorDiscovery() {
   if (!loading && loadError) {
     return <LoadError message="People could not be loaded." onRetry={() => setRetryCount(c => c + 1)} />;
   }
+  // A creator featured above never repeats in People to follow.
+  const featuredIds = new Set(featured.map(creator => creator.id));
+  const visibleRecommended = recommended.filter(creator => !featuredIds.has(creator.id));
   return (
     <div className="space-y-8">
       {!token && <SignInPrompt action="follow people and topics" />}
@@ -383,11 +386,11 @@ function CreatorDiscovery() {
             ))}
           </div>
         )}
-        {!loading && !loadError && recommended.length === 0 && featured.length === 0 && (
+        {!loading && !loadError && visibleRecommended.length === 0 && featured.length === 0 && (
           <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><UserPlus className="w-5 h-5 text-muted-foreground" /></div><p className="text-sm font-medium">{t('explore.allCaughtUp')}</p><p className="text-xs text-muted-foreground mt-1">{t("ui.youAreCaughtUpForNow", "You are caught up for now. Explore topics to find more creators.")}</p><Button asChild size="sm" variant="outline" className="mt-4 rounded-xl"><Link href="/explore"><Hash className="w-4 h-4 me-1.5" />{t("network.exploreTopics", "Explore topics")}</Link></Button></div>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-          {recommended.map(creator => (
+          {visibleRecommended.map(creator => (
             <CreatorCard key={creator.id} creator={creator} onFollow={handleFollow} />
           ))}
         </div>

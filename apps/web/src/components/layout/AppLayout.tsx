@@ -3,9 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { Link, useLocation, useSearch } from "wouter";
 import {
-  Compass, PenLine, MessageCircle, User as UserIcon,
+  PenLine, MessageCircle, User as UserIcon,
   Bell, Moon, Sun, Feather, LogOut, Briefcase, Film, Settings, ShieldCheck,
-  BarChart3, BookOpen, Users, Handshake, Home, TrendingUp, Images,
+  BarChart3, BookOpen, Users, Home, TrendingUp, Images,
   Bookmark, FileText, Sparkles, Megaphone, Link2, LifeBuoy, Archive,
   Network as NetworkIcon, Layers, LayoutTemplate, Wallet,
 } from "lucide-react";
@@ -43,8 +43,9 @@ interface AppLayoutProps {
 // Profile is already in the dropdown and Notifications are in
 // the top header, so neither duplicates here — Groups takes the
 // slot): Home, Network, Create (centre), Groups, Workspace.
-// Explore stays reachable via header search and the account
-// menu on phones; desktop sidebar keeps Explore.
+// Explore lives on the Home tab (Explore/Following); the sidebar
+// does not duplicate it. Collaborate lives in the Workspace tab;
+// no separate Exchange entry.
 const MOBILE_PRIMARY: Array<{
   href: string;
   icon: typeof Home;
@@ -160,12 +161,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
     if (href === "__create__") return false;
     const [path, query] = href.split("?");
     if (query) {
-      // e.g. Exchange = /workspace?tab=collaborate: active only on that tab.
       return location === path && new URLSearchParams(search).get("tab") === new URLSearchParams(query).get("tab");
-    }
-    if (path === "/workspace" && location === "/workspace") {
-      // Plain Workspace is not active while the Exchange tab is showing.
-      return new URLSearchParams(search).get("tab") !== "collaborate";
     }
     return exact ? location === path : location === path || location.startsWith(`${path}/`);
   };
@@ -178,7 +174,6 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
   const isAdminUser = ["admin", "super_admin"].includes((user as any)?.role ?? "");
   const NAV_ITEMS = [
     { href: "/", icon: Home, label: t("nav.home", "Home"), exact: true },
-    { href: "/explore", icon: Compass, label: t("nav.explore", "Explore") },
     ...(galleryEnabled ? [{ href: "/gallery", icon: Images, label: t("nav.gallery", "Gallery") }] : []),
     ...(seriesEnabled ? [{ href: "/series", icon: Layers, label: t("nav.series", "Series") }] : []),
     { href: "/network", icon: NetworkIcon, label: t("nav.network", "Circle") },
@@ -189,7 +184,6 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
     ...(isAdminUser ? [{ href: "/carousel", icon: LayoutTemplate, label: t("nav.carousel", "Carousel") }] : []),
     { href: "/groups", icon: Users, label: t("nav.groups", "Groups") },
     { href: "/workspace", icon: Briefcase, label: t("nav.workspace", "Workspace") },
-    { href: "/workspace?tab=collaborate", icon: Handshake, label: t("nav.exchange", "Exchange") },
     { href: "/library", icon: BookOpen, label: t("nav.library", "Library") },
     { href: "/saved", icon: Bookmark, label: t("nav.saved", "Saved") },
     { href: "/archive", icon: Archive, label: t("nav.archive", "Archive") },
@@ -320,7 +314,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                     <p className="text-xs text-muted-foreground">@{user.username}</p>
                     {trustInfo && (
                       <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <Link href="/trust" aria-label={t("nav.trustScore", "Trust Score")} className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                           ["established", "featured", "luminary"].includes(trustInfo.creatorLevel ?? "")
                             ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                             : "bg-primary/10 text-primary"
@@ -330,7 +324,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                               account reads "New Voice", not "Restricted". */}
                           {trustLevelLabel(t, trustInfo.creatorLevel) || t("nav.creatorMember", "Creator Member")}
                           {typeof trustInfo.uti === "number" && <span className="tabular-nums">{Math.round(trustInfo.uti)}</span>}
-                        </Link>
+                        </span>
                         <AiBadge isAi={trustInfo.isAi} />
                       </span>
                     )}
@@ -447,12 +441,6 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
               <SidebarNavItem key={item.href} item={item} />
             ))}
           </nav>
-          <div className="p-3 border-t border-border">
-            <Button variant="ghost" size="sm" onClick={toggleTheme} className="w-full justify-start gap-2 text-muted-foreground text-sm rounded-lg">
-              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              {theme === "dark" ? t("nav.lightMode", "Light mode") : t("nav.darkMode", "Dark mode")}
-            </Button>
-          </div>
         </aside>
 
         {/* Main Content */}

@@ -105,12 +105,7 @@ export function ServicesPanel() {
   const [commissionBudget, setCommissionBudget] = useState("");
   const [commissionDeadline, setCommissionDeadline] = useState("");
 
-  // Availability / withdraw forms
-  const [rate, setRate] = useState("");
-  const [hours, setHours] = useState("");
-  const [rateCurrency, setRateCurrency] = useState("USD");
-  const [availabilityPublic, setAvailabilityPublic] = useState(true);
-  const [availabilityStatus, setAvailabilityStatus] = useState("available");
+  // Withdraw form (availability is edited in the Talent tab only)
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawCurrency, setWithdrawCurrency] = useState("USD");
   const [withdrawMethod, setWithdrawMethod] = useState("bank_transfer");
@@ -139,21 +134,11 @@ export function ServicesPanel() {
       setListings(Array.isArray(data?.listings) ? data.listings : Array.isArray(data) ? data : []);
       setTotal(Number(data?.total ?? 0));
       if (user) {
-        const [mine, balance, availability] = await Promise.all([
+        const [mine, balance] = await Promise.all([
           apiFetch("/api/services/me?limit=50").then((r) => (r.ok ? r.json() : null)).catch(() => null),
           apiFetch("/api/payments/earnings/balance").then((r) => (r.ok ? r.json() : null)).catch(() => null),
-          apiFetch("/api/users/me/availability").then((r) => (r.ok ? r.json() : null)).catch(() => null),
         ]);
         setMyListings(Array.isArray(mine?.listings) ? mine.listings : Array.isArray(mine) ? mine : []);
-        // Load saved availability values into the form (was: blank form
-        // that silently overwrote status on save).
-        if (availability && availability.status && availability.status !== "unknown") {
-          setAvailabilityStatus(availability.status);
-          setRate(availability.ratePerHour != null ? String(availability.ratePerHour) : "");
-          setHours(availability.hoursPerWeek != null ? String(availability.hoursPerWeek) : "");
-          setRateCurrency(availability.currency || "USD");
-          setAvailabilityPublic(availability.isPublic !== false);
-        }
         setBalances(Array.isArray(balance?.balances) ? balance.balances : []);
         setWithdrawals(Array.isArray(balance?.withdrawRequests) ? balance.withdrawRequests : []);
       }
@@ -307,36 +292,6 @@ export function ServicesPanel() {
       setCommissionFor(null);
       setCommissionTitle(""); setCommissionDescription(""); setCommissionBudget(""); setCommissionDeadline("");
     } catch (err) { fail(err); } finally { setBusyId(null); }
-  };
-
-  const saveAvailability = async () => {
-    const rateValue = rate.trim() ? Number(rate) : undefined;
-    const hoursValue = hours.trim() ? Number(hours) : undefined;
-    if (rateValue !== undefined && (!Number.isFinite(rateValue) || rateValue <= 0)) {
-      return fail(new Error("Rate must be a positive amount."));
-    }
-    if (rateValue !== undefined && !/^[A-Za-z]{3}$/.test(rateCurrency.trim())) {
-      return fail(new Error("Currency must be a 3-letter code."));
-    }
-    if (hoursValue !== undefined && (!Number.isInteger(hoursValue) || hoursValue < 1 || hoursValue > 80)) {
-      return fail(new Error("Hours per week must be between 1 and 80."));
-    }
-    try {
-      const res = await apiFetch("/api/users/me/availability", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status: availabilityStatus,
-          ratePerHour: rateValue,
-          hoursPerWeek: hoursValue,
-          currency: rateCurrency.toUpperCase(),
-          isPublic: availabilityPublic,
-        }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error : "Something went wrong. Please try again.");
-      toast({ title: t("workspace.services.availabilitySaved", "Availability saved") });
-    } catch (err) { fail(err); }
   };
 
   const requestWithdraw = async () => {
@@ -645,25 +600,13 @@ export function ServicesPanel() {
       )}
 
       {user && (
-        <Card className="space-y-3 p-4">
+        <Card className="space-y-2 p-4">
           <h3 className="text-sm font-semibold">{t("workspace.services.availability", "Your availability & rate")}</h3>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            <select value={availabilityStatus} onChange={(e) => setAvailabilityStatus(e.target.value)} className="h-10 rounded-md border border-input bg-background px-2 text-sm" aria-label={t("workspace.services.availabilityStatus", "Availability status")}>
-              <option value="available">{t("workspace.services.available", "Available")}</option>
-              <option value="open_to_opportunities">{t("settings.hireMeButton", "Open to opportunities")}</option>
-              <option value="busy">{t("ui.busy", "Busy")}</option>
-              <option value="unavailable">{t("ui.unavailable", "Unavailable")}</option>
-            </select>
-            <Input aria-label={t("workspace.services.ratePerHour", "Rate / hour")} value={rate} onChange={(e) => setRate(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.ratePerHour", "Rate / hour")} />
-            <Input value={rateCurrency} onChange={(e) => setRateCurrency(e.target.value)} maxLength={3} aria-label={t("workspace.services.currency", "Currency")} />
-            <Input aria-label={t("workspace.services.hoursPerWeek", "Hours / week")} value={hours} onChange={(e) => setHours(e.target.value)} type="number" min="1" max="80" placeholder={t("workspace.services.hoursPerWeek", "Hours / week")} />
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={availabilityPublic} onChange={(e) => setAvailabilityPublic(e.target.checked)} />
-              {t("workspace.services.publicAvailability", "Show publicly")}
-            </label>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => void saveAvailability()}>
-            {t("workspace.services.saveAvailability", "Save availability")}
+          <p className="text-sm text-muted-foreground">
+            {t("workspace.services.availabilityInTalent", "Set your availability and rate in the Talent tab, where people looking to hire can find you.")}
+          </p>
+          <Button asChild size="sm" variant="outline">
+            <Link href="/workspace?tab=talent">{t("workspace.tabFindTalent", "Find Talent")}</Link>
           </Button>
         </Card>
       )}

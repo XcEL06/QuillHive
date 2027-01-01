@@ -943,7 +943,6 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
       return { ...preview, hostname: parsed.hostname };
     } catch { return null; }
   })();
-  const isFirst24h = (Date.now() - new Date(post.createdAt).getTime()) < 24 * 60 * 60 * 1000;
   const postTimestamp = formatPostTimestamp(post.createdAt);
   const feelingTag = (post.tags || []).find((t: string) => typeof t === 'string' && t.startsWith('feeling:'));
   const feelingMap: Record<string, { emoji: string; label: string }> = {
@@ -1509,8 +1508,6 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               <ShareSheet
                 postId={post.id}
                 title={post.title || undefined}
-                isReposted={Boolean(post.isReposted)}
-                repostingEnabled={post.repostsEnabled !== false}
                 trigger={(
                   <button
                     type="button"
@@ -1530,15 +1527,13 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         </footer>
 
         {/* Visibility signal (owner only or if viewsCount available) */}
-        {((isOwner && isFirst24h && !hideBoost) || ((isOwner || isAdmin) && (post.viewsCount ?? 0) > 0) || (post.viewsCount ?? 0) >= 100) && (
+        {(((isOwner || isAdmin) && (post.viewsCount ?? 0) > 0) || (post.viewsCount ?? 0) >= 100) && (
           <div className={isRow ? 'mt-1 flex items-center gap-2 pb-1' : 'mt-2 flex items-center gap-2 border-t border-border/50 pt-2.5'}>
             <Eye className="w-3.5 h-3.5 text-muted-foreground" />
             {(post.viewsCount ?? 0) > 0 ? (
               <span className="text-xs text-muted-foreground">
                 {t('post.seenBy', 'Seen by {{count}} people', { count: (post.viewsCount ?? 0).toLocaleString(lang) })}
               </span>
-            ) : isFirst24h && isOwner && !hideBoost ? (
-              <span className="text-xs text-muted-foreground">{t('post.first24hBoost', 'Your first 24h - posts get extra reach right now.')}{boostEnabled && <> <button onClick={() => setBoostOpen(true)} className="text-primary hover:underline font-medium">{t('post.boostToGrowFaster', 'Boost to grow faster →')}</button></>}</span>
             ) : null}
           </div>
         )}

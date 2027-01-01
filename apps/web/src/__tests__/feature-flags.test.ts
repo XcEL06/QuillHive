@@ -39,7 +39,10 @@ describe("earnings/ads/referral UI gating", () => {
     const layout = read("src/components/layout/AppLayout.tsx");
     expect(layout).not.toContain('href="/ads"');
     expect(layout).not.toContain('href="/invite"');
-    expect(read("src/App.tsx")).toContain('flag="referral_program_enabled"');
+    // /invite redirects to Settings, whose invites section is
+    // referral-flag gated there.
+    expect(read("src/App.tsx")).toContain('<Route path="/invite"><Redirect replace to="/settings" /></Route>');
+    expect(read("src/pages/settings/Settings.tsx")).toContain("useFeature('referral_program_enabled')");
     expect(read("src/App.tsx")).toContain('flag="creator_income_enabled"');
   });
 

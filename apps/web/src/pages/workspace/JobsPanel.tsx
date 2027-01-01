@@ -61,7 +61,7 @@ function MatchBadge({ score }: { score: number }) {
   );
 }
 
-function BestMatchesSection({ matchMap }: { matchMap: Map<number, { score: number; reasons: string[] }> }) {
+function BestMatchesSection({ onMatches }: { onMatches: (ids: number[]) => void }) {
   const t = useT();
   const [matches, setMatches] = useState<MatchedJob[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,8 +80,10 @@ function BestMatchesSection({ matchMap }: { matchMap: Map<number, { score: numbe
       })
       .then(data => {
         const jobs: MatchedJob[] = Array.isArray(data?.matches) ? data.matches : [];
-        jobs.forEach(j => matchMap.set(j.id, { score: j.matchScore, reasons: j.matchReasons }));
-        setMatches(jobs.slice(0, 4));
+        const shown = jobs.slice(0, 4);
+        // Main list excludes these so a job never appears twice.
+        onMatches(shown.map(j => j.id));
+        setMatches(shown);
       })
       .catch(error => setError(error instanceof Error ? error.message : 'Could not load your best matches.'))
       .finally(() => setLoading(false));
@@ -171,7 +173,7 @@ export function JobsPanel() {
   const [postJobOpen, setPostJobOpen] = useState(false);
   const [editJob, setEditJob] = useState<EditableJob | null>(null);
   const [reportJobId, setReportJobId] = useState<number | null>(null);
-  const matchMap = new Map<number, { score: number; reasons: string[] }>();
+  const [matchedIds, setMatchedIds] = useState<ReadonlySet<number>>(new Set());
 
   const { data, isLoading, isError, refetch } = useGetJobs(
     {
@@ -191,7 +193,7 @@ export function JobsPanel() {
   // The API list is public-only by default (scope=mine for the owner's
   // management view), so counts/pages already match what is rendered —
   // no client-side hiding of closed rows.
-  const visibleJobs = jobs;
+  const visibleJobs = showMine ? jobs : jobs.filter(job => !matchedIds.has(job.id));
   const hasFilters = typeFilter !== 'all' || debouncedSearch !== '' || remoteOnly || budgetMax !== '';
   const clearFilters = () => {
     setTypeFilter('all'); setSearch(''); setDebouncedSearch('');
@@ -250,7 +252,7 @@ export function JobsPanel() {
         {totalJobs > 0 && <span className="text-xs text-muted-foreground">{totalJobs} {t("ui.opportunities", "opportunities")}</span>}
       </div>
 
-      <BestMatchesSection matchMap={matchMap} />
+      <BestMatchesSection onMatches={(ids) => setMatchedIds(new Set(ids))} />
 
       <div className="space-y-3">
         {isLoading && Array.from({ length: 3 }).map((_, i) => (
@@ -276,7 +278,6 @@ export function JobsPanel() {
         {!isError && visibleJobs.map(job => {
           const j = job as any;
           const isFeatured = !!j.isFeatured && (!j.featuredUntil || new Date(j.featuredUntil) > new Date());
-          const matchData = matchMap.get(job.id);
           const expiresAt = j.expiresAt ? new Date(j.expiresAt) : null;
           const isOwner = Number(job.author?.id ?? (job as any).authorId) === Number(user?.id);
 
@@ -356,7 +357,6 @@ export function JobsPanel() {
                     job.type === 'collaboration' ? 'bg-violet-500/10 text-violet-600 border-violet-500/20' :
                                                    'bg-blue-500/10 text-blue-600 border-blue-500/20'
                   }`}>{jobTypeLabel(job.type)}</Badge>
-                  {matchData && <MatchBadge score={matchData.score} />}
                 </div>
 
                 <h4 className="font-semibold text-sm mb-0.5 line-clamp-1"><Link href={`/opportunities/${job.id}`}>{job.title}</Link></h4>
@@ -452,7 +452,7 @@ export function JobsPanel() {
           </div>
         )}
 
-        {!isLoading && !isError && visibleJobs.length === 0 && (
+        {!isLoading && !isError && jobs.length === 0 && (
           <div className="text-center py-12">
             <Briefcase className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">

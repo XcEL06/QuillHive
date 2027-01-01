@@ -39,7 +39,6 @@ const CreatorDashboard = lazy(() => import("@/pages/dashboard/CreatorDashboard")
 const ProfileViewers = lazy(() => import("@/pages/profile/ProfileViewers"));
 const Saved = lazy(() => import("@/pages/saved/Saved"));
 const Archive = lazy(() => import("@/pages/archive/Archive"));
-const Trending = lazy(() => import("@/pages/trending/Trending"));
 const UploadCenter = lazy(() => import("@/pages/upload/UploadCenter"));
 const SupportHub = lazy(() => import("@/pages/support/SupportHub"));
 const Terms = lazy(() => import("./pages/legal/Terms").then(m => ({ default: m.Terms })));
@@ -56,9 +55,7 @@ const Series = lazy(() => import("@/pages/series/Series"));
 const IncomePage = lazy(() => import("@/pages/income/IncomePage"));
 const PromotionsPage = lazy(() => import("@/pages/promotions/PromotionsPage"));
 const CreateAdPage = lazy(() => import("@/pages/ads/CreateAd"));
-const InvitePage = lazy(() => import("@/pages/invite/InvitePage"));
 const Portfolio = lazy(() => import("@/pages/portfolio/Portfolio"));
-const Inbox = lazy(() => import("@/pages/collaboration/Inbox"));
 const Motion = lazy(() => import("@/pages/motion/Motion"));
 const Pricing = lazy(() => import("@/pages/pricing/Pricing"));
 const Drafts = lazy(() => import("@/pages/drafts/Drafts"));
@@ -522,9 +519,8 @@ function Router() {
               : <FeatureUnavailable />
         }
       </Route>
-      <Route path="/invite">
-        <AuthGuard><FeatureRoute flag="referral_program_enabled"><InvitePage /></FeatureRoute></AuthGuard>
-      </Route>
+      {/* Invites live in Settings; /invite is only a redirect. */}
+      <Route path="/invite"><Redirect replace to="/settings" /></Route>
 
       <Route path="/opportunities/search"><Redirect replace to="/workspace?tab=talent" /></Route>
       <Route path="/opportunities/:id"><AuthGuard><OpportunityDetail /></AuthGuard></Route>

@@ -89,7 +89,7 @@ describe("group preview before joining", () => {
 describe("profile three-dot menu", () => {
   const profile = read("src/pages/profile/Profile.tsx");
 
-  it("own profile menu has edit, share, copy link, code, visitor, trust, settings", () => {
+  it("own profile menu has edit, share, code, visitor (no copy-link/trust duplicates)", () => {
     expect(profile).toContain("More profile actions");
     expect(profile).toContain('href="/settings#profile"');
     expect(profile).toContain("Share profile");
@@ -98,8 +98,8 @@ describe("profile three-dot menu", () => {
     expect(profile).toContain("QRCode.toDataURL(profileUrl()");
     expect(profile).toContain("View as visitor");
     expect(profile).toContain("Exit visitor view");
-    expect(profile).toContain('href="/trust"');
-    expect(profile).toContain(">Trust Score</Link>");
+    expect(profile).not.toContain('href="/trust"');
+    expect(profile).toContain("<TrustProfilePanel");
   });
 
   it("other-user safety actions never target own profile in visitor view", () => {

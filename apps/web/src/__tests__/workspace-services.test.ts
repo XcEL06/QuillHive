@@ -104,11 +104,12 @@ describe("Workspace Part B surfaces", () => {
     expect(dialog).toContain("not visible to others yet");
   });
 
-  it("services panel edits/deletes, paginates and loads availability values", () => {
+  it("services panel edits/deletes, paginates and links to Talent for availability", () => {
     const panel = read("src/pages/workspace/ServicesPanel.tsx");
     expect(panel).toContain("startEdit");
     expect(panel).toContain("deleteListing");
-    expect(panel).toContain("/api/users/me/availability");
+    expect(panel).not.toContain("/api/users/me/availability");
+    expect(panel).toContain('href="/workspace?tab=talent"');
     expect(panel).toContain("data?.total");
   });
 

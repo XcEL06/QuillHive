@@ -26,7 +26,7 @@ type NoteRow = {
 
 /**
  * Surfaces the previously API-only admin endpoints: grouped reports,
- * internal notes, country stats, behavior/reputation events and the
+ * internal notes, behavior/reputation events and the
  * translation cache. Each panel loads independently and shows its own
  * error (permission failures included) instead of an empty state.
  */
@@ -35,8 +35,6 @@ export default function AdminInsights({ token, toast, currentUser }: AdminProps)
   const fetchAdmin = useAdminFetch(token);
   const [grouped, setGrouped] = useState<{ high: ReportRow[]; medium: ReportRow[]; low: ReportRow[] } | null>(null);
   const [groupedError, setGroupedError] = useState<string | null>(null);
-  const [country, setCountry] = useState<Array<{ country: string; count: number; pct: number }> | null>(null);
-  const [countryError, setCountryError] = useState<string | null>(null);
   const [behavior, setBehavior] = useState<any[] | null>(null);
   const [reputation, setReputation] = useState<any[] | null>(null);
   const [eventsError, setEventsError] = useState<string | null>(null);
@@ -57,9 +55,6 @@ export default function AdminInsights({ token, toast, currentUser }: AdminProps)
     void fetchAdmin("/api/admin/reports/grouped")
       .then((data) => { setGrouped(data); setGroupedError(null); })
       .catch((err) => setGroupedError(err instanceof Error ? err.message : "Could not load grouped reports."));
-    void fetchAdmin("/api/admin/country-stats")
-      .then((data) => { setCountry(data.stats ?? []); setCountryError(null); })
-      .catch((err) => setCountryError(err instanceof Error ? err.message : "Could not load country stats."));
     void Promise.all([
       fetchAdmin("/api/admin/behavior-events?limit=25"),
       fetchAdmin("/api/admin/reputation-events?limit=25"),
@@ -234,17 +229,7 @@ export default function AdminInsights({ token, toast, currentUser }: AdminProps)
         <Button size="sm" type="button" disabled={!newNote.trim() || !noteTargetId} onClick={() => void addNote()}>{t("ui.addNote", "Add note")}</Button>
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className={panel} aria-label={t("ui.countryStats", "Country stats")}>
-          <h2 className="font-semibold">{t("ui.membersByCountry", "Members by country")}</h2>
-          <p className="text-xs text-muted-foreground">{t("ui.whereMembersAreSigningUpFrom", "Where members are signing up from, largest first.")}</p>
-          {countryError ? errorBox(countryError) : !country ? <p className="text-sm text-muted-foreground">{t("settings.loading", "Loading…")}</p> : country.length === 0
-            ? <p className="text-sm text-muted-foreground">{t("ui.noCountryDataYet", "No country data yet.")}</p>
-            : <ul className="space-y-1 text-sm">{country.slice(0, 15).map((row) => (
-                <li key={row.country} className="flex justify-between"><span>{row.country}</span><span className="text-muted-foreground">{row.count} · {row.pct}%</span></li>
-              ))}</ul>}
-        </section>
-
+      <div className="grid gap-4">
         <section className={panel} aria-label={t("ui.translationCache", "Translation cache")}>
           <h2 className="font-semibold">{t("ui.translationCache", "Translation cache")}</h2>
           <p className="text-xs text-muted-foreground">{t("ui.cachedTranslationsAndHowOftenEach", "Cached translations and how often each is reused.")}</p>

@@ -820,10 +820,9 @@ export default function Profile() {
               {!isOwnProfile && currentUser && <DropdownMenuItem onSelect={() => setIsCollaborateOpen(true)}><Handshake className="me-2 h-4 w-4" />{t('profile.collaborate', 'Request collaboration')}</DropdownMenuItem>}
               {isMe && <DropdownMenuItem asChild><Link href="/settings#profile"><Pencil className="me-2 h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Link></DropdownMenuItem>}
               {isMe && <DropdownMenuItem onSelect={() => setVisitorView(true)}><Eye className="me-2 h-4 w-4" />View as visitor</DropdownMenuItem>}
-              {isMe && <DropdownMenuItem asChild><Link href="/trust"><ShieldCheck className="me-2 h-4 w-4" />Trust Score</Link></DropdownMenuItem>}
               {isMe && <DropdownMenuSeparator />}
               {isMe && <DropdownMenuItem onSelect={openEditCreator}><Sparkles className="me-2 h-4 w-4" />{t('profile.creatorProfile', 'Creator Profile')}</DropdownMenuItem>}
-              {isMe && <DropdownMenuItem asChild><Link href="/inbox"><Handshake className="me-2 h-4 w-4" />{t('profile.collabInbox', 'Collab Inbox')}</Link></DropdownMenuItem>}
+              {isMe && <DropdownMenuItem asChild><Link href="/workspace?tab=collaborate"><Handshake className="me-2 h-4 w-4" />{t('workspace.tabCollaborate', 'Collaborate')}</Link></DropdownMenuItem>}
               {isMe && profileCvEnabled && (
                 <DropdownMenuItem
                   disabled={profileCvPremiumOnly && !data.user.isPremium}
@@ -834,7 +833,6 @@ export default function Profile() {
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onSelect={() => void shareProfile()}><Share2 className="me-2 h-4 w-4" />{t('profile.shareProfile', 'Share profile')}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => void copyProfileLink()}><Copy className="me-2 h-4 w-4" />Copy link</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => void openProfileCode()}><QrCode className="me-2 h-4 w-4" />Profile code</DropdownMenuItem>
               {!isOwnProfile && currentUser && (
                 <>
@@ -954,7 +952,6 @@ export default function Profile() {
               <div className="rounded-2xl border border-dashed border-border bg-muted/20 px-5 py-10 text-center">
                 <p className="font-medium text-foreground">{profileContentHasMore ? 'No Sparks on this page yet.' : isMe ? 'A small spark can start something big.' : 'No Sparks here yet.'}</p>
                 <p className="mt-2 text-sm text-muted-foreground">{profileContentHasMore ? 'There may be older Sparks to discover.' : isMe ? 'Share a quick thought, a work-in-progress, or a bright idea.' : 'Come back when this creator has a thought to share.'}</p>
-                {isMe && !profileContentHasMore && <Button asChild className="mt-4 rounded-lg"><Link href="/write?type=spark"><Sparkles className="me-2 h-4 w-4" />{t('profile.shareSpark', 'Share a Spark')}</Link></Button>}
               </div>
             ) : (
               <div>

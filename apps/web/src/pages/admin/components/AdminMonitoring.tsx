@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AdminProps } from "./types";
 import { useAdminFetch } from "../hooks/useAdminFetch";
-import AdminRetention from "./AdminRetention";
 import { adminLabel } from "./adminLabels";
 import { useT } from "@/lib/i18n";
 
@@ -99,7 +98,6 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
 
   return (
     <div className="space-y-6">
-      <AdminRetention token={token} />
       <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

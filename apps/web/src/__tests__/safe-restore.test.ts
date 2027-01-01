@@ -76,7 +76,10 @@ describe("safe restore plan (original Dec 10 behaviour reference)", () => {
 
   it("profile three-dot labels are unambiguous", () => {
     const profile = read("src/pages/profile/Profile.tsx");
-    expect(profile).toContain('href="/trust"');
+    // Trust Score is not duplicated in the profile three-dot; the
+    // account dropdown and the profile Trust panel carry it.
+    expect(profile).not.toContain('href="/trust"');
+    expect(profile).toContain("<TrustProfilePanel");
     // Emmanuel 2027-01-01: Settings does not belong in the profile
     // three-dot menu (it lives in the account dropdown).
     expect(profile).not.toContain("All settings");
@@ -88,8 +91,9 @@ describe("safe restore plan (original Dec 10 behaviour reference)", () => {
     const layout = read("src/components/layout/AppLayout.tsx");
     expect(layout).not.toContain("#trust");
     expect(layout).not.toMatch(/profile\/\$\{user\.username\}#trust/);
-    // Dropdown item + level chip both go to the Trust Score page.
-    expect(layout.match(/href="\/trust"/g)?.length).toBeGreaterThanOrEqual(2);
+    // One Trust Score link in the layout: the account dropdown item
+    // (the level chip is a plain label, not a second link).
+    expect(layout.match(/href="\/trust"/g)).toHaveLength(1);
     const app = read("src/App.tsx");
     expect(app).toContain('<Route path="/trust">');
     expect(app).toContain("<AuthGuard><TrustScore /></AuthGuard>");

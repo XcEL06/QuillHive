@@ -96,7 +96,7 @@ export function StoriesRow({
         <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-muted/40">
           <Archive className="h-5 w-5 text-muted-foreground" />
         </div>
-        <span className="text-[11px] text-muted-foreground">{t("nav.archive", "Archive")}</span>
+        <span className="text-[11px] text-muted-foreground">{t("nav.sparksArchive", "Sparks archive")}</span>
       </button>
 
       {orderedGroups.map((group) => (

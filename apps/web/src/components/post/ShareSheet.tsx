@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Copy, Twitter, Facebook, Linkedin, MessageCircle, Check, Repeat2, Send, Pencil } from "lucide-react";
+import { useCallback, useState } from "react";
+import { Copy, Twitter, Facebook, Linkedin, MessageCircle, Check, Send, Pencil } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -11,8 +10,6 @@ import { useT } from "@/lib/i18n";
 interface ShareSheetProps {
   postId: number;
   title?: string;
-  isReposted?: boolean;
-  repostingEnabled?: boolean;
   trigger: React.ReactNode;
 }
 
@@ -21,20 +18,15 @@ interface ConvSummary {
   participantName: string;
 }
 
-export function ShareSheet({ postId, title, isReposted = false, repostingEnabled = true, trigger }: ShareSheetProps) {
+export function ShareSheet({ postId, title, trigger }: ShareSheetProps) {
   const t = useT();
   const { toast } = useToast();
   const { token } = useAuthStore();
-  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [reposted, setReposted] = useState(isReposted);
-  const [reposting, setReposting] = useState(false);
   const [showMessagePicker, setShowMessagePicker] = useState(false);
   const [conversations, setConversations] = useState<ConvSummary[]>([]);
   const [messageSent, setMessageSent] = useState(false);
-
-  useEffect(() => setReposted(isReposted), [isReposted, postId]);
 
   const url = getPostShareUrl(postId);
   const shareText = title ? `${title} - via QuillHive` : "Read this on QuillHive";
@@ -64,31 +56,6 @@ export function ShareSheet({ postId, title, isReposted = false, repostingEnabled
       toast({ title: t("settings.copyFailed", "Copy failed"), variant: "destructive" });
     }
   }, [url, toast, trackShare]);
-
-  const repost = useCallback(async () => {
-    if (!token) {
-      toast({ title: t("post.signInToRepost", "Sign in to repost") });
-      return;
-    }
-    setReposting(true);
-    try {
-      const res = await apiFetch(`/api/posts/${postId}/repost`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json() as { isReposted?: boolean; error?: string };
-      if (!res.ok) throw new Error(data.error || "Could not repost");
-      const isNowReposted = Boolean(data.isReposted);
-      setReposted(isNowReposted);
-      toast({ title: isNowReposted ? "Reposted to your feed ✓" : "Repost removed" });
-      void queryClient.invalidateQueries({ queryKey: ["/api/posts"] });
-      void queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
-    } catch (error) {
-      toast({ title: t("ui.couldNotRepost", "Could not repost"), description: error instanceof Error ? error.message : undefined, variant: "destructive" });
-    } finally {
-      setReposting(false);
-    }
-  }, [token, postId, toast, queryClient]);
 
   const loadConversations = useCallback(async () => {
     if (!token || conversations.length > 0) return;
@@ -152,24 +119,6 @@ export function ShareSheet({ postId, title, isReposted = false, repostingEnabled
           <DialogTitle>{t("ui.sharePost", "Share post")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
-          {token && repostingEnabled && (
-            <button
-              onClick={() => void repost()}
-              disabled={reposting}
-              aria-pressed={reposted}
-              className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-muted transition-colors text-start disabled:opacity-60"
-              data-testid="button-share-repost"
-            >
-              <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                {reposted ? <Check className="w-4 h-4 text-primary" /> : <Repeat2 className="w-4 h-4 text-primary" />}
-              </div>
-              <div>
-                <p className="text-sm font-medium">{reposted ? t("post.undoRepost", "Undo repost") : t("ui.repostToFeed", "Repost to feed")}</p>
-                <p className="text-xs text-muted-foreground">{reposted ? t("ui.removeThisFromYourFollowersFeed", "Remove this from your followers' feed") : t("ui.shareWithYourFollowers", "Share with your followers")}</p>
-              </div>
-            </button>
-          )}
-
           {token && (
             <>
               <button

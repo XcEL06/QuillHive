@@ -540,7 +540,6 @@ export default function PostDetail() {
   }) | undefined;
   const commentsEnabled = interactionPost?.commentsEnabled !== false;
   const likesEnabled = interactionPost?.likesEnabled !== false;
-  const repostsEnabled = interactionPost?.repostsEnabled !== false;
   const sharingEnabled = interactionPost?.sharingEnabled !== false;
   const postGroup = (post as any)?.group as GroupContext | undefined;
   const groupPost = ((post as any)?.groupPost ?? (post as any)?.groupDetails) as GroupPostContext | undefined;
@@ -974,8 +973,6 @@ export default function PostDetail() {
               {sharingEnabled && <ShareSheet
                 postId={post.id}
                 title={post.title || undefined}
-                isReposted={Boolean((post as typeof post & { isReposted?: boolean }).isReposted)}
-                repostingEnabled={repostsEnabled}
                 trigger={
                   <Button size="icon" variant="ghost" className="text-muted-foreground hover:text-foreground" data-testid="button-open-share-sheet">
                     <Share2 className="w-5 h-5" />

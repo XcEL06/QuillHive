@@ -18,7 +18,6 @@ import { GrowthScoreCard } from "@/components/dashboard/GrowthScoreCard";
 import { OpportunityPanel } from "@/components/dashboard/OpportunityPanel";
 import { MomentumCard } from "@/components/dashboard/MomentumCard";
 import { ContentIntelligenceCard } from "@/components/dashboard/ContentIntelligenceCard";
-import { OpportunitySignals } from "@/components/dashboard/OpportunitySignals";
 import { ProfileStrengthMeter } from "@/components/profile/ProfileStrengthMeter";
 import { CreatorMomentumHQ } from "@/components/profile/CreatorMomentumHQ";
 
@@ -311,11 +310,8 @@ export default function CreatorDashboard() {
 
             {user?.id && <CreatorMomentumHQ userId={user.id} isMe />}
 
-            {/* Profile Strength + Opportunity Signals */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <ProfileStrengthMeter />
-              <OpportunitySignals />
-            </div>
+            {/* Profile Strength (opportunities live in OpportunityPanel above) */}
+            <ProfileStrengthMeter />
 
             {/* Momentum Card */}
             {weeklyReport && <MomentumCard report={weeklyReport} />}
