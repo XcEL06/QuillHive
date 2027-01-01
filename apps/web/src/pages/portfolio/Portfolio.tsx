@@ -220,7 +220,7 @@ export default function Portfolio() {
             </Avatar>
             <div className="flex-1 min-w-0">
               <div className="flex items-center flex-wrap gap-2 mb-1">
-                <h1 className="text-3xl md:text-4xl font-bold" data-testid="portfolio-name">
+                <h1 className="text-2xl font-bold leading-tight md:text-3xl" data-testid="portfolio-name">
                   {user.displayName}
                 </h1>
                 {user.isPremium && <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20">{t("nav.premium", "Premium")}</Badge>}
@@ -337,7 +337,7 @@ export default function Portfolio() {
                 <div className="space-y-1"><Label htmlFor="portfolio-evidence">{t("ui.evidenceLinkOptional", "Evidence link (optional)")}</Label><Input id="portfolio-evidence" value={itemForm.evidenceUrl} onChange={event => setItemForm(form => ({ ...form, evidenceUrl: event.target.value }))} maxLength={2048} placeholder={t("ui.aSupportingDocumentOrPublicReference", "A supporting document or public reference")} /><p className="text-xs text-muted-foreground">{t("ui.evidenceLinksAreVisibleOnlyTo", "Evidence links are visible only to you. Adding a link does not mean QuillHive has reviewed or verified it.")}</p></div>
                 <div className="flex flex-wrap items-center gap-3">
                   <Label htmlFor="portfolio-visibility">{t("trust.visibility", "Visibility")}</Label>
-                  <select id="portfolio-visibility" className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={itemForm.visibility} onChange={event => setItemForm(form => ({ ...form, visibility: event.target.value }))}>
+                  <select id="portfolio-visibility" className="min-h-11 rounded-md border border-input bg-background px-3 py-2 text-base sm:min-h-10 sm:text-sm" value={itemForm.visibility} onChange={event => setItemForm(form => ({ ...form, visibility: event.target.value }))}>
                     <option value="public">{t("groups.public", "Public")}</option><option value="followers">{t("profile.followers", "Followers")}</option><option value="private">{t("ui.onlyMe", "Only me")}</option>
                   </select>
                   <Button type="button" onClick={() => void addPortfolioItem()} disabled={savingItem}>{savingItem ? t("settings.trustSaving", "Saving…") : editingItemId ? t("settings.save", "Save changes") : t("ui.addProject", "Add project")}</Button>

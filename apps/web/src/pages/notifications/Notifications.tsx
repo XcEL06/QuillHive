@@ -213,7 +213,7 @@ export default function Notifications() {
     <AppLayout>
       <div className="max-w-3xl mx-auto pt-4 pb-20">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-          <h1 className="text-3xl font-bold text-foreground">{t('notifications.title')}</h1>
+          <h1 className="text-2xl font-bold leading-tight text-foreground sm:text-3xl">{t('notifications.title')}</h1>
           {unreadCount > 0 && (
             <Button
               variant="ghost"

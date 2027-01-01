@@ -200,7 +200,7 @@ export default function Library() {
             <BookOpen className="w-4 h-4" />
             {t("library.title", "QuillHive Library")}
           </div>
-          <h1 className="text-4xl font-bold mb-3">
+          <h1 className="mb-2 text-[28px] font-bold leading-tight sm:text-4xl">
             {t("ui.freeKnowledgeCreatorAttributed", "Free knowledge, creator-attributed,")}<br className="hidden sm:block" /> {t("ui.openToTheWorld", "open to the world.")}
           </h1>
           <p className="text-muted-foreground max-w-xl mx-auto">

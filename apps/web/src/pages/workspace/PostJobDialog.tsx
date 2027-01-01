@@ -194,7 +194,7 @@ export function PostJobDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="job-type">{t("write.typeLabel", "Type")}</Label>
-              <select id="job-type" value={type} onChange={e => setType(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+              <select id="job-type" value={type} onChange={e => setType(e.target.value)} className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:min-h-10 sm:text-sm">
                 {JOB_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
             </div>
@@ -247,7 +247,7 @@ export function PostJobDialog({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="job-budget-period">{t("ui.per", "Per")}</Label>
-                <select id="job-budget-period" value={budgetPeriod} onChange={e => setBudgetPeriod(e.target.value as 'fixed' | 'hourly')} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                <select id="job-budget-period" value={budgetPeriod} onChange={e => setBudgetPeriod(e.target.value as 'fixed' | 'hourly')} className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:min-h-10 sm:text-sm">
                   <option value="fixed">{t("ui.project", "Project")}</option>
                   <option value="hourly">{t("ui.hour", "Hour")}</option>
                 </select>

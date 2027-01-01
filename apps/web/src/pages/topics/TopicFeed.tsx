@@ -107,7 +107,7 @@ export default function TopicFeed() {
         <div className="bg-card border border-border/60 rounded-2xl p-6">
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1 min-w-0">
-              <h1 className="text-3xl font-bold text-foreground mb-1">{topic.name}</h1>
+              <h1 className="mb-1 break-words text-2xl font-bold leading-tight text-foreground sm:text-3xl">{topic.name}</h1>
               {topic.description && (
                 <p className="text-muted-foreground text-sm mb-3">{topic.description}</p>
               )}

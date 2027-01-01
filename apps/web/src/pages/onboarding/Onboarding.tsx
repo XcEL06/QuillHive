@@ -369,7 +369,7 @@ export default function Onboarding() {
                 <Sparkles className="w-10 h-10 text-primary" />
               </div>
               <div>
-                <h1 className="text-4xl font-bold text-foreground mb-3">{t('onboarding.welcome', 'Welcome to QuillHive')}</h1>
+                <h1 className="mb-2 text-3xl font-bold leading-tight text-foreground sm:text-4xl">{t('onboarding.welcome', 'Welcome to QuillHive')}</h1>
                   <p className="text-foreground/80 text-lg font-medium leading-snug">
                   {t("ui.welcomeToQuillHiveYourTrustScore", "Welcome to QuillHive. Your Trust Score starts at zero — build it with real work, not followers.")}
                 </p>

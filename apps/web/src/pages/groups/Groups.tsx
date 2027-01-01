@@ -1445,7 +1445,7 @@ function GroupsList() {
               <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-background/70 px-3 py-1 text-xs font-medium text-primary">
                 <Users className="h-3.5 w-3.5" /> {t('groups.heroBadge', 'Community, built around what you care about')}
               </div>
-              <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{t('groups.title', 'Groups & Communities')}</h1>
+              <h1 className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">{t('groups.title', 'Groups & Communities')}</h1>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:text-base">{t('groups.subtitle', 'Find your people and shared interests')}</p>
             </div>
             <Button onClick={() => setCreateOpen(true)} className="shrink-0 gap-2 rounded-xl">

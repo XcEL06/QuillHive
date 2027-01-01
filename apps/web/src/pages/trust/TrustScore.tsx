@@ -2,6 +2,8 @@ import { ShieldCheck } from "lucide-react";
 import { Link } from "wouter";
 import { TrustProfilePanel } from "@/components/trust/TrustProfilePanel";
 import { useT } from "@/lib/i18n";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { BackButton } from "@/components/ui/BackButton";
 
 /**
  * Your Trust Score page (/trust): full breakdown and progress to the
@@ -12,7 +14,8 @@ import { useT } from "@/lib/i18n";
 export default function TrustScore() {
   const t = useT();
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-6">
+    <AppLayout><div className="mx-auto w-full max-w-2xl px-4 py-6">
+      <BackButton fallback="/profile" />
       <h1 className="flex items-center gap-2 text-xl font-semibold">
         <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
         {t("nav.trustScore", "Trust Score")}
@@ -45,6 +48,6 @@ export default function TrustScore() {
           {t("ui.openPrivacySettings", "Open Privacy settings")}
         </Link>
       </section>
-    </div>
+    </div></AppLayout>
   );
 }

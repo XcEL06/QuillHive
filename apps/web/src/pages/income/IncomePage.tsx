@@ -102,7 +102,7 @@ export default function IncomePage() {
       <div className="max-w-3xl mx-auto pb-20 space-y-6">
         <div className="pt-4 flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold flex items-center gap-2">
+            <h1 className="flex items-center gap-2 text-2xl font-bold leading-tight sm:text-3xl">
               <Wallet className="w-7 h-7 text-emerald-500" />
               {t('income.title', 'Income Tracker')}
             </h1>

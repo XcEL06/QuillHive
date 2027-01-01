@@ -294,14 +294,14 @@ function MotionShowcaseCard({
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1.5 rounded-lg"
+            className="min-h-11 gap-1.5 rounded-lg"
             onClick={() => onLike(post.id)}
             data-testid={`like-${post.id}`}
           >
             <Heart className={`h-4 w-4 ${post.isLiked ? 'fill-red-500 text-red-500' : ''}`} />
             <span className="tabular-nums text-xs">{post.likeCount}</span>
           </Button>
-          <Button asChild variant="ghost" size="sm" className="gap-1.5 rounded-lg"><Link href={`/post/${post.id}`}>
+          <Button asChild variant="ghost" size="sm" className="min-h-11 gap-1.5 rounded-lg"><Link href={`/post/${post.id}`}>
               <MessageCircle className="h-4 w-4" />
               <span className="tabular-nums text-xs">{post.commentCount}</span>
             </Link></Button>
@@ -323,7 +323,7 @@ function MotionShowcaseCard({
           <Button
             variant="ghost"
             size="sm"
-            className="ms-auto gap-1.5 rounded-lg"
+            className="ms-auto min-h-11 gap-1.5 rounded-lg"
             onClick={handleShare}
           >
             <Share2 className="h-4 w-4" />
@@ -457,7 +457,7 @@ export default function Motion() {
                 <Film className="h-3.5 w-3.5" />
                 {t('motion.title', 'Motion Studio')}
               </div>
-              <h1 className="text-3xl font-bold sm:text-4xl">
+              <h1 className="text-2xl font-bold leading-tight sm:text-3xl">
                 {t('motion.subtitle', 'A creator-first motion showcase')}
               </h1>
               <p className="mt-2 max-w-xl text-sm text-muted-foreground sm:text-base">

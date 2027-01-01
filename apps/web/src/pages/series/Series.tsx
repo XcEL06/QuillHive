@@ -343,7 +343,7 @@ export default function Series() {
             <>
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h1 className="text-3xl font-bold">{selectedSeries.title}</h1>
+                  <h1 className="break-words text-2xl font-bold leading-tight sm:text-3xl">{selectedSeries.title}</h1>
                   {selectedSeries.description && <p className="text-muted-foreground mt-2">{selectedSeries.description}</p>}
                   {(selectedSeries.authorDisplayName || selectedSeries.author?.displayName || selectedSeries.authorUsername || selectedSeries.author?.username) && (
                     <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
@@ -525,7 +525,7 @@ export default function Series() {
         <BackButton />
         <div className="pt-4 flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold flex items-center gap-2">
+            <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold leading-tight sm:text-3xl">
               <Library className="w-7 h-7 text-primary" />
               {t('series.title', 'Content Series')}
             </h1>

@@ -3,11 +3,12 @@ import { Button } from "@/components/ui/button";
 import { Compass, Home as HomeIcon } from "lucide-react";
 import { Link } from "wouter";
 import { useT } from "@/lib/i18n";
+import { PublicLayout } from "@/components/layout/PublicLayout";
 
 export default function NotFound() {
   const t = useT();
   return (
-    <div className="min-h-[70vh] w-full flex items-center justify-center bg-background px-4 py-16">
+    <PublicLayout><div className="min-h-[70vh] w-full flex items-center justify-center bg-background px-4 py-16">
       <Card className="w-full max-w-lg border-border/60 shadow-xl shadow-primary/5">
         <CardContent className="flex flex-col items-center px-6 py-12 text-center sm:px-12">
           <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
@@ -31,6 +32,6 @@ export default function NotFound() {
           </div>
         </CardContent>
       </Card>
-    </div>
+    </div></PublicLayout>
   );
 }

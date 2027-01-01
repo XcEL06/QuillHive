@@ -16,6 +16,7 @@ import { useToast } from '@/hooks/use-toast';
 import { getStoredToken, apiFetch } from '@/lib/api';
 import { contactEmail } from '@/lib/contact';
 import { BoostModal } from '@/components/boost/BoostModal';
+import { BackButton } from '@/components/ui/BackButton';
 
 type BoostPlan = 'starter' | 'growth' | 'spotlight';
 
@@ -256,7 +257,8 @@ export default function Pricing() {
 
   return (
     <PublicLayout>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-12">
+        {user && <BackButton fallback="/promotions" />}
 
         {/* Hero */}
         <div className="text-center mb-14">

@@ -36,7 +36,7 @@ export default function UploadCenter() {
     <AppLayout>
       <div className="max-w-3xl mx-auto space-y-6">
         <div>
-          <h1 className="text-3xl font-bold">{t('upload.title')}</h1>
+          <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{t('upload.title')}</h1>
           <p className="text-muted-foreground">{t('upload.subtitle')}</p>
         </div>
         <Card className="rounded-2xl">

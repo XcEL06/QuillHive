@@ -752,7 +752,7 @@ export default function PostDetail() {
   );
 
   const widthClass = readerMode ? 'max-w-2xl' : 'max-w-3xl';
-  const fontClass = readerMode ? 'prose-xl' : 'prose-lg';
+  const fontClass = readerMode ? 'prose-lg' : 'sm:prose-lg'; // base prose = 16px on mobile
   const postType = String(post.type);
   const postTypeLabel = postType === 'spark' || postType === 'note'
     ? null
@@ -828,7 +828,7 @@ export default function PostDetail() {
               {postTypeLabel}
             </Badge>
           )}
-          {post.title && <h1 className="text-4xl md:text-5xl font-serif font-bold text-foreground mb-6 leading-tight">{post.title}</h1>}
+          {post.title && <h1 className="text-[28px] md:text-4xl font-serif font-bold text-foreground mb-5 leading-tight">{post.title}</h1>}
 
           <div className="flex items-center justify-between gap-3">
             <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="flex items-center gap-4 group">
@@ -935,13 +935,13 @@ export default function PostDetail() {
                     title={t("ui.reactRightClickOrLongPress", "React — right-click or long-press for more reactions")}
                     onClick={() => void handleReact()}
                     onContextMenu={(event) => { event.preventDefault(); setPickerOpen(true); }}
-                    className={viewerReaction ? 'text-rose-500 hover:text-rose-600' : 'text-muted-foreground'}
+                    className={`min-h-11 min-w-11 [&_svg]:size-[17px] ${viewerReaction ? 'text-rose-500 hover:text-rose-600' : 'text-muted-foreground'}`}
                   >
                     {viewerReaction && viewerReaction !== 'like'
                       ? <span aria-hidden="true" className="text-base leading-none">{reactionEmoji(viewerReaction)}</span>
-                      : <Heart className={`w-5 h-5 ${viewerReaction ? 'fill-current' : ''}`} />}
+                      : <Heart className={`h-[17px] w-[17px] ${viewerReaction ? 'fill-current' : ''}`} strokeWidth={1.75} />}
                     {reactionCount > 0 && (
-                      <span className="ms-1.5 text-sm tabular-nums">
+                      <span className="ms-1.5 text-[13px] tabular-nums">
                         {topReactionEmojis(reactionCounts).join('')} {reactionCount}
                       </span>
                     )}
@@ -949,9 +949,9 @@ export default function PostDetail() {
                 </div>
               )}
               {user && !isOwner && (
-                <Button size="icon" variant="ghost" className="text-muted-foreground hover:text-destructive"
+                <Button size="icon" variant="ghost" className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive [&_svg]:size-[17px]"
                   aria-label={t("ui.reportThisPost", "Report this post")} title={t("ui.reportThisPost", "Report this post")} onClick={() => setReportPostOpen(true)}>
-                  <Flag className="w-5 h-5" />
+                  <Flag className="h-[17px] w-[17px]" strokeWidth={1.75} />
                 </Button>
               )}
               <Button
@@ -966,16 +966,16 @@ export default function PostDetail() {
                   if (!user) { toast({ title: t('post.signInToSave', 'Sign in to save posts'), variant: 'destructive' }); return; }
                   void toggleSavePost();
                 }}
-                className={postIsSaved ? 'text-primary hover:text-primary/80' : 'text-muted-foreground hover:text-foreground'}
+                className={`min-h-11 min-w-11 [&_svg]:size-[17px] ${postIsSaved ? 'text-primary hover:text-primary/80' : 'text-muted-foreground hover:text-foreground'}`}
               >
-                <Bookmark className={`w-5 h-5 ${postIsSaved ? 'fill-current' : ''}`} />
+                <Bookmark className={`h-[17px] w-[17px] ${postIsSaved ? 'fill-current' : ''}`} strokeWidth={1.75} />
               </Button>
               {sharingEnabled && <ShareSheet
                 postId={post.id}
                 title={post.title || undefined}
                 trigger={
-                  <Button size="icon" variant="ghost" className="text-muted-foreground hover:text-foreground" data-testid="button-open-share-sheet">
-                    <Share2 className="w-5 h-5" />
+                  <Button size="icon" variant="ghost" className="min-h-11 min-w-11 text-muted-foreground hover:text-foreground [&_svg]:size-[17px]" data-testid="button-open-share-sheet">
+                    <Share2 className="h-[17px] w-[17px]" strokeWidth={1.75} />
                   </Button>
                 }
               />}
@@ -985,11 +985,11 @@ export default function PostDetail() {
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="text-muted-foreground hover:text-amber-500"
+                      className="min-h-11 min-w-11 text-muted-foreground hover:text-amber-500 [&_svg]:size-[17px]"
                       onClick={() => setShowLibraryDialog(true)}
                       title={t("library.contribute", "Add to Library")}
                     >
-                      <BookOpen className="w-5 h-5" />
+                      <BookOpen className="h-[17px] w-[17px]" strokeWidth={1.75} />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>{t("library.contribute", "Add to Library")}</TooltipContent>

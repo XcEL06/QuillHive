@@ -256,7 +256,7 @@ export function ServicesPanel() {
         }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.link) throw new Error(typeof data?.error === "string" ? data.error : "Something went wrong. Please try again.");
+      if (!res.ok || !data?.link) throw new Error(typeof data?.message === "string" ? data.message : "Checkout could not be started. You have not been charged — please try again.");
       window.location.href = data.link;
     } catch (err) { fail(err); setBusyId(null); }
   };

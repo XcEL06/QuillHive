@@ -247,7 +247,7 @@ export default function Search() {
     <AppLayout>
       <div className="max-w-3xl mx-auto py-4">
         <BackButton />
-        <h1 className="text-3xl font-bold mb-6">{t('search.title')}</h1>
+        <h1 className="mb-4 text-2xl font-bold leading-tight sm:text-3xl">{t('search.title')}</h1>
 
         <div className="relative mb-4">
           <SearchIcon className="w-5 h-5 absolute start-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -296,7 +296,7 @@ export default function Search() {
                 <select
                   value={countryFilter}
                   onChange={e => setCountryFilter(e.target.value)}
-                  className="w-full h-9 px-3 text-sm rounded-xl border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="min-h-11 w-full rounded-xl border border-input bg-background px-3 text-base text-foreground focus:outline-none focus:ring-2 focus:ring-ring sm:min-h-9 sm:text-sm"
                 >
                   <option value="">{t('search.anyCountry')}</option>
                   {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
@@ -307,7 +307,7 @@ export default function Search() {
                 <select
                   value={categoryFilter}
                   onChange={e => setCategoryFilter(e.target.value)}
-                  className="w-full h-9 px-3 text-sm rounded-xl border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="min-h-11 w-full rounded-xl border border-input bg-background px-3 text-base text-foreground focus:outline-none focus:ring-2 focus:ring-ring sm:min-h-9 sm:text-sm"
                 >
                   <option value="">{t('search.anyCategory')}</option>
                   {CATEGORIES.map(c => <option key={c} value={c} className="capitalize">{c}</option>)}

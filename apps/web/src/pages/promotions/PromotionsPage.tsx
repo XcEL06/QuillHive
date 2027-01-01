@@ -5,12 +5,14 @@ import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
 import { BoostModal } from "@/components/boost/BoostModal";
+import { PaymentStatusCard, type PaymentStatus } from "@/components/payments/PaymentStatusCard";
 import { BackButton } from "@/components/ui/BackButton";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useAuthStore } from "@/store/auth";
 import { getStoredToken, apiFetch } from "@/lib/api";
 import { useFeature } from "@/lib/features";
 import { useT } from "@/lib/i18n";
+import { Link } from "wouter";
 
 type Range = "7d" | "30d" | "90d" | "all";
 type PlanKey = "starter" | "growth" | "spotlight";
@@ -137,7 +139,7 @@ function StatusBadge({ status, endsAt, startsAt }: { status: string; endsAt: str
 export default function PromotionsPage() {
   const t = useT();
   const creatorIncomeEnabled = useFeature("creator_income_enabled");
-  const { token } = useAuthStore();
+  const { token, user } = useAuthStore();
   const storedToken = getStoredToken();
   const [range, setRange] = useState<Range>("30d");
   const adsEnabled = useFeature('ads_enabled');
@@ -161,6 +163,8 @@ export default function PromotionsPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(null);
+  const [paymentStatusFailed, setPaymentStatusFailed] = useState(false);
   const campaignRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   // Parse ?highlight=<id> from URL and auto-scroll + pulse that row
@@ -217,6 +221,22 @@ export default function PromotionsPage() {
       .catch((err) => setLoadError(err instanceof Error ? err.message : 'Could not load promotions.'))
       .finally(() => setLoading(false));
   }, [range, storedToken, refreshKey]);
+
+  useEffect(() => {
+    void apiFetch("/api/boost/payment-methods", { credentials: "include" })
+      .then(async r => {
+        if (!r.ok) throw new Error(`payment status ${r.status}`);
+        return r.json() as Promise<PaymentStatus>;
+      })
+      .then(data => setPaymentStatus({
+        flutterwave: Boolean(data.flutterwave),
+        stripe: Boolean(data.stripe),
+        modes: data.modes,
+        anyConfigured: data.anyConfigured,
+      }))
+      // A failed check is not "not configured" — say so plainly.
+      .catch(() => setPaymentStatusFailed(true));
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -294,13 +314,13 @@ export default function PromotionsPage() {
             ))}
           </div>
           {adsEnabled && (
-          <a
+          <Link
             href="/ads/new"
             className="flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-4 py-2 rounded-xl transition-colors text-sm"
           >
             <Megaphone className="w-4 h-4" />
             {t("nav.createAd", "Create Ad")}
-          </a>
+          </Link>
           )}
           <button
             onClick={handleBoostPickerOpen}
@@ -321,6 +341,11 @@ export default function PromotionsPage() {
       {actionError && (
         <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{actionError}</div>
       )}
+      <PaymentStatusCard
+        status={paymentStatus}
+        loadFailed={paymentStatusFailed}
+        isAdmin={user?.role === "admin" || user?.role === "super_admin"}
+      />
       {loading ? (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           {[...Array(4)].map((_, i) => (

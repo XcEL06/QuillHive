@@ -277,7 +277,7 @@ export default function Write() {
     onUpdate: ({ editor: updatedEditor }) => setContent(updatedEditor.getHTML()),
     editorProps: {
       attributes: {
-        class: 'qh-editor mx-auto min-h-[50vh] w-full max-w-[72ch] px-4 py-5 text-base leading-7 focus:outline-none sm:px-6 sm:py-6 sm:text-lg',
+        class: 'qh-editor mx-auto min-h-[50vh] w-full max-w-[72ch] px-4 py-4 text-base leading-7 focus:outline-none sm:px-6 sm:py-5',
       },
     },
   });
@@ -1085,8 +1085,8 @@ export default function Write() {
               </div>
               {enableAB ? (
                 <div className="space-y-2">
-                  <Input aria-label={t("ui.titleA", "Title A")} placeholder={t('write.titleAPlaceholder')} value={titleA} onChange={e => setTitleA(e.target.value)} className="h-11 rounded-lg bg-background font-serif text-lg" />
-                  <Input aria-label={t("ui.titleB", "Title B")} placeholder={t('write.titleBPlaceholder')} value={titleB} onChange={e => setTitleB(e.target.value)} className="h-11 rounded-lg bg-background font-serif text-lg" />
+                  <Input aria-label={t("ui.titleA", "Title A")} placeholder={t('write.titleAPlaceholder')} value={titleA} onChange={e => setTitleA(e.target.value)} className="h-11 rounded-lg bg-background font-serif text-base sm:text-lg" />
+                  <Input aria-label={t("ui.titleB", "Title B")} placeholder={t('write.titleBPlaceholder')} value={titleB} onChange={e => setTitleB(e.target.value)} className="h-11 rounded-lg bg-background font-serif text-base sm:text-lg" />
                   <p className="text-xs text-muted-foreground">{t('write.abTestHint')}</p>
                 </div>
               ) : (
@@ -1095,7 +1095,7 @@ export default function Write() {
                   placeholder={t('write.titlePlaceholder')}
                   value={title}
                   onChange={e => setTitle(e.target.value)}
-                  className="h-11 rounded-lg bg-background px-3.5 font-serif text-lg sm:text-xl"
+                  className="h-11 rounded-lg bg-background px-3.5 font-serif text-base sm:text-lg"
                 />
               )}
             </div>

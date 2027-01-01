@@ -242,7 +242,7 @@ export default function LibraryEntry() {
         </nav>
 
         {/* Title */}
-        <h1 className="text-3xl sm:text-4xl font-bold leading-tight mb-4">
+        <h1 className="mb-3 text-2xl font-bold leading-tight sm:text-[28px]">
           {entry.title}
         </h1>
 
