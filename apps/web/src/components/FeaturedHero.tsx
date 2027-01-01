@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { Star, ArrowRight } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { useT } from "@/lib/i18n";
 
 type FeaturedSlot = {
   id: number;
@@ -28,6 +29,7 @@ function targetHref(slot: FeaturedSlot): string {
  *  Renders nothing when no active slot exists — no empty box, no burn
  *  beyond one cached-able GET. */
 export function FeaturedHero({ slotKey = 'home_hero' }: { slotKey?: string }) {
+  const t = useT();
   const [slot, setSlot] = useState<FeaturedSlot | null>(null);
 
   useEffect(() => {
@@ -54,7 +56,7 @@ export function FeaturedHero({ slotKey = 'home_hero' }: { slotKey?: string }) {
       )}
       <div className="flex min-w-0 flex-1 flex-col justify-center p-4">
         <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-          <Star className="h-3 w-3 fill-current" aria-hidden="true" /> Featured
+          <Star className="h-3 w-3 fill-current" aria-hidden="true" /> {t("levels.featured", "Featured")}
         </div>
         <h3 className="line-clamp-1 font-serif text-base font-bold leading-tight text-foreground md:text-lg">{title}</h3>
         {slot.description && <p className="line-clamp-2 text-xs text-muted-foreground">{slot.description}</p>}

@@ -138,11 +138,10 @@ describe("route + dropdown gating", () => {
     expect(app).toContain("<StudioRoute><MotionUpload /></StudioRoute>");
   });
 
-  it("dropdown has CV (flag + premium), Trust, Income, theme; Edit Profile NOT in dropdown (profile button + three-dot only)", () => {
+  it("dropdown has Trust, Income, theme (CV in profile three-dot); Edit Profile NOT in dropdown (profile button + three-dot only)", () => {
     const layout = read("src/components/layout/AppLayout.tsx");
-    expect(layout).toContain('useFeature("profile_cv_enabled")');
-    expect(layout).toContain('useFeature("profile_cv_premium_only")');
-    expect(layout).toContain("nav.cvPremiumOnly");
+    expect(layout).not.toContain('href="/cv"');
+    expect(read("src/pages/profile/Profile.tsx")).toContain("Download / View CV");
     expect(layout).toContain('href="/trust"');
     expect(layout).not.toContain("#trust");
     expect(layout).toContain('creatorIncomeEnabled && (');
@@ -150,7 +149,7 @@ describe("route + dropdown gating", () => {
     expect(layout).not.toContain('href="/settings#profile"');
     expect(layout).toContain('nav.myProfile');
     expect(layout).toContain("onClick={toggleTheme}");
-    expect(layout).toContain('href="/trending"');
+    expect(layout).not.toContain('href="/trending"');
     // Groups is in the mobile bottom nav, not the dropdown.
     expect(layout).toContain('href: "/groups"');
   });

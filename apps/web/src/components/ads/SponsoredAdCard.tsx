@@ -5,6 +5,7 @@ import { apiRequest, mediaUrl } from "@/lib/api";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/lib/i18n";
 
 export interface SponsoredAd {
   id: number;
@@ -28,6 +29,7 @@ export interface SponsoredAd {
  * AdSense AdSlot and from Boosted posts.
  */
 export function SponsoredAdCard({ ad }: { ad: SponsoredAd }) {
+  const t = useT();
   const cardRef = useRef<HTMLElement | null>(null);
   const impressionSentRef = useRef(false);
 
@@ -56,7 +58,7 @@ export function SponsoredAdCard({ ad }: { ad: SponsoredAd }) {
     <article
       ref={cardRef}
       className="rounded-xl border border-border/70 bg-card p-4 shadow-sm"
-      aria-label={`Sponsored post by ${ad.advertiser.displayName}`}
+      aria-label={t("ui.sponsoredPostBy", "Sponsored post by {{v1}}", { v1: ad.advertiser.displayName })}
       data-testid={`sponsored-ad-${ad.id}`}
     >
       <header className="flex items-center gap-3">
@@ -75,10 +77,10 @@ export function SponsoredAdCard({ ad }: { ad: SponsoredAd }) {
           </Link>
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
             <Megaphone className="h-3 w-3" aria-hidden />
-            Sponsored · Ad
+            {t("ui.sponsoredAd", "Sponsored · Ad")}
           </span>
         </div>
-        <Badge variant="secondary" className="shrink-0">Sponsored</Badge>
+        <Badge variant="secondary" className="shrink-0">{t("ui.sponsored", "Sponsored")}</Badge>
       </header>
 
       <h3 className="mt-3 text-base font-semibold leading-snug">{ad.headline}</h3>
@@ -87,7 +89,7 @@ export function SponsoredAdCard({ ad }: { ad: SponsoredAd }) {
       {ad.mediaUrl && (
         <img
           src={mediaUrl(ad.mediaUrl)}
-          alt={ad.headline || "Sponsored image"}
+          alt={ad.headline || t("ui.sponsoredImage", "Sponsored image")}
           className="mt-3 max-h-80 w-full rounded-lg object-cover"
           loading="lazy"
         />

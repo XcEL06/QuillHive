@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { useAuthStore } from "@/store/auth";
 
 /**
@@ -121,11 +121,11 @@ const ABSENT = [404, 405, 501];
 /* ── Report ───────────────────────────────────────────────────────────── */
 
 const REPORT_REASONS = [
-  { value: "spam", label: "Spam" },
-  { value: "harassment", label: "Harassment" },
-  { value: "copyright", label: "Copyright / plagiarism" },
-  { value: "scam_fraud", label: "Scam/Fraud" },
-  { value: "other", label: "Other" },
+  { value: "spam", get label() { return useI18n.getState().t("ui.spam", "Spam"); } },
+  { value: "harassment", get label() { return useI18n.getState().t("ui.harassment", "Harassment"); } },
+  { value: "copyright", get label() { return useI18n.getState().t("ui.copyrightPlagiarism", "Copyright / plagiarism"); } },
+  { value: "scam_fraud", get label() { return useI18n.getState().t("ui.scamFraud", "Scam/Fraud"); } },
+  { value: "other", get label() { return useI18n.getState().t("profile.otherIdentity", "Other"); } },
 ];
 
 export function ReportChainButton({ chainId, chainTitle }: { chainId: number; chainTitle?: string }) {

@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getStoredToken, apiFetch } from '@/lib/api';
 import { clsx } from 'clsx';
+import { useT } from "@/lib/i18n";
 
 interface User {
   id: number;
@@ -29,6 +30,7 @@ export function MentionInput({
   maxLength,
   onKeyDown,
 }: MentionInputProps) {
+  const t = useT();
   const [suggestions, setSuggestions] = useState<User[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
@@ -157,9 +159,9 @@ export function MentionInput({
       {showSuggestions && (
         <div className="absolute z-50 bottom-full mb-1 start-0 w-64 bg-popover border border-border rounded-xl shadow-lg overflow-hidden">
           {isLoading ? (
-            <div className="px-3 py-2 text-sm text-muted-foreground">Searching...</div>
+            <div className="px-3 py-2 text-sm text-muted-foreground">{t("mention.searching", "Searching...")}</div>
           ) : suggestions.length === 0 ? (
-            <div className="px-3 py-2 text-sm text-muted-foreground">No users found</div>
+            <div className="px-3 py-2 text-sm text-muted-foreground">{t("mention.noUsers", "No users found")}</div>
           ) : (
             suggestions.map((user, idx) => (
               <button

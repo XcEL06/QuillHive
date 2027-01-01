@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/api';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Link2, Copy, Check, Send, Twitter, Loader2 } from 'lucide-react';
+import { useT } from "@/lib/i18n";
 
 interface ChainShareSheetProps {
   open: boolean;
@@ -18,6 +19,7 @@ interface ChainShareSheetProps {
 }
 
 function Content({ chainId, chainTitle, isOwner, onClose }: Omit<ChainShareSheetProps, 'open'>) {
+  const t = useT();
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
   const [username, setUsername] = useState('');
@@ -29,10 +31,10 @@ function Content({ chainId, chainTitle, isOwner, onClose }: Omit<ChainShareSheet
     try {
       await navigator.clipboard.writeText(chainUrl);
       setCopied(true);
-      toast({ title: 'Link copied!' });
+      toast({ title: t("post.linkCopied", "Link copied!") });
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast({ title: 'Could not copy', variant: 'destructive' });
+      toast({ title: t("settings.couldNotCopy", "Could not copy"), variant: 'destructive' });
     }
   };
 
@@ -53,7 +55,7 @@ function Content({ chainId, chainTitle, isOwner, onClose }: Omit<ChainShareSheet
       {/* Chain link */}
       <div>
         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-          Shareable Link
+          {t("ui.shareableLink", "Shareable Link")}
         </p>
         <div className="flex gap-2">
           <div className="flex-1 bg-muted rounded-xl px-3 py-2 flex items-center gap-2 min-w-0">
@@ -67,7 +69,7 @@ function Content({ chainId, chainTitle, isOwner, onClose }: Omit<ChainShareSheet
             variant={copied ? 'secondary' : 'default'}
           >
             {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? 'Copied' : 'Copy'}
+            {copied ? t("ui.copied", "Copied") : t("common.copy", "Copy")}
           </Button>
         </div>
       </div>
@@ -75,7 +77,7 @@ function Content({ chainId, chainTitle, isOwner, onClose }: Omit<ChainShareSheet
       {/* Social share */}
       <div>
         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-          Share on
+          {t("ui.shareOn", "Share on")}
         </p>
         <div className="flex gap-2">
           <a
@@ -90,7 +92,7 @@ function Content({ chainId, chainTitle, isOwner, onClose }: Omit<ChainShareSheet
             onClick={handleCopy}
             className="flex items-center gap-2 px-3 py-2 rounded-xl border border-border text-xs font-medium hover:bg-muted transition-colors"
           >
-            <Link2 className="w-3.5 h-3.5 text-primary" /> Copy Link
+            <Link2 className="w-3.5 h-3.5 text-primary" /> {t("ui.copyLink", "Copy Link")}
           </button>
         </div>
       </div>
@@ -99,7 +101,7 @@ function Content({ chainId, chainTitle, isOwner, onClose }: Omit<ChainShareSheet
       {isOwner && (
         <div>
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-            Invite a Creator
+            {t("ui.inviteACreator", "Invite a Creator")}
           </p>
           <div className="flex gap-2">
             <Input
@@ -116,28 +118,29 @@ function Content({ chainId, chainTitle, isOwner, onClose }: Omit<ChainShareSheet
               className="rounded-xl gap-1.5 shrink-0"
             >
               {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              Invite
+              {t("groups.invite", "Invite")}
             </Button>
           </div>
           <p className="text-xs text-muted-foreground mt-1.5">
-            They'll get an in-app notification with a link to this chain.
+            {t("ui.theyLlGetAnInApp", "They'll get an in-app notification with a link to this chain.")}
           </p>
         </div>
       )}
 
       <Button variant="ghost" onClick={onClose} className="w-full rounded-xl text-xs">
-        Close
+        {t("common.close", "Close")}
       </Button>
     </div>
   );
 }
 
 export function ChainShareSheet({ open, onClose, chainId, chainTitle, isOwner }: ChainShareSheetProps) {
+  const t = useT();
   const isMobile = useIsMobile();
 
   const sharedTitle = (
     <span className="flex items-center gap-2">
-      <Link2 className="w-4 h-4 text-primary" /> Share Chain
+      <Link2 className="w-4 h-4 text-primary" /> {t("ui.shareChain", "Share Chain")}
     </span>
   );
 

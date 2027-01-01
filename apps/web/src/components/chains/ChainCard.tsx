@@ -4,6 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Link2, Users, Eye, CheckCircle2, Clock, EyeOff, Lock } from 'lucide-react';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { Timestamp } from '@/lib/postTimestamp';
+import { useT } from "@/lib/i18n";
 
 export interface ChainSummary {
   id: number;
@@ -38,6 +39,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 };
 
 export function ChainCard({ chain }: ChainCardProps) {
+  const t = useT();
   const progress = chain.maxEntries ? Math.round((chain.entryCount / chain.maxEntries) * 100) : null;
   const categoryColor = chain.category ? (CATEGORY_COLORS[chain.category.toLowerCase()] ?? 'bg-muted text-muted-foreground') : '';
 
@@ -55,7 +57,7 @@ export function ChainCard({ chain }: ChainCardProps) {
               </h3>
               {chain.isComplete && (
                 <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                  <CheckCircle2 className="w-3 h-3" /> Complete
+                  <CheckCircle2 className="w-3 h-3" /> {t("ui.complete", "Complete")}
                 </span>
               )}
               {chain.category && (
@@ -65,12 +67,12 @@ export function ChainCard({ chain }: ChainCardProps) {
               )}
               {chain.isPublic === false && (
                 <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                  <Lock className="w-3 h-3" aria-hidden="true" /> Private
+                  <Lock className="w-3 h-3" aria-hidden="true" /> {t("groups.private", "Private")}
                 </span>
               )}
               {(chain.isHidden || chain.hidden) && (
                 <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
-                  <EyeOff className="w-3 h-3" aria-hidden="true" /> Hidden
+                  <EyeOff className="w-3 h-3" aria-hidden="true" /> {t("ui.hidden", "Hidden")}
                 </span>
               )}
             </div>
@@ -90,7 +92,7 @@ export function ChainCard({ chain }: ChainCardProps) {
             {progress !== null && (
               <div className="mb-3">
                 <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
-                  <span>{chain.entryCount} / {chain.maxEntries} links</span>
+                  <span>{chain.entryCount} / {chain.maxEntries} {t("ui.links", "links")}</span>
                   <span>{progress}%</span>
                 </div>
                 <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
@@ -117,7 +119,7 @@ export function ChainCard({ chain }: ChainCardProps) {
               )}
               <span className="flex items-center gap-1">
                 <Users className="w-3 h-3" />
-                {chain.entryCount} link{chain.entryCount !== 1 ? 's' : ''}
+                {chain.entryCount} {t("ui.link", "link")}{chain.entryCount !== 1 ? 's' : ''}
               </span>
               <span className="flex items-center gap-1">
                 <Eye className="w-3 h-3" />

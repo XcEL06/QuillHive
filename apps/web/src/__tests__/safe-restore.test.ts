@@ -16,7 +16,7 @@ describe("safe restore plan (original Dec 10 behaviour reference)", () => {
 
   it("desktop dropdown does not duplicate sidebar Trending/Library/Saved/Archive/Studio; Groups is bottom-nav only on mobile", () => {
     const layout = read("src/components/layout/AppLayout.tsx");
-    for (const href of ["/trending", "/library", "/saved", "/archive", "/motion"]) {
+    for (const href of ["/library", "/saved", "/archive", "/motion"]) {
       expect(layout).toMatch(new RegExp(`className="md:hidden">\\s*<Link href="${href}"`));
     }
     // Groups lives in the mobile bottom nav (MOBILE_PRIMARY), not dropdown.
@@ -26,8 +26,10 @@ describe("safe restore plan (original Dec 10 behaviour reference)", () => {
 
   it("/ads is canonical, /ads/new redirects", () => {
     const app = read("src/App.tsx");
-    expect(app).toContain('<Route path="/ads/new"><Redirect to="/ads" /></Route>');
-    expect(read("src/components/layout/AppLayout.tsx")).toContain('href="/ads"');
+    expect(app).toContain('<Route path="/ads/new"><Redirect replace to="/ads" /></Route>');
+    // Create Ad removed from dropdown; Promotions covers Boost+Ads.
+    expect(read("src/components/layout/AppLayout.tsx")).not.toContain('href="/ads"');
+    expect(read("src/components/layout/AppLayout.tsx")).toContain('href="/promotions"');
   });
 
   it("featured slots have a Home consumer again", () => {
@@ -67,7 +69,7 @@ describe("safe restore plan (original Dec 10 behaviour reference)", () => {
     // navigates to the spark creation route.
     expect(read("src/components/sparks/SparksRail.tsx")).toContain("<StoriesRow");
     const row = read("src/components/sparks/StoriesRow.tsx");
-    expect(row).toContain('aria-label="Add spark"');
+    expect(row).toContain('sparks.create');
     expect(row).toContain('onClick={() => navigate("/sparks/new")}');
     expect(read("src/App.tsx")).toContain('<Route path="/sparks/new">');
   });
@@ -75,7 +77,10 @@ describe("safe restore plan (original Dec 10 behaviour reference)", () => {
   it("profile three-dot labels are unambiguous", () => {
     const profile = read("src/pages/profile/Profile.tsx");
     expect(profile).toContain('href="/trust"');
-    expect(profile).toContain("All settings");
+    // Emmanuel 2027-01-01: Settings does not belong in the profile
+    // three-dot menu (it lives in the account dropdown).
+    expect(profile).not.toContain("All settings");
+    expect(profile).toContain("Edit Profile");
   });
 
   it("Trust Score links lead to /trust, never the profile", () => {
@@ -88,12 +93,12 @@ describe("safe restore plan (original Dec 10 behaviour reference)", () => {
     const app = read("src/App.tsx");
     expect(app).toContain('<Route path="/trust">');
     expect(app).toContain("<AuthGuard><TrustScore /></AuthGuard>");
-    expect(app).toContain('<Route path="/trust/me"><Redirect to="/trust" /></Route>');
+    expect(app).toContain('<Route path="/trust/me"><Redirect replace to="/trust" /></Route>');
     const page = read("src/pages/trust/TrustScore.tsx");
     expect(page).toContain("<TrustProfilePanel");
-    expect(page).toContain("/api/users/me/privacy");
-    expect(page).toContain("trustScoreVisibility");
-    expect(page).toContain("trustScoreDisplay");
+    // Visibility controls primary home is Settings Privacy.
+    expect(page).toContain('href="/settings#privacy"');
+    expect(read("src/pages/settings/Settings.tsx")).toContain("trustScoreVisibility");
     // Profile panel + dashboard card link out to /trust too.
     expect(read("src/components/trust/TrustProfilePanel.tsx")).toContain('href="/trust"');
     expect(read("src/pages/dashboard/CreatorDashboard.tsx")).toContain('href="/trust"');

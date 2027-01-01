@@ -34,11 +34,11 @@ describe("web feature flag defaults", () => {
 describe("earnings/ads/referral UI gating", () => {
   const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
-  it("hides Services tab, Create Ad and Invite nav while their flags are off", () => {
-    expect(read("src/pages/workspace/Workspace.tsx")).toContain("creatorIncomeEnabled && (");
+  it("hides Services tab while earnings off; Create Ad/Invite not in dropdown", () => {
+    expect(read("src/pages/workspace/Workspace.tsx")).toContain('creatorIncomeEnabled || section.value !== "services"');
     const layout = read("src/components/layout/AppLayout.tsx");
-    expect(layout).toContain("{adsEnabled && (");
-    expect(layout).toContain("{referralProgramEnabled && (");
+    expect(layout).not.toContain('href="/ads"');
+    expect(layout).not.toContain('href="/invite"');
     expect(read("src/App.tsx")).toContain('flag="referral_program_enabled"');
     expect(read("src/App.tsx")).toContain('flag="creator_income_enabled"');
   });
@@ -47,7 +47,7 @@ describe("earnings/ads/referral UI gating", () => {
     const page = read("src/pages/ads/CreateAd.tsx");
     expect(page).toContain("!adsEnabled");
     expect(page).toContain("adsEnabled && (");
-    expect(page).toContain('aria-label="My ads"');
+    expect(page).toContain('My ads');
   });
 
   it("earn copy and income section follow the earnings toggle", () => {

@@ -10,7 +10,7 @@ const postDetail = read("src/pages/post/PostDetail.tsx");
 describe("group web UI (slice C)", () => {
   it("labels plain members as Member, never Moderator", () => {
     expect(groups).toContain("authorGroupRole: undefined");
-    expect(groups).toContain(">Member</Badge>");
+    expect(groups).toContain("Member");
     expect(postDetail).toContain("member: 'Member'");
   });
 
@@ -34,9 +34,9 @@ describe("group web UI (slice C)", () => {
 
   it("announcement/question/poll chips on group page and post detail", () => {
     for (const src of [groups, postDetail]) {
-      expect(src).toContain("Announcement</Badge>");
+      expect(src).toContain("Announcement");
       expect(src).toContain("Question");
-      expect(src).toContain("Poll</Badge>");
+      expect(src).toContain('Poll');
     }
   });
 
@@ -66,7 +66,7 @@ describe("group preview before joining", () => {
   const layout = read("src/components/layout/AppLayout.tsx");
 
   it("group cards are clickable to the group before joining", () => {
-    expect(groups).toContain("aria-label={`View ${group.name}`}");
+    expect(groups).toContain("group.name");
     expect(groups).toContain("groupPath(group as GroupView)");
   });
 

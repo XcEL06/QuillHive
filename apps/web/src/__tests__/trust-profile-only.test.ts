@@ -27,6 +27,6 @@ describe("trust score is profile-only", () => {
   it("profile, own dropdown and /trust keep trust", () => {
     expect(read("src/pages/profile/Profile.tsx")).toContain("<TrustBadge badge={user.trustBadge}");
     expect(read("src/components/layout/AppLayout.tsx")).toContain('href="/trust"');
-    expect(read("src/pages/trust/TrustScore.tsx")).toContain("trustScoreVisibility");
+    expect(read("src/pages/trust/TrustScore.tsx")).toContain('href="/settings#privacy"');
   });
 });

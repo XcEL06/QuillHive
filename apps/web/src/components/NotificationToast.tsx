@@ -10,6 +10,7 @@ import {
   Info, Zap, Trophy, TrendingUp, Bookmark, Star, BookOpen, BadgeCheck,
 } from "lucide-react";
 import { OFFICIAL_NOTICE_WARNING } from "@/lib/official-notice";
+import { useT } from "@/lib/i18n";
 
 interface NotificationPayload {
   id: number;
@@ -77,6 +78,7 @@ function getNotifLink(notif: NotificationPayload): string {
 }
 
 export function NotificationToast() {
+  const t = useT();
   const { isAuthenticated } = useAuthStore();
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -95,7 +97,7 @@ export function NotificationToast() {
       const isOfficialNotice = data.type === "official_notice";
       const heading = data.title || actorName || "QuillHive";
       const title = isOfficialNotice
-        ? <span className="flex items-center gap-1.5 text-amber-800 dark:text-amber-100"><BadgeCheck className="h-4 w-4" /> {data.title || "Official QuillHive notice"}</span>
+        ? <span className="flex items-center gap-1.5 text-amber-800 dark:text-amber-100"><BadgeCheck className="h-4 w-4" /> {data.title || t("ui.officialQuillHiveNotice", "Official QuillHive notice")}</span>
         : heading;
       // Stored messages are verb-only and the heading carries the actor
       // name; strip a legacy "Jane liked…" prefix so it never renders

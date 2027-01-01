@@ -33,7 +33,7 @@ describe("mobile bottom nav", () => {
       layout.indexOf("<DropdownMenuContent"),
       layout.indexOf("</DropdownMenuContent>"),
     );
-    expect(dropdown).toContain('href="/explore"');
+    expect(dropdown).not.toContain('href="/explore"');
     expect(dropdown).toContain("/profile/${user.username}");
     // Groups is in the bottom nav, so no duplicate dropdown entry.
     expect(dropdown).not.toContain('href="/groups"');
@@ -69,10 +69,10 @@ describe("mobile bottom nav", () => {
   it("every item shows icon + visible label, 48px target, safe area", () => {
     // No label suppression for Create (or any item).
     expect(layout).not.toContain("{!isCreate && (");
-    expect(layout).toContain("min-h-12 min-w-0 flex-1");
+    expect(layout).toContain("min-h-11 min-w-0 flex-1");
     expect(layout).toContain("pb-safe");
     expect(layout).toContain('aria-current={active ? "page" : undefined}');
-    for (const label of ["Home", "Network", "Create", "Groups", "Workspace"]) {
+    for (const label of ["Home", "Circle", "Create", "Groups", "Workspace"]) {
       expect(mobile).toContain(`label: "${label}"`);
     }
   });

@@ -92,7 +92,8 @@ describe("PostCard redesigned layout", () => {
     expect(footer).not.toContain("border-t");
     expect(footer).toContain('data-testid="button-share-42"');
     expect(footer).toContain('aria-label="Share"');
-    expect(footer.indexOf('aria-label="Bookmark"')).toBeLessThan(footer.indexOf('data-testid="button-share-42"'));
+    expect(footer).not.toContain('aria-label="Bookmark"'); // Save moved to three-dot
+    expect(footer).toContain('data-testid="button-share-42"');
     const card = renderCard(makePost(), "card");
     expect(card.slice(card.indexOf("<footer"))).toContain("border-t");
     expect(card).not.toContain('data-testid="button-share-42"');
@@ -201,7 +202,7 @@ describe("PostCard redesigned layout", () => {
     expect(footer).toContain('aria-label="Like (3)"');
     expect(footer).toContain('aria-label="Comment (2)"');
     expect(footer).toContain('aria-label="Repost (1)"');
-    expect(footer).toContain('aria-label="Bookmark"');
+    expect(footer).not.toContain('aria-label="Bookmark"');
     // Evenly distributed, comfortable touch targets.
     expect(footer).toContain("flex-1");
     expect(footer).toContain("min-h-11");

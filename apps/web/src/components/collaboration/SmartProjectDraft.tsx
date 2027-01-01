@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/api';
+import { useT } from "@/lib/i18n";
 
 interface Milestone {
   id: string;
@@ -36,13 +37,14 @@ function uid() {
 }
 
 export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', collaborators = [] }: SmartProjectDraftProps) {
+  const t = useT();
   const { toast } = useToast();
   const [projectTitle, setProjectTitle] = useState(defaultTitle);
   const [currency, setCurrency]         = useState('USD');
   const [totalBudget, setTotalBudget]   = useState('');
   const [milestones, setMilestones]     = useState<Milestone[]>([
-    { id: uid(), title: 'Discovery & Brief', description: 'Scope alignment, reference gathering, project kick-off', amount: '' },
-    { id: uid(), title: 'Delivery',          description: 'Completed deliverable submitted for review',              amount: '' },
+    { id: uid(), title: t("ui.discoveryBrief", "Discovery & Brief"), description: t("ui.scopeAlignmentReferenceGatheringProjectKick", "Scope alignment, reference gathering, project kick-off"), amount: '' },
+    { id: uid(), title: t("ui.delivery", "Delivery"),          description: t("ui.completedDeliverableSubmittedForReview", "Completed deliverable submitted for review"),              amount: '' },
   ]);
   const [draftId, setDraftId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
@@ -117,11 +119,11 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error ?? "Could not save draft");
       if (data?.draft?.id) setDraftId(data.draft.id);
-      toast({ title: "Draft saved" });
+      toast({ title: t("ui.draftSaved", "Draft saved") });
       onOpenChange(false);
     } catch (error) {
       toast({
-        title: "Could not save draft",
+        title: t("ui.couldNotSaveDraft", "Could not save draft"),
         description: error instanceof Error ? error.message : undefined,
         variant: "destructive",
       });
@@ -134,7 +136,7 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
     navigator.clipboard.writeText(generateContractText()).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-      toast({ title: 'Contract copied to clipboard' });
+      toast({ title: t("ui.contractCopiedToClipboard", "Contract copied to clipboard") });
     });
   };
 
@@ -147,9 +149,9 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
               <FileText className="w-5 h-5 text-white" />
             </div>
             <div>
-              <DialogTitle className="text-lg font-bold">Smart Project Draft</DialogTitle>
+              <DialogTitle className="text-lg font-bold">{t("ui.smartProjectDraft", "Smart Project Draft")}</DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Milestones and fee split — saved to your account
+                {t("ui.milestonesAndFeeSplitSavedTo", "Milestones and fee split — saved to your account")}
               </DialogDescription>
             </div>
           </div>
@@ -159,16 +161,16 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
           {/* Project Title + Budget */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Project Title</Label>
+              <Label className="text-xs font-semibold">{t("ui.projectTitle", "Project Title")}</Label>
               <Input
                 value={projectTitle}
                 onChange={e => setProjectTitle(e.target.value)}
-                placeholder="e.g. Brand Narrative Video"
+                placeholder={t("ui.eGBrandNarrativeVideo", "e.g. Brand Narrative Video")}
                 className="h-9 rounded-xl text-sm"
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Total Budget</Label>
+              <Label className="text-xs font-semibold">{t("ui.totalBudget", "Total Budget")}</Label>
               <div className="flex gap-1">
                 <select
                   value={currency}
@@ -194,7 +196,7 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
             <div className="rounded-xl border border-border/60 bg-muted/30 p-4">
               <div className="flex items-center gap-2 mb-3">
                 <Users className="w-4 h-4 text-primary" />
-                <p className="text-sm font-semibold">Auto-Split for Collective</p>
+                <p className="text-sm font-semibold">{t("ui.autoSplitForCollective", "Auto-Split for Collective")}</p>
               </div>
               <div className="space-y-2">
                 {collaborators.map(c => {
@@ -216,15 +218,15 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
           {/* Milestones */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <Label className="text-sm font-semibold">Milestones & Deliverables</Label>
+              <Label className="text-sm font-semibold">{t("ui.milestonesDeliverables", "Milestones & Deliverables")}</Label>
               <div className="flex gap-2">
                 {totalVal > 0 && (
                   <Button type="button" size="sm" variant="outline" onClick={autoSplit} className="h-7 text-xs rounded-lg gap-1">
-                    <Sparkles className="w-3 h-3" /> Auto-split
+                    <Sparkles className="w-3 h-3" /> {t("ui.autoSplit", "Auto-split")}
                   </Button>
                 )}
                 <Button type="button" size="sm" variant="outline" onClick={addMilestone} className="h-7 text-xs rounded-lg gap-1 min-w-[44px]">
-                  <Plus className="w-3 h-3" /> Add
+                  <Plus className="w-3 h-3" /> {t("settings.add", "Add")}
                 </Button>
               </div>
             </div>
@@ -234,13 +236,13 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
                   <span className="text-xs font-semibold text-muted-foreground mt-0.5">#{idx + 1}</span>
                   <div className="flex-1 space-y-2 min-w-0">
                     <Input
-                      placeholder="Milestone title"
+                      placeholder={t("ui.milestoneTitle", "Milestone title")}
                       value={m.title}
                       onChange={e => updateMilestone(m.id, 'title', e.target.value)}
                       className="h-8 rounded-lg text-sm"
                     />
                     <Textarea
-                      placeholder="What must be delivered?"
+                      placeholder={t("ui.whatMustBeDelivered", "What must be delivered?")}
                       value={m.description}
                       onChange={e => updateMilestone(m.id, 'description', e.target.value)}
                       className="rounded-lg text-xs min-h-[56px]"
@@ -250,7 +252,7 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
                       <Input
                         type="number"
                         min={0}
-                        placeholder="Amount"
+                        placeholder={t("income.amount", "Amount")}
                         value={m.amount}
                         onChange={e => updateMilestone(m.id, 'amount', e.target.value)}
                         className="h-7 rounded-lg text-xs w-28"
@@ -272,23 +274,21 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
             ))}
             {totalVal > 0 && (
               <div className={`flex justify-between text-xs px-1 font-medium ${remainingBudget < 0 ? 'text-rose-500' : 'text-muted-foreground'}`}>
-                <span>Allocated: {currency} {totalAllocated.toFixed(2)}</span>
-                <span>Remaining: {currency} {remainingBudget.toFixed(2)}</span>
+                <span>{t("ui.allocated", "Allocated:")} {currency} {totalAllocated.toFixed(2)}</span>
+                <span>{t("ui.remaining_c2221b", "Remaining:")} {currency} {remainingBudget.toFixed(2)}</span>
               </div>
             )}
           </div>
 
           <div className="rounded-2xl border border-border/60 bg-card p-4">
-            <p className="text-sm font-semibold">No escrow is held</p>
+            <p className="text-sm font-semibold">{t("ui.noEscrowIsHeld", "No escrow is held")}</p>
             <p className="text-xs text-muted-foreground">
-              This draft records milestones and the fee split only. QuillHive does not
-              collect or hold payment for it — arrange payment directly, or use a paid
-              service listing in Workspace where earnings are held pending completion.
+              {t("ui.thisDraftRecordsMilestonesAndThe", "This draft records milestones and the fee split only. QuillHive does not collect or hold payment for it — arrange payment directly, or use a paid service listing in Workspace where earnings are held pending completion.")}
             </p>
           </div>
 
           <p className="text-xs text-muted-foreground border-t border-border pt-3 mt-3">
-            QuillHive helps you discover and connect with opportunities. Any payment arrangement is made directly between you and the other party — QuillHive does not process, hold, or guarantee any payment made outside the platform. Always verify who you're working with before sending money or sensitive information.
+            {t("ui.quillHiveHelpsYouDiscoverAndConnect", "QuillHive helps you discover and connect with opportunities. Any payment arrangement is made directly between you and the other party — QuillHive does not process, hold, or guarantee any payment made outside the platform. Always verify who you're working with before sending money or sensitive information.")}
           </p>
 
           {/* Actions */}
@@ -300,7 +300,7 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
               className="flex-1 h-11 rounded-xl gap-2 text-sm"
             >
               {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-              {copied ? 'Copied!' : 'Copy Contract'}
+              {copied ? t("common.copied", "Copied!") : t("ui.copyContract", "Copy Contract")}
             </Button>
             <Button
               type="button"
@@ -308,7 +308,7 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
               disabled={saving}
               className="flex-1 h-11 rounded-xl text-sm"
             >
-              {saving ? "Saving…" : "Save Draft"}
+              {saving ? t("settings.trustSaving", "Saving…") : t("ui.saveDraft", "Save Draft")}
             </Button>
           </div>
         </div>

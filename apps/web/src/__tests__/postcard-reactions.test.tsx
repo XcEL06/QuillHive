@@ -63,7 +63,7 @@ describe("PostCard icon-only action bar", () => {
     expect(html).toContain('aria-label="Like (3)"');
     expect(html).toContain('aria-label="Comment (2)"');
     expect(html).toContain('aria-label="Repost (1)"');
-    expect(html).toContain('aria-label="Bookmark"');
+    expect(html).not.toContain('aria-label="Bookmark"');
   });
 
   it("reflects the viewer's chosen reaction on the button", () => {

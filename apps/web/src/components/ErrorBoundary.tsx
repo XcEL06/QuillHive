@@ -73,11 +73,11 @@ export class ErrorBoundary extends Component<Props, State> {
           </div>
           <div>
             <h2 className="text-lg font-bold">
-              {chunkLoadFailed ? "Update available — reload" : t("common.somethingWentWrong", "Something went wrong")}
+              {chunkLoadFailed ? useI18n.getState().t("ui.updateAvailableReload", "Update available — reload") : t("common.somethingWentWrong", "Something went wrong")}
             </h2>
             <p className="text-sm text-muted-foreground mt-1">
               {chunkLoadFailed
-                ? "QuillHive was updated while this page was open. Reload to get the latest version."
+                ? useI18n.getState().t("ui.quillHiveWasUpdatedWhileThisPage", "QuillHive was updated while this page was open. Reload to get the latest version.")
                 : t("common.pageErrorSafe", "This page hit an error. Your data is safe.")}
             </p>
           </div>
@@ -89,7 +89,7 @@ export class ErrorBoundary extends Component<Props, State> {
               {this.state.componentStack && (
                 <details className="mt-2">
                   <summary className="text-xs text-muted-foreground cursor-pointer">
-                    Show technical details
+                    {useI18n.getState().t("ui.showTechnicalDetails", "Show technical details")}
                   </summary>
                   <pre className="text-[10px] bg-muted p-3 rounded-lg overflow-auto max-h-48 mt-1 whitespace-pre-wrap break-words">
                     {this.state.componentStack}
@@ -102,7 +102,7 @@ export class ErrorBoundary extends Component<Props, State> {
             onClick={this.handleReset}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition">
             <RotateCcw className="w-4 h-4" />
-            {chunkLoadFailed ? "Reload" : t("common.reloadPage", "Reload page")}
+            {chunkLoadFailed ? useI18n.getState().t("ui.reload", "Reload") : t("common.reloadPage", "Reload page")}
           </button>
         </div>
       </div>

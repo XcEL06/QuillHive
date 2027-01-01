@@ -1,7 +1,8 @@
 import { useEffect, lazy, Suspense } from "react";
 import { TOKEN_KEY, REFRESH_TOKEN_KEY, getStoredToken, getStoredRefreshToken } from "@/lib/api";
 import { authGuardAction, loginPathFor, postLoginPath } from "@/lib/auth-redirect";
-import { Switch, Route, Router as WouterRouter, useLocation, Redirect } from "wouter";
+import { Switch, Route, Router as WouterRouter, useLocation, useSearch, Redirect } from "wouter";
+import { recordNavigation } from "@/lib/navigationHistory";
 import { useFeature } from "@/lib/features";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -197,7 +198,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     // here bounced signed-in users to /login on every page refresh.
     if (authGuardAction(status) !== "login") return;
     if (location !== "/" && location !== "/login" && location !== "/explore" && !isPublicRoute(location)) {
-      setLocation(loginPathFor(`${window.location.pathname}${window.location.search}`));
+      setLocation(loginPathFor(`${window.location.pathname}${window.location.search}`), { replace: true });
     }
   }, [status, location, setLocation]);
 
@@ -218,7 +219,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     const u = useAuthStore.getState().user as any;
     if (isAuthenticated && u && u.onboardingComplete === false) {
       if (location !== "/onboarding") {
-        setLocation("/onboarding");
+        setLocation("/onboarding", { replace: true });
       }
     }
   }, [isAuthenticated, location, setLocation]);
@@ -236,7 +237,7 @@ function GuestGuard({ children }: { children: React.ReactNode }) {
   const [, setLocation] = useLocation();
 
   useEffect(() => {
-    if (status === "authenticated") setLocation(postLoginPath(window.location.search));
+    if (status === "authenticated") setLocation(postLoginPath(window.location.search), { replace: true });
   }, [status, setLocation]);
 
   // Wait for bootstrap instead of flashing the login form at a signed-in
@@ -256,11 +257,11 @@ function AdminGuard({ children }: { children: React.ReactNode }) {
     const action = authGuardAction(status);
     if (action === "wait" || action === "unavailable") return;
     if (action === "login") {
-      setLocation(loginPathFor(`${window.location.pathname}${window.location.search}`));
+      setLocation(loginPathFor(`${window.location.pathname}${window.location.search}`), { replace: true });
       return;
     }
     const role = (user as any)?.role;
-    if (!ADMIN_ALLOWED_ROLES.includes(role)) { setLocation("/"); }
+    if (!ADMIN_ALLOWED_ROLES.includes(role)) { setLocation("/", { replace: true }); }
   }, [status, user, setLocation]);
 
   const action = authGuardAction(status);
@@ -340,8 +341,8 @@ function Router() {
     <Switch>
       <Route path="/login"><GuestGuard><Auth /></GuestGuard></Route>
       <Route path="/signup"><GuestGuard><Auth /></GuestGuard></Route>
-      <Route path="/register"><Redirect to={`/signup${window.location.search}`} /></Route>
-      <Route path="/join/:code">{params => <Redirect to={`/signup?invite=${encodeURIComponent(params.code)}`} />}</Route>
+      <Route path="/register"><Redirect replace to={`/signup${window.location.search}`} /></Route>
+      <Route path="/join/:code">{params => <Redirect replace to={`/signup?invite=${encodeURIComponent(params.code)}`} />}</Route>
       <Route path="/auth/magic" component={Auth} />
       <Route path="/auth/oauth-complete" component={Auth} />
       <Route path="/verify-email" component={VerifyEmailPage} />
@@ -414,12 +415,12 @@ function Router() {
         <AuthGuard><CvBuilder /></AuthGuard>
       </Route>
       {/* Jobs/Opportunities/Talent standalone surfaces removed: Workspace only */}
-      <Route path="/jobs/post"><Redirect to="/workspace?tab=work" /></Route>
+      <Route path="/jobs/post"><Redirect replace to="/workspace?tab=work" /></Route>
       <Route path="/jobs/:id"><AuthGuard><OpportunityDetail /></AuthGuard></Route>
-      <Route path="/jobs"><Redirect to="/workspace?tab=work" /></Route>
-      <Route path="/talent-scout"><Redirect to="/workspace?tab=talent" /></Route>
-      <Route path="/talent/:id"><Redirect to="/workspace?tab=talent" /></Route>
-      <Route path="/talent"><Redirect to="/workspace?tab=talent" /></Route>
+      <Route path="/jobs"><Redirect replace to="/workspace?tab=work" /></Route>
+      <Route path="/talent-scout"><Redirect replace to="/workspace?tab=talent" /></Route>
+      <Route path="/talent/:id"><Redirect replace to="/workspace?tab=talent" /></Route>
+      <Route path="/talent"><Redirect replace to="/workspace?tab=talent" /></Route>
       {/* Studio is admin-only while motion is in testing: StudioRoute
           requires motion_enabled AND an admin/super_admin role, matching
           the nav entry. A plain FeatureRoute let any signed-in user in
@@ -436,7 +437,7 @@ function Router() {
       <Route path="/settings">
         <AuthGuard><Settings /></AuthGuard>
       </Route>
-      <Route path="/trust/me"><Redirect to="/trust" /></Route>
+      <Route path="/trust/me"><Redirect replace to="/trust" /></Route>
       <Route path="/trust">
         <AuthGuard><TrustScore /></AuthGuard>
       </Route>
@@ -455,20 +456,19 @@ function Router() {
       <Route path="/drafts">
         <AuthGuard><Drafts /></AuthGuard>
       </Route>
-      <Route path="/trending">
-        <AuthGuard><Trending /></AuthGuard>
-      </Route>
+      {/* Trending is part of the Home feed algorithm now, not a page. */}
+      <Route path="/trending"><Redirect replace to="/" /></Route>
       <Route path="/sparks/archive">
         <AuthGuard><FeatureRoute flag="quick_posts_enabled"><SparksArchive /></FeatureRoute></AuthGuard>
       </Route>
       <Route path="/sparks/new">
         <AuthGuard><FeatureRoute flag="post_creation_enabled"><FeatureRoute flag="quick_posts_enabled"><SparksNew /></FeatureRoute></FeatureRoute></AuthGuard>
       </Route>
-      <Route path="/challenges/:id"><Redirect to="/explore" /></Route>
-      <Route path="/challenges"><Redirect to="/explore" /></Route>
+      <Route path="/challenges/:id"><Redirect replace to="/explore" /></Route>
+      <Route path="/challenges"><Redirect replace to="/explore" /></Route>
       <Route path="/highlights"><AuthGuard><FeatureRoute flag="highlights_enabled"><Highlights /></FeatureRoute></AuthGuard></Route>
       <Route path="/inbox">
-        <Redirect to="/workspace?tab=collaborate" />
+        <Redirect replace to="/workspace?tab=collaborate" />
       </Route>
       <Route path="/upload">
         <AuthGuard><UploadCenter /></AuthGuard>
@@ -488,8 +488,8 @@ function Router() {
       <Route path="/topics/:slug">
         <AuthGuard><TopicFeed /></AuthGuard>
       </Route>
-      <Route path="/collections/:id"><Redirect to="/library" /></Route>
-      <Route path="/collections"><Redirect to="/library" /></Route>
+      <Route path="/collections/:id"><Redirect replace to="/library" /></Route>
+      <Route path="/collections"><Redirect replace to="/library" /></Route>
       <Route path="/series/:id">
         <AuthGuard><FeatureRoute flag="series_enabled"><Series /></FeatureRoute></AuthGuard>
       </Route>
@@ -503,7 +503,7 @@ function Router() {
         <AuthGuard><PaymentComplete /></AuthGuard>
       </Route>
       <Route path="/analytics">
-        <Redirect to="/promotions" />
+        <Redirect replace to="/promotions" />
       </Route>
       <Route path="/promotions">
         <AuthGuard><FeatureRoute flag="boost_enabled"><PromotionsPage /></FeatureRoute></AuthGuard>
@@ -511,7 +511,7 @@ function Router() {
       <Route path="/ads">
         <AuthGuard><CreateAdPage /></AuthGuard>
       </Route>
-      <Route path="/ads/new"><Redirect to="/ads" /></Route>
+      <Route path="/ads/new"><Redirect replace to="/ads" /></Route>
       <Route path="/carousel">
         {status === "unknown"
           ? null
@@ -526,9 +526,9 @@ function Router() {
         <AuthGuard><FeatureRoute flag="referral_program_enabled"><InvitePage /></FeatureRoute></AuthGuard>
       </Route>
 
-      <Route path="/opportunities/search"><Redirect to="/workspace?tab=talent" /></Route>
+      <Route path="/opportunities/search"><Redirect replace to="/workspace?tab=talent" /></Route>
       <Route path="/opportunities/:id"><AuthGuard><OpportunityDetail /></AuthGuard></Route>
-      <Route path="/opportunities"><Redirect to="/workspace?tab=work" /></Route>
+      <Route path="/opportunities"><Redirect replace to="/workspace?tab=work" /></Route>
 
       <Route path="/portfolio/:username"><Portfolio /></Route>
       <Route path="/portfolio"><Portfolio /></Route>
@@ -579,6 +579,14 @@ export default function App() {
 
 function AppShell() {
   const { user } = useAuthStore();
+  const [location] = useLocation();
+  const search = useSearch();
+  // Track in-app history so phone/browser back and BackButton return to
+  // the previous page instead of Home (document.referrer is empty for
+  // SPA navigation).
+  useEffect(() => {
+    recordNavigation(search ? `${location}?${search}` : location);
+  }, [location, search]);
   const maintenanceMode = useFeature("maintenance_mode");
   const isAdminUser = user?.role === "admin" || user?.role === "super_admin";
   const blockedByMaintenance = maintenanceMode && !isAdminUser;

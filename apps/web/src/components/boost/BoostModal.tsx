@@ -3,7 +3,7 @@ import { X, Zap, TrendingUp, Star, Check, Loader2 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
 import { useModalFocus } from "@/hooks/useModalFocus";
 import { apiUrl, getStoredToken, apiFetch } from "@/lib/api";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 
 type FlwResult = { status: string; transaction_id: string; tx_ref: string };
 interface FlwConfig {
@@ -33,34 +33,34 @@ type Plan = {
 
 const PLANS: Plan[] = [
   {
-    key: "starter", labelKey: "boost.starter", label: "Starter Boost", price: 5, days: 2,
+    key: "starter", labelKey: "boost.starter", get label() { return useI18n.getState().t("boost.starter", "Starter Boost"); }, price: 5, days: 2,
     icon: Zap, color: "from-blue-500 to-blue-600", border: "border-blue-500/40",
     features: [
-      { key: "boost.featVisibility", fallback: "3.5× visibility boost" },
-      { key: "boost.featFeatured", fallback: "Featured in feed" },
-      { key: "boost.featCampaign", fallback: "{{days}}-day campaign", days: true },
+      { key: "boost.featVisibility", get fallback() { return useI18n.getState().t("boost.featVisibility", "3.5× visibility boost"); } },
+      { key: "boost.featFeatured", get fallback() { return useI18n.getState().t("boost.featFeatured", "Featured in feed"); } },
+      { key: "boost.featCampaign", get fallback() { return useI18n.getState().t("boost.featCampaign", "{{days}}-day campaign"); }, days: true },
     ],
   },
   {
-    key: "growth", labelKey: "boost.growth", label: "Growth Boost", price: 15, days: 7,
+    key: "growth", labelKey: "boost.growth", get label() { return useI18n.getState().t("boost.growth", "Growth Boost"); }, price: 15, days: 7,
     icon: TrendingUp, color: "from-purple-500 to-purple-600", border: "border-purple-500/40",
     features: [
-      { key: "boost.featVisibility", fallback: "3.5× visibility boost" },
-      { key: "boost.featPriorityPlacement", fallback: "Priority placement" },
-      { key: "boost.featCampaign", fallback: "{{days}}-day campaign", days: true },
-      { key: "boost.featAnalytics", fallback: "Analytics tracking" },
+      { key: "boost.featVisibility", get fallback() { return useI18n.getState().t("boost.featVisibility", "3.5× visibility boost"); } },
+      { key: "boost.featPriorityPlacement", get fallback() { return useI18n.getState().t("boost.featPriorityPlacement", "Priority placement"); } },
+      { key: "boost.featCampaign", get fallback() { return useI18n.getState().t("boost.featCampaign", "{{days}}-day campaign"); }, days: true },
+      { key: "boost.featAnalytics", get fallback() { return useI18n.getState().t("boost.featAnalytics", "Analytics tracking"); } },
     ],
     popular: true,
   },
   {
-    key: "spotlight", labelKey: "boost.spotlight", label: "Spotlight", price: 30, days: 15,
+    key: "spotlight", labelKey: "boost.spotlight", get label() { return useI18n.getState().t("post.spotlight", "Spotlight"); }, price: 30, days: 15,
     icon: Star, color: "from-amber-500 to-amber-600", border: "border-amber-500/40",
     features: [
-      { key: "boost.featVisibility", fallback: "3.5× visibility boost" },
-      { key: "boost.featPriority", fallback: "Highest placement priority" },
-      { key: "boost.featCampaign", fallback: "{{days}}-day campaign", days: true },
-      { key: "boost.featAnalytics", fallback: "Analytics tracking" },
-      { key: "boost.featBadge", fallback: "Boosted badge on post" },
+      { key: "boost.featVisibility", get fallback() { return useI18n.getState().t("boost.featVisibility", "3.5× visibility boost"); } },
+      { key: "boost.featPriority", get fallback() { return useI18n.getState().t("boost.featPriority", "Highest placement priority"); } },
+      { key: "boost.featCampaign", get fallback() { return useI18n.getState().t("boost.featCampaign", "{{days}}-day campaign"); }, days: true },
+      { key: "boost.featAnalytics", get fallback() { return useI18n.getState().t("boost.featAnalytics", "Analytics tracking"); } },
+      { key: "boost.featBadge", get fallback() { return useI18n.getState().t("boost.featBadge", "Boosted badge on post"); } },
     ],
   },
 ];
@@ -160,7 +160,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
         setStep("error");
       }
     } catch {
-      setErrorMsg("Network error during verification. Contact support if charged.");
+      setErrorMsg(t("ui.networkErrorDuringVerificationContactSupport", "Network error during verification. Contact support if charged."));
       setStep("error");
     }
   }, [onSuccess]);
@@ -199,7 +199,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
         body: JSON.stringify({ postId, plan: selectedPlan }),
       });
       if (initRes.status === 503) {
-        setErrorMsg("Boost payments aren't set up yet. Please check back soon.");
+        setErrorMsg(t("ui.boostPaymentsArenTSetUp", "Boost payments aren't set up yet. Please check back soon."));
         setStep("error");
         return;
       }
@@ -219,7 +219,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
 
       const flwCheckout = (window as Window & { FlutterwaveCheckout?: (c: FlwConfig) => void }).FlutterwaveCheckout;
       if (!flwCheckout) {
-        setErrorMsg("Payment SDK not loaded. Please refresh and try again.");
+        setErrorMsg(t("ui.paymentSDKNotLoadedPleaseRefresh", "Payment SDK not loaded. Please refresh and try again."));
         setStep("error");
         return;
       }
@@ -235,7 +235,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
           name: user.displayName ?? user.username ?? "Creator",
         },
         customizations: {
-          title: "QuillHive Boost",
+          title: t("ui.quillHiveBoost", "QuillHive Boost"),
           description: `${plan.label} for "${postTitle.slice(0, 50)}"`,
           logo: `${window.location.origin}/images/logo-icon-192.png`,
         },
@@ -356,7 +356,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                         className={`rounded-lg border px-3 py-2 text-sm ${gateway === "flutterwave" ? "border-amber-400 bg-amber-400/10 text-foreground" : "border-border text-muted-foreground"}`}
                       >
                         {t("boost.payFlutterwave", "Pay with Flutterwave")}
-                        <span className="block text-[11px] text-muted-foreground">Nigeria/Africa &amp; international</span>
+                        <span className="block text-[11px] text-muted-foreground">{t("ui.nigeriaAfricaInternational", "Nigeria/Africa & international")}</span>
                       </button>
                     )}
                     {availableGateways.stripe && (
@@ -367,7 +367,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                         className={`rounded-lg border px-3 py-2 text-sm ${gateway === "stripe" ? "border-amber-400 bg-amber-400/10 text-foreground" : "border-border text-muted-foreground"}`}
                       >
                         {t("boost.payStripe", "Pay with Card (Stripe)")}
-                        <span className="block text-[11px] text-muted-foreground">International cards</span>
+                        <span className="block text-[11px] text-muted-foreground">{t("ui.internationalCards", "International cards")}</span>
                       </button>
                     )}
                   </div>
@@ -375,7 +375,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
               )}
               {availableGateways && !availableGateways.flutterwave && !availableGateways.stripe && (
                 <p className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-center text-sm text-muted-foreground" role="status">
-                  Payments are not configured yet, so Boost cannot be bought right now.
+                  {t("ui.paymentsAreNotConfiguredYetSo", "Payments are not configured yet, so Boost cannot be bought right now.")}
                 </p>
               )}
               <button
@@ -434,13 +434,13 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                   onClick={() => setStep("select")}
                   className="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-xl transition-colors"
                 >
-                  Try Again
+                  {t("boost.tryAgain", "Try Again")}
                 </button>
                 <button
                   onClick={onClose}
                   className="px-4 py-2 text-muted-foreground hover:text-foreground rounded-xl transition-colors"
                 >
-                  Cancel
+                  {t("common.cancel", "Cancel")}
                 </button>
               </div>
             </div>

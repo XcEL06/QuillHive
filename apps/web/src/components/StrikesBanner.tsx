@@ -96,16 +96,16 @@ export function StrikesBanner() {
                 onChange={(event) => setAppealText(event.target.value)}
                 maxLength={2000}
                 rows={2}
-                aria-label="Appeal this moderation strike"
-                placeholder="Explain why this strike should be reviewed"
+                aria-label={t("ui.appealThisModerationStrike", "Appeal this moderation strike")}
+                placeholder={t("ui.explainWhyThisStrikeShouldBe", "Explain why this strike should be reviewed")}
               />
               {appealError && <p role="alert" className="text-xs text-destructive">{appealError}</p>}
               <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void submitAppeal(top.id)}>
-                Submit appeal
+                {t("ui.submitAppeal", "Submit appeal")}
               </Button>
             </div>
           ) : (
-            <p className="mt-2 text-xs">Appeal status: {top.appealStatus.replace(/_/g, " ")}</p>
+            <p className="mt-2 text-xs">{t("ui.appealStatus", "Appeal status:")} {top.appealStatus.replace(/_/g, " ")}</p>
           )}
         </div>
         <Button

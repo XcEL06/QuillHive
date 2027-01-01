@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { COOKIE_CONSENT_CHANGE_EVENT, readCookieConsent } from "@/lib/cookieConsent";
+import { useT } from "@/lib/i18n";
 
 const clientId = import.meta.env.VITE_ADSENSE_CLIENT_ID?.trim();
 const adSlotId = import.meta.env.VITE_ADSENSE_SLOT_ID?.trim();
@@ -75,6 +76,7 @@ function loadAdSenseScript(): Promise<void> {
 }
 
 export function AdSlot({ placementId }: { placementId: string }) {
+  const t = useT();
   const [hasConsent, setHasConsent] = useState(false);
   const [failed, setFailed] = useState(false);
   const slotRef = useRef<HTMLModElement | null>(null);
@@ -136,11 +138,11 @@ export function AdSlot({ placementId }: { placementId: string }) {
 
   return (
     <aside
-      aria-label="Sponsored content"
+      aria-label={t("ui.sponsoredContent", "Sponsored content")}
       data-ad-placement={placementId}
       className="w-full min-w-0 overflow-hidden bg-card border border-border/60 rounded-2xl p-4 md:p-5 shadow-sm"
     >
-      <div className="mb-3 text-[10px] font-semibold uppercase text-muted-foreground">Sponsored</div>
+      <div className="mb-3 text-[10px] font-semibold uppercase text-muted-foreground">{t("ui.sponsored", "Sponsored")}</div>
       <ins
         ref={slotRef}
         className="adsbygoogle block w-full"
