@@ -1,5 +1,6 @@
 import { Star } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 
 /** Read-only star row with an accessible label (never colour-only). */
 export function StarsDisplay({
@@ -11,11 +12,12 @@ export function StarsDisplay({
   size?: "sm" | "md";
   label?: string;
 }) {
+  const t = useT();
   const rounded = Math.round(value);
   return (
     <span
       role="img"
-      aria-label={label ?? `${value} out of 5 stars`}
+      aria-label={label ?? t("ui.outOf5Stars", "{{v1}} out of 5 stars", { v1: value })}
       className="inline-flex items-center gap-0.5"
     >
       {[1, 2, 3, 4, 5].map((n) => (
@@ -44,14 +46,15 @@ export function RatingSummary({
   count: number;
   className?: string;
 }) {
+  const t = useT();
   if (average === null || count === 0) {
-    return <span className={cn("text-xs text-muted-foreground", className)}>No reviews yet</span>;
+    return <span className={cn("text-xs text-muted-foreground", className)}>{t("ui.noReviewsYet", "No reviews yet")}</span>;
   }
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-sm", className)}>
-      <StarsDisplay value={average} label={`Rated ${average} out of 5 from ${count} reviews`} />
+      <StarsDisplay value={average} label={t("ui.ratedOutOf5FromReviews", "Rated {{v1}} out of 5 from {{v2}} reviews", { v1: average, v2: count })} />
       <span className="font-semibold">{average.toFixed(1)}</span>
-      <span className="text-muted-foreground">({count} {count === 1 ? "review" : "reviews"})</span>
+      <span className="text-muted-foreground">({count} {count === 1 ? t("ui.review_1c6766", "review") : t("ui.reviews", "reviews")})</span>
     </span>
   );
 }
@@ -66,8 +69,9 @@ export function StarsInput({
   onChange: (stars: number) => void;
   name: string;
 }) {
+  const t = useT();
   return (
-    <div role="radiogroup" aria-label="Your rating" className="flex items-center gap-1">
+    <div role="radiogroup" aria-label={t("ui.yourRating", "Your rating")} className="flex items-center gap-1">
       {[1, 2, 3, 4, 5].map((n) => (
         <button
           key={n}
@@ -91,7 +95,7 @@ export function StarsInput({
         </button>
       ))}
       <span className="ml-1 text-sm text-muted-foreground" aria-live="polite">
-        {value > 0 ? `${value} / 5` : "Tap to rate"}
+        {value > 0 ? `${value} / 5` : t("ui.tapToRate", "Tap to rate")}
       </span>
     </div>
   );

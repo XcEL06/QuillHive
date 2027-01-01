@@ -4,6 +4,22 @@ import { apiFetch, getApiErrorMessage } from '@/lib/api';
 import { useI18n, useT } from '@/lib/i18n';
 import { shouldOfferTranslation } from '@/lib/languageDetect';
 
+// Shared across every post/comment: one cache + a small concurrency
+// queue so auto-translating a whole feed never stampedes the free
+// translation route (server also caches per entity+lang+hash).
+const sharedCache = new Map<string, string>();
+let activeRequests = 0;
+const waiters: Array<() => void> = [];
+async function withTranslationSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeRequests >= 3) await new Promise<void>(r => waiters.push(r));
+  activeRequests += 1;
+  try { return await fn(); }
+  finally {
+    activeRequests -= 1;
+    waiters.shift()?.();
+  }
+}
+
 export interface InlineTranslation {
   /** True when detected source language differs from the viewer's language. */
   offer: boolean;
@@ -39,7 +55,7 @@ export function useInlineTranslation(
   const [isTranslating, setIsTranslating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
-  const cacheRef = useRef<Map<string, string>>(new Map());
+  const cacheRef = useRef<Map<string, string>>(sharedCache);
   const cacheKey = `${entityType}:${entityId}:${lang}`;
 
   // New entity or new viewer language: start from the original again, but
@@ -50,6 +66,18 @@ export function useInlineTranslation(
     setDismissed(false);
     setTranslatedText(cacheRef.current.get(cacheKey) ?? null);
   }, [cacheKey]);
+
+  // Auto-translate: content appears in the selected language without a
+  // tap. Show original remains one tap away. Re-runs on language change
+  // (cacheKey includes lang); unchanged content hits shared/server cache.
+  const autoTriedRef = useRef<string>('');
+  useEffect(() => {
+    if (!detected || dismissed) return;
+    if (autoTriedRef.current === cacheKey) return;
+    autoTriedRef.current = cacheKey;
+    void toggleRef.current();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey, detected, dismissed]);
 
   const toggle = async () => {
     if (showTranslated) {
@@ -66,11 +94,11 @@ export function useInlineTranslation(
     setIsTranslating(true);
     setError(null);
     try {
-      const res = await apiFetch('/api/translate', {
+      const res = await withTranslationSlot(() => apiFetch('/api/translate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ entityType, entityId, targetLang: lang }),
-      });
+      }));
       if (!res.ok) {
         throw new Error(await getApiErrorMessage(res, t('post.translationUnavailable', 'Translation unavailable')));
       }
@@ -93,6 +121,9 @@ export function useInlineTranslation(
       setIsTranslating(false);
     }
   };
+
+  const toggleRef = useRef(toggle);
+  toggleRef.current = toggle;
 
   return {
     offer: Boolean(detected) && !dismissed,
@@ -158,12 +189,12 @@ export function InlineTranslate({
   if (!translation.offer) return null;
   return (
     <div className={className}>
-      <InlineTranslateButton translation={translation} />
       {translation.showTranslated && translation.translatedText && (
         <p className="mt-1.5 text-sm text-foreground/90 whitespace-pre-wrap border-s-2 border-primary/30 ps-2.5">
           {translation.translatedText}
         </p>
       )}
+      <InlineTranslateButton translation={translation} />
     </div>
   );
 }

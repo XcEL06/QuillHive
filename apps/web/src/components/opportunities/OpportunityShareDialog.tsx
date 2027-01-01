@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { apiFetch, copyTextToClipboard } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { useToast } from '@/hooks/use-toast';
+import { useT } from "@/lib/i18n";
 
 type ShareDestination = 'group' | 'dm' | 'spark' | 'link';
 
@@ -34,6 +35,7 @@ export function OpportunityShareDialog({
   onOpenChange?: (open: boolean) => void;
   hideTrigger?: boolean;
 }) {
+  const t = useT();
   const { token } = useAuthStore();
   const { toast } = useToast();
   const [localOpen, setLocalOpen] = useState(false);
@@ -73,13 +75,13 @@ export function OpportunityShareDialog({
   }, [open, destination, contactSearch, token]);
 
   const share = async () => {
-    if (!token) return toast({ title: 'Sign in to share an opportunity', variant: 'destructive' });
+    if (!token) return toast({ title: t("ui.signInToShareAnOpportunity", "Sign in to share an opportunity"), variant: 'destructive' });
     setIsSharing(true);
     try {
       let response: Response;
       if (destination === 'link') {
         await copyTextToClipboard(`${window.location.origin}/opportunities/${opportunityId}`);
-        toast({ title: 'Opportunity link copied' });
+        toast({ title: t("ui.opportunityLinkCopied", "Opportunity link copied") });
         setOpen(false);
         return;
       }
@@ -122,7 +124,7 @@ export function OpportunityShareDialog({
       setContactSearch('');
       setCaption('');
     } catch (error) {
-      toast({ title: 'Could not share opportunity', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+      toast({ title: t("ui.couldNotShareOpportunity", "Could not share opportunity"), description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
     } finally {
       setIsSharing(false);
     }
@@ -130,16 +132,16 @@ export function OpportunityShareDialog({
 
   return (
     <>
-      {!hideTrigger && <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setOpen(true)} aria-label={`Share ${title}`}>
-        <Share2 className="h-4 w-4" /> Share
+      {!hideTrigger && <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setOpen(true)} aria-label={t("ui.share", "Share {{v1}}", { v1: title })}>
+        <Share2 className="h-4 w-4" /> {t("common.share", "Share")}
       </Button>}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Share opportunity</DialogTitle>
+            <DialogTitle>{t("ui.shareOpportunity", "Share opportunity")}</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground line-clamp-2">{title}</p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Share destination">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label={t("ui.shareDestination", "Share destination")}>
             {([
               ['group', Users, 'Group'],
               ['dm', Send, 'DM'],
@@ -152,24 +154,24 @@ export function OpportunityShareDialog({
             ))}
           </div>
           {destination === 'group' && (
-            <select aria-label="Choose a group" value={selectedGroup ?? ''} onChange={event => setSelectedGroup(Number(event.target.value) || null)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-              <option value="">Choose a group</option>
+            <select aria-label={t("ui.chooseAGroup", "Choose a group")} value={selectedGroup ?? ''} onChange={event => setSelectedGroup(Number(event.target.value) || null)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+              <option value="">{t("ui.chooseAGroup", "Choose a group")}</option>
               {groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
             </select>
           )}
           {destination === 'dm' && (
             <div className="space-y-2">
-              <Input value={contactSearch} onChange={event => { setContactSearch(event.target.value); setSelectedUser(null); }} placeholder="Find someone by name or username" />
-              {selectedUser && <p className="text-sm">Sending to <strong>{selectedUser.displayName || selectedUser.username}</strong></p>}
+              <Input value={contactSearch} onChange={event => { setContactSearch(event.target.value); setSelectedUser(null); }} placeholder={t("ui.findSomeoneByNameOrUsername", "Find someone by name or username")} />
+              {selectedUser && <p className="text-sm">{t("ui.sendingTo", "Sending to")} <strong>{selectedUser.displayName || selectedUser.username}</strong></p>}
               {!selectedUser && contacts.length > 0 && <div className="max-h-40 overflow-y-auto rounded-md border border-border divide-y divide-border">
                 {contacts.map(contact => <button type="button" key={contact.id} onClick={() => setSelectedUser(contact)} className="w-full px-3 py-2 text-start text-sm hover:bg-muted">{contact.displayName || contact.username} <span className="text-muted-foreground">@{contact.username}</span></button>)}
               </div>}
             </div>
           )}
-          {destination === 'spark' && <Input value={caption} maxLength={120} onChange={event => setCaption(event.target.value)} placeholder="Add a note (optional)" />}
-          {destination === 'group' && groups.length === 0 && <p className="text-sm text-muted-foreground">Join a group before resharing an opportunity there.</p>}
+          {destination === 'spark' && <Input value={caption} maxLength={120} onChange={event => setCaption(event.target.value)} placeholder={t("ui.addANoteOptional", "Add a note (optional)")} />}
+          {destination === 'group' && groups.length === 0 && <p className="text-sm text-muted-foreground">{t("ui.joinAGroupBeforeResharingAn", "Join a group before resharing an opportunity there.")}</p>}
           <Button type="button" onClick={() => void share()} disabled={isSharing || (destination === 'group' && !selectedGroup) || (destination === 'dm' && !selectedUser)} className="w-full">
-            {isSharing ? 'Sharing...' : destination === 'dm' ? 'Send message' : destination === 'spark' ? 'Post Spark' : destination === 'link' ? 'Copy link' : 'Share to group'}
+            {isSharing ? t("ui.sharing", "Sharing...") : destination === 'dm' ? t("ui.sendMessage", "Send message") : destination === 'spark' ? t("ui.postSpark", "Post Spark") : destination === 'link' ? t("post.copyLink", "Copy link") : t("ui.shareToGroup", "Share to group")}
           </Button>
         </DialogContent>
       </Dialog>

@@ -1,15 +1,56 @@
 import { useEffect, useState } from "react";
-import { Timestamp } from '@/lib/postTimestamp';
+import { Timestamp } from "@/lib/postTimestamp";
 import { Button } from "@/components/ui/button";
 import type { AdminProps } from "./types";
 import { useAdminFetch } from "../hooks/useAdminFetch";
-import { Link } from "wouter";
+import AdminInspectDrawer, { type InspectTarget } from "./AdminInspectDrawer";
+import { useT } from "@/lib/i18n";
 
 export default function AdminScheduled({ token, toast, currentUser }: AdminProps) {
+  const t = useT();
   const fetchAdmin = useAdminFetch(token);
   const [scheduled, setScheduled] = useState<any[]>([]);
-  const load = () => void fetchAdmin("/api/admin/scheduled-posts").then((d) => setScheduled(Array.isArray(d?.scheduled) ? d.scheduled : [])).catch((err) => toast({ title: "Could not load scheduled posts", description: err.message, variant: "destructive" }));
+  const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null);
+  const load = () => void fetchAdmin("/api/admin/scheduled-posts")
+    .then((d) => setScheduled(Array.isArray(d?.scheduled) ? d.scheduled : []))
+    .catch((err) => toast({ title: "Could not load scheduled posts", description: err.message, variant: "destructive" }));
   useEffect(load, [fetchAdmin]);
-  const publish = async (id: number, title?: string) => { if (!window.confirm(`Publish "${title || `post #${id}`}" now, ahead of its scheduled time? It becomes visible immediately.`)) return; try { await fetchAdmin(`/api/admin/scheduled-posts/${id}/publish`, { method: "PATCH" }); toast({ title: "Post published" }); load(); } catch (err: any) { toast({ title: "Could not publish post", description: err.message, variant: "destructive" }); } };
-  return <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm"><h2 className="border-b border-border/70 px-5 py-4 text-sm font-semibold">Scheduled posts</h2><div className="divide-y divide-border/60">{scheduled.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No scheduled posts.</p> : scheduled.map((p) => <div key={p.id} className="flex items-center gap-3 px-5 py-4"><Link href={`/post/${p.id}`} target="_blank" rel="noreferrer" aria-label={`Open ${p.title || `post ${p.id}`} in a new tab`} className="min-w-0 flex-1 hover:underline"><p className="truncate text-sm font-medium">{p.title || "(untitled)"}</p><p className="mt-1 truncate text-xs text-muted-foreground">{p.authorDisplayName} · {p.scheduledAt && <Timestamp value={p.scheduledAt} mode="datetime" />}</p></Link>{currentUser.role === "super_admin" ? <Button size="sm" onClick={() => publish(p.id, p.title)}>Publish</Button> : <span className="text-xs text-muted-foreground">Super admin publishes</span>}</div>)}</div></section>;
+  const publish = async (id: number, title?: string) => {
+    if (!window.confirm(`Publish "${title || `post #${id}`}" now, ahead of its scheduled time? It becomes visible immediately.`)) return;
+    try {
+      await fetchAdmin(`/api/admin/scheduled-posts/${id}/publish`, { method: "PATCH" });
+      toast({ title: "Post published" });
+      load();
+    } catch (err: any) {
+      toast({ title: "Could not publish post", description: err.message, variant: "destructive" });
+    }
+  };
+  return (
+    <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
+      <div className="border-b border-border/70 px-4 py-3 sm:px-5">
+        <h2 className="text-sm font-semibold">{t("admin.nav.scheduled", "Scheduled posts")}</h2>
+        <p className="text-xs text-muted-foreground">Waiting for their publish time. Open one to inspect it inline before it goes live.</p>
+      </div>
+      <div className="divide-y divide-border/60">
+        {scheduled.length === 0
+          ? <p className="p-6 text-center text-sm text-muted-foreground">No scheduled posts.</p>
+          : scheduled.map((p) => (
+            <div key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-3 sm:gap-3 sm:px-5">
+              <button type="button" onClick={() => setInspectTarget({ kind: "post", id: p.id })}
+                aria-label={t("ui.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: p.title || `post ${p.id}` })}
+                className="min-w-0 flex-1 text-start hover:underline">
+                <span className="block truncate text-sm font-medium">{p.title || "(untitled)"}</span>
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                  {p.authorDisplayName} · {p.scheduledAt && <Timestamp value={p.scheduledAt} mode="datetime" />}
+                </span>
+              </button>
+              {currentUser.role === "super_admin"
+                ? <Button size="sm" className="h-8" onClick={() => publish(p.id, p.title)}>Publish now</Button>
+                : <span className="text-xs text-muted-foreground">Super admin publishes</span>}
+            </div>
+          ))}
+      </div>
+      <AdminInspectDrawer target={inspectTarget} onClose={() => setInspectTarget(null)} onChanged={load} token={token} toast={toast} currentUser={currentUser} />
+    </section>
+  );
 }

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, CheckCircle2, AlertCircle, MailCheck } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuthStore } from "@/store/auth";
+import { useT } from "@/lib/i18n";
 
 /**
  * Landing page for the email-change confirmation link sent to the NEW
@@ -12,6 +13,7 @@ import { useAuthStore } from "@/store/auth";
  * again with the new email.
  */
 export default function ConfirmEmailChangePage() {
+  const t = useT();
   const [, setLocation] = useLocation();
   const { logout } = useAuthStore();
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
@@ -21,7 +23,7 @@ export default function ConfirmEmailChangePage() {
     const token = new URLSearchParams(window.location.search).get("token");
     if (!token) {
       setStatus("error");
-      setMessage("Missing confirmation token. Request a new email change from Settings.");
+      setMessage(t("ui.missingConfirmationTokenRequestANew", "Missing confirmation token. Request a new email change from Settings."));
       return;
     }
     (async () => {
@@ -52,12 +54,12 @@ export default function ConfirmEmailChangePage() {
           {status === "success" && <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-500" aria-hidden />}
           {status === "error" && <AlertCircle className="w-12 h-12 mx-auto text-destructive" aria-hidden />}
           <h1 className="text-2xl font-serif font-bold flex items-center justify-center gap-2">
-            <MailCheck className="w-5 h-5" aria-hidden /> Confirm email change
+            <MailCheck className="w-5 h-5" aria-hidden /> {t("ui.confirmEmailChange", "Confirm email change")}
           </h1>
           <p className="text-muted-foreground" role={status === "error" ? "alert" : undefined}>{message}</p>
           {status !== "loading" && (
             <Button onClick={() => setLocation("/login")} className="rounded-xl w-full">
-              Go to sign in
+              {t("ui.goToSignIn", "Go to sign in")}
             </Button>
           )}
         </CardContent>

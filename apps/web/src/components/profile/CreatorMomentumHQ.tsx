@@ -5,6 +5,7 @@ import { getStoredToken, apiFetch } from '@/lib/api';
 import {
   Trophy, Zap, Eye, TrendingUp, Star, Award, Target, Flame
 } from 'lucide-react';
+import { useT, useI18n } from "@/lib/i18n";
 
 interface MomentumData {
   uti: number;
@@ -29,23 +30,23 @@ interface Level {
 
 const LEVELS: Level[] = [
   {
-    value: 'new_voice', label: 'Level 1', subtitle: 'Aspiring Creator',
+    value: 'new_voice', get label() { return useI18n.getState().t("ui.level1", "Level 1"); }, get subtitle() { return useI18n.getState().t("ui.aspiringCreator", "Aspiring Creator"); },
     minUti: 0,   icon: <Zap className="w-4 h-4" />,     color: 'text-slate-500',  bgColor: 'bg-slate-500/15',
   },
   {
-    value: 'rising',    label: 'Level 2', subtitle: 'Proven Writer',
+    value: 'rising',    get label() { return useI18n.getState().t("ui.level2", "Level 2"); }, get subtitle() { return useI18n.getState().t("ui.provenWriter", "Proven Writer"); },
     minUti: 30,  icon: <TrendingUp className="w-4 h-4" />, color: 'text-blue-500',   bgColor: 'bg-blue-500/15',
   },
   {
-    value: 'established', label: 'Level 3', subtitle: 'Certified Operator',
+    value: 'established', get label() { return useI18n.getState().t("ui.level3", "Level 3"); }, get subtitle() { return useI18n.getState().t("ui.certifiedOperator", "Certified Operator"); },
     minUti: 55,  icon: <Target className="w-4 h-4" />,   color: 'text-violet-500', bgColor: 'bg-violet-500/15',
   },
   {
-    value: 'featured',  label: 'Level 4', subtitle: 'Featured Voice',
+    value: 'featured',  get label() { return useI18n.getState().t("ui.level4", "Level 4"); }, get subtitle() { return useI18n.getState().t("ui.featuredVoice", "Featured Voice"); },
     minUti: 70,  icon: <Star className="w-4 h-4" />,     color: 'text-amber-500',  bgColor: 'bg-amber-500/15',
   },
   {
-    value: 'luminary',  label: 'Level 5', subtitle: 'Luminary',
+    value: 'luminary',  get label() { return useI18n.getState().t("ui.level5", "Level 5"); }, get subtitle() { return useI18n.getState().t("levels.luminary", "Luminary"); },
     minUti: 85,  icon: <Trophy className="w-4 h-4" />,   color: 'text-rose-500',   bgColor: 'bg-rose-500/15',
   },
 ];
@@ -73,6 +74,7 @@ interface CreatorMomentumHQProps {
 }
 
 export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
+  const t = useT();
   const [data, setData] = useState<MomentumData | null>(null);
   const [loading, setLoading] = useState(true);
   const token = getStoredToken();
@@ -126,7 +128,7 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
         <div className="flex items-center justify-between mb-5">
           <h3 className="font-semibold text-base flex items-center gap-2">
             <Trophy className="w-4 h-4 text-amber-500" />
-            Creator Momentum
+            {t("ui.creatorMomentum", "Creator Momentum")}
           </h3>
           <Badge className={`${currentLvl.bgColor} ${currentLvl.color} border-transparent text-xs font-semibold`}>
             {currentLvl.label} - {currentLvl.subtitle}
@@ -164,7 +166,7 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
         {nextLvl && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Progress to {nextLvl.subtitle}</span>
+              <span className="text-muted-foreground">{t("ui.progressTo", "Progress to")} {nextLvl.subtitle}</span>
               <span className="font-semibold text-primary">{progress}%</span>
             </div>
             <div className="h-2 rounded-full bg-muted overflow-hidden">
@@ -174,13 +176,13 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
               />
             </div>
             <p className="text-[11px] text-muted-foreground">
-              UTI score: <span className="font-semibold text-foreground">{data.uti}</span> / {nextLvl.minUti} needed for {nextLvl.subtitle}
+              {t("ui.uTIScore", "UTI score:")} <span className="font-semibold text-foreground">{data.uti}</span> / {nextLvl.minUti} {t("ui.neededFor", "needed for")} {nextLvl.subtitle}
             </p>
           </div>
         )}
         {!nextLvl && (
           <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400 font-semibold">
-            <Star className="w-4 h-4 fill-current" /> You've reached the highest level!
+            <Star className="w-4 h-4 fill-current" /> {t("ui.youVeReachedTheHighestLevel", "You've reached the highest level!")}
           </div>
         )}
       </div>
@@ -191,7 +193,7 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
         <div className="rounded-xl border border-border bg-card p-4 flex flex-col gap-2">
           <div className="flex items-center gap-1.5">
             <Award className="w-4 h-4 text-violet-500" />
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Invite Tokens</span>
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t("ui.inviteTokens", "Invite Tokens")}</span>
           </div>
           <p className="text-2xl font-bold text-foreground">{data.inviteTokens}</p>
           <div className="space-y-1">
@@ -202,7 +204,7 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
               />
             </div>
             <p className="text-[10px] text-muted-foreground">
-              {tokensNeeded === 0 ? 'New token unlocked!' : `${tokensNeeded} more high-karma article${tokensNeeded !== 1 ? 's' : ''} to unlock`}
+              {tokensNeeded === 0 ? t("ui.newTokenUnlocked", "New token unlocked!") : `${tokensNeeded} more high-karma article${tokensNeeded !== 1 ? 's' : ''} to unlock`}
             </p>
           </div>
         </div>
@@ -211,10 +213,10 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
         <div className="rounded-xl border border-border bg-card p-4 flex flex-col gap-2">
           <div className="flex items-center gap-1.5">
             <Flame className="w-4 h-4 text-orange-500" />
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Streak</span>
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t("ui.streak", "Streak")}</span>
           </div>
-          <p className="text-2xl font-bold text-foreground">{data.streak}<span className="text-sm font-normal text-muted-foreground ms-1">days</span></p>
-          <p className="text-[10px] text-muted-foreground">Consistency drives discovery</p>
+          <p className="text-2xl font-bold text-foreground">{data.streak}<span className="text-sm font-normal text-muted-foreground ms-1">{t("ui.days_44fdec", "days")}</span></p>
+          <p className="text-[10px] text-muted-foreground">{t("ui.consistencyDrivesDiscovery", "Consistency drives discovery")}</p>
         </div>
 
         {/* Portfolio views */}
@@ -222,10 +224,10 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
           <div className="rounded-xl border border-border bg-card p-4 flex flex-col gap-2">
             <div className="flex items-center gap-1.5">
               <Eye className="w-4 h-4 text-cyan-500" />
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Portfolio Views</span>
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t("ui.portfolioViews", "Portfolio Views")}</span>
             </div>
             <p className="text-2xl font-bold text-foreground">{data.portfolioViews30d}</p>
-            <p className="text-[10px] text-muted-foreground">Past 30 days</p>
+            <p className="text-[10px] text-muted-foreground">{t("ui.past30Days", "Past 30 days")}</p>
           </div>
         )}
 
@@ -234,10 +236,10 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
           <div className="rounded-xl border border-border bg-card p-4 flex flex-col gap-2">
             <div className="flex items-center gap-1.5">
               <TrendingUp className="w-4 h-4 text-emerald-500" />
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Recruiter Views</span>
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t("ui.recruiterViews", "Recruiter Views")}</span>
             </div>
             <p className="text-2xl font-bold text-foreground">{data.recruiterViews30d}</p>
-            <p className="text-[10px] text-muted-foreground">Companies scoped you</p>
+            <p className="text-[10px] text-muted-foreground">{t("ui.companiesScopedYou", "Companies scoped you")}</p>
           </div>
         )}
 
@@ -245,10 +247,10 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
         <div className={`rounded-xl border border-border bg-card p-4 flex flex-col gap-2 ${isMe ? '' : 'col-span-2'}`}>
           <div className="flex items-center gap-1.5">
             <Star className="w-4 h-4 text-amber-500" />
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">High-Signal Posts</span>
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t("ui.highSignalPosts", "High-Signal Posts")}</span>
           </div>
           <p className="text-2xl font-bold text-foreground">{data.highKarmaArticles}</p>
-          <p className="text-[10px] text-muted-foreground">Curated by verified experts</p>
+          <p className="text-[10px] text-muted-foreground">{t("ui.curatedByVerifiedExperts", "Curated by verified experts")}</p>
         </div>
       </div>
     </div>

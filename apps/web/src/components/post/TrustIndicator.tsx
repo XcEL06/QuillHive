@@ -1,14 +1,16 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useT, useI18n } from "@/lib/i18n";
 
 export type TrustTier = 'high' | 'medium' | 'low';
 
 const TIER_STYLES: Record<TrustTier, { dot: string; label: string }> = {
-  high: { dot: 'bg-emerald-500', label: 'Strong engagement signal' },
-  medium: { dot: 'bg-yellow-500', label: 'Typical engagement signal' },
-  low: { dot: 'bg-rose-500', label: 'Limited engagement signal' },
+  high: { dot: 'bg-emerald-500', get label() { return useI18n.getState().t("ui.strongEngagementSignal", "Strong engagement signal"); } },
+  medium: { dot: 'bg-yellow-500', get label() { return useI18n.getState().t("ui.typicalEngagementSignal", "Typical engagement signal"); } },
+  low: { dot: 'bg-rose-500', get label() { return useI18n.getState().t("ui.limitedEngagementSignal", "Limited engagement signal"); } },
 };
 
 export function TrustIndicator({ tier }: { tier?: TrustTier | null }) {
+  const t = useT();
   if (!tier) return null;
   const s = TIER_STYLES[tier];
   return (
@@ -23,7 +25,7 @@ export function TrustIndicator({ tier }: { tier?: TrustTier | null }) {
         </span>
       </TooltipTrigger>
       <TooltipContent side="top" className="text-xs">
-        Community engagement indicator: {s.label}. This is not an originality or authorship finding.
+        {t("ui.communityEngagementIndicator", "Community engagement indicator:")} {s.label}{t("ui.thisIsNotAnOriginalityOr", ". This is not an originality or authorship finding.")}
       </TooltipContent>
     </Tooltip>
   );

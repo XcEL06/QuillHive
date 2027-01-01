@@ -89,7 +89,7 @@ export default function Admin({ initialTab }: { initialTab?: AdminTabKey }) {
     }
   }, [initialTab, role, search, setLocation, user]);
   if (!user || !["moderator", "admin", "super_admin"].includes(role ?? "")) {
-    return <Redirect to="/" />;
+    return <Redirect replace to="/" />;
   }
 
   const currentUser = {

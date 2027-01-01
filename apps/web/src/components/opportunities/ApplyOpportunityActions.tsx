@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useToast } from "@/hooks/use-toast";
 import { getStoredToken, apiFetch } from "@/lib/api";
 import { ChevronDown, MessageSquare, Send } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 type ApplyMode = "apply" | "apply_and_message";
 
@@ -22,6 +23,7 @@ type ApplyMode = "apply" | "apply_and_message";
  * is sent on the first click.
  */
 export function ApplyOpportunityActions({ jobId, title, compact = false, externalHref, closed = false }: { jobId: number; title: string; compact?: boolean; externalHref?: string; closed?: boolean }) {
+  const t = useT();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -48,7 +50,7 @@ export function ApplyOpportunityActions({ jobId, title, compact = false, externa
   const settled = status === "pending" || status === "accepted" || status === "completed";
 
   const openConfirm = (nextMode: ApplyMode) => {
-    if (!getStoredToken()) { toast({ title: "Sign in to apply", variant: "destructive" }); return; }
+    if (!getStoredToken()) { toast({ title: t("ui.signInToApply", "Sign in to apply"), variant: "destructive" }); return; }
     setMode(nextMode);
     setOpen(true);
   };
@@ -58,11 +60,11 @@ export function ApplyOpportunityActions({ jobId, title, compact = false, externa
     if (mode === "apply_and_message" && !message.trim()) return;
     const proposedBudget = budget.trim() ? Number(budget) : undefined;
     if (proposedBudget !== undefined && (!Number.isFinite(proposedBudget) || proposedBudget <= 0)) {
-      toast({ title: "Proposed fee must be a positive amount.", variant: "destructive" });
+      toast({ title: t("ui.proposedFeeMustBeAPositive", "Proposed fee must be a positive amount."), variant: "destructive" });
       return;
     }
     if (proposedBudget !== undefined && !/^[A-Za-z]{3}$/.test(currency.trim())) {
-      toast({ title: "Currency must be a 3-letter code.", variant: "destructive" });
+      toast({ title: t("ui.currencyMustBeA3Letter_b8d22e", "Currency must be a 3-letter code."), variant: "destructive" });
       return;
     }
     setSending(true);
@@ -83,7 +85,7 @@ export function ApplyOpportunityActions({ jobId, title, compact = false, externa
       void queryClient.invalidateQueries({ queryKey: ["/api/jobs/applications"] });
       toast({
         title: canReapply ? "Application re-sent" : mode === "apply" ? "Application sent" : "Application and message sent",
-        description: "Track it under Workspace → Applications.",
+        description: t("ui.trackItUnderWorkspaceApplications", "Track it under Workspace → Applications."),
       });
       setOpen(false);
       setMessage("");
@@ -97,59 +99,59 @@ export function ApplyOpportunityActions({ jobId, title, compact = false, externa
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
       {settled ? (
         <span className="flex items-center gap-2">
-          <Badge variant="secondary">{status === "pending" ? "Applied" : status === "accepted" ? "Accepted" : "Completed"}</Badge>
-          <Link href="/workspace?tab=applications&role=applicant" className="text-[11px] underline">Track</Link>
+          <Badge variant="secondary">{status === "pending" ? t("ui.applied_733d43", "Applied") : status === "accepted" ? t("ui.accepted", "Accepted") : t("ui.completed", "Completed")}</Badge>
+          <Link href="/workspace?tab=applications&role=applicant" className="text-[11px] underline">{t("ui.track", "Track")}</Link>
         </span>
-      ) : closed ? <Badge variant="outline">Closed</Badge> : <>
-        {canReapply && <Badge variant="outline">{status === "rejected" ? "Rejected" : "Withdrawn"}</Badge>}
+      ) : closed ? <Badge variant="outline">{t("ui.closed", "Closed")}</Badge> : <>
+        {canReapply && <Badge variant="outline">{status === "rejected" ? t("ui.rejected", "Rejected") : t("ui.withdrawn", "Withdrawn")}</Badge>}
         <div className="flex items-center">
-          <Button size={compact ? "sm" : "default"} title="Apply if you can do this work." aria-label="Apply if you can do this work" className="gap-1 whitespace-normal rounded-e-none text-center leading-tight" onClick={() => openConfirm("apply")} disabled={sending}>
-            <Send className="h-3.5 w-3.5" /> {canReapply ? "Re-apply" : "Apply"}
+          <Button size={compact ? "sm" : "default"} title={t("ui.applyIfYouCanDoThis", "Apply if you can do this work.")} aria-label={t("ui.applyIfYouCanDoThis_a80094", "Apply if you can do this work")} className="gap-1 whitespace-normal rounded-e-none text-center leading-tight" onClick={() => openConfirm("apply")} disabled={sending}>
+            <Send className="h-3.5 w-3.5" /> {canReapply ? t("ui.reApply", "Re-apply") : t("ui.apply", "Apply")}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" size={compact ? "sm" : "default"} className="rounded-s-none border-s border-primary-foreground/20 px-2" disabled={sending} aria-label="More application options">
+              <Button type="button" size={compact ? "sm" : "default"} className="rounded-s-none border-s border-primary-foreground/20 px-2" disabled={sending} aria-label={t("ui.moreApplicationOptions", "More application options")}>
                 <ChevronDown className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => openConfirm("apply_and_message")}>
-                <MessageSquare className="h-4 w-4" /> Apply + discuss fee
+                <MessageSquare className="h-4 w-4" /> {t("ui.applyDiscussFee", "Apply + discuss fee")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
         <span className="basis-full text-[11px] text-muted-foreground">
-          {canReapply ? "You can apply again — your previous application was closed." : "Apply if you can do this work."}
+          {canReapply ? t("ui.youCanApplyAgainYourPrevious", "You can apply again — your previous application was closed.") : t("ui.applyIfYouCanDoThis", "Apply if you can do this work.")}
         </span>
       </>}
-      {externalHref && !closed && <a href={externalHref} target={externalHref.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" className="text-[10px] text-muted-foreground underline">External application</a>}
+      {externalHref && !closed && <a href={externalHref} target={externalHref.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" className="text-[10px] text-muted-foreground underline">{t("ui.externalApplication", "External application")}</a>}
     </div>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{canReapply ? "Re-apply" : "Apply"} for {title}</DialogTitle>
+          <DialogTitle>{canReapply ? t("ui.reApply", "Re-apply") : t("ui.apply", "Apply")} {t("ui.for", "for")} {title}</DialogTitle>
           <DialogDescription>
             {mode === "apply"
-              ? "Confirm your application. The poster will see your profile and any note you add — nothing is sent until you confirm."
-              : "Your application and a message thread with the poster will be sent together."}
+              ? t("ui.confirmYourApplicationThePosterWill", "Confirm your application. The poster will see your profile and any note you add — nothing is sent until you confirm.")
+              : t("ui.yourApplicationAndAMessageThread", "Your application and a message thread with the poster will be sent together.")}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
           <div>
-            <Label htmlFor={`apply-message-${jobId}`}>Message to the poster{mode === "apply" ? " (optional)" : ""}</Label>
-            <Textarea id={`apply-message-${jobId}`} className="mt-1.5" rows={5} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Introduce yourself, discuss the scope, and ask or propose a fee..." />
+            <Label htmlFor={`apply-message-${jobId}`}>{t("ui.messageToThePoster", "Message to the poster")}{mode === "apply" ? t("settings.optional", "(optional)") : ""}</Label>
+            <Textarea id={`apply-message-${jobId}`} className="mt-1.5" rows={5} value={message} onChange={(event) => setMessage(event.target.value)} placeholder={t("ui.introduceYourselfDiscussTheScopeAnd", "Introduce yourself, discuss the scope, and ask or propose a fee...")} />
           </div>
           <div className="grid grid-cols-[1fr_5rem] gap-2">
-            <div><Label htmlFor={`apply-budget-${jobId}`}>Proposed fee or rate</Label><Input id={`apply-budget-${jobId}`} className="mt-1.5" type="number" min="0" step="0.01" value={budget} onChange={(event) => setBudget(event.target.value)} placeholder="Optional" /></div>
-            <div><Label htmlFor={`apply-currency-${jobId}`}>Currency</Label><Input id={`apply-currency-${jobId}`} className="mt-1.5" maxLength={3} value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} /></div>
+            <div><Label htmlFor={`apply-budget-${jobId}`}>{t("ui.proposedFeeOrRate", "Proposed fee or rate")}</Label><Input id={`apply-budget-${jobId}`} className="mt-1.5" type="number" min="0" step="0.01" value={budget} onChange={(event) => setBudget(event.target.value)} placeholder={t("common.optional", "Optional")} /></div>
+            <div><Label htmlFor={`apply-currency-${jobId}`}>{t("income.currency", "Currency")}</Label><Input id={`apply-currency-${jobId}`} className="mt-1.5" maxLength={3} value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} /></div>
           </div>
-          <p className="text-xs text-muted-foreground">Never pay a fee to apply for work. QuillHive does not hold payment for Workspace work — agree scope and payment timing with the poster directly.</p>
+          <p className="text-xs text-muted-foreground">{t("ui.neverPayAFeeToApply", "Never pay a fee to apply for work. QuillHive does not hold payment for Workspace work — agree scope and payment timing with the poster directly.")}</p>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="outline" onClick={() => setOpen(false)}>{t("common.cancel", "Cancel")}</Button>
           <Button onClick={() => void submit()} disabled={sending || (mode === "apply_and_message" && !message.trim())}>
-            <Send className="me-2 h-4 w-4" />{sending ? "Sending..." : mode === "apply" ? "Confirm application" : "Apply + discuss fee"}
+            <Send className="me-2 h-4 w-4" />{sending ? t("legal.contact.sending", "Sending...") : mode === "apply" ? t("ui.confirmApplication", "Confirm application") : t("ui.applyDiscussFee", "Apply + discuss fee")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAdminFetch } from "../hooks/useAdminFetch";
+import { useT } from "@/lib/i18n";
 
 interface RetentionBucket {
   eligible: number;
@@ -36,6 +37,7 @@ function formatBucket(bucket: RetentionBucket | undefined): string {
  * the payload to display.
  */
 export default function AdminRetention({ token }: { token: string | null }) {
+  const t = useT();
   const fetchAdmin = useAdminFetch(token);
   const [data, setData] = useState<RetentionData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +59,7 @@ export default function AdminRetention({ token }: { token: string | null }) {
   }, [fetchAdmin]);
 
   return (
-    <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">
+    <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
       <h2 className="text-sm font-semibold">Retention (D1 / D7 / D30)</h2>
       <p className="mt-1 text-xs text-muted-foreground">
         Signup-week cohorts from first-party activity only. AI accounts are excluded.
@@ -69,7 +71,7 @@ export default function AdminRetention({ token }: { token: string | null }) {
       )}
       {data && (
         <>
-          <div className="mt-5 grid gap-3 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
               ["Cohort users (12 weeks)", String(data.overall.cohortSize)],
               ["D1 retained", formatBucket(data.overall.d1)],
@@ -84,11 +86,11 @@ export default function AdminRetention({ token }: { token: string | null }) {
           </div>
           {data.cohorts.length > 0 && (
             <div className="mt-5 overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[560px] text-left text-xs">
                 <thead>
                   <tr className="border-b border-border/60 text-muted-foreground">
                     <th className="py-2 pe-3 font-medium">Signup week</th>
-                    <th className="py-2 pe-3 font-medium">Users</th>
+                    <th className="py-2 pe-3 font-medium">{t("admin.nav.users", "Users")}</th>
                     <th className="py-2 pe-3 font-medium">D1</th>
                     <th className="py-2 pe-3 font-medium">D7</th>
                     <th className="py-2 font-medium">D30</th>

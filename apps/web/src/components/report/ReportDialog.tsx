@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { apiUrl, getStoredToken, apiFetch } from '@/lib/api';
+import { useT, useI18n } from "@/lib/i18n";
 
 type ReportTarget = 'post' | 'comment' | 'user' | 'message' | 'job' | 'group' | 'library_entry' | 'series' | 'chain' | 'service' | 'portfolio_item' | 'other';
 
@@ -16,11 +17,11 @@ type ReportDialogProps = {
 };
 
 const reasons = [
-  { value: 'scam_fraud', label: 'Scam/Fraud' },
-  { value: 'impersonation', label: 'Fake profile' },
-  { value: 'harassment', label: 'Harassment' },
-  { value: 'spam', label: 'Spam' },
-  { value: 'other', label: 'Other' },
+  { value: 'scam_fraud', get label() { return useI18n.getState().t("ui.scamFraud", "Scam/Fraud"); } },
+  { value: 'impersonation', get label() { return useI18n.getState().t("ui.fakeProfile", "Fake profile"); } },
+  { value: 'harassment', get label() { return useI18n.getState().t("ui.harassment", "Harassment"); } },
+  { value: 'spam', get label() { return useI18n.getState().t("ui.spam", "Spam"); } },
+  { value: 'other', get label() { return useI18n.getState().t("profile.otherIdentity", "Other"); } },
 ] as const;
 
 export function ReportDialog({
@@ -32,6 +33,7 @@ export function ReportDialog({
   onOpenChange,
   hideTrigger = false,
 }: ReportDialogProps & { open?: boolean; onOpenChange?: (open: boolean) => void; hideTrigger?: boolean }) {
+  const t = useT();
   const { toast } = useToast();
   const [localOpen, setLocalOpen] = useState(false);
   const open = controlledOpen ?? localOpen;
@@ -54,9 +56,9 @@ export function ReportDialog({
       if (!response.ok) throw new Error('Could not submit report');
       setOpen(false);
       setDetails('');
-      toast({ title: 'Report submitted', description: 'Thanks. Our team will review it.' });
+      toast({ title: t("post.reportSubmitted", "Report submitted"), description: t("ui.thanksOurTeamWillReviewIt", "Thanks. Our team will review it.") });
     } catch {
-      toast({ title: 'Could not submit report', variant: 'destructive' });
+      toast({ title: t("ui.couldNotSubmitReport", "Could not submit report"), variant: 'destructive' });
     } finally {
       setSending(false);
     }
@@ -70,19 +72,19 @@ export function ReportDialog({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Report {targetType.replace(/_/g, ' ')}</DialogTitle>
-            <DialogDescription>Choose a reason and add context if helpful.</DialogDescription>
+            <DialogTitle>{t("profile.report", "Report")} {targetType.replace(/_/g, ' ')}</DialogTitle>
+            <DialogDescription>{t("ui.chooseAReasonAndAddContext", "Choose a reason and add context if helpful.")}</DialogDescription>
           </DialogHeader>
           <label className="space-y-1.5 text-sm font-medium">
-            Reason
+            {t("strikes.reason", "Reason")}
             <select value={reason} onChange={(event) => setReason(event.target.value as typeof reason)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
               {reasons.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
           </label>
-          <Textarea value={details} onChange={(event) => setDetails(event.target.value)} placeholder="Optional details" maxLength={2_000} rows={4} />
+          <Textarea value={details} onChange={(event) => setDetails(event.target.value)} placeholder={t("ui.optionalDetails", "Optional details")} maxLength={2_000} rows={4} />
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="button" onClick={() => void submit()} disabled={sending}>{sending ? 'Sending...' : 'Send report'}</Button>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>{t("common.cancel", "Cancel")}</Button>
+            <Button type="button" onClick={() => void submit()} disabled={sending}>{sending ? t("legal.contact.sending", "Sending...") : t("ui.sendReport", "Send report")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

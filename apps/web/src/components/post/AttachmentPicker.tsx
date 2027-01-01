@@ -4,6 +4,7 @@ import { Paperclip, Plus, X, Loader2, FileText, Image as ImageIcon, Music, Video
 import { useToast } from '@/hooks/use-toast';
 import { uploadFile, type UploadCategory } from '@/lib/uploadFile';
 import { mediaUrl } from '@/lib/api';
+import { useT } from "@/lib/i18n";
 
 export interface Attachment {
   url: string;
@@ -51,6 +52,7 @@ interface AttachmentPickerProps {
 }
 
 export function AttachmentPicker({ attachments, onChange, max = MAX_ATTACHMENTS, label = 'Attach files', compact = false, iconOnly = false, category = 'post', onUploadingChange }: AttachmentPickerProps) {
+  const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [failedPreviews, setFailedPreviews] = useState<Set<string>>(() => new Set());
@@ -59,7 +61,7 @@ export function AttachmentPicker({ attachments, onChange, max = MAX_ATTACHMENTS,
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     if (attachments.length + files.length > max) {
-      toast({ title: 'Too many files', description: `You can attach up to ${max} files.`, variant: 'destructive' });
+      toast({ title: t("ui.tooManyFiles", "Too many files"), description: `You can attach up to ${max} files.`, variant: 'destructive' });
       return;
     }
     setUploading(true);
@@ -68,15 +70,15 @@ export function AttachmentPicker({ attachments, onChange, max = MAX_ATTACHMENTS,
     try {
       for (const file of Array.from(files)) {
         if (!isAcceptedMimeType(file.type)) {
-          toast({ title: 'Unsupported file', description: `${file.name} (${file.type || 'unknown type'}) is not allowed.`, variant: 'destructive' });
+          toast({ title: t("ui.unsupportedFile", "Unsupported file"), description: `${file.name} (${file.type || 'unknown type'}) is not allowed.`, variant: 'destructive' });
           continue;
         }
         if (category === 'spark' && file.type.startsWith('video/') && file.size > 25 * 1024 * 1024) {
-          toast({ title: 'File too large', description: `${file.name} exceeds the 25MB Spark video limit.`, variant: 'destructive' });
+          toast({ title: t("ui.fileTooLarge", "File too large"), description: `${file.name} exceeds the 25MB Spark video limit.`, variant: 'destructive' });
           continue;
         }
         if (file.size > MAX_SIZE) {
-          toast({ title: 'File too large', description: `${file.name} exceeds 50MB.`, variant: 'destructive' });
+          toast({ title: t("ui.fileTooLarge", "File too large"), description: `${file.name} exceeds 50MB.`, variant: 'destructive' });
           continue;
         }
         const data = await uploadFile(file, category);
@@ -91,7 +93,7 @@ export function AttachmentPicker({ attachments, onChange, max = MAX_ATTACHMENTS,
       onChange(next);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Upload failed';
-      toast({ title: 'Upload failed', description: message, variant: 'destructive' });
+      toast({ title: t("upload.uploadFailed", "Upload failed"), description: message, variant: 'destructive' });
     } finally {
       setUploading(false);
       onUploadingChange?.(false);
@@ -146,16 +148,16 @@ export function AttachmentPicker({ attachments, onChange, max = MAX_ATTACHMENTS,
                 ) : (
                   <div className={`h-12 ${isImage ? 'w-24' : 'w-12'} flex flex-col items-center justify-center gap-0.5 bg-primary/10 text-primary`}>
                     <Icon className="w-5 h-5" />
-                    {isImage && <span className="text-[10px] text-destructive">Preview unavailable</span>}
+                    {isImage && <span className="text-[10px] text-destructive">{t("ui.previewUnavailable", "Preview unavailable")}</span>}
                   </div>
                 )}
-                <span className="text-xs text-foreground truncate max-w-[140px]">{a.filename || 'file'}</span>
+                <span className="text-xs text-foreground truncate max-w-[140px]">{a.filename || t("ui.file", "file")}</span>
                 <button
                   type="button"
                   onClick={() => remove(i)}
                   disabled={uploading}
                   className="ms-1 p-1 rounded-full hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
-                  aria-label="Remove attachment"
+                  aria-label={t("ui.removeAttachment", "Remove attachment")}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

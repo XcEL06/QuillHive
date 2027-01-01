@@ -1,6 +1,7 @@
 import { useStreak } from '@/hooks/useReadingStreak';
 import { Flame, Trophy, Calendar } from 'lucide-react';
 import { useMemo } from 'react';
+import { useT } from "@/lib/i18n";
 
 const DAYS = 84;
 
@@ -12,13 +13,14 @@ function dateKey(d: Date) {
 }
 
 export function StreakChip() {
+  const t = useT();
   const { data } = useStreak();
   const streak = data?.currentStreak ?? 0;
   if (streak === 0) return null;
   return (
     <div
       className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/10 border border-orange-500/30 px-2.5 py-1 text-xs font-semibold text-orange-500"
-      title={`${streak}-day reading streak`}
+      title={t("ui.dayReadingStreak", "{{v1}}-day reading streak", { v1: streak })}
       data-testid="streak-chip"
     >
       <Flame className="w-3.5 h-3.5" />
@@ -28,6 +30,7 @@ export function StreakChip() {
 }
 
 export function StreakWidget() {
+  const t = useT();
   const { data, isLoading } = useStreak();
 
   const cells = useMemo(() => {
@@ -71,16 +74,16 @@ export function StreakWidget() {
     <div className="rounded-2xl border border-border/60 bg-card p-5" data-testid="streak-widget">
       <div className="flex items-center justify-between mb-4">
         <h3 className="font-semibold text-foreground flex items-center gap-2">
-          <Calendar className="w-4 h-4 text-primary" /> Reading activity
+          <Calendar className="w-4 h-4 text-primary" /> {t("ui.readingActivity", "Reading activity")}
         </h3>
         <div className="flex items-center gap-3 text-xs">
           <span className="flex items-center gap-1 text-orange-500 font-semibold">
             <Flame className="w-3.5 h-3.5" /> {data.currentStreak}d
           </span>
           <span className="flex items-center gap-1 text-muted-foreground">
-            <Trophy className="w-3.5 h-3.5" /> best {data.longestStreak}d
+            <Trophy className="w-3.5 h-3.5" /> {t("ui.best", "best")} {data.longestStreak}d
           </span>
-          <span className="text-muted-foreground">{data.totalDaysRead} total</span>
+          <span className="text-muted-foreground">{data.totalDaysRead} {t("ui.total", "total")}</span>
         </div>
       </div>
 
@@ -99,11 +102,11 @@ export function StreakWidget() {
       </div>
 
       <div className="flex items-center justify-end gap-1.5 mt-3 text-[10px] text-muted-foreground">
-        <span>less</span>
+        <span>{t("ui.less", "less")}</span>
         {[0, 1, 2, 3, 5].map((n) => (
           <div key={n} className={`w-2.5 h-2.5 rounded-sm ${intensity(n)}`} />
         ))}
-        <span>more</span>
+        <span>{t("dashboard.moreBoosts", "more")}</span>
       </div>
     </div>
   );

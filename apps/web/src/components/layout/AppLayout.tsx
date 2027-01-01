@@ -4,7 +4,7 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 import { Link, useLocation, useSearch } from "wouter";
 import {
   Compass, PenLine, MessageCircle, User as UserIcon,
-  Bell, Moon, Sun, LogOut, Briefcase, Film, Settings, ShieldCheck,
+  Bell, Moon, Sun, Feather, LogOut, Briefcase, Film, Settings, ShieldCheck,
   BarChart3, BookOpen, Users, Handshake, Home, TrendingUp, Images,
   Bookmark, FileText, Sparkles, Megaphone, Link2, LifeBuoy, Archive,
   Network as NetworkIcon, Layers, LayoutTemplate, Wallet,
@@ -52,7 +52,7 @@ const MOBILE_PRIMARY: Array<{
   label: string;
 }> = [
   { href: "/", icon: Home, labelKey: "nav.home", label: "Home" },
-  { href: "/network", icon: NetworkIcon, labelKey: "nav.network", label: "Network" },
+  { href: "/network", icon: NetworkIcon, labelKey: "nav.network", label: "Circle" },
   { href: "__create__", icon: PenLine, labelKey: "nav.create", label: "Create" },
   { href: "/groups", icon: Users, labelKey: "nav.groups", label: "Groups" },
   { href: "/workspace", icon: Briefcase, labelKey: "nav.workspace", label: "Workspace" },
@@ -179,10 +179,9 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
   const NAV_ITEMS = [
     { href: "/", icon: Home, label: t("nav.home", "Home"), exact: true },
     { href: "/explore", icon: Compass, label: t("nav.explore", "Explore") },
-    { href: "/trending", icon: TrendingUp, label: t("nav.trending", "Trending") },
     ...(galleryEnabled ? [{ href: "/gallery", icon: Images, label: t("nav.gallery", "Gallery") }] : []),
     ...(seriesEnabled ? [{ href: "/series", icon: Layers, label: t("nav.series", "Series") }] : []),
-    { href: "/network", icon: NetworkIcon, label: t("nav.network", "Network") },
+    { href: "/network", icon: NetworkIcon, label: t("nav.network", "Circle") },
     // Notifications: header bell beside Messages only — not sidebar,
     // not dropdown, not bottom nav (Emmanuel).
     { href: "__create__", icon: PenLine, label: t("nav.create", "Create"), primary: true },
@@ -352,26 +351,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                       <ShieldCheck className="w-4 h-4" /> {t("nav.trustScore", "Trust Score")}
                     </Link>
                   </DropdownMenuItem>
-                  {profileCvEnabled && (
-                    profileCvPremiumOnly && !(user as any)?.isPremium ? (
-                      <DropdownMenuItem asChild>
-                        <Link href="/pricing" className="cursor-pointer w-full flex items-center gap-2">
-                          <FileText className="w-4 h-4 shrink-0" />
-                          <span className="min-w-0">
-                            <span className="block">{t("nav.cvBuilder", "CV Builder")}</span>
-                            <span className="block text-[11px] text-muted-foreground">{t("nav.cvPremiumOnly", "Premium members only — see plans")}</span>
-                          </span>
-                        </Link>
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem asChild>
-                        <Link href="/cv" className="cursor-pointer w-full flex items-center gap-2">
-                          <FileText className="w-4 h-4" /> {t("nav.cvBuilder", "CV Builder")}
-                          {profileCvPremiumOnly && <span className="ms-auto text-[10px] font-semibold text-amber-600 dark:text-amber-400">{t("nav.premium", "Premium")}</span>}
-                        </Link>
-                      </DropdownMenuItem>
-                    )
-                  )}
+                  
                   {creatorIncomeEnabled && (
                     <DropdownMenuItem asChild>
                       <Link href="/income" className="cursor-pointer w-full flex items-center gap-2">
@@ -379,20 +359,11 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                       </Link>
                     </DropdownMenuItem>
                   )}
-                  {/* Explore/Trending have no mobile bottom-nav
-                      slot; header search + account menu keep them
-                      reachable on phones. Groups is in the bottom
-                      nav, so no duplicate entry here. */}
-                  <DropdownMenuItem asChild className="md:hidden">
-                    <Link href="/explore" className="cursor-pointer w-full flex items-center gap-2">
-                      <Compass className="w-4 h-4" /> {t("nav.explore", "Explore")}
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild className="md:hidden">
-                    <Link href="/trending" className="cursor-pointer w-full flex items-center gap-2">
-                      <TrendingUp className="w-4 h-4" /> {t("nav.trending", "Trending")}
-                    </Link>
-                  </DropdownMenuItem>
+                  {/* Explore lives on Home (Explore/Following tabs) and
+                      Trending is part of the feed algorithm — neither
+                      belongs in this dropdown (Emmanuel). */}
+                  
+                  
                   <DropdownMenuItem asChild>
                     <Link href="/drafts" className="cursor-pointer w-full flex items-center gap-2">
                       <FileText className="w-4 h-4" /> {t("nav.drafts", "Drafts")}
@@ -439,25 +410,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                     </Link>
                   </DropdownMenuItem>
                   )}
-                  {adsEnabled && (
-                    <DropdownMenuItem asChild>
-                      <Link href="/ads" className="cursor-pointer w-full flex items-center gap-2">
-                        <Megaphone className="w-4 h-4" /> {t("nav.createAd", "Create Ad")}
-                      </Link>
-                    </DropdownMenuItem>
-                  )}
-                  {referralProgramEnabled && (
-                    <DropdownMenuItem asChild>
-                      <Link href="/invite" className="cursor-pointer w-full flex items-center gap-2">
-                        <Users className="w-4 h-4" /> {t("nav.inviteCreators", "Invite Creators")}
-                      </Link>
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem asChild>
-                    <Link href="/support" className="cursor-pointer w-full flex items-center gap-2">
-                      <LifeBuoy className="w-4 h-4" /> {t("nav.supportComplaints", "Support & complaints")}
-                    </Link>
-                  </DropdownMenuItem>
+
                   <DropdownMenuItem asChild>
                     <Link href="/settings" className="cursor-pointer w-full flex items-center gap-2">
                       <Settings className="w-4 h-4" /> {t("nav.settings", "Settings")}
@@ -503,7 +456,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
         </aside>
 
         {/* Main Content */}
-        <main id="main-content" tabIndex={-1} className="flex-1 md:ms-56 pb-20 md:pb-6 min-h-[calc(100vh-4rem)] w-full max-w-full">
+        <main id="main-content" tabIndex={-1} className="flex-1 md:ms-56 pb-16 md:pb-6 min-h-[calc(100vh-4rem)] w-full max-w-full">
           {user && <StrikesBanner />}
           <PageContainer>
             {children}
@@ -512,8 +465,8 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
       </div>
 
       {/* ── MOBILE BOTTOM NAV ── */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background/95 backdrop-blur-xl border-t border-border pb-safe">
-        <div className="flex items-center px-0.5 py-1">
+      <nav aria-label="Primary" className="md:hidden fixed bottom-1 inset-x-2 z-40 rounded-2xl border border-primary/15 bg-background/95 shadow-lg shadow-primary/10 backdrop-blur-xl pb-safe">
+        <div className="flex items-center px-0.5 py-0.5">
           {MOBILE_PRIMARY.map(item => {
             const Icon = item.icon;
             const isCreate = item.href === "__create__";
@@ -530,16 +483,17 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                   handleNavClick(item.href);
                   navigate(item.href);
                 }}
-                className="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center px-0.5 py-1"
+                className="flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center px-0.5 py-0.5"
               >
                 <div className={`relative flex items-center justify-center rounded-xl transition-all duration-200 ${
                   isCreate
-                    ? "w-10 h-10 bg-primary text-primary-foreground shadow-md shadow-primary/30 -translate-y-1 rounded-xl"
-                    : active ? "p-2 bg-primary/10 text-primary" : "p-2 text-muted-foreground"
+                    ? "h-10 w-10 -translate-y-1.5 rounded-full bg-primary text-primary-foreground shadow-md shadow-primary/40 ring-2 ring-amber-400/70"
+                    : active ? "p-1.5 bg-primary/10 text-primary" : "p-1.5 text-muted-foreground"
                 }`}>
-                  <Icon className="w-5 h-5" />
+                  {isCreate ? <Feather className="h-5 w-5" aria-hidden="true" /> : <Icon className="w-[18px] h-[18px]" />}
+                  {active && !isCreate && <span className="absolute -bottom-0.5 h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />}
                 </div>
-                <span className={`max-w-full truncate text-[10px] leading-tight mt-0.5 font-medium ${active || isCreate ? "text-primary" : "text-muted-foreground"}`}>
+                <span className={`max-w-full truncate text-[9px] leading-none mt-0 font-medium ${active || isCreate ? "text-primary" : "text-muted-foreground"}`}>
                   {t(item.labelKey, item.label)}
                 </span>
               </button>

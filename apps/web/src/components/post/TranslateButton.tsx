@@ -3,7 +3,7 @@ import { Languages, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { apiRequest } from '@/lib/api';
-import { SUPPORTED_LANGS } from '@/lib/i18n';
+import { useT, SUPPORTED_LANGS } from '@/lib/i18n';
 import { useToast } from '@/hooks/use-toast';
 
 interface Props {
@@ -13,6 +13,7 @@ interface Props {
 }
 
 export function TranslateButton({ postId, sourceText, onTranslated }: Props) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [active, setActive] = useState<string | null>(null);
@@ -41,7 +42,7 @@ export function TranslateButton({ postId, sourceText, onTranslated }: Props) {
         throw new Error('No translation returned');
       }
     } catch (err: any) {
-      toast({ title: 'Translation failed', description: err?.message ?? 'Try again', variant: 'destructive' });
+      toast({ title: t("ui.translationFailed", "Translation failed"), description: err?.message ?? 'Try again', variant: 'destructive' });
     } finally {
       setLoading(false);
       setOpen(false);
@@ -53,11 +54,11 @@ export function TranslateButton({ postId, sourceText, onTranslated }: Props) {
       <PopoverTrigger asChild>
         <Button size="sm" variant="ghost" className="text-muted-foreground gap-2">
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Languages className="w-4 h-4" />}
-          {active ? `Translated · ${active.toUpperCase()}` : 'Translate'}
+          {active ? t("ui.translated", "Translated · {{v1}}", { v1: active.toUpperCase() }) : t("post.translate", "Translate")}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-56 p-2">
-        <div className="text-xs text-muted-foreground px-2 py-1">Translate this post to…</div>
+        <div className="text-xs text-muted-foreground px-2 py-1">{t("ui.translateThisPostTo", "Translate this post to…")}</div>
         <ul className="space-y-0.5 max-h-72 overflow-y-auto">
           {SUPPORTED_LANGS.map((l) => (
             <li key={l.code}>
@@ -81,7 +82,7 @@ export function TranslateButton({ postId, sourceText, onTranslated }: Props) {
                 }}
                 className="w-full text-start rounded-md px-2 py-1.5 text-sm hover:bg-accent text-muted-foreground"
               >
-                Show original
+                {t("post.showOriginal", "Show original")}
               </button>
             </li>
           )}

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { mediaUrl } from '@/lib/api';
 import { uploadFile, type UploadCategory } from '@/lib/uploadFile';
+import { useT } from "@/lib/i18n";
 
 interface ImageUploadFieldProps {
   value: string;
@@ -15,6 +16,7 @@ interface ImageUploadFieldProps {
 }
 
 export function ImageUploadField({ value, onChange, category, label, previewClassName = 'h-32', onUploadingChange }: ImageUploadFieldProps) {
+  const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [previewError, setPreviewError] = useState(false);
@@ -27,7 +29,7 @@ export function ImageUploadField({ value, onChange, category, label, previewClas
     event.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      toast({ title: 'Please select an image', variant: 'destructive' });
+      toast({ title: t("groups.selectImage", "Please select an image"), variant: 'destructive' });
       return;
     }
     setUploading(true);
@@ -37,7 +39,7 @@ export function ImageUploadField({ value, onChange, category, label, previewClas
       onChange(uploaded.url);
     } catch (error) {
       toast({
-        title: 'Upload failed',
+        title: t("upload.uploadFailed", "Upload failed"),
         description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
       });
@@ -58,12 +60,12 @@ export function ImageUploadField({ value, onChange, category, label, previewClas
         previewError ? (
           <div className={`flex flex-col items-center justify-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-center ${previewClassName}`} role="alert">
             <ImageIcon className="w-6 h-6 text-destructive" />
-            <p className="text-xs text-destructive">Upload completed, but the image preview could not be loaded.</p>
-            <Button type="button" size="sm" variant="outline" onClick={() => inputRef.current?.click()}>Choose another image</Button>
+            <p className="text-xs text-destructive">{t("ui.uploadCompletedButTheImagePreview", "Upload completed, but the image preview could not be loaded.")}</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => inputRef.current?.click()}>{t("ui.chooseAnotherImage", "Choose another image")}</Button>
           </div>
         ) : (
           <div className={`relative rounded-xl overflow-hidden bg-muted ${previewClassName}`}>
-            <img src={mediaUrl(value)} alt="Preview" className="w-full h-full object-cover" onError={() => setPreviewError(true)} />
+            <img src={mediaUrl(value)} alt={t("cv.preview", "Preview")} className="w-full h-full object-cover" onError={() => setPreviewError(true)} />
           </div>
         )
       ) : (

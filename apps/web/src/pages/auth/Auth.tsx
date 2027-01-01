@@ -25,7 +25,7 @@ function friendlyError(msg: string): string {
     lower.includes("429") ||
     lower.includes("please wait a moment")
   ) {
-    return "Please wait a moment before trying again.";
+    return useI18n.getState().t("ui.pleaseWaitAMomentBeforeTrying", "Please wait a moment before trying again.");
   }
   return msg;
 }
@@ -186,7 +186,7 @@ export default function Auth() {
             if (u) { setAuth(u, tok); setLocation(postLoginPath(window.location.search)); }
             else { toast.error(t("auth.signInFailed", "Sign-in failed. Please try again.")); }
           })
-          .catch(() => toast.error("Sign-in failed. Please try again."));
+          .catch(() => toast.error(t("auth.signInFailed", "Sign-in failed. Please try again.")));
       }
       return;
     }
@@ -474,7 +474,7 @@ export default function Auth() {
           setPendingVerificationToken(verificationTokenValue || "");
           setVerificationToken(verificationTokenValue || "");
 
-          if (inviteNotApplied) toast.error("Account created, but this invite could not be applied. Ask for a current invite link.");
+          if (inviteNotApplied) toast.error(t("ui.accountCreatedButThisInviteCould", "Account created, but this invite could not be applied. Ask for a current invite link."));
           if (verificationTokenValue) {
             toast.success(t("auth.accountCreatedVerify", "Account created. Verify your email to activate sign in."));
             setLocation(`/verify-email?token=${encodeURIComponent(verificationTokenValue)}`);
@@ -488,7 +488,7 @@ export default function Auth() {
           toast.success(t("auth.accountCreatedVerify", "Account created. Verify your email to activate sign in."));
         } else {
           storeAuth(data);
-          if (inviteNotApplied) toast.error("Account created, but this invite could not be applied. Ask for a current invite link.");
+          if (inviteNotApplied) toast.error(t("ui.accountCreatedButThisInviteCould", "Account created, but this invite could not be applied. Ask for a current invite link."));
           else toast.success(t("auth.welcomeToQuillhive", "Welcome to QuillHive!"));
           setLocation("/onboarding");
         }
@@ -532,10 +532,10 @@ export default function Auth() {
             <h1 className="text-4xl font-bold text-white tracking-tight">QuillHive</h1>
           </div>
           <p className="text-sm text-muted-foreground text-center italic">
-            "Your work is your proof. Your hive is where it gets discovered."
+            {t("ui.yourWorkIsYourProofYour", "\"Your work is your proof. Your hive is where it gets discovered.\"")}
           </p>
           <p className="text-xs text-muted-foreground text-center mt-1">
-            Build a visible creative track record and get found for real paid opportunities.
+            {t("ui.buildAVisibleCreativeTrackRecord", "Build a visible creative track record and get found for real paid opportunities.")}
           </p>
         </div>
       </div>
@@ -580,11 +580,11 @@ export default function Auth() {
                   {!isLogin && (inviteCode || refSource) && (
                     <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
                       {inviteCode ? (
-                        <><strong>Invite {inviteCode}</strong>: {inviteStatus === "checking" ? "checking this link…" :
-                          inviteStatus === "valid" ? "verified; this referral will be applied when you create your account." :
-                          inviteStatus === "invalid" ? "invalid, expired, or already used. You can still create an account without it." :
-                          "could not be verified right now; it will be checked again when you create your account."}</>
-                      ) : "Referral source detected. It will be saved when you create your account."}
+                        <><strong>{t("groups.invite", "Invite")} {inviteCode}</strong>: {inviteStatus === "checking" ? t("ui.checkingThisLink", "checking this link…") :
+                          inviteStatus === "valid" ? t("ui.verifiedThisReferralWillBeApplied", "verified; this referral will be applied when you create your account.") :
+                          inviteStatus === "invalid" ? t("ui.invalidExpiredOrAlreadyUsedYou", "invalid, expired, or already used. You can still create an account without it.") :
+                          t("ui.couldNotBeVerifiedRightNow", "could not be verified right now; it will be checked again when you create your account.")}</>
+                      ) : t("ui.referralSourceDetectedItWillBe", "Referral source detected. It will be saved when you create your account.")}
                     </p>
                   )}
                   {!isLogin && (
@@ -630,10 +630,10 @@ export default function Auth() {
                             : <ShieldAlert className="w-3.5 h-3.5" />}
                         <span>
                           {isCheckingEmail
-                            ? "Checking email..."
+                            ? t("ui.checkingEmail", "Checking email...")
                             : emailStatus?.allowed
-                              ? emailStatus.reason || "Email looks good."
-                              : emailStatus?.reason || "This email cannot be used."}
+                              ? emailStatus.reason || t("ui.emailLooksGood", "Email looks good.")
+                              : emailStatus?.reason || t("ui.thisEmailCannotBeUsed", "This email cannot be used.")}
                         </span>
                       </div>
                     )}
@@ -667,7 +667,7 @@ export default function Auth() {
                     <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
                       <div>
                         <p className="text-sm font-semibold">{t("auth.verifyItsYou", "Verify it's you")}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">Enter the six-digit sign-in code sent to {loginChallengeEmail}. It expires in 10 minutes.</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{t("ui.enterTheSixDigitSignIn", "Enter the six-digit sign-in code sent to")} {loginChallengeEmail}{t("ui.itExpiresIn10Minutes", ". It expires in 10 minutes.")}</p>
                       </div>
                       <Label htmlFor="login-code">{t("auth.emailSignInCode", "Email sign-in code")}</Label>
                       <Input
@@ -683,7 +683,7 @@ export default function Auth() {
                         disabled={isLoading}
                       />
                       <Button type="button" variant="ghost" className="w-full rounded-xl" disabled={isLoading} onClick={() => { setLoginChallengeId(null); setLoginChallengeEmail(""); setLoginChallengeCode(""); }}>
-                        Back to sign in
+                        {t("auth.backToSignIn", "Back to sign in")}
                       </Button>
                     </div>
                   ) : <div className="space-y-2">
@@ -708,7 +708,7 @@ export default function Auth() {
                         onClick={() => setShowPassword(s => !s)}
                         className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                         tabIndex={-1}
-                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        aria-label={showPassword ? t("ui.hidePassword", "Hide password") : t("ui.showPassword", "Show password")}
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -730,7 +730,7 @@ export default function Auth() {
                           onClick={() => setShowConfirmPassword(s => !s)}
                           className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                           tabIndex={-1}
-                          aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                          aria-label={showConfirmPassword ? t("ui.hideConfirmPassword", "Hide confirm password") : t("ui.showConfirmPassword", "Show confirm password")}
                         >
                           {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -771,8 +771,8 @@ export default function Auth() {
                     className="w-full h-12 rounded-xl text-base font-semibold bg-gradient-to-r from-primary to-violet-500 hover:-translate-y-0.5 shadow-lg shadow-primary/25 transition-all mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isLoading
-                      ? <><Loader2 className="w-5 h-5 animate-spin me-2" />{isLogin ? "Signing in…" : "Creating account…"}</>
-                      : twoFactorToken ? t("auth.twoFactorVerify", "Verify code") : loginChallengeId ? "Verify code" : isLogin ? t("auth.login", "Sign In") : t("auth.register", "Create Account")
+                      ? <><Loader2 className="w-5 h-5 animate-spin me-2" />{isLogin ? t("ui.signingIn", "Signing in…") : t("ui.creatingAccount", "Creating account…")}</>
+                      : twoFactorToken ? t("auth.twoFactorVerify", "Verify code") : loginChallengeId ? t("auth.twoFactorVerify", "Verify code") : isLogin ? t("auth.login", "Sign In") : t("auth.register", "Create Account")
                     }
                   </Button>
 
@@ -834,7 +834,7 @@ export default function Auth() {
                       ? <Loader2 className="w-4 h-4 animate-spin" />
                       : <Mail className="w-4 h-4" />}
                     {magicLinkLoading
-                      ? "Sending…"
+                      ? t("ui.sending", "Sending…")
                       : magicCooldown > 0
                         ? `Resend in ${magicCooldown}s`
                         : magicLinkSent
@@ -844,13 +844,13 @@ export default function Auth() {
 
                   {magicLinkSent && magicCooldown <= 0 && (
                     <p className="text-xs text-center text-muted-foreground">
-                      Didn't receive it? Check your spam folder or request another link above.
+                      {t("ui.didnTReceiveItCheckYour", "Didn't receive it? Check your spam folder or request another link above.")}
                     </p>
                   )}
 
                   {devMagicLink && (
                     <p className="text-[11px] text-muted-foreground break-all bg-muted/40 rounded-lg p-2">
-                      Dev link: <a href={devMagicLink} className="underline">{devMagicLink}</a>
+                      {t("ui.devLink", "Dev link:")} <a href={devMagicLink} className="underline">{devMagicLink}</a>
                     </p>
                   )}
                   </>}

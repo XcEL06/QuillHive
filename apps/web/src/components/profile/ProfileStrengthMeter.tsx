@@ -4,6 +4,7 @@ import { getStoredToken, apiFetch } from '@/lib/api';
 import { CheckCircle2, Circle, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useFeature } from '@/lib/features';
+import { useT } from "@/lib/i18n";
 
 type StrengthItem = {
   label: string;
@@ -32,6 +33,7 @@ function getScoreColor(score: number) {
 }
 
 export function ProfileStrengthMeter() {
+  const t = useT();
   const [data, setData] = useState<StrengthData | null>(null);
   const [showAll, setShowAll] = useState(false);
   const creatorIncomeEnabled = useFeature('creator_income_enabled');
@@ -87,12 +89,12 @@ export function ProfileStrengthMeter() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-0.5">
             <Sparkles className={`w-4 h-4 ${colors.ring}`} />
-            <span className="font-semibold text-sm text-foreground">Profile Strength</span>
+            <span className="font-semibold text-sm text-foreground">{t("ui.profileStrength", "Profile Strength")}</span>
           </div>
           <p className={`text-sm font-medium ${colors.text} mb-1`}>{data.levelLabel}</p>
           <p className="text-xs text-muted-foreground">
             {missing.length === 0
-              ? 'Your profile is fully optimised!'
+              ? t("ui.yourProfileIsFullyOptimised", "Your profile is fully optimised!")
               : `${missing.length} item${missing.length !== 1 ? 's' : ''} left to maximise visibility`}
           </p>
         </div>
@@ -100,7 +102,7 @@ export function ProfileStrengthMeter() {
 
       {missing.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Next steps</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{t("ui.nextSteps", "Next steps")}</p>
           <div className="space-y-1.5">
             {visibleMissing.map(item => (
               <Link key={item.key} href={item.actionUrl}>
@@ -109,7 +111,7 @@ export function ProfileStrengthMeter() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">{item.label}</span>
-                      <span className="text-[10px] font-semibold text-muted-foreground">+{item.points}pts</span>
+                      <span className="text-[10px] font-semibold text-muted-foreground">+{item.points}{t("ui.pts", "pts")}</span>
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5 leading-snug">{item.tip}</p>
                   </div>
@@ -124,7 +126,7 @@ export function ProfileStrengthMeter() {
               className="w-full text-xs gap-1 h-8 text-muted-foreground hover:text-foreground"
               onClick={() => setShowAll(v => !v)}
             >
-              {showAll ? <><ChevronUp className="w-3.5 h-3.5" /> Show less</> : <><ChevronDown className="w-3.5 h-3.5" /> {missing.length - 3} more steps</>}
+              {showAll ? <><ChevronUp className="w-3.5 h-3.5" /> {t("ui.showLess", "Show less")}</> : <><ChevronDown className="w-3.5 h-3.5" /> {missing.length - 3} {t("ui.moreSteps", "more steps")}</>}
             </Button>
           )}
         </div>
@@ -134,7 +136,7 @@ export function ProfileStrengthMeter() {
         <details className="group">
           <summary className="text-xs font-semibold text-muted-foreground uppercase tracking-wider cursor-pointer select-none list-none flex items-center gap-1">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-            {completed.length} completed
+            {completed.length} {t("ui.completed_aa8fb7", "completed")}
             <ChevronDown className="w-3 h-3 ms-auto group-open:hidden" />
             <ChevronUp className="w-3 h-3 ms-auto hidden group-open:block" />
           </summary>

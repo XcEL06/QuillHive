@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { List } from 'lucide-react';
+import { useT } from "@/lib/i18n";
 
 interface Heading {
   id: string;
@@ -36,6 +37,7 @@ export function buildToc(html: string): { html: string; headings: Heading[] } {
 }
 
 export function TableOfContents({ headings }: { headings: Heading[] }) {
+  const t = useT();
   const [active, setActive] = useState<string | null>(headings[0]?.id ?? null);
 
   const ids = useMemo(() => headings.map((h) => h.id), [headings]);
@@ -61,10 +63,10 @@ export function TableOfContents({ headings }: { headings: Heading[] }) {
   if (headings.length < 2) return null;
 
   return (
-    <nav aria-label="Table of contents" className="hidden xl:block sticky top-24 self-start max-h-[80vh] overflow-y-auto">
+    <nav aria-label={t("ui.tableOfContents", "Table of contents")} className="hidden xl:block sticky top-24 self-start max-h-[80vh] overflow-y-auto">
       <div className="flex items-center gap-2 text-xs uppercase tracking-wide text-muted-foreground mb-3">
         <List className="w-3.5 h-3.5" />
-        <span>Chapters</span>
+        <span>{t("ui.chapters", "Chapters")}</span>
       </div>
       <ul className="space-y-1.5 text-sm border-s border-border ps-4">
         {headings.map((h) => (

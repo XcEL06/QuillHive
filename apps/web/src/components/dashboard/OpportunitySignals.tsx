@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getStoredToken, apiFetch } from '@/lib/api';
 import { CheckCircle2, Circle, TrendingUp, Zap } from 'lucide-react';
 import { Link } from 'wouter';
+import { useI18n, useT } from "@/lib/i18n";
 
 type Factor = {
   label: string;
@@ -17,9 +18,9 @@ type ReadinessData = {
 };
 
 const IMPACT_CONFIG = {
-  high: { color: 'text-rose-500', bg: 'bg-rose-500/10', label: 'High impact' },
-  medium: { color: 'text-amber-500', bg: 'bg-amber-500/10', label: 'Medium impact' },
-  low: { color: 'text-blue-500', bg: 'bg-blue-500/10', label: 'Low impact' },
+  high: { color: 'text-rose-500', bg: 'bg-rose-500/10', get label() { return useI18n.getState().t("ui.highImpact", "High impact"); } },
+  medium: { color: 'text-amber-500', bg: 'bg-amber-500/10', get label() { return useI18n.getState().t("ui.mediumImpact", "Medium impact"); } },
+  low: { color: 'text-blue-500', bg: 'bg-blue-500/10', get label() { return useI18n.getState().t("ui.lowImpact", "Low impact"); } },
 };
 
 function ScoreArc({ score }: { score: number }) {
@@ -42,6 +43,7 @@ function ScoreArc({ score }: { score: number }) {
 }
 
 export function OpportunitySignals() {
+  const t = useT();
   const [data, setData] = useState<ReadinessData | null>(null);
 
   useEffect(() => {
@@ -68,18 +70,18 @@ export function OpportunitySignals() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-0.5">
             <Zap className="w-4 h-4 text-amber-500" />
-            <span className="font-semibold text-sm text-foreground">Opportunity Readiness</span>
+            <span className="font-semibold text-sm text-foreground">{t("dashboard.opportunityReadiness", "Opportunity Readiness")}</span>
           </div>
           <p className="text-sm font-medium text-muted-foreground">{data.label}</p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {done.length}/{factors.length} signals active
+            {done.length}/{factors.length} {t("ui.signalsActive", "signals active")}
           </p>
         </div>
       </div>
 
       {todo.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Unlock these signals</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{t("ui.unlockTheseSignals", "Unlock these signals")}</p>
           {todo.slice(0, 4).map((factor, i) => {
             const cfg = IMPACT_CONFIG[factor.impact];
             return (
@@ -97,7 +99,7 @@ export function OpportunitySignals() {
 
       {done.length > 0 && (
         <div className="space-y-1">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Active signals</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{t("ui.activeSignals", "Active signals")}</p>
           {done.map((factor, i) => (
             <div key={i} className="flex items-center gap-2.5 px-2 py-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -110,7 +112,7 @@ export function OpportunitySignals() {
       {tips.length > 0 && (
         <div className="border-t border-border/40 pt-3 space-y-1.5">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-            <TrendingUp className="w-3.5 h-3.5" /> Growth tips
+            <TrendingUp className="w-3.5 h-3.5" /> {t("ui.growthTips", "Growth tips")}
           </p>
           {tips.slice(0, 2).map((tip, i) => (
             <p key={i} className="text-xs text-muted-foreground leading-snug ps-1 border-s-2 border-primary/30">

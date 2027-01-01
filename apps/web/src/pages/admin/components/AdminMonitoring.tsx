@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import type { AdminProps } from "./types";
 import { useAdminFetch } from "../hooks/useAdminFetch";
 import AdminRetention from "./AdminRetention";
+import { adminLabel } from "./adminLabels";
+import { useT } from "@/lib/i18n";
 
 const EVENT_LABELS: Record<string, string> = {
   SYSTEM_ERROR: "Application error",
@@ -56,6 +58,7 @@ function severityVariant(severity: string) {
 }
 
 export default function AdminMonitoring({ token, toast }: AdminProps) {
+  const t = useT();
   const fetchAdmin = useAdminFetch(token);
   const [health, setHealth] = useState<any>(null);
   const [events, setEvents] = useState<any[]>([]);
@@ -97,7 +100,7 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
   return (
     <div className="space-y-6">
       <AdminRetention token={token} />
-      <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">
+      <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold">System health</h2>
@@ -105,7 +108,7 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
           </div>
           <Badge variant={health?.status === "healthy" ? "outline" : "destructive"} className="capitalize">{statusLabel}</Badge>
         </div>
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-5 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
           {[
             ["Running for", health ? formatUptime(health.uptimeMs ?? 0) : "--"],
             ["Requests, last 5 minutes", metrics.requests5m ?? 0],
@@ -124,7 +127,7 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
         </div>
       </section>
 
-      <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">
+      <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
           <div>
             <h2 className="text-sm font-semibold">Recent system events</h2>
@@ -139,7 +142,7 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
             {events.map((event, index) => (
               <article key={`${event.timestamp}-${event.type}-${index}`} className="space-y-2 py-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={severityVariant(event.severity)} className="capitalize">{event.severity || "Information"}</Badge>
+                  <Badge variant={severityVariant(event.severity)} >{adminLabel(event.severity, "Information")}</Badge>
                   <h3 className="text-sm font-medium">{EVENT_LABELS[event.type] || "System event"}</h3>
                   <Timestamp value={event.timestamp} mode="datetime" className="ms-auto text-xs text-muted-foreground" />
                 </div>
@@ -160,27 +163,27 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
         )}
       </section>
 
-      <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">
+      <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
           <div>
             <h2 className="text-sm font-semibold">Admin action log</h2>
             <p className="mt-1 text-xs text-muted-foreground">Latest audited staff actions across moderation, money, settings, and support.</p>
           </div>
-          <Badge variant="outline">{logsTotal.toLocaleString()} entries</Badge>
+          <Badge variant="outline">{logsTotal.toLocaleString()} {t("ui.entries", "entries")}</Badge>
         </div>
         <div className="flex flex-wrap gap-2 pb-4">
           <Input value={logQuery} onChange={(event) => { setLogQuery(event.target.value); setLogPage(1); }} placeholder="Search action or details…" className="max-w-xs" aria-label="Search admin log" />
           <Input value={logAction} onChange={(event) => { setLogAction(event.target.value); setLogPage(1); }} placeholder="Exact action, e.g. user_banned" className="max-w-xs" aria-label="Filter by exact action" />
-          {(logQuery || logAction) && <Button variant="outline" size="sm" onClick={() => { setLogQuery(""); setLogAction(""); setLogPage(1); }}>Clear filters</Button>}
+          {(logQuery || logAction) && <Button variant="outline" size="sm" onClick={() => { setLogQuery(""); setLogAction(""); setLogPage(1); }}>{t("search.clearFilters", "Clear filters")}</Button>}
         </div>
-        {logsLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Loading admin actions…</p> : logs.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{logQuery || logAction ? "No admin actions match these filters." : "No admin actions recorded yet."}</p> : (
+        {logsLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Loading admin actions…</p> : logs.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{logQuery || logAction ? "No admin actions match these filters." : t("ui.noAdminActionsRecordedYet", "No admin actions recorded yet.")}</p> : (
           <div className="divide-y divide-border/60">
             {logs.map((log) => (
               <article key={log.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3 text-sm">
-                <span className="font-medium">{String(log.action).replace(/_/g, " ")}</span>
+                <span className="font-medium">{adminLabel(log.action)}</span>
                 <span className="text-xs text-muted-foreground">
-                  {log.adminDisplayName || (log.adminUsername ? `@${log.adminUsername}` : "Staff")}
-                  {log.targetType ? ` · ${log.targetType}${log.targetId ? ` #${log.targetId}` : ""}` : ""}
+                  {log.adminDisplayName || (log.adminUsername ? `@${log.adminUsername}` : t("ui.staff", "Staff"))}
+                  {log.targetType ? ` · ${adminLabel(log.targetType)}${log.targetId ? ` #${log.targetId}` : ""}` : ""}
                 </span>
                 <Timestamp value={log.createdAt} mode="datetime" className="ms-auto text-xs text-muted-foreground" />
                 {log.details && <p className="w-full truncate text-xs text-muted-foreground">{log.details}</p>}
@@ -189,15 +192,15 @@ export default function AdminMonitoring({ token, toast }: AdminProps) {
           </div>
         )}
         <div className="flex items-center justify-between gap-3 pt-4">
-          <p className="text-xs text-muted-foreground">Page {logPage} of {Math.max(1, Math.ceil(logsTotal / 50))} · {logsTotal.toLocaleString()} matching entries</p>
+          <p className="text-xs text-muted-foreground">{t("ui.page", "Page")} {logPage} {t("ui.of", "of")} {Math.max(1, Math.ceil(logsTotal / 50))} · {logsTotal.toLocaleString()} matching entries</p>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={logPage <= 1 || logsLoading} onClick={() => setLogPage((page) => page - 1)}>Previous</Button>
-            <Button variant="outline" size="sm" disabled={logPage * 50 >= logsTotal || logsLoading} onClick={() => setLogPage((page) => page + 1)}>Next</Button>
+            <Button variant="outline" size="sm" disabled={logPage <= 1 || logsLoading} onClick={() => setLogPage((page) => page - 1)}>{t("common.previous", "Previous")}</Button>
+            <Button variant="outline" size="sm" disabled={logPage * 50 >= logsTotal || logsLoading} onClick={() => setLogPage((page) => page + 1)}>{t("common.next", "Next")}</Button>
           </div>
         </div>
       </section>
 
-      <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">
+      <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
           <div>
             <h2 className="text-sm font-semibold">Blocked email attempts</h2>

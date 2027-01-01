@@ -5,6 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { apiFetch, getApiErrorMessage } from '@/lib/api';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
+import { useT } from "@/lib/i18n";
 
 type FollowUser = {
   id: number;
@@ -25,6 +26,7 @@ export function FollowListDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const t = useT();
   const [users, setUsers] = useState<FollowUser[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
@@ -42,7 +44,7 @@ export function FollowListDialog({
       setPage(nextPage);
       setHasMore(res.headers.get('x-has-more') === 'true');
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Could not load ${direction}.`);
+      setError(err instanceof Error ? err.message : t("ui.couldNotLoad", "Could not load {{v1}}.", { v1: direction }));
     } finally {
       setLoading(false);
     }
@@ -56,16 +58,16 @@ export function FollowListDialog({
         <DialogHeader>
           <DialogTitle className="capitalize">{direction}</DialogTitle>
         </DialogHeader>
-        {loading && users.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>}
+        {loading && users.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t("settings.loading", "Loading…")}</p>}
         {!loading && error && users.length === 0 && (
           <div className="py-8 text-center" role="alert">
             <p className="text-sm text-muted-foreground">{error}</p>
-            <Button type="button" variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void load(1)}>Retry</Button>
+            <Button type="button" variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void load(1)}>{t("common.retry", "Retry")}</Button>
           </div>
         )}
         {!loading && !error && users.length === 0 && (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            {direction === 'followers' ? 'No followers yet.' : 'Not following anyone yet.'}
+            {direction === 'followers' ? t("ui.noFollowersYet", "No followers yet.") : t("ui.notFollowingAnyoneYet", "Not following anyone yet.")}
           </p>
         )}
         <ul className="max-h-96 divide-y divide-border overflow-y-auto">
@@ -94,7 +96,7 @@ export function FollowListDialog({
         {hasMore && (
           <div className="text-center">
             <Button type="button" variant="outline" size="sm" className="rounded-lg" disabled={loading} onClick={() => void load(page + 1)}>
-              {loading ? 'Loading…' : 'Load more'}
+              {loading ? t("settings.loading", "Loading…") : t("common.loadMore", "Load more")}
             </Button>
             {error && <p className="mt-2 text-xs text-destructive" role="alert">{error}</p>}
           </div>

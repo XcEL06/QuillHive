@@ -13,9 +13,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CalendarDays, ExternalLink, Heart, Megaphone, MessageCircle, RefreshCw, Search, Send } from "lucide-react";
+import { CalendarDays, Heart, Megaphone, MessageCircle, RefreshCw, Search, Send } from "lucide-react";
 import type { AdminProps } from "./types";
 import { useAdminFetch } from "../hooks/useAdminFetch";
+import AdminInspectDrawer, { type InspectTarget } from "./AdminInspectDrawer";
+import { useI18n, useT } from "@/lib/i18n";
 
 type CommunicationMode = "message" | "notification" | "broadcast" | "announcement";
 type Recipient = {
@@ -39,15 +41,17 @@ type Announcement = {
 };
 
 const MODES: Array<{ key: CommunicationMode; label: string }> = [
-  { key: "message", label: "Message a specific user" },
-  { key: "notification", label: "Notify a specific user" },
-  { key: "broadcast", label: "Broadcast notification to all users" },
-  { key: "announcement", label: "Publish feed announcement + notify everyone" },
+  { key: "message", get label() { return useI18n.getState().t("ui.messageASpecificUser", "Message a specific user"); } },
+  { key: "notification", get label() { return useI18n.getState().t("ui.notifyASpecificUser", "Notify a specific user"); } },
+  { key: "broadcast", get label() { return useI18n.getState().t("ui.broadcastNotificationToAllUsers", "Broadcast notification to all users"); } },
+  { key: "announcement", get label() { return useI18n.getState().t("ui.publishFeedAnnouncementNotifyEveryone", "Publish feed announcement + notify everyone"); } },
 ];
 
-export default function AdminCommunications({ token, toast }: AdminProps) {
+export default function AdminCommunications({ token, toast, currentUser }: AdminProps) {
+  const t = useT();
   const fetchAdmin = useAdminFetch(token);
   const [mode, setMode] = useState<CommunicationMode>("message");
+  const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null);
   const [search, setSearch] = useState("");
   const [users, setUsers] = useState<Recipient[]>([]);
   const [searchingUsers, setSearchingUsers] = useState(false);
@@ -140,23 +144,23 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
       setTitle("");
       if (selectedMode === "message") {
         toast({
-          title: "Platform message sent",
+          title: t("ui.platformMessageSent", "Platform message sent"),
           description: `Conversation #${result.conversationId} was created with @quillhive as the sender.`,
         });
       } else if (selectedMode === "notification") {
-        toast({ title: "QuillHive notification sent", description: "It was saved and pushed through the live notification channel." });
+        toast({ title: t("ui.quillHiveNotificationSent", "QuillHive notification sent"), description: t("ui.itWasSavedAndPushedThrough", "It was saved and pushed through the live notification channel.") });
       } else if (selectedMode === "announcement") {
         void loadAnnouncements();
         toast({
-          title: "Announcement published",
+          title: t("ui.announcementPublished", "Announcement published"),
           description: `Feed post #${result.postId} is live; notification delivery is queued as job ${result.jobId}.`,
         });
       } else if (selectedMode === "broadcast") {
         void loadAnnouncements();
-        toast({ title: "Broadcast queued", description: `Background job ${result.jobId} is processing users in batches.` });
+        toast({ title: t("ui.broadcastQueued", "Broadcast queued"), description: `Background job ${result.jobId} is processing users in batches.` });
       }
     } catch (error: any) {
-      toast({ title: "Could not send communication", description: error.message, variant: "destructive" });
+      toast({ title: t("ui.couldNotSendCommunication", "Could not send communication"), description: error.message, variant: "destructive" });
     } finally {
       setSending(false);
       setConfirmBroadcast(false);
@@ -171,29 +175,29 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
     : "";
 
   return <>
-    <section className="mx-auto mb-5 max-w-3xl space-y-4 rounded-xl border border-border/70 bg-background p-5 shadow-sm sm:p-6">
+    <section className="mx-auto mb-5 max-w-3xl space-y-4 min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-semibold">Announcement history</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Feed announcements, all-user broadcasts, and current announcement engagement.</p>
+          <h2 className="font-semibold">{t("ui.announcementHistory", "Announcement history")}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t("ui.feedAnnouncementsAllUserBroadcastsAnd", "Feed announcements, all-user broadcasts, and current announcement engagement.")}</p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => void loadAnnouncements()} disabled={announcementsLoading}>
           <RefreshCw className={`me-2 h-3.5 w-3.5 ${announcementsLoading ? "animate-spin" : ""}`} />
-          Refresh
+          {t("ui.refresh", "Refresh")}
         </Button>
       </header>
 
       {announcementsError && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3" role="alert">
-          <p className="text-sm text-destructive">Could not load announcement history: {announcementsError}</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => void loadAnnouncements()}>Try again</Button>
+          <p className="text-sm text-destructive">{t("ui.couldNotLoadAnnouncementHistory", "Could not load announcement history:")} {announcementsError}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void loadAnnouncements()}>{t("common.tryAgain", "Try again")}</Button>
         </div>
       )}
 
       {announcements.length === 0 && announcementsLoading ? (
-        <p className="text-sm text-muted-foreground">Loading announcements…</p>
+        <p className="text-sm text-muted-foreground">{t("ui.loadingAnnouncements", "Loading announcements…")}</p>
       ) : announcements.length === 0 && !announcementsError ? (
-        <p className="rounded-lg border border-dashed border-border p-5 text-center text-sm text-muted-foreground">No announcements or broadcasts have been sent yet.</p>
+        <p className="rounded-lg border border-dashed border-border p-5 text-center text-sm text-muted-foreground">{t("ui.noAnnouncementsOrBroadcastsHaveBeen", "No announcements or broadcasts have been sent yet.")}</p>
       ) : (
         <div className="divide-y divide-border/60 rounded-lg border border-border/60">
           {announcements.map(announcement => {
@@ -211,17 +215,17 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
                     <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3" />{new Date(announcement.createdAt).toLocaleString()}</span>
                       {announcement.kind === "broadcast" ? (
-                        <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">Notification broadcast</span>
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">{t("ui.notificationBroadcast", "Notification broadcast")}</span>
                       ) : (
                         <>
-                          <span className="inline-flex items-center gap-1"><Heart className="h-3 w-3" />{announcement.likesCount} likes</span>
-                          <span className="inline-flex items-center gap-1"><MessageCircle className="h-3 w-3" />{announcement.commentsCount} comments</span>
+                          <span className="inline-flex items-center gap-1"><Heart className="h-3 w-3" />{announcement.likesCount} {t("post.likes", "likes")}</span>
+                          <span className="inline-flex items-center gap-1"><MessageCircle className="h-3 w-3" />{announcement.commentsCount} {t("post.comments", "comments")}</span>
                         </>
                       )}
-                      {announcement.isBoosted && <span className="rounded-full bg-amber-500/10 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-300">Boosted</span>}
+                      {announcement.isBoosted && <span className="rounded-full bg-amber-500/10 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-300">{t("post.boosted", "Boosted")}</span>}
                     </span>
                   </span>
-                  <span className="shrink-0 text-xs font-medium text-primary">{isExpanded ? "Hide details" : "View details"}</span>
+                  <span className="shrink-0 text-xs font-medium text-primary">{isExpanded ? t("ui.hideDetails", "Hide details") : t("ui.viewDetails", "View details")}</span>
                 </button>
                 {isExpanded && (
                   <div className="mt-4 space-y-3 border-t border-border/60 pt-3">
@@ -230,12 +234,12 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
                       {announcement.postId !== null && (
                         <>
                           <div className="flex flex-wrap gap-4 text-muted-foreground">
-                            <span className="inline-flex items-center gap-1.5"><Heart className="h-4 w-4" />{announcement.likesCount} likes</span>
-                            <span className="inline-flex items-center gap-1.5"><MessageCircle className="h-4 w-4" />{announcement.commentsCount} comments</span>
+                            <span className="inline-flex items-center gap-1.5"><Heart className="h-4 w-4" />{announcement.likesCount} {t("post.likes", "likes")}</span>
+                            <span className="inline-flex items-center gap-1.5"><MessageCircle className="h-4 w-4" />{announcement.commentsCount} {t("post.comments", "comments")}</span>
                           </div>
-                          <a href={`/post/${announcement.postId}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline">
-                            Open announcement <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
+                          <button type="button" onClick={() => setInspectTarget({ kind: "post", id: announcement.postId! })} className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline">
+                            {t("ui.inspectAnnouncementPost", "Inspect announcement post")}
+                          </button>
                         </>
                       )}
                     </div>
@@ -249,23 +253,23 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
       {announcementOffset !== null && announcements.length > 0 && (
         <div className="text-center">
           <Button type="button" variant="outline" size="sm" onClick={() => void loadAnnouncements(announcementOffset)} disabled={announcementsLoading}>
-            {announcementsLoading ? "Loading…" : "Load more announcements"}
+            {announcementsLoading ? t("settings.loading", "Loading…") : t("ui.loadMoreAnnouncements", "Load more announcements")}
           </Button>
         </div>
       )}
     </section>
 
-    <section className="mx-auto max-w-3xl space-y-5 rounded-xl border border-border/70 bg-background p-5 shadow-sm sm:p-6">
+    <section className="mx-auto max-w-3xl space-y-5 min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-5">
       <header>
-        <h2 className="font-semibold">Platform communications</h2>
+        <h2 className="font-semibold">{t("ui.platformCommunications", "Platform communications")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Recipients will see <strong>@quillhive</strong> as the official sender, not your personal account.
+          {t("ui.recipientsWillSee", "Recipients will see")} <strong>@quillhive</strong> {t("ui.asTheOfficialSenderNotYour", "as the official sender, not your personal account.")}
         </p>
       </header>
 
-      <div className="grid min-w-0 gap-2 sm:grid-cols-2" role="group" aria-label="Communication type">
+      <div className="grid min-w-0 gap-2 sm:grid-cols-2" role="group" aria-label={t("ui.communicationType", "Communication type")}>
         {MODES.map(({ key, label }) => (
-          <Button
+          <Button size="sm"
             key={key}
             type="button"
             variant={mode === key ? "default" : "outline"}
@@ -284,7 +288,7 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
 
       {!isMassCommunication && (
         <div className="space-y-2">
-          <Label htmlFor="communication-user-search">Recipient</Label>
+          <Label htmlFor="communication-user-search">{t("ui.recipient", "Recipient")}</Label>
           <div className="relative">
             <Search className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
@@ -295,23 +299,23 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
                 setSearch(event.target.value);
                 setSelectedUser(null);
               }}
-              placeholder="Search by username or email"
+              placeholder={t("ui.searchByUsernameOrEmail", "Search by username or email")}
               autoComplete="off"
             />
           </div>
           {selectedUser && (
             <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
-              Selected: <span className="font-medium">{recipientLabel}</span> · {selectedUser.email}
+              {t("ui.selected_e8418a", "Selected:")} <span className="font-medium">{recipientLabel}</span> · {selectedUser.email}
             </p>
           )}
           {searchingUsers && (
-            <p className="text-xs text-muted-foreground" role="status">Searching users…</p>
+            <p className="text-xs text-muted-foreground" role="status">{t("ui.searchingUsers", "Searching users…")}</p>
           )}
           {userSearchError && (
-            <p className="text-xs text-destructive" role="alert">Could not search users: {userSearchError}</p>
+            <p className="text-xs text-destructive" role="alert">{t("ui.couldNotSearchUsers", "Could not search users:")} {userSearchError}</p>
           )}
           {search.trim().length >= 2 && users.length > 0 && (
-            <div className="max-h-52 overflow-y-auto rounded-md border border-border" role="listbox" aria-label="Matching users">
+            <div className="max-h-52 overflow-y-auto rounded-md border border-border" role="listbox" aria-label={t("ui.matchingUsers", "Matching users")}>
               {users.map((user) => (
                 <button
                   key={user.id}
@@ -330,40 +334,40 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
             </div>
           )}
           {search.trim().length >= 2 && !searchingUsers && !userSearchError && users.length === 0 && !selectedUser && (
-            <p className="text-xs text-muted-foreground">No matching users. Try a username or email address.</p>
+            <p className="text-xs text-muted-foreground">{t("ui.noMatchingUsersTryAUsername", "No matching users. Try a username or email address.")}</p>
           )}
         </div>
       )}
 
       {mode !== "message" && (
         <div className="space-y-2">
-          <Label htmlFor="communication-title">{isAnnouncement ? "Announcement title" : "Notification title (optional)"}</Label>
+          <Label htmlFor="communication-title">{isAnnouncement ? t("ui.announcementTitle", "Announcement title") : t("ui.notificationTitleOptional", "Notification title (optional)")}</Label>
           <Input
             id="communication-title"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             maxLength={180}
-            placeholder="A message from the QuillHive team"
+            placeholder={t("ui.aMessageFromTheQuillHiveTeam", "A message from the QuillHive team")}
           />
         </div>
       )}
 
       <div className="space-y-2">
-        <Label htmlFor="communication-content">{isAnnouncement ? "Announcement text" : isBroadcast ? "Notification body" : mode === "message" ? "Message body" : "Notification body"}</Label>
+        <Label htmlFor="communication-content">{isAnnouncement ? t("ui.announcementText", "Announcement text") : isBroadcast ? t("ui.notificationBody", "Notification body") : mode === "message" ? t("ui.messageBody", "Message body") : t("ui.notificationBody", "Notification body")}</Label>
         <Textarea
           id="communication-content"
           value={content}
           onChange={(event) => setContent(event.target.value)}
           maxLength={5000}
           rows={7}
-          placeholder={isAnnouncement ? "Write the announcement to publish in the feed..." : isBroadcast ? "Write the notification for all users..." : "Write a message from QuillHive..."}
+          placeholder={isAnnouncement ? t("ui.writeTheAnnouncementToPublishIn", "Write the announcement to publish in the feed...") : isBroadcast ? t("ui.writeTheNotificationForAllUsers", "Write the notification for all users...") : t("ui.writeAMessageFromQuillHive", "Write a message from QuillHive...")}
         />
         <p className="text-end text-xs text-muted-foreground">{content.length}/5000</p>
       </div>
 
       {isAnnouncement && (
         <fieldset className="space-y-3 rounded-lg border border-border p-4">
-          <legend className="px-1 text-sm font-medium">Allow interactions on this announcement</legend>
+          <legend className="px-1 text-sm font-medium">{t("ui.allowInteractionsOnThisAnnouncement", "Allow interactions on this announcement")}</legend>
           {([
             ["commentsEnabled", "Comments and replies"],
             ["likesEnabled", "Likes (including comment likes)"],
@@ -384,19 +388,19 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
       )}
 
       {isMassCommunication ? (
-        <Button
+        <Button size="sm"
           type="button"
           onClick={() => setConfirmBroadcast(true)}
           disabled={sending || !content.trim() || (isAnnouncement && !title.trim())}
           variant={isBroadcast ? "destructive" : "default"}
           className="w-full sm:w-auto"
         >
-          <Megaphone className="me-2 h-4 w-4" />{isAnnouncement ? "Review announcement" : "Review broadcast"}
+          <Megaphone className="me-2 h-4 w-4" />{isAnnouncement ? t("ui.reviewAnnouncement", "Review announcement") : t("ui.reviewBroadcast", "Review broadcast")}
         </Button>
       ) : (
-        <Button type="button" onClick={() => void send(mode)} disabled={sending || !selectedUser || !content.trim()} className="w-full sm:w-auto">
+        <Button size="sm" type="button" onClick={() => void send(mode)} disabled={sending || !selectedUser || !content.trim()} className="w-full sm:w-auto">
           <Send className="me-2 h-4 w-4" />
-          {sending ? "Sending..." : mode === "message" ? "Send platform message" : "Send notification"}
+          {sending ? t("legal.contact.sending", "Sending...") : mode === "message" ? t("ui.sendPlatformMessage", "Send platform message") : t("ui.sendNotification", "Send notification")}
         </Button>
       )}
     </section>
@@ -404,11 +408,11 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
     <AlertDialog open={confirmBroadcast} onOpenChange={setConfirmBroadcast}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{isAnnouncement ? "Publish this announcement and notify everyone?" : "Broadcast this notification to everyone?"}</AlertDialogTitle>
+          <AlertDialogTitle>{isAnnouncement ? t("ui.publishThisAnnouncementAndNotifyEveryone", "Publish this announcement and notify everyone?") : t("ui.broadcastThisNotificationToEveryone", "Broadcast this notification to everyone?")}</AlertDialogTitle>
           <AlertDialogDescription>
             {isAnnouncement
-              ? "This will publish a QuillHive feed post and queue a notification for all non-deleted users. Interaction settings apply to the post."
-              : "This notification will be delivered to all non-deleted users in batches, with @quillhive shown as the sender. This action cannot be undone."}
+              ? t("ui.thisWillPublishAQuillHiveFeed", "This will publish a QuillHive feed post and queue a notification for all non-deleted users. Interaction settings apply to the post.")
+              : t("ui.thisNotificationWillBeDeliveredTo", "This notification will be delivered to all non-deleted users in batches, with @quillhive shown as the sender. This action cannot be undone.")}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="max-h-32 overflow-y-auto rounded-md border border-border bg-muted/30 p-3 text-sm">
@@ -417,16 +421,16 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
         </div>
         {isAnnouncement && (
           <p className="text-xs text-muted-foreground">
-            Enabled: {Object.entries(interactions).filter(([, enabled]) => enabled).map(([key]) => ({
+            {t("ui.enabled", "Enabled:")} {Object.entries(interactions).filter(([, enabled]) => enabled).map(([key]) => ({
               commentsEnabled: "comments",
               likesEnabled: "likes",
               repostsEnabled: "reposts",
               sharingEnabled: "sharing",
-            }[key])).join(", ") || "no interactions"}
+            }[key])).join(", ") || t("ui.noInteractions", "no interactions")}
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={sending}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={sending}>{t("common.cancel", "Cancel")}</AlertDialogCancel>
           <AlertDialogAction
             disabled={sending}
             onClick={(event) => {
@@ -435,10 +439,11 @@ export default function AdminCommunications({ token, toast }: AdminProps) {
             }}
             className={!isAnnouncement ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : undefined}
           >
-            {sending ? "Publishing..." : isAnnouncement ? "Publish and notify" : "Confirm broadcast"}
+            {sending ? t("write.publishing", "Publishing...") : isAnnouncement ? t("ui.publishAndNotify", "Publish and notify") : t("ui.confirmBroadcast", "Confirm broadcast")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+    <AdminInspectDrawer target={inspectTarget} onClose={() => setInspectTarget(null)} token={token} toast={toast} currentUser={currentUser} />
   </>;
 }

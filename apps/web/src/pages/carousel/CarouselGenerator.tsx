@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BackButton } from "@/components/ui/BackButton";
+import { useT, useI18n } from "@/lib/i18n";
 
 type SlideImage = {
   url: string;
@@ -47,27 +48,28 @@ type CarouselResult = {
 type TopicCategories = Record<string, string[]>;
 
 const STYLES = [
-  { value: "editorial", label: "Editorial", desc: "Clean, magazine-style" },
-  { value: "vibrant", label: "Vibrant", desc: "Bold, energetic colors" },
-  { value: "minimal", label: "Minimal", desc: "Quiet, spacious layouts" },
-  { value: "dark", label: "Dark", desc: "Moody, dramatic feel" },
-  { value: "nature", label: "Nature", desc: "Organic, earthy textures" },
-  { value: "urban", label: "Urban", desc: "City life, architecture" },
+  { value: "editorial", get label() { return useI18n.getState().t("ui.editorial", "Editorial"); }, get desc() { return useI18n.getState().t("ui.cleanMagazineStyle", "Clean, magazine-style"); } },
+  { value: "vibrant", get label() { return useI18n.getState().t("ui.vibrant", "Vibrant"); }, get desc() { return useI18n.getState().t("ui.boldEnergeticColors", "Bold, energetic colors"); } },
+  { value: "minimal", get label() { return useI18n.getState().t("ui.minimal", "Minimal"); }, get desc() { return useI18n.getState().t("ui.quietSpaciousLayouts", "Quiet, spacious layouts"); } },
+  { value: "dark", get label() { return useI18n.getState().t("settings.dark", "Dark"); }, get desc() { return useI18n.getState().t("ui.moodyDramaticFeel", "Moody, dramatic feel"); } },
+  { value: "nature", get label() { return useI18n.getState().t("ui.nature", "Nature"); }, get desc() { return useI18n.getState().t("ui.organicEarthyTextures", "Organic, earthy textures"); } },
+  { value: "urban", get label() { return useI18n.getState().t("ui.urban", "Urban"); }, get desc() { return useI18n.getState().t("ui.cityLifeArchitecture", "City life, architecture"); } },
 ];
 
 const ORIENTATIONS = [
-  { value: "landscape", label: "Landscape (16:9)" },
-  { value: "portrait", label: "Portrait (9:16)" },
-  { value: "squarish", label: "Square (1:1)" },
+  { value: "landscape", get label() { return useI18n.getState().t("ui.landscape169", "Landscape (16:9)"); } },
+  { value: "portrait", get label() { return useI18n.getState().t("ui.portrait916", "Portrait (9:16)"); } },
+  { value: "squarish", get label() { return useI18n.getState().t("ui.square11", "Square (1:1)"); } },
 ];
 
 const SOURCES = [
-  { value: "both", label: "Unsplash + Pexels" },
-  { value: "unsplash", label: "Unsplash only" },
-  { value: "pexels", label: "Pexels only" },
+  { value: "both", get label() { return useI18n.getState().t("ui.unsplashPexels", "Unsplash + Pexels"); } },
+  { value: "unsplash", get label() { return useI18n.getState().t("ui.unsplashOnly", "Unsplash only"); } },
+  { value: "pexels", get label() { return useI18n.getState().t("ui.pexelsOnly", "Pexels only"); } },
 ];
 
 export default function CarouselGenerator() {
+  const t = useT();
   const { toast } = useToast();
   const [topic, setTopic] = useState("");
   const [slideCount, setSlideCount] = useState(6);
@@ -93,7 +95,7 @@ export default function CarouselGenerator() {
 
   const generate = useCallback(async () => {
     if (!topic.trim()) {
-      toast({ title: "Enter a topic first", variant: "destructive" });
+      toast({ title: t("ui.enterATopicFirst", "Enter a topic first"), variant: "destructive" });
       return;
     }
     setGenerating(true);
@@ -115,7 +117,7 @@ export default function CarouselGenerator() {
       setCarousel(data);
       setCurrentSlide(0);
     } catch (e: any) {
-      toast({ title: "Generation failed", description: e.message, variant: "destructive" });
+      toast({ title: t("ui.generationFailed", "Generation failed"), description: e.message, variant: "destructive" });
     } finally {
       setGenerating(false);
     }
@@ -142,10 +144,9 @@ export default function CarouselGenerator() {
             <Layers className="w-7 h-7 text-violet-400" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold">Carousel Generator</h1>
+            <h1 className="text-2xl font-bold">{t("ui.carouselGenerator", "Carousel Generator")}</h1>
             <p className="text-muted-foreground text-sm mt-1">
-              Generate unique, high-quality image carousels for social media - powered by millions of photos.
-              Every generation picks fresh images that have never been shown to you before.
+              {t("ui.generateUniqueHighQualityImageCarousels", "Generate unique, high-quality image carousels for social media - powered by millions of photos. Every generation picks fresh images that have never been shown to you before.")}
             </p>
           </div>
         </div>
@@ -155,14 +156,14 @@ export default function CarouselGenerator() {
           <div className="space-y-5">
             {/* Topic Input */}
             <div className="space-y-2">
-              <label className="text-sm font-medium">Topic</label>
+              <label className="text-sm font-medium">{t("ui.topic", "Topic")}</label>
               <div className="relative">
                 <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && generate()}
-                  placeholder="e.g. content creator, morning routine…"
+                  placeholder={t("ui.eGContentCreatorMorningRoutine", "e.g. content creator, morning routine…")}
                   className="ps-9"
                 />
               </div>
@@ -174,7 +175,7 @@ export default function CarouselGenerator() {
                 onClick={loadTopics}
                 className="text-xs text-violet-400 hover:text-violet-300 transition-colors"
               >
-                {loadingTopics ? "Loading…" : topics ? "Browse topics ▾" : "Browse curated topics →"}
+                {loadingTopics ? t("settings.loading", "Loading…") : topics ? t("ui.browseTopics", "Browse topics ▾") : t("ui.browseCuratedTopics", "Browse curated topics →")}
               </button>
               {topics && (
                 <div className="space-y-3 max-h-48 overflow-y-auto pe-1">
@@ -207,7 +208,7 @@ export default function CarouselGenerator() {
             <div className="space-y-2">
               <label className="text-sm font-medium flex items-center gap-2">
                 <Palette className="w-4 h-4 text-muted-foreground" />
-                Visual Style
+                {t("ui.visualStyle", "Visual Style")}
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {STYLES.map((s) => (
@@ -232,7 +233,7 @@ export default function CarouselGenerator() {
             <div className="space-y-2">
               <label className="text-sm font-medium flex items-center gap-2">
                 <Layout className="w-4 h-4 text-muted-foreground" />
-                Orientation
+                {t("ui.orientation", "Orientation")}
               </label>
               <Select value={orientation} onValueChange={setOrientation}>
                 <SelectTrigger>
@@ -250,7 +251,7 @@ export default function CarouselGenerator() {
             <div className="space-y-2">
               <label className="text-sm font-medium flex items-center gap-2">
                 <Globe className="w-4 h-4 text-muted-foreground" />
-                Image Source
+                {t("ui.imageSource", "Image Source")}
               </label>
               <Select value={sources} onValueChange={setSources}>
                 <SelectTrigger>
@@ -268,7 +269,7 @@ export default function CarouselGenerator() {
             <div className="space-y-2">
               <label className="text-sm font-medium flex items-center gap-2">
                 <ImageIcon className="w-4 h-4 text-muted-foreground" />
-                Slides: <span className="text-violet-400 font-bold">{slideCount}</span>
+                {t("ui.slides", "Slides:")} <span className="text-violet-400 font-bold">{slideCount}</span>
               </label>
               <input
                 type="range"
@@ -292,19 +293,19 @@ export default function CarouselGenerator() {
               {generating ? (
                 <>
                   <RefreshCw className="w-4 h-4 me-2 animate-spin" />
-                  Generating…
+                  {t("settings.generating", "Generating…")}
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 me-2" />
-                  {carousel ? "Regenerate" : "Generate Carousel"}
+                  {carousel ? t("ui.regenerate", "Regenerate") : t("ui.generateCarousel", "Generate Carousel")}
                 </>
               )}
             </Button>
 
             {carousel && (
               <p className="text-xs text-center text-muted-foreground">
-                Each generation pulls fresh images - you'll never see the same carousel twice.
+                {t("ui.eachGenerationPullsFreshImagesYou", "Each generation pulls fresh images - you'll never see the same carousel twice.")}
               </p>
             )}
           </div>
@@ -314,8 +315,8 @@ export default function CarouselGenerator() {
             {!carousel && !generating && (
               <div className="flex flex-col items-center justify-center h-80 border-2 border-dashed border-border rounded-2xl text-muted-foreground">
                 <Layers className="w-12 h-12 mb-4 opacity-30" />
-                <p className="text-sm font-medium">Your carousel will appear here</p>
-                <p className="text-xs mt-1">Enter a topic and click Generate</p>
+                <p className="text-sm font-medium">{t("ui.yourCarouselWillAppearHere", "Your carousel will appear here")}</p>
+                <p className="text-xs mt-1">{t("ui.enterATopicAndClickGenerate", "Enter a topic and click Generate")}</p>
               </div>
             )}
 
@@ -325,8 +326,8 @@ export default function CarouselGenerator() {
                   <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 animate-pulse" />
                   <Sparkles className="absolute inset-0 m-auto w-8 h-8 text-white" />
                 </div>
-                <p className="mt-4 text-sm font-medium animate-pulse">Fetching unique images…</p>
-                <p className="text-xs text-muted-foreground mt-1">Finding photos you haven't seen yet</p>
+                <p className="mt-4 text-sm font-medium animate-pulse">{t("ui.fetchingUniqueImages", "Fetching unique images…")}</p>
+                <p className="text-xs text-muted-foreground mt-1">{t("ui.findingPhotosYouHavenTSeen", "Finding photos you haven't seen yet")}</p>
               </div>
             )}
 
@@ -375,7 +376,7 @@ export default function CarouselGenerator() {
                                   rel="noopener noreferrer"
                                   className="text-xs text-white/70 hover:text-white transition-colors"
                                 >
-                                  Photo: {carousel.slides[currentSlide]!.image.credit} ·{" "}
+                                  {t("ui.photo", "Photo:")} {carousel.slides[currentSlide]!.image.credit} ·{" "}
                                   <span className="capitalize">
                                     {carousel.slides[currentSlide]!.image.source}
                                   </span>
@@ -449,7 +450,7 @@ export default function CarouselGenerator() {
                           </Badge>
                           <div className="flex items-center gap-1 text-xs text-emerald-400">
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            Unique images
+                            {t("ui.uniqueImages", "Unique images")}
                           </div>
                         </div>
                         <div className="flex gap-2">
@@ -461,7 +462,7 @@ export default function CarouselGenerator() {
                             disabled={generating}
                           >
                             <Zap className="w-3.5 h-3.5" />
-                            New Set
+                            {t("ui.newSet", "New Set")}
                           </Button>
                         </div>
                       </div>

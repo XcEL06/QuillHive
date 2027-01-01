@@ -128,16 +128,16 @@ export default function CreateAd() {
       .then(async (res) => {
         const data = await res.json().catch(() => ({})) as { outcome?: string; campaign?: AdCampaign };
         if (data.outcome === "refund_credited") {
-          toast({ title: "Payment recorded as refund credit", description: "This campaign could not run, so the payment is owed back to you as a refund credit." });
+          toast({ title: t("ui.paymentRecordedAsRefundCredit", "Payment recorded as refund credit"), description: t("ui.thisCampaignCouldNotRunSo", "This campaign could not run, so the payment is owed back to you as a refund credit.") });
         } else if (data.campaign?.status === "suspended") {
-          toast({ title: "📣 Ad paid and queued", description: "Ads are currently paused; your full campaign will start when ads resume." });
+          toast({ title: t("ui.adPaidAndQueued", "📣 Ad paid and queued"), description: t("ui.adsAreCurrentlyPausedYourFull", "Ads are currently paused; your full campaign will start when ads resume.") });
         } else {
-          toast({ title: "📣 Your ad is live!", description: "Payment verified and campaign activated." });
+          toast({ title: t("ui.yourAdIsLive", "📣 Your ad is live!"), description: t("ui.paymentVerifiedAndCampaignActivated", "Payment verified and campaign activated.") });
         }
         void loadCampaigns();
       })
       .catch((error) => toast({
-        title: "Payment verification pending",
+        title: t("ui.paymentVerificationPending", "Payment verification pending"),
         description: error instanceof Error ? error.message : "Please check My Ads shortly.",
         variant: "destructive",
       }))
@@ -164,7 +164,7 @@ export default function CreateAd() {
         currency: init.currency,
         payment_options: "card,banktransfer,ussd",
         customer: { email: init.customerEmail, name: init.customerName },
-        customizations: { title: "QuillHive Ad", description: init.headline },
+        customizations: { title: t("ui.quillHiveAd", "QuillHive Ad"), description: init.headline },
         callback: (result) => {
           paymentCallbackFired = true;
           if (result.status !== "successful" && result.status !== "completed") {
@@ -200,11 +200,11 @@ export default function CreateAd() {
 
   const announcePaid = (campaign?: AdCampaign) => {
     if (campaign?.status === "suspended") {
-      toast({ title: "📣 Ad paid and queued", description: "Ads are currently paused; your full campaign will start when ads resume." });
+      toast({ title: t("ui.adPaidAndQueued", "📣 Ad paid and queued"), description: t("ui.adsAreCurrentlyPausedYourFull", "Ads are currently paused; your full campaign will start when ads resume.") });
     } else if (campaign?.status === "rejected" || campaign?.status === "expired" || campaign?.status === "completed") {
-      toast({ title: "Payment recorded as refund credit", description: "This campaign could not run, so the payment is owed back to you as a refund credit." });
+      toast({ title: t("ui.paymentRecordedAsRefundCredit", "Payment recorded as refund credit"), description: t("ui.thisCampaignCouldNotRunSo", "This campaign could not run, so the payment is owed back to you as a refund credit.") });
     } else {
-      toast({ title: "📣 Your ad is live!", description: "Payment verified and campaign activated." });
+      toast({ title: t("ui.yourAdIsLive", "📣 Your ad is live!"), description: t("ui.paymentVerifiedAndCampaignActivated", "Payment verified and campaign activated.") });
     }
   };
 
@@ -217,7 +217,7 @@ export default function CreateAd() {
       await loadCampaigns();
     } catch (error) {
       toast({
-        title: "Could not complete payment",
+        title: t("ui.couldNotCompletePayment", "Could not complete payment"),
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
@@ -254,7 +254,7 @@ export default function CreateAd() {
       await loadCampaigns();
     } catch (error) {
       toast({
-        title: "Could not create ad",
+        title: t("ui.couldNotCreateAd", "Could not create ad"),
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
@@ -272,7 +272,7 @@ export default function CreateAd() {
       await loadCampaigns();
     } catch (error) {
       toast({
-        title: "Could not update ad",
+        title: t("ui.couldNotUpdateAd", "Could not update ad"),
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
@@ -286,9 +286,7 @@ export default function CreateAd() {
           <Megaphone className="h-6 w-6 text-primary" /> {t('nav.createAd', 'Create Ad')}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Run a dedicated sponsored post in other users&apos; feeds, clearly labeled
-          “Sponsored”. This is separate from Boost, which promotes an existing post
-          to your own audience.
+          {t("ui.runADedicatedSponsoredPostIn", "Run a dedicated sponsored post in other users' feeds, clearly labeled “Sponsored”. This is separate from Boost, which promotes an existing post to your own audience.")}
         </p>
 
         {!adsEnabled && (
@@ -302,48 +300,48 @@ export default function CreateAd() {
           onSubmit={(event) => { event.preventDefault(); void submit(); }}
         >
           <div>
-            <label className={labelClass} htmlFor="ad-headline">Headline</label>
+            <label className={labelClass} htmlFor="ad-headline">{t("settings.headline", "Headline")}</label>
             <input id="ad-headline" className={inputClass} value={headline} maxLength={120}
-              onChange={(e) => setHeadline(e.target.value)} placeholder="My new book is out" required />
+              onChange={(e) => setHeadline(e.target.value)} placeholder={t("ui.myNewBookIsOut", "My new book is out")} required />
           </div>
           <div>
-            <label className={labelClass} htmlFor="ad-body">Ad text</label>
+            <label className={labelClass} htmlFor="ad-body">{t("ui.adText", "Ad text")}</label>
             <textarea id="ad-body" className={inputClass} value={body} maxLength={500} rows={3}
-              onChange={(e) => setBody(e.target.value)} placeholder="Tell people why they should care…" required />
+              onChange={(e) => setBody(e.target.value)} placeholder={t("ui.tellPeopleWhyTheyShouldCare", "Tell people why they should care…")} required />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className={labelClass} htmlFor="ad-url">Destination URL</label>
+              <label className={labelClass} htmlFor="ad-url">{t("ui.destinationURL", "Destination URL")}</label>
               <input id="ad-url" className={inputClass} value={destinationUrl} type="url"
                 onChange={(e) => setDestinationUrl(e.target.value)} placeholder="https://…" required />
             </div>
             <div>
-              <label className={labelClass} htmlFor="ad-cta">Call to action</label>
+              <label className={labelClass} htmlFor="ad-cta">{t("ui.callToAction", "Call to action")}</label>
               <input id="ad-cta" className={inputClass} value={callToAction} maxLength={30}
                 onChange={(e) => setCallToAction(e.target.value)} />
             </div>
           </div>
           <div>
-            <span className={labelClass}>Ad image (optional)</span>
+            <span className={labelClass}>{t("ui.adImageOptional", "Ad image (optional)")}</span>
             <ImageUploadField
               value={mediaUrl}
               onChange={setMediaUrl}
               onUploadingChange={setUploadingMedia}
               category="ad"
-              label="Upload ad image"
+              label={t("ui.uploadAdImage", "Upload ad image")}
               previewClassName="aspect-video"
             />
-            <label className={`${labelClass} mt-2`} htmlFor="ad-media">…or paste an image URL</label>
+            <label className={`${labelClass} mt-2`} htmlFor="ad-media">{t("ui.orPasteAnImageURL", "…or paste an image URL")}</label>
             <input id="ad-media" className={inputClass} value={mediaUrl}
               onChange={(e) => setMediaUrl(e.target.value)} placeholder="https://…" />
           </div>
 
           <fieldset>
-            <legend className={labelClass}>Targeting</legend>
-            <label className={labelClass} htmlFor="ad-countries">Countries (comma-separated codes or names, blank = everywhere)</label>
+            <legend className={labelClass}>{t("ui.targeting", "Targeting")}</legend>
+            <label className={labelClass} htmlFor="ad-countries">{t("ui.countriesCommaSeparatedCodesOrNames", "Countries (comma-separated codes or names, blank = everywhere)")}</label>
             <input id="ad-countries" className={inputClass} value={countries}
               onChange={(e) => setCountries(e.target.value)} placeholder="NG, GB, US" />
-            <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Target topics">
+            <div className="mt-3 flex flex-wrap gap-1.5" aria-label={t("ui.targetTopics", "Target topics")}>
               {TOPIC_OPTIONS.map((topic) => (
                 <button
                   key={topic}
@@ -361,34 +359,33 @@ export default function CreateAd() {
                 </button>
               ))}
             </div>
-            <label className={`${labelClass} mt-3`} htmlFor="ad-audience">Audience</label>
+            <label className={`${labelClass} mt-3`} htmlFor="ad-audience">{t("ui.audience", "Audience")}</label>
             <select id="ad-audience" className={inputClass} value={audience}
               onChange={(e) => setAudience(e.target.value as Audience)}>
-              <option value="everyone">Everyone on QuillHive</option>
-              <option value="non_followers">People who don&apos;t follow me yet</option>
-              <option value="followers">My followers</option>
+              <option value="everyone">{t("ui.everyoneOnQuillHive", "Everyone on QuillHive")}</option>
+              <option value="non_followers">{t("ui.peopleWhoDonTFollowMe", "People who don't follow me yet")}</option>
+              <option value="followers">{t("ui.myFollowers", "My followers")}</option>
             </select>
           </fieldset>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className={labelClass} htmlFor="ad-budget">Budget (USD, $5–$500)</label>
+              <label className={labelClass} htmlFor="ad-budget">{t("ui.budgetUSD5500", "Budget (USD, $5–$500)")}</label>
               <input id="ad-budget" className={inputClass} type="number" min={5} max={500} step={1}
                 value={budgetUsd} onChange={(e) => setBudgetUsd(Number(e.target.value))} required />
             </div>
             <div>
-              <label className={labelClass} htmlFor="ad-duration">Duration (days, 1–30)</label>
+              <label className={labelClass} htmlFor="ad-duration">{t("ui.durationDays130", "Duration (days, 1–30)")}</label>
               <input id="ad-duration" className={inputClass} type="number" min={1} max={30} step={1}
                 value={durationDays} onChange={(e) => setDurationDays(Number(e.target.value))} required />
             </div>
           </div>
           <p className="text-sm text-muted-foreground">
-            Estimated reach: up to <strong>{estimatedImpressions.toLocaleString()}</strong> impressions
-            over {durationDays} day{durationDays === 1 ? "" : "s"} ($5 per 1,000 impressions).
+            {t("ui.estimatedReachUpTo", "Estimated reach: up to")} <strong>{estimatedImpressions.toLocaleString()}</strong> {t("ui.impressionsOver", "impressions over")} {durationDays} {t("ui.day", "day")}{durationDays === 1 ? "" : "s"} {t("ui.5Per1000Impressions", "($5 per 1,000 impressions).")}
           </p>
 
           <fieldset>
-            <legend className={labelClass}>Pay with</legend>
+            <legend className={labelClass}>{t("workspace.services.payWith", "Pay with")}</legend>
             <div className="flex gap-2">
               {(["flutterwave", "stripe"] as Gateway[]).map((option) => (
                 <button
@@ -401,9 +398,9 @@ export default function CreateAd() {
                     gateway === option ? "border-primary bg-primary/10 font-semibold" : "border-border"
                   }`}
                 >
-                  {option}{gateways[option] ? "" : " (not configured)"}
+                  {option}{gateways[option] ? "" : t("ui.notConfigured", "(not configured)")}
                   <span className="block text-[11px] font-normal text-muted-foreground">
-                    {option === "flutterwave" ? "Nigeria/Africa & international" : "International cards"}
+                    {option === "flutterwave" ? t("ui.nigeriaAfricaInternational", "Nigeria/Africa & international") : t("ui.internationalCards", "International cards")}
                   </span>
                 </button>
               ))}
@@ -412,15 +409,15 @@ export default function CreateAd() {
 
           <Button type="submit" disabled={!adsEnabled || submitting || uploadingMedia || (!gateways.flutterwave && !gateways.stripe)} className="w-full gap-2 rounded-xl">
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            Pay ${budgetUsd} and run ad
+            {t("ui.pay", "Pay $")}{budgetUsd} {t("ui.andRunAd", "and run ad")}
           </Button>
         </form>
         )}
 
-        <section className="mt-8" aria-label="My ads">
+        <section className="mt-8" aria-label={t("ui.myAds", "My ads")}>
           <h2 className="text-lg font-semibold">{t('createAd.myAds', 'My Ads')}</h2>
           {campaigns.length === 0 ? (
-            <p className="mt-2 text-sm text-muted-foreground">No ad campaigns yet.</p>
+            <p className="mt-2 text-sm text-muted-foreground">{t("ui.noAdCampaignsYet", "No ad campaigns yet.")}</p>
           ) : (
             <ul className="mt-3 space-y-3">
               {campaigns.map((campaign) => (
@@ -429,36 +426,36 @@ export default function CreateAd() {
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{campaign.headline}</p>
                       <p className="text-xs text-muted-foreground">
-                        ${(campaign.budgetCents / 100).toFixed(2)} · {campaign.durationDays} days ·{" "}
-                        {campaign.impressions.toLocaleString()}/{campaign.impressionCap.toLocaleString()} impressions ·{" "}
-                        {campaign.clicks.toLocaleString()} clicks
-                        {campaign.impressions > 0 ? ` · ${(((campaign.ctr ?? campaign.clicks / campaign.impressions)) * 100).toFixed(1)}% CTR` : ""}
-                        {campaign.endsAt && campaign.status !== "suspended" ? ` · ends ${new Date(campaign.endsAt).toLocaleDateString()}` : ""}
+                        ${(campaign.budgetCents / 100).toFixed(2)} · {campaign.durationDays} {t("ui.days", "days ·")}{" "}
+                        {campaign.impressions.toLocaleString()}/{campaign.impressionCap.toLocaleString()} {t("ui.impressions", "impressions ·")}{" "}
+                        {campaign.clicks.toLocaleString()} {t("ui.clicks", "clicks")}
+                        {campaign.impressions > 0 ? t("ui.cTR", "· {{v1}}% CTR", { v1: (((campaign.ctr ?? campaign.clicks / campaign.impressions)) * 100).toFixed(1) }) : ""}
+                        {campaign.endsAt && campaign.status !== "suspended" ? t("ui.ends", "· ends {{v1}}", { v1: new Date(campaign.endsAt).toLocaleDateString() }) : ""}
                       </p>
                       {(campaign.refundCreditCents ?? 0) > 0 && (
                         <p className="text-xs text-amber-600 dark:text-amber-400">
-                          Refund credit ${(campaign.refundCreditCents! / 100).toFixed(2)}
-                          {campaign.refundStatus === "refunded" ? " (paid)" : " owed — contact support to claim"}
+                          {t("ui.refundCredit", "Refund credit $")}{(campaign.refundCreditCents! / 100).toFixed(2)}
+                          {campaign.refundStatus === "refunded" ? t("ui.paid", "(paid)") : t("ui.owedContactSupportToClaim", "owed — contact support to claim")}
                         </p>
                       )}
                     </div>
                     <Badge variant={campaign.status === "active" ? "default" : "secondary"} className="capitalize">
-                      {campaign.status === "suspended" ? "Suspended — ads paused" : campaign.status.replace("_", " ")}
+                      {campaign.status === "suspended" ? t("ui.suspendedAdsPaused", "Suspended — ads paused") : campaign.status.replace("_", " ")}
                     </Badge>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {campaign.status === "pending_payment" && (
                       <Button type="button" size="sm" className="gap-1.5" disabled={!adsEnabled || submitting}
                         onClick={() => void payPending(campaign)}>
-                        Pay ${(campaign.budgetCents / 100).toFixed(2)} with {gateway}
+                        {t("ui.pay", "Pay $")}{(campaign.budgetCents / 100).toFixed(2)} {t("ui.with", "with")} {gateway}
                       </Button>
                     )}
                     {(campaign.status === "active" || campaign.status === "paused" || campaign.status === "suspended") && (
                       <Button type="button" variant="outline" size="sm" className="gap-1.5"
                         onClick={() => void togglePause(campaign)}>
                         {campaign.status === "paused"
-                          ? <><Play className="h-3.5 w-3.5" /> Resume</>
-                          : <><Pause className="h-3.5 w-3.5" /> Pause</>}
+                          ? <><Play className="h-3.5 w-3.5" /> {t("ui.resume", "Resume")}</>
+                          : <><Pause className="h-3.5 w-3.5" /> {t("ui.pause", "Pause")}</>}
                       </Button>
                     )}
                   </div>

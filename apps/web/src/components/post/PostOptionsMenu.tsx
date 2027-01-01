@@ -51,6 +51,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useT } from "@/lib/i18n";
 
 export type PostOptionPost = {
   id: number | string;
@@ -117,6 +118,7 @@ export function PostOptionsMenu({
   extraActions = [],
   className,
 }: PostOptionsMenuProps) {
+  const t = useT();
   const isMobile = useIsMobile();
   const embedEnabled = useFeature('embed_enabled');
   const boostEnabled = useFeature('boost_enabled');
@@ -132,13 +134,13 @@ export function PostOptionsMenu({
       if (action === 'highlight') {
         const res = await apiFetch(`/api/highlights/posts/${post.id}/highlight`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
         if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not highlight this post.'));
-        toast({ title: 'Post highlighted', description: 'It will appear in Highlights for 24 hours and stays published afterwards.' });
+        toast({ title: t("ui.postHighlighted", "Post highlighted"), description: t("ui.itWillAppearInHighlightsFor", "It will appear in Highlights for 24 hours and stays published afterwards.") });
         return;
       }
       await onAction(action, post);
     } catch (error) {
       toast({
-        title: 'Action could not be completed',
+        title: t("ui.actionCouldNotBeCompleted", "Action could not be completed"),
         description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
       });
@@ -158,7 +160,7 @@ export function PostOptionsMenu({
       setOpen(false);
     } catch (error) {
       toast({
-        title: 'Action could not be completed',
+        title: t("ui.actionCouldNotBeCompleted", "Action could not be completed"),
         description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
       });
@@ -169,70 +171,59 @@ export function PostOptionsMenu({
 
   const ownerSections: Array<{ label: string; items: MenuItem[] }> = [
     {
-      label: 'Management',
+      label: t("ui.management", "Management"),
       items: [
-        { label: 'Edit Post', action: 'edit', icon: Edit3 },
-        ...(post.type !== 'job' && !hideBoost && boostEnabled ? [{ label: 'Boost Post', action: 'boost' as const, icon: CircleDollarSign }] : []),
-        ...(post.type !== 'job' && highlightsEnabled ? [{ label: 'Highlight for 24h', action: 'highlight' as const, icon: Sparkles }] : []),
+        { label: t("ui.editPost", "Edit Post"), action: 'edit', icon: Edit3 },
+        ...(post.type !== 'job' && !hideBoost && boostEnabled ? [{ label: t("ui.boostPost", "Boost Post"), action: 'boost' as const, icon: CircleDollarSign }] : []),
+        ...(post.type !== 'job' && highlightsEnabled ? [{ label: t("ui.highlightFor24h", "Highlight for 24h"), action: 'highlight' as const, icon: Sparkles }] : []),
       ],
     },
     ...(post.type !== 'job' ? [{
-      label: 'Distribution',
+      label: t("ui.distribution", "Distribution"),
       items: [
-        { label: 'Add to Library', action: 'add-to-library' as const, icon: BookOpen },
-        ...(sharingEnabled ? [
-          { label: 'Copy Link', action: 'copy-link' as const, icon: Link2 },
-          ...(embedEnabled ? [{ label: 'Embed Post', action: 'embed' as const, icon: Code2 }] : []),
-          { label: 'Share via WhatsApp', action: 'share-whatsapp' as const, icon: Send },
-          { label: 'Share via Twitter', action: 'share-twitter' as const, icon: Share2 },
-        ] : []),
+        { label: t("library.contribute", "Add to Library"), action: 'add-to-library' as const, icon: BookOpen },
+        { label: isSaved ? 'Unsave Post' : 'Save Post', action: 'save' as const, icon: Bookmark },
       ],
     }] : []),
     {
-      label: 'Visibility',
+      label: t("trust.visibility", "Visibility"),
       items: [
         ...(post.type !== 'group_post'
           ? post.isArchived
-            ? canRestore ? [{ label: 'Restore Post', action: 'restore' as const, icon: Redo2 }] : []
-            : [{ label: 'Archive Post', action: 'archive' as const, icon: Archive }]
+            ? canRestore ? [{ label: t("ui.restorePost", "Restore Post"), action: 'restore' as const, icon: Redo2 }] : []
+            : [{ label: t("ui.archivePost", "Archive Post"), action: 'archive' as const, icon: Archive }]
           : []),
-        { label: 'Delete Post', action: 'delete' as const, icon: Trash2, destructive: true },
+        { label: t("post.deleteConfirm", "Delete Post"), action: 'delete' as const, icon: Trash2, destructive: true },
       ],
     },
   ];
 
   const viewerSections: Array<{ label: string; items: MenuItem[] }> = [
     {
-      label: 'Actions',
+      label: t("ui.actions", "Actions"),
       items: [
         { label: isSaved ? 'Unsave Post' : 'Save Post', action: 'save', icon: Bookmark },
-        ...(post.type !== 'job' ? [{ label: 'Add to Library', action: 'add-to-library' as const, icon: BookOpen }] : []),
-        ...(sharingEnabled ? [
-          { label: 'Copy Link', action: 'copy-link' as const, icon: Link2 },
-          ...(embedEnabled ? [{ label: 'Embed Post', action: 'embed' as const, icon: Code2 }] : []),
-          { label: 'Share via WhatsApp', action: 'share-whatsapp' as const, icon: Send },
-          { label: 'Share via Twitter', action: 'share-twitter' as const, icon: Share2 },
-        ] : []),
+        ...(post.type !== 'job' ? [{ label: t("library.contribute", "Add to Library"), action: 'add-to-library' as const, icon: BookOpen }] : []),
       ],
     },
     {
-      label: 'Preferences',
+      label: t("ui.preferences", "Preferences"),
       items: [
         { label: isFollowingAuthor ? 'Unfollow Author' : 'Follow Author', action: 'follow', icon: isFollowingAuthor ? UserMinus : UserPlus },
-        { label: 'Mute Author', action: 'mute', icon: BellOff },
-        { label: 'Block Author', action: 'block', icon: ShieldBan, destructive: true },
+        { label: t("ui.muteAuthor", "Mute Author"), action: 'mute', icon: BellOff },
+        { label: t("ui.blockAuthor", "Block Author"), action: 'block', icon: ShieldBan, destructive: true },
       ],
     },
     {
-      label: 'Support',
+      label: t("nav.support", "Support"),
       items: [],
     },
   ];
 
   if (canRestore && post.isArchived) {
     viewerSections.unshift({
-      label: 'Archived post',
-      items: [{ label: 'Restore Post', action: 'restore', icon: Redo2 }],
+      label: t("ui.archivedPost", "Archived post"),
+      items: [{ label: t("ui.restorePost", "Restore Post"), action: 'restore', icon: Redo2 }],
     });
   }
 
@@ -264,8 +255,8 @@ export function PostOptionsMenu({
   );
 
   const renderReportAction = (mobile = false) => mobile
-    ? <button type="button" className={itemClass(true)} onClick={() => { setOpen(false); void runAction('report'); }}><Flag className="h-4 w-4 shrink-0" aria-hidden="true" /><span>Report Post</span></button>
-    : <DropdownMenuItem onSelect={() => { setOpen(false); void runAction('report'); }} className={`${itemClass(true)} cursor-pointer`}><Flag className="h-4 w-4 shrink-0" aria-hidden="true" /><span>Report Post</span></DropdownMenuItem>;
+    ? <button type="button" className={itemClass(true)} onClick={() => { setOpen(false); void runAction('report'); }}><Flag className="h-4 w-4 shrink-0" aria-hidden="true" /><span>{t("ui.reportPost", "Report Post")}</span></button>
+    : <DropdownMenuItem onSelect={() => { setOpen(false); void runAction('report'); }} className={`${itemClass(true)} cursor-pointer`}><Flag className="h-4 w-4 shrink-0" aria-hidden="true" /><span>{t("ui.reportPost", "Report Post")}</span></DropdownMenuItem>;
 
   const renderSections = (mobile = false) => {
     const sections = isOwner ? ownerSections : viewerSections;
@@ -282,14 +273,14 @@ export function PostOptionsMenu({
   const renderExtraActions = (mobile = false) => extraActions.length > 0 ? (
     <>
       {mobile ? <div className="my-3 h-px bg-border" /> : <DropdownMenuSeparator />}
-      {mobile ? <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Group</p> : <DropdownMenuLabel className="px-3 pb-1 pt-2 text-xs uppercase tracking-wider text-muted-foreground">Group</DropdownMenuLabel>}
+      {mobile ? <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("nav.group", "Group")}</p> : <DropdownMenuLabel className="px-3 pb-1 pt-2 text-xs uppercase tracking-wider text-muted-foreground">{t("nav.group", "Group")}</DropdownMenuLabel>}
       {extraActions.map(({ label, icon: Icon, onSelect }) => mobile
         ? <button key={label} type="button" className={itemClass()} onClick={() => { setOpen(false); onSelect(); }}><Icon className="h-4 w-4 shrink-0" aria-hidden="true" /><span>{label}</span></button>
         : <DropdownMenuItem key={label} onSelect={() => { setOpen(false); onSelect(); }} className={`${itemClass()} cursor-pointer`}><Icon className="h-4 w-4 shrink-0" aria-hidden="true" /><span>{label}</span></DropdownMenuItem>)}
     </>
   ) : null;
 
-  const trigger = <Button variant="ghost" size="icon" className={`h-8 w-8 text-muted-foreground ${className ?? ''}`} aria-label="Open post options"><MoreHorizontal className="h-4 w-4" /></Button>;
+  const trigger = <Button variant="ghost" size="icon" className={`h-8 w-8 text-muted-foreground ${className ?? ''}`} aria-label={t("ui.openPostOptions", "Open post options")}><MoreHorizontal className="h-4 w-4" /></Button>;
 
   return (
     <>
@@ -298,11 +289,11 @@ export function PostOptionsMenu({
           <DrawerTrigger asChild>{trigger}</DrawerTrigger>
           <DrawerContent className="max-h-[88vh] rounded-t-3xl px-4 pb-4">
             <DrawerHeader className="px-3 pb-2 text-start">
-              <DrawerTitle>Post Options</DrawerTitle>
-              <DrawerDescription>Choose an action for this {post.type.replace('_', ' ')}.</DrawerDescription>
+              <DrawerTitle>{t("ui.postOptions", "Post Options")}</DrawerTitle>
+              <DrawerDescription>{t("ui.chooseAnActionForThis", "Choose an action for this")} {post.type.replace('_', ' ')}.</DrawerDescription>
             </DrawerHeader>
             <div className="overflow-y-auto pb-2">{renderSections(true)}{renderExtraActions(true)}</div>
-            <DrawerFooter className="px-0 pt-2"><DrawerClose asChild><Button variant="outline" className="w-full rounded-xl">Cancel</Button></DrawerClose></DrawerFooter>
+            <DrawerFooter className="px-0 pt-2"><DrawerClose asChild><Button variant="outline" className="w-full rounded-xl">{t("common.cancel", "Cancel")}</Button></DrawerClose></DrawerFooter>
           </DrawerContent>
         </Drawer>
       ) : (
@@ -315,17 +306,17 @@ export function PostOptionsMenu({
       <Dialog open={confirmation !== null} onOpenChange={(value) => !value && setConfirmation(null)}>
         <DialogContent className="rounded-2xl sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{confirmation === 'archive' ? 'Archive Post' : 'Delete Post'}</DialogTitle>
+            <DialogTitle>{confirmation === 'archive' ? t("ui.archivePost", "Archive Post") : t("post.deleteConfirm", "Delete Post")}</DialogTitle>
             <DialogDescription>
               {confirmation === 'archive'
-                ? 'This will hide the post from public views. You can restore it later.'
-                : 'This will remove the post from public views and your feed.'}
+                ? t("ui.thisWillHideThePostFrom", "This will hide the post from public views. You can restore it later.")
+                : t("ui.thisWillRemoveThePostFrom", "This will remove the post from public views and your feed.")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-0">
-            {confirmation === 'archive' && <Button variant="ghost" className="me-auto rounded-xl text-destructive" onClick={() => setConfirmation('delete')} disabled={isWorking}><Trash2 className="me-2 h-4 w-4" /> Delete Post</Button>}
-            <Button variant="outline" className="rounded-xl" onClick={() => setConfirmation(null)} disabled={isWorking}>Cancel</Button>
-            <Button variant={confirmation === 'delete' ? 'destructive' : 'default'} className="rounded-xl" onClick={() => void confirmAction()} disabled={isWorking}>{isWorking ? 'Working...' : confirmation === 'archive' ? 'Archive Post' : 'Delete Post'}</Button>
+            {confirmation === 'archive' && <Button variant="ghost" className="me-auto rounded-xl text-destructive" onClick={() => setConfirmation('delete')} disabled={isWorking}><Trash2 className="me-2 h-4 w-4" /> {t("post.deleteConfirm", "Delete Post")}</Button>}
+            <Button variant="outline" className="rounded-xl" onClick={() => setConfirmation(null)} disabled={isWorking}>{t("common.cancel", "Cancel")}</Button>
+            <Button variant={confirmation === 'delete' ? 'destructive' : 'default'} className="rounded-xl" onClick={() => void confirmAction()} disabled={isWorking}>{isWorking ? t("ui.working", "Working...") : confirmation === 'archive' ? t("ui.archivePost", "Archive Post") : t("post.deleteConfirm", "Delete Post")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

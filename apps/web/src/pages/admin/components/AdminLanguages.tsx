@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AdminProps } from "./types";
 import { useAdminFetch } from "../hooks/useAdminFetch";
+import { useT } from "@/lib/i18n";
 
 /**
  * Read-only catalogue of the languages the API offers. There are no
@@ -8,6 +9,7 @@ import { useAdminFetch } from "../hooks/useAdminFetch";
  * code — so this page says that instead of pretending to manage it.
  */
 export default function AdminLanguages({ token, toast }: AdminProps) {
+  const t = useT();
   const fetchAdmin = useAdminFetch(token);
   const [languages, setLanguages] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -21,8 +23,8 @@ export default function AdminLanguages({ token, toast }: AdminProps) {
       })
       .finally(() => setLoading(false));
   }, [fetchAdmin, toast]);
-  return <section className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">
-    <h2 className="text-sm font-semibold">Languages</h2>
+  return <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
+    <h2 className="text-sm font-semibold">{t("cv.languages", "Languages")}</h2>
     <p className="mt-1 text-xs text-muted-foreground">Read-only: the {languages.length} languages below are defined in code and offered for profiles and translation. There is no admin switch to add or remove a language.</p>
     {loading ? <p className="mt-4 text-sm text-muted-foreground">Loading languages...</p>
       : error ? <p className="mt-4 text-sm text-destructive">Could not load languages: {error}</p>

@@ -7,6 +7,7 @@ import { sortSparkGroups } from "./sparksOrdering";
 import { sparkBackgroundFor } from "./sparkBackgrounds";
 import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 import { useFeature } from "@/lib/features";
+import { useT } from "@/lib/i18n";
 
 interface StoryGroup {
   authorId: number;
@@ -34,6 +35,7 @@ export function StoriesRow({
   const [groups, setGroups] = useState<StoryGroup[]>([]);
   const [, navigate] = useLocation();
   const quickPostsEnabled = useFeature("quick_posts_enabled");
+  const t = useT();
 
   useEffect(() => {
     if (!quickPostsEnabled) { setGroups([]); return; }
@@ -72,29 +74,29 @@ export function StoriesRow({
   if (!quickPostsEnabled) return null;
 
   return (
-    <div className="flex gap-3 overflow-x-auto px-1 pb-2 scrollbar-hide" aria-label="Stories">
+    <div className="flex gap-3 overflow-x-auto px-1 pb-2 scrollbar-hide" aria-label={t("sparks.title", "Sparks")}>
       <button
         type="button"
         onClick={() => navigate("/sparks/new")}
         className="flex shrink-0 flex-col items-center gap-1"
-        aria-label="Add spark"
+        aria-label={t("sparks.create", "Create Spark")}
       >
         <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground/40">
           <Plus className="h-5 w-5 text-muted-foreground" />
         </div>
-        <span className="text-[11px] text-muted-foreground">Add</span>
+        <span className="text-[11px] text-muted-foreground">{t("common.add", "Add")}</span>
       </button>
 
       <button
         type="button"
         onClick={() => navigate("/sparks/archive")}
         className="flex shrink-0 flex-col items-center gap-1"
-        aria-label="Your expired Sparks archive"
+        aria-label={t("ui.yourExpiredSparksArchive", "Your expired Sparks archive")}
       >
         <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-muted/40">
           <Archive className="h-5 w-5 text-muted-foreground" />
         </div>
-        <span className="text-[11px] text-muted-foreground">Archive</span>
+        <span className="text-[11px] text-muted-foreground">{t("nav.archive", "Archive")}</span>
       </button>
 
       {orderedGroups.map((group) => (
@@ -103,7 +105,7 @@ export function StoriesRow({
           key={group.authorId}
           onClick={() => onOpenViewer(group, orderedGroups)}
           className="flex shrink-0 flex-col items-center gap-1"
-          aria-label={`View stories from ${group.authorDisplayName}`}
+          aria-label={t("ui.viewStoriesFrom", "View Sparks from {{v1}}", { v1: group.authorDisplayName })}
         >
           <div
             className={`h-12 w-12 rounded-full p-[2px] ${

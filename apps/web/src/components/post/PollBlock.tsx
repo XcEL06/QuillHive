@@ -7,6 +7,7 @@ import { Loader2, BarChart3, Check, Users } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Link } from 'wouter';
 import { useAuthStore } from '@/store/auth';
+import { useT } from "@/lib/i18n";
 
 interface PollVoter {
   voteId: number;
@@ -63,6 +64,7 @@ export function samePollText(left: string, right: string): boolean {
 }
 
 export function PollBlock({ postId, postTitle = '', postContent = '', initialData = null, feed = false }: { postId: number; postTitle?: string | null; postContent?: string | null; initialData?: PollData | null; feed?: boolean }) {
+  const t = useT();
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data, isLoading, error } = useQuery<PollData | null>({
@@ -108,7 +110,7 @@ export function PollBlock({ postId, postTitle = '', postContent = '', initialDat
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['/api/polls/post', postId] }),
     onError: (error) => toast({
-      title: 'Could not vote',
+      title: t("ui.couldNotVote", "Could not vote"),
       description: error instanceof Error ? error.message : 'Please try again.',
       variant: 'destructive',
     }),
@@ -198,9 +200,9 @@ export function PollBlock({ postId, postTitle = '', postContent = '', initialDat
 
       <div className="flex items-center justify-between mt-4 text-xs text-muted-foreground">
         <span>
-          {data.totalVotes} {data.totalVotes === 1 ? 'vote' : 'votes'}
-          {data.isClosed && ' · closed'}
-          {data.allowMultiple && ' · multi-select'}
+          {data.totalVotes} {data.totalVotes === 1 ? t("ui.vote_4ca5d1", "vote") : t("ui.votes", "votes")}
+          {data.isClosed && t("ui.closed_a1f2d6", "· closed")}
+          {data.allowMultiple && t("ui.multiSelect", "· multi-select")}
         </span>
         {user && data.authorId === user.id && (
           <span className="flex items-center gap-2">
@@ -209,26 +211,26 @@ export function PollBlock({ postId, postTitle = '', postContent = '', initialDat
                 try {
                   const res = await apiRequest('POST', `/api/polls/${data.id}/close`);
                   if (!res.ok) throw new Error('close failed');
-                  toast({ title: 'Poll closed' });
+                  toast({ title: t("ui.pollClosed", "Poll closed") });
                   void qc.invalidateQueries({ queryKey: ['/api/polls/post', postId] });
-                } catch { toast({ title: 'Could not close poll', variant: 'destructive' }); }
-              }}>Close now</Button>
+                } catch { toast({ title: t("ui.couldNotClosePoll", "Could not close poll"), variant: 'destructive' }); }
+              }}>{t("ui.closeNow", "Close now")}</Button>
             )}
             <Button size="sm" variant="ghost" className="text-destructive" onClick={async () => {
-              if (!window.confirm('Delete this poll? It will be removed from the post.')) return;
+              if (!window.confirm(t("ui.deleteThisPollItWillBe", "Delete this poll? It will be removed from the post."))) return;
               try {
                 const res = await apiRequest('DELETE', `/api/polls/${data.id}`);
                 if (!res.ok) throw new Error('delete failed');
                 setPollGone(true);
-                toast({ title: 'Poll deleted' });
-              } catch { toast({ title: 'Could not delete poll', variant: 'destructive' }); }
-            }}>Delete poll</Button>
+                toast({ title: t("ui.pollDeleted", "Poll deleted") });
+              } catch { toast({ title: t("ui.couldNotDeletePoll", "Could not delete poll"), variant: 'destructive' }); }
+            }}>{t("ui.deletePoll", "Delete poll")}</Button>
           </span>
         )}
         {!data.isClosed && (
           <Button size="sm" onClick={submit} disabled={selected.size === 0 || vote.isPending}>
             {vote.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin me-1" /> : null}
-            {hasVoted ? 'Update vote' : 'Vote'}
+            {hasVoted ? t("ui.updateVote", "Update vote") : t("ui.vote", "Vote")}
           </Button>
         )}
       </div>
@@ -236,12 +238,12 @@ export function PollBlock({ postId, postTitle = '', postContent = '', initialDat
       <Dialog open={!!votersOption} onOpenChange={(o) => !o && setVotersOption(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-base">Voters · {votersOption?.label}</DialogTitle>
+            <DialogTitle className="text-base">{t("ui.voters", "Voters ·")} {votersOption?.label}</DialogTitle>
           </DialogHeader>
           {loadingVoters ? (
             <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
           ) : !voters || voters.length === 0 ? (
-            <div className="py-6 text-center text-sm text-muted-foreground">No voters yet.</div>
+            <div className="py-6 text-center text-sm text-muted-foreground">{t("ui.noVotersYet", "No voters yet.")}</div>
           ) : (
             <ul className="max-h-80 overflow-y-auto divide-y divide-border">
               {[...voters, ...extraVoters].map((v) => (
@@ -274,9 +276,9 @@ export function PollBlock({ postId, postTitle = '', postContent = '', initialDat
                   setVotersHasMore(res.headers.get('x-has-more') === 'true');
                   const more = await res.json() as PollVoter[];
                   setExtraVoters((prev) => [...prev, ...more]);
-                } catch { toast({ title: 'Could not load more voters', variant: 'destructive' }); }
+                } catch { toast({ title: t("ui.couldNotLoadMoreVoters", "Could not load more voters"), variant: 'destructive' }); }
                 finally { setLoadingMoreVoters(false); }
-              }}>{loadingMoreVoters ? 'Loading…' : 'Load more voters'}</Button>
+              }}>{loadingMoreVoters ? t("settings.loading", "Loading…") : t("ui.loadMoreVoters", "Load more voters")}</Button>
             </div>
           )}
         </DialogContent>

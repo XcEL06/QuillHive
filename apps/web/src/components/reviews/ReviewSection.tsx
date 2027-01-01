@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { getInitials } from "@/lib/utils";
 import { RatingSummary, StarsDisplay } from "./Stars";
+import { useT } from "@/lib/i18n";
 
 export interface WorkspaceReviewItem {
   id: number;
@@ -47,6 +48,7 @@ export function ReviewSection({
   userId: number;
   heading?: string;
 }) {
+  const t = useT();
   const { toast } = useToast();
   const [aggregate, setAggregate] = useState<{ average: number | null; count: number } | null>(null);
   const [reviews, setReviews] = useState<WorkspaceReviewItem[]>([]);
@@ -90,11 +92,11 @@ export function ReviewSection({
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error ?? "Could not send the report.");
-      toast({ title: data?.duplicate ? "Already reported" : "Report sent", description: "Our moderators will take a look." });
+      toast({ title: data?.duplicate ? "Already reported" : "Report sent", description: t("ui.ourModeratorsWillTakeALook", "Our moderators will take a look.") });
       setReportingId(null);
       setReportReason("");
     } catch (e: any) {
-      toast({ title: "Report failed", description: e?.message, variant: "destructive" });
+      toast({ title: t("ui.reportFailed", "Report failed"), description: e?.message, variant: "destructive" });
     } finally {
       setReportBusy(false);
     }
@@ -107,7 +109,7 @@ export function ReviewSection({
         {aggregate && <RatingSummary average={aggregate.average} count={aggregate.count} />}
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
-        Only people who completed work together in Workspace can review each other.
+        {t("ui.onlyPeopleWhoCompletedWorkTogether", "Only people who completed work together in Workspace can review each other.")}
       </p>
 
       {loading ? (
@@ -118,15 +120,15 @@ export function ReviewSection({
       ) : error ? (
         <div className="mt-4 text-sm text-muted-foreground">
           {error}{" "}
-          <button type="button" className="underline" onClick={() => void load()}>Retry</button>
+          <button type="button" className="underline" onClick={() => void load()}>{t("common.retry", "Retry")}</button>
         </div>
       ) : isAi ? (
         <p className="mt-4 text-sm text-muted-foreground">
-          This is an AI account, so it is not reviewed as a human counterparty.
+          {t("ui.thisIsAnAIAccountSo", "This is an AI account, so it is not reviewed as a human counterparty.")}
         </p>
       ) : reviews.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">
-          No reviews yet. Reviews appear here after completed jobs, services or collaborations.
+          {t("ui.noReviewsYetReviewsAppearHere", "No reviews yet. Reviews appear here after completed jobs, services or collaborations.")}
         </p>
       ) : (
         <>
@@ -155,34 +157,34 @@ export function ReviewSection({
                     )}
                     <p className="mt-1 text-xs text-muted-foreground">
                       {new Date(review.createdAt).toLocaleDateString()}
-                      {review.editedAt ? " · edited" : ""}
+                      {review.editedAt ? t("ui.edited_b8832d", "· edited") : ""}
                     </p>
                     {signedIn && reportingId !== review.id && (
                       <button
                         type="button"
                         onClick={() => setReportingId(review.id)}
                         className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                        aria-label={`Report review by ${review.reviewer.displayName}`}
+                        aria-label={t("ui.reportReviewBy", "Report review by {{v1}}", { v1: review.reviewer.displayName })}
                       >
-                        <Flag className="h-3 w-3" aria-hidden="true" /> Report
+                        <Flag className="h-3 w-3" aria-hidden="true" /> {t("profile.report", "Report")}
                       </button>
                     )}
                     {reportingId === review.id && (
                       <div className="mt-2 space-y-2">
-                        <label className="sr-only" htmlFor={`report-${review.id}`}>Why are you reporting this review?</label>
+                        <label className="sr-only" htmlFor={`report-${review.id}`}>{t("ui.whyAreYouReportingThisReview", "Why are you reporting this review?")}</label>
                         <Textarea
                           id={`report-${review.id}`}
                           value={reportReason}
                           onChange={(e) => setReportReason(e.target.value)}
                           maxLength={1000}
                           rows={2}
-                          placeholder="Why should moderators look at this review?"
+                          placeholder={t("ui.whyShouldModeratorsLookAtThis", "Why should moderators look at this review?")}
                         />
                         <div className="flex gap-2">
                           <Button size="sm" disabled={reportBusy || !reportReason.trim()} onClick={() => void submitReport(review.id)}>
-                            Send report
+                            {t("ui.sendReport", "Send report")}
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => setReportingId(null)}>Cancel</Button>
+                          <Button size="sm" variant="ghost" onClick={() => setReportingId(null)}>{t("common.cancel", "Cancel")}</Button>
                         </div>
                       </div>
                     )}
@@ -192,13 +194,13 @@ export function ReviewSection({
             ))}
           </ul>
           {totalPages > 1 && (
-            <nav aria-label="Review pages" className="mt-3 flex items-center justify-between text-sm">
+            <nav aria-label={t("ui.reviewPages", "Review pages")} className="mt-3 flex items-center justify-between text-sm">
               <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                Newer
+                {t("ui.newer", "Newer")}
               </Button>
-              <span className="text-muted-foreground">Page {page} of {totalPages}</span>
+              <span className="text-muted-foreground">{t("ui.page", "Page")} {page} {t("ui.of", "of")} {totalPages}</span>
               <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-                Older
+                {t("ui.older", "Older")}
               </Button>
             </nav>
           )}

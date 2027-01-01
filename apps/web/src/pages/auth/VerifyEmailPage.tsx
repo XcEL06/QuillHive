@@ -86,7 +86,7 @@ export default function VerifyEmailPage() {
           <p className="text-muted-foreground">{message}</p>
           {currentVerificationUrl && (
             <p className="text-[11px] text-muted-foreground break-all bg-muted/40 rounded-lg p-2">
-              Verification link: <a href={currentVerificationUrl} className="underline break-all">{currentVerificationUrl}</a>
+              {t("ui.verificationLink", "Verification link:")} <a href={currentVerificationUrl} className="underline break-all">{currentVerificationUrl}</a>
             </p>
           )}
           {status === "error" && (

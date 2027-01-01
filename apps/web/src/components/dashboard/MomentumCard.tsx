@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Activity, TrendingUp, TrendingDown, Minus, Eye, Users, PenLine, Trophy, Heart } from "lucide-react";
 import { Link } from "wouter";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 
 interface WeeklyReport {
   newFollowers?: number;
@@ -24,12 +24,12 @@ function getMomentumStatus(report: WeeklyReport): { status: MomentumStatus; labe
   const followers = report.newFollowers ?? 0;
   const posts = report.postsPublished ?? 0;
 
-  if (views > prevViews * 2 && views > 50) return { status: "viral", label: "Viral Momentum 🚀", desc: "Your content is spreading fast - capitalize on this!" };
-  if (followers >= 5 || (views > prevViews * 1.15 && posts >= 2)) return { status: "rising", label: "Rising Fast ⚡", desc: "Strong upward trend - keep the momentum going." };
-  if (posts >= 2 && followers >= 1) return { status: "consistent", label: "Consistent Growth 📈", desc: "Steady and reliable - the foundation of creator success." };
-  if (posts >= 1 && views < prevViews * 0.8 && prevViews > 0) return { status: "cooling", label: "Audience Cooling ❄️", desc: "Engagement dipped - try a new format or topic this week." };
-  if (posts === 0) return { status: "dormant", label: "Not Active 💤", desc: "Your audience misses you - even one post can reignite growth." };
-  return { status: "consistent", label: "Steady Creator 🙂", desc: "You're showing up - keep building your audience." };
+  if (views > prevViews * 2 && views > 50) return { status: "viral", label: useI18n.getState().t("ui.viralMomentum", "Viral Momentum 🚀"), desc: useI18n.getState().t("ui.yourContentIsSpreadingFastCapitalize", "Your content is spreading fast - capitalize on this!") };
+  if (followers >= 5 || (views > prevViews * 1.15 && posts >= 2)) return { status: "rising", label: useI18n.getState().t("ui.risingFast", "Rising Fast ⚡"), desc: useI18n.getState().t("ui.strongUpwardTrendKeepTheMomentum", "Strong upward trend - keep the momentum going.") };
+  if (posts >= 2 && followers >= 1) return { status: "consistent", label: useI18n.getState().t("ui.consistentGrowth", "Consistent Growth 📈"), desc: useI18n.getState().t("ui.steadyAndReliableTheFoundationOf", "Steady and reliable - the foundation of creator success.") };
+  if (posts >= 1 && views < prevViews * 0.8 && prevViews > 0) return { status: "cooling", label: useI18n.getState().t("ui.audienceCooling", "Audience Cooling ❄️"), desc: useI18n.getState().t("ui.engagementDippedTryANewFormat", "Engagement dipped - try a new format or topic this week.") };
+  if (posts === 0) return { status: "dormant", label: useI18n.getState().t("ui.notActive", "Not Active 💤"), desc: useI18n.getState().t("ui.yourAudienceMissesYouEvenOne", "Your audience misses you - even one post can reignite growth.") };
+  return { status: "consistent", label: useI18n.getState().t("ui.steadyCreator", "Steady Creator 🙂"), desc: useI18n.getState().t("ui.youReShowingUpKeepBuilding", "You're showing up - keep building your audience.") };
 }
 
 const STATUS_STYLES: Record<MomentumStatus, { card: string; badge: string }> = {
@@ -91,7 +91,7 @@ export function MomentumCard({ report }: Props) {
             </p>
             {(report.newFollowers ?? 0) > 0 && (
               <p className="text-[10px] font-semibold text-emerald-500 mt-0.5">
-                <TrendingUp className="w-2.5 h-2.5 inline" /> growing
+                <TrendingUp className="w-2.5 h-2.5 inline" /> {t("ui.growing", "growing")}
               </p>
             )}
           </div>

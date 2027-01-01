@@ -3,6 +3,7 @@ import { Timestamp } from '@/lib/postTimestamp';
 import { apiFetch, clearStoredToken } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Loader2, LogOut, Monitor, MapPin } from 'lucide-react';
+import { useT } from "@/lib/i18n";
 
 type Session = {
   id: number;
@@ -35,6 +36,7 @@ export function SessionsCard({
   token: string | null;
   toast: ToastApi['toast'];
 }) {
+  const t = useT();
   const [sessions, setSessions] = useState<Session[]>([]);
   const [events, setEvents] = useState<LoginEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,7 +64,7 @@ export function SessionsCard({
       setEvents(await eRes.json());
     } catch (error) {
       setLoadError(true);
-      toast({ title: 'Could not load session activity', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t("ui.couldNotLoadSessionActivity", "Could not load session activity"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -75,32 +77,32 @@ export function SessionsCard({
 
   const revokeAll = async () => {
     if (!token) return;
-    if (!confirm('Revoke all device sessions? This device is included and will be signed out immediately.')) return;
+    if (!confirm(t("ui.revokeAllDeviceSessionsThisDevice", "Revoke all device sessions? This device is included and will be signed out immediately."))) return;
     setRevoking(true);
     try {
       const res = await apiFetch('/api/auth/sessions/logout-all', { method: 'POST', headers });
       if (!res.ok) throw new Error('Could not revoke sessions.');
       const { revoked } = await res.json();
-      toast({ title: 'Sessions revoked', description: `${revoked} device session(s) revoked. You will be signed out on this device too.` });
+      toast({ title: t("ui.sessionsRevoked", "Sessions revoked"), description: `${revoked} device session(s) revoked. You will be signed out on this device too.` });
       // This device's session is gone too: clear local credentials instead
       // of staying "signed in" with a dead token that 401s every save.
       clearStoredToken();
       window.location.href = '/login';
     } catch (error) {
-      toast({ title: 'Could not revoke sessions', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t("ui.couldNotRevokeSessions", "Could not revoke sessions"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setRevoking(false);
     }
   };
 
   const revokeSession = async (sessionId: number) => {
-    if (!window.confirm('Revoke this session? That device will need to sign in again.')) return;
+    if (!window.confirm(t("ui.revokeThisSessionThatDeviceWill", "Revoke this session? That device will need to sign in again."))) return;
     setRevokingSession(sessionId);
     try {
       const res = await apiFetch(`/api/auth/sessions/${sessionId}`, { method: 'DELETE', headers });
       if (!res.ok) throw new Error('Could not revoke this session.');
       const wasCurrent = sessions.find((session) => session.id === sessionId)?.isCurrent;
-      toast({ title: 'Session revoked', description: 'That device will need to sign in again. Protected requests from that device are now rejected.' });
+      toast({ title: t("ui.sessionRevoked", "Session revoked"), description: t("ui.thatDeviceWillNeedToSign", "That device will need to sign in again. Protected requests from that device are now rejected.") });
       if (wasCurrent) {
         clearStoredToken();
         window.location.href = '/login';
@@ -108,30 +110,30 @@ export function SessionsCard({
       }
       void load();
     } catch (error) {
-      toast({ title: 'Could not revoke session', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t("ui.couldNotRevokeSession", "Could not revoke session"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setRevokingSession(null);
     }
   };
 
   const revokeOthers = async () => {
-    if (!token || !window.confirm('Sign out of all other devices? This device will stay signed in.')) return;
+    if (!token || !window.confirm(t("ui.signOutOfAllOtherDevices", "Sign out of all other devices? This device will stay signed in."))) return;
     setRevokingOthers(true);
     try {
       const res = await apiFetch('/api/auth/sessions/logout-others', { method: 'POST', headers });
       if (!res.ok) throw new Error('Could not revoke other sessions.');
       const { revoked } = await res.json();
-      toast({ title: 'Other sessions revoked', description: `${revoked} other device session(s) signed out.` });
+      toast({ title: t("ui.otherSessionsRevoked", "Other sessions revoked"), description: `${revoked} other device session(s) signed out.` });
       void load();
     } catch (error) {
-      toast({ title: 'Could not revoke other sessions', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t("ui.couldNotRevokeOtherSessions", "Could not revoke other sessions"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setRevokingOthers(false);
     }
   };
 
   const formatUA = (ua: string | null): string => {
-    if (!ua) return 'Unknown device';
+    if (!ua) return t("ui.unknownDevice", "Unknown device");
     if (ua.includes('iPhone')) return 'iPhone';
     if (ua.includes('iPad')) return 'iPad';
     if (ua.includes('Android')) return 'Android';
@@ -144,7 +146,7 @@ export function SessionsCard({
   if (loading) {
     return (
       <div className="rounded-2xl border border-border/60 bg-card p-5 flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="w-4 h-4 animate-spin" /> Loading session activity…
+        <Loader2 className="w-4 h-4 animate-spin" /> {t("ui.loadingSessionActivity", "Loading session activity…")}
       </div>
     );
   }
@@ -152,8 +154,8 @@ export function SessionsCard({
   if (loadError) {
     return (
       <div className="rounded-2xl border border-border/60 bg-card p-5">
-        <p className="text-sm text-muted-foreground">Session activity could not be loaded. Your devices have not been changed.</p>
-        <Button variant="outline" onClick={() => void load()} className="mt-3 min-h-11 rounded-xl">Try again</Button>
+        <p className="text-sm text-muted-foreground">{t("ui.sessionActivityCouldNotBeLoaded", "Session activity could not be loaded. Your devices have not been changed.")}</p>
+        <Button variant="outline" onClick={() => void load()} className="mt-3 min-h-11 rounded-xl">{t("common.tryAgain", "Try again")}</Button>
       </div>
     );
   }
@@ -166,53 +168,53 @@ export function SessionsCard({
             <Monitor className="w-5 h-5 text-primary" />
           </div>
           <div>
-            <h3 className="font-medium">Active sessions & login activity</h3>
+            <h3 className="font-medium">{t("ui.activeSessionsLoginActivity", "Active sessions & login activity")}</h3>
             <p className="text-sm text-muted-foreground">
-              Review recent logins and sign out of devices you don't recognize.
+              {t("ui.reviewRecentLoginsAndSignOut", "Review recent logins and sign out of devices you don't recognize.")}
             </p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={revokeOthers} disabled={revokingOthers || sessions.every(session => session.isCurrent)} className="min-h-11 rounded-xl">
             {revokingOthers ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <LogOut className="w-4 h-4 me-2" />}
-            Sign out other devices
+            {t("ui.signOutOtherDevices", "Sign out other devices")}
           </Button>
           <Button variant="outline" onClick={revokeAll} disabled={revoking || sessions.length === 0} className="min-h-11 rounded-xl">
             {revoking ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <LogOut className="w-4 h-4 me-2" />}
-            Revoke all sessions
+            {t("ui.revokeAllSessions", "Revoke all sessions")}
           </Button>
         </div>
       </div>
 
       <div>
         <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
-          Active sessions
+          {t("ui.activeSessions", "Active sessions")}
         </h4>
         {sessions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No active sessions on record.</p>
+          <p className="text-sm text-muted-foreground">{t("ui.noActiveSessionsOnRecord", "No active sessions on record.")}</p>
         ) : (
           <ul className="divide-y divide-border/40">
             {sessions.map((s) => (
               <li key={s.id} className="py-3 flex items-center justify-between gap-3 text-sm">
                 <div>
-                  <p className="font-medium">{formatUA(s.userAgent)}{s.isCurrent ? ' · This device' : ''}</p>
+                  <p className="font-medium">{formatUA(s.userAgent)}{s.isCurrent ? t("ui.thisDevice", "· This device") : ''}</p>
                   <p className="text-xs text-muted-foreground">
-                    Started <Timestamp value={s.createdAt} mode="datetime" />
+                    {t("ui.started", "Started")} <Timestamp value={s.createdAt} mode="datetime" />
                     {s.ipHash ? ` · ${s.ipHash}` : ''}
                   </p>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
                   <span className="text-xs text-muted-foreground hidden sm:inline">
-                    Expires {new Date(s.expiresAt).toLocaleDateString()}
+                    {t("settings.expires", "Expires")} {new Date(s.expiresAt).toLocaleDateString()}
                   </span>
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => void revokeSession(s.id)}
                     disabled={revokingSession === s.id}
-                    aria-label={`Revoke ${formatUA(s.userAgent)} session`}
+                    aria-label={t("ui.revokeSession", "Revoke {{v1}} session", { v1: formatUA(s.userAgent) })}
                   >
-                    {revokingSession === s.id ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Revoke'}
+                    {revokingSession === s.id ? <Loader2 className="w-4 h-4 animate-spin" /> : t("settings.revoke", "Revoke")}
                   </Button>
                 </div>
               </li>
@@ -223,10 +225,10 @@ export function SessionsCard({
 
       <div>
         <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
-          Recent logins
+          {t("ui.recentLogins", "Recent logins")}
         </h4>
         {events.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No login activity yet.</p>
+          <p className="text-sm text-muted-foreground">{t("ui.noLoginActivityYet", "No login activity yet.")}</p>
         ) : (
           <ul className="divide-y divide-border/40">
             {events.map((e) => (

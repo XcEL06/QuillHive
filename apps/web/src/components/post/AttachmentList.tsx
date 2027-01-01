@@ -1,6 +1,7 @@
 import { attachmentIcon, type Attachment } from './AttachmentPicker';
 import { Download } from 'lucide-react';
 import { apiUrl, mediaThumb } from '@/lib/api';
+import { useT } from "@/lib/i18n";
 
 interface AttachmentListProps {
   attachments: Attachment[];
@@ -9,6 +10,7 @@ interface AttachmentListProps {
 }
 
 export function AttachmentList({ attachments, row = false }: AttachmentListProps) {
+  const t = useT();
   if (!attachments || attachments.length === 0) return null;
   const resolveUrl = (url: string) => {
     if (!url) return '#';
@@ -27,7 +29,7 @@ export function AttachmentList({ attachments, row = false }: AttachmentListProps
         <div className={`grid gap-2 ${images.length === 1 ? 'grid-cols-1' : images.length === 2 ? 'grid-cols-2' : row ? (images.length === 3 ? 'grid-cols-3' : 'grid-cols-2') : 'grid-cols-2 md:grid-cols-3'}`}>
           {images.map((a, i) => (
             <a key={`img-${i}`} href={resolveUrl(a.url)} target="_blank" rel="noopener noreferrer" className={`block overflow-hidden rounded-2xl bg-muted ring-1 ring-inset ring-border/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${row && images.length > 1 ? 'aspect-square' : ''}`}>
-              <img src={mediaThumb(a.url, 800)} alt={a.filename || 'attachment'} loading="lazy" decoding="async" className={row ? (images.length === 1 ? 'w-full max-h-[420px] object-cover' : 'h-full w-full object-cover') : 'w-full h-full object-cover max-h-96'} />
+              <img src={mediaThumb(a.url, 800)} alt={a.filename || t("ui.attachment_44290c", "attachment")} loading="lazy" decoding="async" className={row ? (images.length === 1 ? 'w-full max-h-[420px] object-cover' : 'h-full w-full object-cover') : 'w-full h-full object-cover max-h-96'} />
             </a>
           ))}
         </div>
@@ -39,7 +41,7 @@ export function AttachmentList({ attachments, row = false }: AttachmentListProps
       ))}
       {audios.map((a, i) => (
         <div key={`aud-${i}`} className="rounded-2xl bg-muted/60 p-3 ring-1 ring-inset ring-border/50">
-          <p className="text-xs text-muted-foreground mb-1.5 truncate">{a.filename || 'Audio'}</p>
+          <p className="text-xs text-muted-foreground mb-1.5 truncate">{a.filename || t("library.contentTypes.audio", "Audio")}</p>
           <audio controls preload="none" className="w-full">
             <source src={resolveUrl(a.url)} type={a.mimeType} />
           </audio>
@@ -61,7 +63,7 @@ export function AttachmentList({ attachments, row = false }: AttachmentListProps
                   <Icon className="w-4 h-4" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-foreground truncate">{a.filename || 'Attachment'}</p>
+                  <p className="text-sm font-medium text-foreground truncate">{a.filename || t("ui.attachment", "Attachment")}</p>
                   <p className="text-xs text-muted-foreground">{a.mimeType}</p>
                 </div>
                 <Download className="w-4 h-4 text-muted-foreground flex-shrink-0" />

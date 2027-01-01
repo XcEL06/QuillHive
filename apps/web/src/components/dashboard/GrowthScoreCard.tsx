@@ -80,19 +80,27 @@ function ScoreRing({ score, color }: { score: number; color: string }) {
 export function GrowthScoreCard() {
   const [data, setData] = useState<GrowthScoreData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const t = useT();
   const token = getStoredToken();
 
   useEffect(() => {
+    setLoading(true);
+    setLoadError(false);
     apiFetch("/api/analytics/growth-score", {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
-      .then(r => r.json())
-      .then(d => setData(d))
-      .catch(() => {})
+      .then(async r => {
+        const d = await r.json().catch(() => null);
+        // An error body is not growth data — rendering it crashed the card.
+        if (!r.ok || !d || typeof d.score !== "number" || !d.tier) throw new Error("growth-score unavailable");
+        setData(d);
+      })
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
-  }, [token]);
+  }, [token, attempt]);
 
   if (loading) {
     return (
@@ -104,9 +112,18 @@ export function GrowthScoreCard() {
     );
   }
 
-  if (!data) return null;
+  if (loadError || !data) {
+    return (
+      <Card className="rounded-2xl border-border/60">
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <p className="text-sm text-muted-foreground">{t("ui.yourGrowthScoreCouldNotLoad", "Your growth score could not load right now.")}</p>
+          <button type="button" className="min-h-11 rounded-lg border border-input px-3 text-sm font-medium" onClick={() => setAttempt(a => a + 1)}>{t("common.retry", "Retry")}</button>
+        </CardContent>
+      </Card>
+    );
+  }
 
-  const cfg = TIER_CONFIG[data.tier];
+  const cfg = TIER_CONFIG[data.tier] ?? TIER_CONFIG.getting_started;
   const nextProgress = data.nextTierScore
     ? Math.round(((data.score - (data.score < 21 ? 0 : data.score < 41 ? 21 : data.score < 61 ? 41 : 61)) /
        (data.nextTierScore - (data.score < 21 ? 0 : data.score < 41 ? 21 : data.score < 61 ? 41 : 61))) * 100)
@@ -151,7 +168,7 @@ export function GrowthScoreCard() {
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">{t("dashboard.nextTier", "Next:")} <strong>{data.nextTierLabel}</strong></span>
-                  <span className="text-xs font-semibold" style={{ color: cfg.ringColor }}>{data.nextTierScore - data.score} pts away</span>
+                  <span className="text-xs font-semibold" style={{ color: cfg.ringColor }}>{data.nextTierScore - data.score} {t("ui.ptsAway", "pts away")}</span>
                 </div>
                 <Progress value={nextProgress} className="h-1.5" />
               </div>
@@ -161,7 +178,7 @@ export function GrowthScoreCard() {
               onClick={() => setExpanded(v => !v)}
               className="text-xs text-primary hover:underline flex items-center gap-1"
             >
-              {expanded ? "Hide breakdown" : "See breakdown"}
+              {expanded ? t("ui.hideBreakdown", "Hide breakdown") : t("ui.seeBreakdown", "See breakdown")}
               <ArrowUpRight className="w-3 h-3" />
             </button>
           </div>
@@ -204,7 +221,7 @@ export function GrowthScoreCard() {
             const url = window.location.origin + "/dashboard";
             try {
               if (navigator.share) {
-                await navigator.share({ title: "My QuillHive Score", text, url });
+                await navigator.share({ title: t("ui.myQuillHiveScore", "My QuillHive Score"), text, url });
               } else {
                 await navigator.clipboard.writeText(`${text}\n${url}`);
                 toast.success(t("common.copied", "Copied!"));

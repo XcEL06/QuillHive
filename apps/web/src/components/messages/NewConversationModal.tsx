@@ -5,6 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Search, Loader2 } from 'lucide-react';
 import { getApiErrorMessage, getStoredToken, apiFetch } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { useT } from "@/lib/i18n";
 
 interface SearchUser {
   id: number;
@@ -21,6 +22,7 @@ interface Props {
 }
 
 export default function NewConversationModal({ open, onClose, onConversationStart }: Props) {
+  const t = useT();
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<SearchUser[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -98,7 +100,7 @@ export default function NewConversationModal({ open, onClose, onConversationStar
       onClose();
     } catch (error) {
       toast({
-        title: 'Could not start conversation',
+        title: t("ui.couldNotStartConversation", "Could not start conversation"),
         description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
       });
@@ -111,7 +113,7 @@ export default function NewConversationModal({ open, onClose, onConversationStar
     <Dialog open={open} onOpenChange={v => { if (!v && !isStarting) onClose(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-lg">New Conversation</DialogTitle>
+          <DialogTitle className="text-lg">{t("messages.newConversation", "New Conversation")}</DialogTitle>
         </DialogHeader>
 
         <div className="relative mt-1">
@@ -121,7 +123,7 @@ export default function NewConversationModal({ open, onClose, onConversationStar
           )}
           <Input
             ref={inputRef}
-            placeholder="Search users..."
+            placeholder={t("ui.searchUsers", "Search users...")}
             value={query}
             onChange={e => setQuery(e.target.value)}
             className="ps-9 pe-9 rounded-xl"
@@ -158,13 +160,13 @@ export default function NewConversationModal({ open, onClose, onConversationStar
 
           {noResults && !isSearching && query.trim() && (
             <div className="py-10 text-center">
-              <p className="text-sm text-muted-foreground">No users found for "{query}"</p>
+              <p className="text-sm text-muted-foreground">{t("ui.noUsersFoundFor", "No users found for \"")}{query}"</p>
             </div>
           )}
 
           {!query.trim() && (
             <div className="py-10 text-center">
-              <p className="text-sm text-muted-foreground">Search for someone to message</p>
+              <p className="text-sm text-muted-foreground">{t("ui.searchForSomeoneToMessage", "Search for someone to message")}</p>
             </div>
           )}
         </div>

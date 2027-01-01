@@ -7,6 +7,9 @@ import { Textarea } from "@/components/ui/textarea";
 import type { AdminProps } from "./types";
 import { useAdminFetch } from "../hooks/useAdminFetch";
 import { AdminOverviewStats } from "./AdminOverviewStats";
+import { adminLabel } from "./adminLabels";
+import AdminInspectDrawer, { type InspectTarget } from "./AdminInspectDrawer";
+import { useT } from "@/lib/i18n";
 
 interface ReviewFlag {
   id: number;
@@ -28,12 +31,14 @@ const ACTIONS = [
   ["ban", "Ban account"],
 ] as const;
 
-export default function AdminSpamReview({ token, toast }: AdminProps) {
+export default function AdminSpamReview({ token, toast, currentUser }: AdminProps) {
+  const t = useT();
   const fetchAdmin = useAdminFetch(token);
   const [flags, setFlags] = useState<ReviewFlag[]>([]);
   const [reasons, setReasons] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null);
 
   const refresh = async () => {
     const data = await fetchAdmin("/api/admin/spam-review");
@@ -73,10 +78,10 @@ export default function AdminSpamReview({ token, toast }: AdminProps) {
     }
   };
 
-  return <section className="space-y-5">
+  return <section className="space-y-4">
     <header className="flex flex-wrap items-end justify-between gap-3">
-      <div><h2 className="text-xl font-semibold">Spam & scam review</h2><p className="mt-1 text-sm text-muted-foreground">Heuristic signals are review leads only. No account is restricted unless an admin chooses an action.</p></div>
-      <Button variant="outline" onClick={() => void refresh().catch((error) => toast({ title: "Could not refresh queue", description: error.message, variant: "destructive" }))}><RefreshCw className="me-2 h-4 w-4" />Refresh scan</Button>
+      <div><h2 className="text-base font-semibold sm:text-lg">{t("admin.nav.spamReview", "Spam & scam review")}</h2><p className="mt-1 text-sm text-muted-foreground">Heuristic signals are review leads only. No account is restricted unless an admin chooses an action.</p></div>
+      <Button size="sm" variant="outline" onClick={() => void refresh().catch((error) => toast({ title: "Could not refresh queue", description: error.message, variant: "destructive" }))}><RefreshCw className="me-2 h-4 w-4" />Refresh scan</Button>
     </header>
     <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-muted-foreground"><AlertTriangle className="me-2 inline h-4 w-4 text-amber-500" />Patterns can produce false positives. Inspect the evidence and choose dismiss, warn, strike, or ban for each flag.</div>
     <AdminOverviewStats items={[
@@ -87,27 +92,28 @@ export default function AdminSpamReview({ token, toast }: AdminProps) {
     ]} />
     {loading ? <p className="py-12 text-center text-sm text-muted-foreground">Scanning recent activity…</p> : flags.length === 0 ? <div className="rounded-xl border border-dashed border-border p-12 text-center"><ShieldAlert className="mx-auto h-8 w-8 text-muted-foreground" /><p className="mt-3 font-medium">Queue is clear</p><p className="mt-1 text-sm text-muted-foreground">No pending heuristic flags were found.</p></div> : (
       <div className="space-y-4">{flags.map((flag) => (
-        <article key={flag.id} className="rounded-xl border border-border/70 bg-background p-5 shadow-sm">
+        <article key={flag.id} className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-3">
               <span className="rounded-lg bg-amber-500/10 p-2 text-amber-600"><ShieldAlert className="h-4 w-4" /></span>
-              <div className="min-w-0"><p className="font-semibold">{flag.displayName || `Account #${flag.userId}`} <span className="font-normal text-muted-foreground">@{flag.username}</span></p><p className="mt-1 text-sm">{flag.reason}</p><div className="mt-2 flex flex-wrap gap-2"><Badge variant="outline">{flag.ruleKey.replace(/_/g, " ")}</Badge>{flag.isBanned && <Badge variant="destructive">Already banned</Badge>}<span className="text-xs text-muted-foreground">Account created <Timestamp value={flag.accountCreatedAt} mode="datetime" /></span></div></div>
+              <div className="min-w-0"><p className="font-semibold">{flag.displayName || `Account #${flag.userId}`} <span className="font-normal text-muted-foreground">@{flag.username}</span></p><p className="mt-1 text-sm">{flag.reason}</p><div className="mt-2 flex flex-wrap gap-2"><Badge variant="outline">{adminLabel(flag.ruleKey)}</Badge>{flag.isBanned && <Badge variant="destructive">Already banned</Badge>}<span className="text-xs text-muted-foreground">Account created <Timestamp value={flag.accountCreatedAt} mode="datetime" /></span></div></div>
             </div>
-            <a className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline" href={`/profile/${encodeURIComponent(flag.username)}`} target="_blank" rel="noreferrer"><UserRound className="h-3.5 w-3.5" />Open profile</a>
+            <button type="button" className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: flag.userId })}><UserRound className="h-3.5 w-3.5" />{t("ui.inspectAccount", "Inspect account")}</button>
           </div>
           <details className="mt-4 rounded-lg bg-muted/30 p-3">
             <summary className="cursor-pointer text-xs font-medium">What triggered this flag?</summary>
-            <EvidenceSummary evidence={flag.evidence} />
+            <EvidenceSummary evidence={flag.evidence} onInspectPost={(postId) => setInspectTarget({ kind: "post", id: postId })} />
           </details>
           <Textarea value={reasons[flag.id] ?? flag.reason} onChange={(event) => setReasons((current) => ({ ...current, [flag.id]: event.target.value }))} aria-label={`Decision reason for @${flag.username}`} className="mt-4 min-h-16" />
           <div className="mt-3 flex flex-wrap justify-end gap-2">{ACTIONS.map(([decision, label]) => <Button key={decision} size="sm" variant={decision === "ban" ? "destructive" : decision === "dismiss" ? "outline" : "default"} disabled={busyId === flag.id} onClick={() => void decide(flag, decision)}>{decision === "dismiss" && <Check className="me-1.5 h-3.5 w-3.5" />}{busyId === flag.id ? "Working…" : label}</Button>)}</div>
         </article>
       ))}</div>
     )}
+    <AdminInspectDrawer target={inspectTarget} onClose={() => setInspectTarget(null)} onChanged={() => void refresh().catch(() => {})} token={token} toast={toast} currentUser={currentUser} />
   </section>;
 }
 
-function EvidenceSummary({ evidence }: { evidence: Record<string, unknown> }) {
+function EvidenceSummary({ evidence, onInspectPost }: { evidence: Record<string, unknown>; onInspectPost: (postId: number) => void }) {
   const postIds = Array.isArray(evidence.postIds)
     ? evidence.postIds.filter((id): id is number => Number.isInteger(id))
     : Number.isInteger(evidence.postId) ? [evidence.postId as number] : [];
@@ -122,7 +128,7 @@ function EvidenceSummary({ evidence }: { evidence: Record<string, unknown> }) {
     {observations.length > 0 ? <ul className="list-disc space-y-1 ps-4">{observations.map((observation) => <li key={observation}>{observation}</li>)}</ul> : <p>The review signal is based on the pattern named above.</p>}
     {postIds.length > 0 && <div className="flex flex-wrap gap-x-3 gap-y-1">
       <span>Related posts:</span>
-      {postIds.map((postId) => <a key={postId} href={`/post/${postId}`} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">Open post #{postId}</a>)}
+      {postIds.map((postId) => <button key={postId} type="button" onClick={() => onInspectPost(postId)} className="font-medium text-primary hover:underline">Inspect post #{postId}</button>)}
     </div>}
   </div>;
 }

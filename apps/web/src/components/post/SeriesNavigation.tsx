@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { ChevronLeft, ChevronRight, Library } from "lucide-react";
 import { getStoredToken, apiFetch } from "@/lib/api";
 import { useFeature } from "@/lib/features";
+import { useT } from "@/lib/i18n";
 
 interface SeriesNavData {
   series: { id: number; title: string } | null;
@@ -17,6 +18,7 @@ interface SeriesNavigationProps {
 }
 
 export function SeriesNavigation({ postId }: SeriesNavigationProps) {
+  const t = useT();
   const [data, setData] = useState<SeriesNavData | null>(null);
   const seriesEnabled = useFeature("series_enabled");
 
@@ -45,7 +47,7 @@ export function SeriesNavigation({ postId }: SeriesNavigationProps) {
         <Link href={`/series/${data.series.id}`} className="hover:underline font-medium">
           {data.series.title}
         </Link>
-        <span>· Part {data.position} of {data.total}</span>
+        <span>{t("ui.part", "· Part")} {data.position} {t("ui.of", "of")} {data.total}</span>
       </div>
       <div className="grid grid-cols-2 gap-2">
         {data.prev ? (
@@ -56,8 +58,8 @@ export function SeriesNavigation({ postId }: SeriesNavigationProps) {
           >
             <ChevronLeft className="w-4 h-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Previous</p>
-              <p className="text-sm font-medium truncate">{data.prev.title || "Untitled"}</p>
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t("common.previous", "Previous")}</p>
+              <p className="text-sm font-medium truncate">{data.prev.title || t("common.untitled", "Untitled")}</p>
             </div>
           </Link>
         ) : <div />}
@@ -68,8 +70,8 @@ export function SeriesNavigation({ postId }: SeriesNavigationProps) {
             data-testid="link-series-next"
           >
             <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Next</p>
-              <p className="text-sm font-medium truncate">{data.next.title || "Untitled"}</p>
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t("common.next", "Next")}</p>
+              <p className="text-sm font-medium truncate">{data.next.title || t("common.untitled", "Untitled")}</p>
             </div>
             <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
           </Link>

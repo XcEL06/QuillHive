@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { useT } from "@/lib/i18n";
 
 export interface DraftPoll {
   question: string;
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export function PollComposer({ value, onChange, showToggle = true, optionsLocked = false, heading = 'Add a poll' }: Props) {
+  const t = useT();
   const [enabled, setEnabled] = useState(!!value);
 
   useEffect(() => setEnabled(!!value), [value]);
@@ -57,17 +59,17 @@ export function PollComposer({ value, onChange, showToggle = true, optionsLocked
       {enabled && value && (
         <div className="space-y-3">
           <div>
-            <Label className="text-xs text-muted-foreground">Question</Label>
+            <Label className="text-xs text-muted-foreground">{t("groups.question", "Question")}</Label>
             <Input
               value={value.question}
               onChange={(e) => update({ question: e.target.value })}
-              placeholder="Ask your readers something…"
+              placeholder={t("ui.askYourReadersSomething", "Ask your readers something…")}
               maxLength={280}
             />
           </div>
 
           <div className="space-y-2">
-            <Label className="text-xs text-muted-foreground">Options</Label>
+            <Label className="text-xs text-muted-foreground">{t("ui.options", "Options")}</Label>
             {value.options.map((opt, idx) => (
               <div key={idx} className="flex items-center gap-2">
                 <Input
@@ -78,7 +80,7 @@ export function PollComposer({ value, onChange, showToggle = true, optionsLocked
                     next[idx] = e.target.value;
                     update({ options: next });
                   }}
-                  placeholder={`Option ${idx + 1}`}
+                  placeholder={t("ui.option", "Option {{v1}}", { v1: idx + 1 })}
                   maxLength={120}
                 />
                 {value.options.length > 2 && !optionsLocked && (
@@ -99,14 +101,14 @@ export function PollComposer({ value, onChange, showToggle = true, optionsLocked
                 onClick={() => update({ options: [...value.options, ''] })}
                 className="gap-1"
               >
-                <Plus className="w-3.5 h-3.5" /> Add option
+                <Plus className="w-3.5 h-3.5" /> {t("ui.addOption", "Add option")}
               </Button>
             )}
           </div>
 
-          {optionsLocked && <p className="text-xs text-muted-foreground">Options and voting rules are locked after the first vote. You can still edit the question.</p>}
+          {optionsLocked && <p className="text-xs text-muted-foreground">{t("ui.optionsAndVotingRulesAreLocked", "Options and voting rules are locked after the first vote. You can still edit the question.")}</p>}
           <label className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Allow multiple selections</span>
+            <span className="text-muted-foreground">{t("ui.allowMultipleSelections", "Allow multiple selections")}</span>
             <Switch
               checked={value.allowMultiple}
               disabled={optionsLocked}

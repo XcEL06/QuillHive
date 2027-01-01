@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { getInitials } from "@/lib/utils";
 import { StarsInput } from "./Stars";
 import { ReviewSection } from "./ReviewSection";
+import { useT } from "@/lib/i18n";
 
 interface PendingReview {
   transactionType: "application" | "commission" | "collaboration_room";
@@ -38,6 +39,7 @@ function ReviewForm({
   pending: PendingReview;
   onDone: () => void;
 }) {
+  const t = useT();
   const { toast } = useToast();
   const [stars, setStars] = useState(0);
   const [body, setBody] = useState("");
@@ -46,7 +48,7 @@ function ReviewForm({
 
   async function submit() {
     if (stars < 1) {
-      toast({ title: "Pick a star rating first", variant: "destructive" });
+      toast({ title: t("ui.pickAStarRatingFirst", "Pick a star rating first"), variant: "destructive" });
       return;
     }
     setBusy(true);
@@ -63,12 +65,12 @@ function ReviewForm({
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error ?? "Could not post your review.");
       toast({
-        title: "Review posted",
+        title: t("ui.reviewPosted", "Review posted"),
         description: `Thanks — ${pending.reviewee.displayName} has been notified. You can edit it for 14 days.`,
       });
       onDone();
     } catch (e: any) {
-      toast({ title: "Review failed", description: e?.message, variant: "destructive" });
+      toast({ title: t("ui.reviewFailed", "Review failed"), description: e?.message, variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -83,7 +85,7 @@ function ReviewForm({
         </Avatar>
         <div className="min-w-0">
           <p className="text-sm">
-            Review{" "}
+            {t("ui.review", "Review")}{" "}
             <Link href={`/profile/${pending.reviewee.username}`} className="font-medium hover:underline">
               {pending.reviewee.displayName}
             </Link>
@@ -97,7 +99,7 @@ function ReviewForm({
         <StarsInput value={stars} onChange={setStars} name={`stars-${key}`} />
       </div>
       <label className="sr-only" htmlFor={`review-body-${key}`}>
-        Your review of {pending.reviewee.displayName}
+        {t("ui.yourReviewOf", "Your review of")} {pending.reviewee.displayName}
       </label>
       <Textarea
         id={`review-body-${key}`}
@@ -106,12 +108,12 @@ function ReviewForm({
         maxLength={2000}
         rows={3}
         className="mt-2"
-        placeholder="How was working together? Communication, quality, reliability…"
+        placeholder={t("ui.howWasWorkingTogetherCommunicationQuality", "How was working together? Communication, quality, reliability…")}
       />
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">{body.length}/2000</span>
         <Button size="sm" disabled={busy || stars < 1} onClick={() => void submit()}>
-          Post review
+          {t("ui.postReview", "Post review")}
         </Button>
       </div>
     </li>
@@ -123,6 +125,7 @@ function ReviewForm({
  * the reviews you have received. Works with creator earnings on or off.
  */
 export function PendingReviews() {
+  const t = useT();
   const { user } = useAuthStore();
   const [pending, setPending] = useState<PendingReview[]>([]);
   const [loading, setLoading] = useState(true);
@@ -147,22 +150,21 @@ export function PendingReviews() {
 
   return (
     <div className="space-y-4">
-      <section aria-label="Work awaiting your review">
-        <h2 className="text-base font-semibold">Awaiting your review</h2>
+      <section aria-label={t("ui.workAwaitingYourReview", "Work awaiting your review")}>
+        <h2 className="text-base font-semibold">{t("ui.awaitingYourReview", "Awaiting your review")}</h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Reviews open after work is completed, one per person per job, service or collaboration.
+          {t("ui.reviewsOpenAfterWorkIsCompleted", "Reviews open after work is completed, one per person per job, service or collaboration.")}
         </p>
         {loading ? (
           <Skeleton className="mt-3 h-40 w-full" />
         ) : error ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            {error}{" "}
-            <button type="button" className="underline" onClick={() => void load()}>Retry</button>
-          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
+            <p className="text-sm text-destructive">{error}</p>
+            <button type="button" className="min-h-11 rounded-md border border-input bg-background px-3 text-sm font-medium" onClick={() => void load()}>{t("common.retry", "Retry")}</button>
+          </div>
         ) : pending.length === 0 ? (
           <p className="mt-3 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-            Nothing waiting. When a job, service or collaboration is completed, you can review the
-            other person here.
+            {t("ui.nothingWaitingWhenAJobService", "Nothing waiting. When a job, service or collaboration is completed, you can review the other person here.")}
           </p>
         ) : (
           <ul className="mt-3 space-y-3">
@@ -176,7 +178,7 @@ export function PendingReviews() {
           </ul>
         )}
       </section>
-      {user?.id ? <ReviewSection userId={user.id} heading="Reviews you've received" /> : null}
+      {user?.id ? <ReviewSection userId={user.id} heading={t("ui.reviewsYouVeReceived", "Reviews you've received")} /> : null}
     </div>
   );
 }

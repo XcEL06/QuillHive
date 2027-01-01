@@ -260,7 +260,7 @@ export function StoryViewer({
 
   const toggleLike = async () => {
     if (!user) {
-      toast({ title: "Sign in to like Sparks", variant: "destructive" });
+      toast({ title: t("ui.signInToLikeSparks", "Sign in to like Sparks"), variant: "destructive" });
       return;
     }
     if (liking) return;
@@ -278,7 +278,7 @@ export function StoryViewer({
       setIsLiked(prevLiked);
       setLikesCount(prevCount);
       toast({
-        title: "Could not like Spark",
+        title: t("ui.couldNotLikeSpark", "Could not like Spark"),
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
@@ -296,7 +296,7 @@ export function StoryViewer({
     } catch (error) {
       setCommentsError(true);
       toast({
-        title: "Could not load Spark comments",
+        title: t("ui.couldNotLoadSparkComments", "Could not load Spark comments"),
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
@@ -316,7 +316,7 @@ export function StoryViewer({
 
   const submitComment = async () => {
     if (!user) {
-      toast({ title: "Sign in to comment on Sparks", variant: "destructive" });
+      toast({ title: t("ui.signInToCommentOnSparks", "Sign in to comment on Sparks"), variant: "destructive" });
       return;
     }
     if (!commentText.trim() || submittingComment) return;
@@ -327,15 +327,26 @@ export function StoryViewer({
       });
       setCommentText("");
       await loadComments();
-      toast({ title: "Comment posted" });
+      toast({ title: t("ui.commentPosted_16daf2", "Comment posted") });
     } catch (error) {
       toast({
-        title: "Could not post comment",
+        title: t("ui.couldNotPostComment", "Could not post comment"),
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
     } finally {
       setSubmittingComment(false);
+    }
+  };
+
+  const deleteOwnComment = async (commentId: number) => {
+    try {
+      const res = await apiFetch(`/api/comments/${commentId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Could not delete comment");
+      setComments(prev => prev.filter(c => c.id !== commentId));
+      toast({ title: t("ui.commentDeleted", "Comment deleted") });
+    } catch {
+      toast({ title: t("ui.couldNotDeleteComment", "Could not delete comment"), variant: "destructive" });
     }
   };
 
@@ -351,16 +362,16 @@ export function StoryViewer({
 
   const deleteSpark = async () => {
     if (deleting) return;
-    if (!window.confirm("Delete this Spark permanently? This cannot be undone.")) return;
+    if (!window.confirm(t("ui.deleteThisSparkPermanentlyThisCannot", "Delete this Spark permanently? This cannot be undone."))) return;
     setDeleting(true);
     try {
       const response = await apiFetch(`/api/posts/${current.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Could not delete Spark");
-      toast({ title: "Spark deleted" });
+      toast({ title: t("ui.sparkDeleted", "Spark deleted") });
       onSparkDeleted?.(current.id);
       onClose();
     } catch {
-      toast({ title: "Could not delete Spark", variant: "destructive" });
+      toast({ title: t("ui.couldNotDeleteSpark", "Could not delete Spark"), variant: "destructive" });
     } finally {
       setDeleting(false);
     }
@@ -373,7 +384,7 @@ export function StoryViewer({
       data-spark-background={palette?.key ?? "default"}
       role="dialog"
       aria-modal="true"
-      aria-label={`Stories from ${group.authorDisplayName}`}
+      aria-label={t("ui.storiesFrom", "Stories from {{v1}}", { v1: group.authorDisplayName })}
       onPointerDown={handlePointerDown}
       onPointerUp={endPress}
       onPointerCancel={endPress}
@@ -398,7 +409,7 @@ export function StoryViewer({
         onClick={onClose}
         data-spark-controls
         className="absolute end-4 top-8 z-10 text-white"
-        aria-label="Close story viewer"
+        aria-label={t("ui.closeStoryViewer", "Close story viewer")}
       >
         <X className="h-6 w-6" />
       </button>
@@ -419,8 +430,8 @@ export function StoryViewer({
             </time>
           )}
           {isOwner && (
-            <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-white/70" style={palette ? { color: palette.textColor, opacity: 0.75 } : undefined} aria-label={`${viewCount} viewers`}>
-              <Eye className="h-3 w-3" /> {viewCount} viewer{viewCount === 1 ? '' : 's'}
+            <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-white/70" style={palette ? { color: palette.textColor, opacity: 0.75 } : undefined} aria-label={t("ui.viewers", "{{v1}} viewers", { v1: viewCount })}>
+              <Eye className="h-3 w-3" /> {viewCount} {t("ui.viewer", "viewer")}{viewCount === 1 ? '' : 's'}
             </span>
           )}
         </div>
@@ -430,7 +441,7 @@ export function StoryViewer({
         type="button"
         onClick={tapGuard(goPrevious)}
         className="absolute bottom-0 start-0 top-0 flex w-1/3 items-center justify-start ps-2"
-        aria-label="Previous story"
+        aria-label={t("ui.previousStory", "Previous story")}
       >
         {(index > 0 || groupIndex > 0) && <ChevronLeft className="h-6 w-6 text-white/50" />}
       </button>
@@ -438,14 +449,14 @@ export function StoryViewer({
         type="button"
         onClick={tapGuard(goNext)}
         className="absolute bottom-0 end-0 top-0 flex w-1/3 items-center justify-end pe-2"
-        aria-label="Next story"
+        aria-label={t("ui.nextStory", "Next story")}
       >
         <ChevronRight className="h-6 w-6 text-white/50" />
       </button>
 
       {holding && (
         <span className="absolute start-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-black/50 px-3 py-1 text-xs text-white" aria-live="polite">
-          Paused
+          {t("ui.paused", "Paused")}
         </span>
       )}
 
@@ -459,12 +470,12 @@ export function StoryViewer({
             muted
             playsInline
             loop
-            aria-label={current.content || "Spark video"}
+            aria-label={current.content || t("ui.sparkVideo", "Spark video")}
           />
         ) : current.mediaUrl ? (
           <img
             src={mediaUrl(current.mediaUrl)}
-            alt={current.content || "Spark media"}
+            alt={current.content || t("ui.sparkMedia", "Spark media")}
             className="max-h-[70vh] w-full select-none rounded-lg object-contain"
             draggable={false}
           />
@@ -477,33 +488,33 @@ export function StoryViewer({
         {extraAttachments.length > 0 && (
           <div data-spark-controls className="pointer-events-auto mt-3 flex flex-wrap items-center justify-center gap-2">
             {extraAttachments.map((attachment, i) => attachment.mimeType.startsWith("image/") ? (
-              <img key={`${attachment.url}-${i}`} src={mediaUrl(attachment.url)} alt={attachment.filename || "Spark attachment"} className="h-16 w-16 rounded-lg object-cover" loading="lazy" />
+              <img key={`${attachment.url}-${i}`} src={mediaUrl(attachment.url)} alt={attachment.filename || t("ui.sparkAttachment", "Spark attachment")} className="h-16 w-16 rounded-lg object-cover" loading="lazy" />
             ) : attachment.mimeType.startsWith("video/") ? (
-              <video key={`${attachment.url}-${i}`} src={mediaUrl(attachment.url)} className="h-16 w-24 rounded-lg object-cover" muted playsInline preload="metadata" aria-label={attachment.filename || "Spark video attachment"} />
+              <video key={`${attachment.url}-${i}`} src={mediaUrl(attachment.url)} className="h-16 w-24 rounded-lg object-cover" muted playsInline preload="metadata" aria-label={attachment.filename || t("ui.sparkVideoAttachment", "Spark video attachment")} />
             ) : attachment.mimeType.startsWith("audio/") ? (
-              <audio key={`${attachment.url}-${i}`} src={mediaUrl(attachment.url)} controls className="h-10 max-w-full" aria-label={attachment.filename || "Spark audio attachment"} />
+              <audio key={`${attachment.url}-${i}`} src={mediaUrl(attachment.url)} controls className="h-10 max-w-full" aria-label={attachment.filename || t("ui.sparkAudioAttachment", "Spark audio attachment")} />
             ) : (
               <a key={`${attachment.url}-${i}`} href={mediaUrl(attachment.url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs text-white hover:bg-white/25">
-                <FileText className="h-3.5 w-3.5" /> {attachment.filename || "Attachment"}
+                <FileText className="h-3.5 w-3.5" /> {attachment.filename || t("ui.attachment", "Attachment")}
               </a>
             ))}
           </div>
         )}
       </div>
 
-      <div data-spark-controls className="absolute bottom-6 start-1/2 z-20 flex -translate-x-1/2 items-center gap-3">
+      <div data-spark-controls className="absolute bottom-6 start-1/2 z-20 flex w-full max-w-full -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-2">
         <Button
           type="button"
           variant="secondary"
           onClick={() => void toggleLike()}
           disabled={liking}
           aria-pressed={isLiked}
-          aria-label={isLiked ? "Unlike this Spark" : "Like this Spark"}
+          aria-label={isLiked ? t("ui.unlikeThisSpark", "Unlike this Spark") : t("ui.likeThisSpark", "Like this Spark")}
           className="min-h-11 gap-2 rounded-full bg-white/15 text-white hover:bg-white/25"
           data-testid={`spark-like-${current.id}`}
         >
           <Heart className={`h-4 w-4 ${isLiked ? "fill-current text-rose-400" : ""}`} />
-          {isLiked ? "Liked" : "Like"}{likesCount > 0 ? ` · ${likesCount}` : ""}
+          {isLiked ? t("post.liked", "Liked") : t("post.like", "Like")}{likesCount > 0 ? ` · ${likesCount}` : ""}
         </Button>
         <Button
           type="button"
@@ -524,12 +535,12 @@ export function StoryViewer({
         <Button
           type="button"
           variant="secondary"
-          aria-label="Share this Spark"
+          aria-label={t("ui.shareThisSpark", "Share this Spark")}
           onClick={async () => {
             const url = `${window.location.origin}/post/${current.id}`;
             try {
-              if (navigator.share) await navigator.share({ title: 'Spark on QuillHive', url });
-              else { await navigator.clipboard.writeText(url); toast({ title: 'Link copied', description: 'Share it anywhere — Sparks expire after 24 hours.' }); }
+              if (navigator.share) await navigator.share({ title: t("ui.sparkOnQuillHive", "Spark on QuillHive"), url });
+              else { await navigator.clipboard.writeText(url); toast({ title: t("ui.linkCopied", "Link copied"), description: t("ui.shareItAnywhereSparksExpireAfter", "Share it anywhere — Sparks expire after 24 hours.") }); }
               void apiFetch(`/api/posts/${current.id}/track-share`, { method: 'POST' }).catch(() => {});
             } catch { /* user cancelled the share sheet */ }
           }}
@@ -537,7 +548,7 @@ export function StoryViewer({
           data-testid={`spark-share-${current.id}`}
         >
           <Share2 className="h-4 w-4" />
-          Share
+          {t("common.share", "Share")}
         </Button>
         <Button
           type="button"
@@ -548,7 +559,7 @@ export function StoryViewer({
           data-testid={`spark-comments-${current.id}`}
         >
           <MessageCircle className="h-4 w-4" />
-          Comments
+          {t("dashboard.comments", "Comments")}
         </Button>
         {isOwner ? (
           <Button
@@ -556,18 +567,18 @@ export function StoryViewer({
             variant="secondary"
             onClick={() => void deleteSpark()}
             disabled={deleting}
-            aria-label="Delete this Spark"
+            aria-label={t("ui.deleteThisSpark", "Delete this Spark")}
             className="gap-2 rounded-full bg-white/15 text-white hover:bg-red-500/70"
             data-testid={`spark-delete-${current.id}`}
           >
             <Trash2 className="h-4 w-4" />
-            Delete
+            {t("common.delete", "Delete")}
           </Button>
         ) : user ? (
           <ReportDialog
             targetType="post"
             targetId={current.id}
-            label="Report"
+            label={t("profile.report", "Report")}
             open={reportOpen}
             onOpenChange={setReportOpen}
             className="gap-2 rounded-full border-0 bg-white/15 text-white hover:bg-white/25"
@@ -579,28 +590,28 @@ export function StoryViewer({
         <section
           className="absolute inset-x-0 bottom-0 z-30 mx-auto flex max-h-[58vh] w-full max-w-md flex-col rounded-t-2xl border border-white/15 bg-background text-foreground shadow-2xl"
           data-spark-controls
-          aria-label="Spark comments"
+          aria-label={t("ui.sparkComments", "Spark comments")}
           onClick={(event) => event.stopPropagation()}
         >
           <header className="flex items-center justify-between border-b border-border px-4 py-3">
-            <h2 className="font-semibold">Comments on this Spark</h2>
-            <button type="button" onClick={() => setThreadOpen(false)} aria-label="Close comments">
+            <h2 className="font-semibold">{t("ui.commentsOnThisSpark", "Comments on this Spark")}</h2>
+            <button type="button" onClick={() => setThreadOpen(false)} aria-label={t("ui.closeComments", "Close comments")}>
               <X className="h-5 w-5" />
             </button>
           </header>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
             {loadingComments ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">Loading comments…</p>
+              <p className="py-4 text-center text-sm text-muted-foreground">{t("ui.loadingComments", "Loading comments…")}</p>
             ) : commentsError ? (
               <div className="py-4 text-center">
-                <p className="text-sm text-destructive">Could not load comments.</p>
-                <Button type="button" variant="ghost" size="sm" onClick={() => void loadComments()}>Try again</Button>
+                <p className="text-sm text-destructive">{t("ui.couldNotLoadComments", "Could not load comments.")}</p>
+                <Button type="button" variant="ghost" size="sm" onClick={() => void loadComments()}>{t("common.tryAgain", "Try again")}</Button>
               </div>
             ) : comments.length === 0 ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">Be the first to comment.</p>
+              <p className="py-4 text-center text-sm text-muted-foreground">{t("ui.beTheFirstToComment_9f1daa", "Be the first to comment.")}</p>
             ) : comments.map((comment) => (
               <article key={comment.id} className="flex gap-2.5">
-                {comment.author?.username ? <Link href={`/u/${encodeURIComponent(comment.author.username)}`} aria-label={`View ${comment.author.displayName || comment.author.username}'s profile`} className="shrink-0">
+                {comment.author?.username ? <Link href={`/u/${encodeURIComponent(comment.author.username)}`} aria-label={t("ui.viewSProfile", "View {{v1}}'s profile", { v1: comment.author.displayName || comment.author.username })} className="shrink-0">
                   <Avatar className="h-8 w-8">
                     <AvatarImage src={comment.author.avatarUrl || undefined} alt="" />
                     <AvatarFallback>{(comment.author.displayName || comment.author.username || "?").slice(0, 2).toUpperCase()}</AvatarFallback>
@@ -610,9 +621,14 @@ export function StoryViewer({
                   <AvatarFallback>{(comment.author?.displayName || "?").slice(0, 2).toUpperCase()}</AvatarFallback>
                 </Avatar>}
                 <div className="min-w-0 flex-1 rounded-xl bg-muted/60 px-3 py-2">
-                  <span className="flex items-center gap-1.5">{comment.author?.username ? <Link href={`/u/${encodeURIComponent(comment.author.username)}`} className="text-xs font-semibold hover:text-primary hover:underline">{comment.author.displayName || comment.author.username}</Link> : <p className="text-xs font-semibold">{comment.author?.displayName || "Member"}</p>}<AiBadge isAi={resolveIsAi(comment.author)} /></span>
+                  <span className="flex items-center gap-1.5">{comment.author?.username ? <Link href={`/u/${encodeURIComponent(comment.author.username)}`} className="text-xs font-semibold hover:text-primary hover:underline">{comment.author.displayName || comment.author.username}</Link> : <p className="text-xs font-semibold">{comment.author?.displayName || t("profile.member", "Member")}</p>}<AiBadge isAi={resolveIsAi(comment.author)} /></span>
                   <p className="whitespace-pre-wrap break-words text-sm">{comment.content}</p>
                   <InlineTranslate entityType="comment" entityId={comment.id} text={comment.content} className="mt-1" />
+                  {user && comment.author?.id === (user as { id?: number }).id && (
+                    <button type="button" onClick={() => void deleteOwnComment(comment.id)} className="mt-1 min-h-8 text-xs font-medium text-destructive hover:underline">
+                      {t("ui.deleteMyComment", "Delete my comment")}
+                    </button>
+                  )}
                 </div>
               </article>
             ))}
@@ -624,13 +640,13 @@ export function StoryViewer({
             <textarea
               value={commentText}
               onChange={(event) => setCommentText(event.target.value)}
-              placeholder={user ? "Write a comment…" : "Sign in to comment"}
+              placeholder={user ? t("ui.writeAComment", "Write a comment…") : t("ui.signInToComment", "Sign in to comment")}
               maxLength={2000}
               rows={2}
               className="min-h-10 flex-1 resize-none rounded-xl border border-input bg-background px-3 py-2 text-sm"
-              aria-label="Write a comment on this Spark"
+              aria-label={t("ui.writeACommentOnThisSpark", "Write a comment on this Spark")}
             />
-            <Button type="submit" size="icon" disabled={!commentText.trim() || submittingComment} aria-label="Post comment">
+            <Button type="submit" size="icon" disabled={!commentText.trim() || submittingComment} aria-label={t("ui.postComment_5f9440", "Post comment")}>
               <Send className="h-4 w-4" />
             </Button>
           </form>

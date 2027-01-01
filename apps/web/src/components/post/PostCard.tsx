@@ -425,6 +425,9 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
 
   const [post, setPost] = useState<EnrichedPost>(initialPost);
   const [showComments, setShowComments] = useState(false);
+  const [inlineComment, setInlineComment] = useState('');
+  const [inlineComments, setInlineComments] = useState<Array<{ id: number; content: string; authorName: string }>>([]);
+  const [postingComment, setPostingComment] = useState(false);
   const [bodyExpanded, setBodyExpanded] = useState(false);
   const [isHidden, setIsHidden] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -695,6 +698,33 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
     } finally {
       setIsReposting(false);
     }
+  };
+
+  const submitInlineComment = async () => {
+    const content = inlineComment.trim();
+    if (!content || postingComment) return;
+    if (!currentUser) { toast({ title: t('post.signInToComment', 'Sign in to comment'), variant: 'destructive' }); return; }
+    setPostingComment(true);
+    try {
+      const res = await apiFetch(`/api/posts/${post.id}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ content }),
+      });
+      const data = await res.json().catch(() => null) as { id?: number; content?: string; error?: string } | null;
+      if (!res.ok) throw new Error(data?.error || 'Could not post your comment. Please try again.');
+      setInlineComments(prev => [...prev, {
+        id: Number(data?.id ?? Date.now()),
+        content: data?.content ?? content,
+        authorName: (currentUser as { displayName?: string; username?: string })?.displayName
+          || (currentUser as { username?: string })?.username || 'You',
+      }]);
+      setPost(p => ({ ...p, commentsCount: (p.commentsCount ?? 0) + 1 }));
+      setInlineComment('');
+      queryClient.invalidateQueries({ queryKey: [`/api/posts/${post.id}/comments`] });
+    } catch (error) {
+      toast({ title: 'Could not post comment', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+    } finally { setPostingComment(false); }
   };
 
   const handleSave = async () => {
@@ -1475,22 +1505,6 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               {(post.repostsCount ?? 0) > 0 && <span>{post.repostsCount}</span>}
             </button>}
 
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={isSaving}
-              title={post.isSaved ? t('post.removeFromSaved', 'Remove from saved') : t('post.savePost', 'Save post')}
-              aria-label={post.isSaved ? t('post.removeBookmark', 'Remove bookmark') : t('post.bookmark', 'Bookmark')}
-              aria-pressed={Boolean(post.isSaved)}
-              className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                post.isSaved
-                  ? 'text-primary bg-primary/10'
-                  : 'hover:text-primary hover:bg-primary/10'
-              }`}
-            >
-              <Bookmark className={`h-[18px] w-[18px] ${post.isSaved ? 'fill-current' : ''}`} aria-hidden="true" />
-            </button>
-
             {isRow && post.sharingEnabled !== false && (
               <ShareSheet
                 postId={post.id}
@@ -1538,9 +1552,43 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               exit={{ opacity: 0, height: 0 }}
               className={isRow ? 'mt-1' : 'mt-3 border-t border-border/50 pt-3'}
             >
-              <Link href={`/post/${post.id}`} className="flex min-h-11 items-center justify-center text-sm text-primary hover:underline">
-                View all {post.commentsCount} comment{post.commentsCount !== 1 ? 's' : ''} →
-              </Link>
+              <div className="space-y-2 px-1 pb-2" onClick={(e) => e.stopPropagation()}>
+                {inlineComments.map(c => (
+                  <div key={c.id} className="rounded-xl bg-muted/50 px-3 py-2 text-sm">
+                    <span className="font-semibold">{c.authorName}</span>{' '}
+                    <span className="whitespace-pre-wrap break-words">{c.content}</span>
+                  </div>
+                ))}
+                {post.commentsEnabled === false ? (
+                  <p className="text-sm text-muted-foreground">Comments are turned off for this post.</p>
+                ) : currentUser ? (
+                  <div className="flex items-end gap-2">
+                    <textarea
+                      value={inlineComment}
+                      onChange={(e) => setInlineComment(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submitInlineComment(); } }}
+                      placeholder="Write a comment…"
+                      aria-label="Write a comment"
+                      rows={2}
+                      maxLength={2000}
+                      className="min-h-11 flex-1 resize-none rounded-xl border border-input bg-background px-3 py-2 text-base sm:text-sm"
+                    />
+                    <button
+                      type="button"
+                      disabled={!inlineComment.trim() || postingComment}
+                      onClick={() => void submitInlineComment()}
+                      className="min-h-11 shrink-0 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+                    >
+                      {postingComment ? 'Posting…' : 'Comment'}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Sign in to join the conversation.</p>
+                )}
+                <Link href={`/post/${post.id}`} className="flex min-h-11 items-center justify-center text-sm text-primary hover:underline">
+                  View all {post.commentsCount} comment{post.commentsCount !== 1 ? 's' : ''} →
+                </Link>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
