@@ -61,7 +61,8 @@
     "editProfile": "프로필 편집",
     "income": "수익",
     "premium": "Premium",
-    "trustScore": "신뢰 점수"
+    "trustScore": "신뢰 점수",
+    "myProfileDesc": "다른 사람이 보는 내 프로필 보기"
   },
   "home": {
     "title": "홈",
@@ -447,7 +448,14 @@
     "reactionFunny": "재미있어요",
     "chooseReaction": "반응 선택",
     "removedFromSaved": "저장 목록에서 제거됨",
-    "saveFailed": "저장된 게시물 업데이트 실패"
+    "saveFailed": "저장된 게시물 업데이트 실패",
+    "groupOwner": "소유자",
+    "groupPost": "그룹 게시물",
+    "openPost": "게시물 열기",
+    "pinned": "고정됨",
+    "poll": "투표",
+    "question": "질문",
+    "signInToComment": "댓글을 달려면 로그인하세요"
   },
   "notifications": {
     "title": "알림",
@@ -3202,8 +3210,8 @@
   "network": {
     "title": "내 서클",
     "subtitle": "당신의 하이브를 만드는 사람들과 아이디어를 따라가세요.",
-    "followingTitle": "팔로우 중인 사람",
-    "followersTitle": "나를 팔로우하는 사람",
+    "followingTitle": "팔로잉",
+    "followersTitle": "팔로워",
     "suggestedTitle": "추천",
     "followingEmpty": "아직 아무도 팔로우하지 않았습니다.",
     "followingEmptyHint": "하이브를 만들 크리에이터를 찾아보세요.",
@@ -3220,7 +3228,17 @@
     "unfollowFailed": "언팔로우할 수 없습니다",
     "loadError": "이 목록을 불러올 수 없습니다.",
     "loadErrorHint": "연결을 확인하고 다시 시도하세요.",
-    "showMore": "더 보기 ({{count}}개 남음)"
+    "showMore": "더 보기 ({{count}}개 남음)",
+    "suggestionsTab": "추천",
+    "searchPlaceholder": "사람 검색…",
+    "followBack": "맞팔로우",
+    "followerRemoved": "팔로워를 삭제했습니다",
+    "noSearchResults": "검색과 일치하는 사람이 없습니다.",
+    "reasonMutual": "서로의 서클을 팔로우 중",
+    "reasonSuggested": "회원님을 위한 추천",
+    "reasonTopic": "관심사가 같습니다",
+    "removeFollower": "삭제",
+    "removeFollowerFailed": "팔로워를 삭제할 수 없습니다"
   },
   "payment": {
     "complete": "결제 완료",

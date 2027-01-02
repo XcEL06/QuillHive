@@ -61,7 +61,8 @@
     "editProfile": "Editar perfil",
     "income": "Renda",
     "premium": "Premium",
-    "trustScore": "Pontuação de confiança"
+    "trustScore": "Pontuação de confiança",
+    "myProfileDesc": "Veja seu perfil como os outros veem"
   },
   "home": {
     "title": "Início",
@@ -447,7 +448,14 @@
     "reactionFunny": "Engraçado",
     "chooseReaction": "Escolher uma reação",
     "removedFromSaved": "Removido dos salvos",
-    "saveFailed": "Falha ao atualizar publicações salvas"
+    "saveFailed": "Falha ao atualizar publicações salvas",
+    "groupOwner": "Proprietário",
+    "groupPost": "Publicação de grupo",
+    "openPost": "Abrir publicação",
+    "pinned": "Fixado",
+    "poll": "Enquete",
+    "question": "Pergunta",
+    "signInToComment": "Entre para comentar"
   },
   "notifications": {
     "title": "Notificações",
@@ -3202,8 +3210,8 @@
   "network": {
     "title": "Meu círculo",
     "subtitle": "Acompanhe as pessoas e ideias que moldam sua colmeia.",
-    "followingTitle": "Pessoas que você segue",
-    "followersTitle": "Pessoas que seguem você",
+    "followingTitle": "Seguindo",
+    "followersTitle": "Seguidores",
     "suggestedTitle": "Sugerido para você",
     "followingEmpty": "Você ainda não segue ninguém.",
     "followingEmptyHint": "Encontre criadores para construir sua colmeia.",
@@ -3220,7 +3228,17 @@
     "unfollowFailed": "Não foi possível deixar de seguir",
     "loadError": "Não foi possível carregar esta lista.",
     "loadErrorHint": "Verifique sua conexão e tente novamente.",
-    "showMore": "Mostrar mais ({{count}} restantes)"
+    "showMore": "Mostrar mais ({{count}} restantes)",
+    "suggestionsTab": "Sugestões",
+    "searchPlaceholder": "Pesquisar pessoas…",
+    "followBack": "Seguir de volta",
+    "followerRemoved": "Seguidor removido",
+    "noSearchResults": "Ninguém aqui corresponde à sua pesquisa.",
+    "reasonMutual": "Vocês seguem os círculos um do outro",
+    "reasonSuggested": "Sugerido para você",
+    "reasonTopic": "Partilha os seus interesses",
+    "removeFollower": "Remover",
+    "removeFollowerFailed": "Não foi possível remover o seguidor"
   },
   "payment": {
     "complete": "Pagamento concluído",

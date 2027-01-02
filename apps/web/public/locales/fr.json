@@ -61,7 +61,8 @@
     "editProfile": "Modifier le profil",
     "income": "Revenus",
     "premium": "Premium",
-    "trustScore": "Score de confiance"
+    "trustScore": "Score de confiance",
+    "myProfileDesc": "Voyez votre profil comme les autres"
   },
   "home": {
     "title": "Accueil",
@@ -447,7 +448,14 @@
     "reactionFunny": "Drôle",
     "chooseReaction": "Choisir une réaction",
     "removedFromSaved": "Retiré des enregistrements",
-    "saveFailed": "Échec de la mise à jour des publications enregistrées"
+    "saveFailed": "Échec de la mise à jour des publications enregistrées",
+    "groupOwner": "Propriétaire",
+    "groupPost": "Publication de groupe",
+    "openPost": "Ouvrir la publication",
+    "pinned": "Épinglé",
+    "poll": "Sondage",
+    "question": "Question",
+    "signInToComment": "Connectez-vous pour commenter"
   },
   "notifications": {
     "title": "Notifications",
@@ -3202,8 +3210,8 @@
   "network": {
     "title": "Mon cercle",
     "subtitle": "Suivez les personnes et les idées qui façonnent votre ruche.",
-    "followingTitle": "Personnes que vous suivez",
-    "followersTitle": "Personnes qui vous suivent",
+    "followingTitle": "Abonnements",
+    "followersTitle": "Abonnés",
     "suggestedTitle": "Suggestions pour vous",
     "followingEmpty": "Vous ne suivez encore personne.",
     "followingEmptyHint": "Trouvez des créateurs pour bâtir votre ruche.",
@@ -3220,7 +3228,17 @@
     "unfollowFailed": "Impossible de ne plus suivre",
     "loadError": "Impossible de charger cette liste.",
     "loadErrorHint": "Vérifiez votre connexion et réessayez.",
-    "showMore": "Afficher plus ({{count}} restants)"
+    "showMore": "Afficher plus ({{count}} restants)",
+    "suggestionsTab": "Suggestions",
+    "searchPlaceholder": "Rechercher des personnes…",
+    "followBack": "Suivre en retour",
+    "followerRemoved": "Abonné retiré",
+    "noSearchResults": "Personne ici ne correspond à votre recherche.",
+    "reasonMutual": "Vous suivez vos cercles respectifs",
+    "reasonSuggested": "Suggéré pour vous",
+    "reasonTopic": "Partage vos centres d’intérêt",
+    "removeFollower": "Retirer",
+    "removeFollowerFailed": "Impossible de retirer l’abonné"
   },
   "payment": {
     "complete": "Paiement terminé",

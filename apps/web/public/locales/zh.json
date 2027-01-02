@@ -61,7 +61,8 @@
     "editProfile": "编辑个人资料",
     "income": "收入",
     "premium": "Premium",
-    "trustScore": "信任分数"
+    "trustScore": "信任分数",
+    "myProfileDesc": "以他人的视角查看你的主页"
   },
   "home": {
     "title": "首页",
@@ -447,7 +448,14 @@
     "reactionFunny": "有趣",
     "chooseReaction": "选择表情反应",
     "removedFromSaved": "已从收藏中移除",
-    "saveFailed": "更新收藏帖子失败"
+    "saveFailed": "更新收藏帖子失败",
+    "groupOwner": "群主",
+    "groupPost": "群组帖子",
+    "openPost": "打开帖子",
+    "pinned": "已置顶",
+    "poll": "投票",
+    "question": "提问",
+    "signInToComment": "登录后评论"
   },
   "notifications": {
     "title": "通知",
@@ -3202,8 +3210,8 @@
   "network": {
     "title": "我的圈子",
     "subtitle": "关注塑造你蜂巢的人和想法。",
-    "followingTitle": "你关注的人",
-    "followersTitle": "关注你的人",
+    "followingTitle": "关注",
+    "followersTitle": "粉丝",
     "suggestedTitle": "为你推荐",
     "followingEmpty": "你还没有关注任何人。",
     "followingEmptyHint": "找到创作者来建立你的蜂巢。",
@@ -3220,7 +3228,17 @@
     "unfollowFailed": "无法取消关注",
     "loadError": "无法加载此列表。",
     "loadErrorHint": "检查你的连接并重试。",
-    "showMore": "显示更多（还剩 {{count}}）"
+    "showMore": "显示更多（还剩 {{count}}）",
+    "suggestionsTab": "推荐",
+    "searchPlaceholder": "搜索用户…",
+    "followBack": "回关",
+    "followerRemoved": "已移除粉丝",
+    "noSearchResults": "这里没有符合搜索的人。",
+    "reasonMutual": "你们关注彼此的圈子",
+    "reasonSuggested": "为你推荐",
+    "reasonTopic": "与你兴趣相同",
+    "removeFollower": "移除",
+    "removeFollowerFailed": "无法移除粉丝"
   },
   "payment": {
     "complete": "付款完成",

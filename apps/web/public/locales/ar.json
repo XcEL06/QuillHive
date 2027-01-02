@@ -61,7 +61,8 @@
     "editProfile": "تعديل الملف الشخصي",
     "income": "الدخل",
     "premium": "Premium",
-    "trustScore": "درجة الثقة"
+    "trustScore": "درجة الثقة",
+    "myProfileDesc": "اعرض ملفك كما يراه الآخرون"
   },
   "home": {
     "title": "الرئيسية",
@@ -447,7 +448,14 @@
     "reactionFunny": "مضحك",
     "chooseReaction": "اختر تفاعلًا",
     "removedFromSaved": "أُزيل من المحفوظة",
-    "saveFailed": "فشل تحديث المنشورات المحفوظة"
+    "saveFailed": "فشل تحديث المنشورات المحفوظة",
+    "groupOwner": "المالك",
+    "groupPost": "منشور مجموعة",
+    "openPost": "فتح المنشور",
+    "pinned": "مثبّت",
+    "poll": "استطلاع",
+    "question": "سؤال",
+    "signInToComment": "سجّل الدخول للتعليق"
   },
   "notifications": {
     "title": "الإشعارات",
@@ -3202,8 +3210,8 @@
   "network": {
     "title": "دائرتي",
     "subtitle": "تابع الأشخاص والأفكار التي تشكل خليتك.",
-    "followingTitle": "الأشخاص الذين تتابعهم",
-    "followersTitle": "الأشخاص الذين يتابعونك",
+    "followingTitle": "المتابَعون",
+    "followersTitle": "المتابِعون",
     "suggestedTitle": "مقترح لك",
     "followingEmpty": "أنت لا تتابع أي شخص بعد.",
     "followingEmptyHint": "ابحث عن مبدعين لبناء خليتك.",
@@ -3220,7 +3228,17 @@
     "unfollowFailed": "تعذر إلغاء المتابعة",
     "loadError": "تعذر تحميل هذه القائمة.",
     "loadErrorHint": "تحقق من اتصالك وحاول مرة أخرى.",
-    "showMore": "عرض المزيد (تبقى {{count}})"
+    "showMore": "عرض المزيد (تبقى {{count}})",
+    "suggestionsTab": "اقتراحات",
+    "searchPlaceholder": "ابحث عن أشخاص…",
+    "followBack": "تابع أيضًا",
+    "followerRemoved": "تمت إزالة المتابِع",
+    "noSearchResults": "لا أحد هنا يطابق بحثك.",
+    "reasonMutual": "تتابعان دوائر بعضكما",
+    "reasonSuggested": "مقترح لك",
+    "reasonTopic": "يشاركك اهتماماتك",
+    "removeFollower": "إزالة",
+    "removeFollowerFailed": "تعذّرت إزالة المتابِع"
   },
   "payment": {
     "complete": "اكتمل الدفع",

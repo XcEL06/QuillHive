@@ -61,7 +61,8 @@
     "homeAria": "QuillHive home",
     "series": "Series",
     "carousel": "Carousel",
-    "accountMenu": "Account menu"
+    "accountMenu": "Account menu",
+    "myProfileDesc": "View your profile as others see it"
   },
   "home": {
     "loadMore": "Load more",
@@ -484,7 +485,14 @@
     "reactionSupport": "Support",
     "reactionInsightful": "Insightful",
     "reactionFunny": "Funny",
-    "chooseReaction": "Choose a reaction"
+    "chooseReaction": "Choose a reaction",
+    "groupOwner": "Owner",
+    "groupPost": "Group post",
+    "openPost": "Open post",
+    "pinned": "Pinned",
+    "poll": "Poll",
+    "question": "Question",
+    "signInToComment": "Sign in to comment"
   },
   "notifications": {
     "title": "Notifications",
@@ -3202,8 +3210,8 @@
   "network": {
     "title": "My Circle",
     "subtitle": "Keep up with the people and ideas shaping your hive.",
-    "followingTitle": "People you follow",
-    "followersTitle": "People who follow you",
+    "followingTitle": "Following",
+    "followersTitle": "Followers",
     "suggestedTitle": "Suggested for you",
     "followingEmpty": "You are not following anyone yet.",
     "followingEmptyHint": "Find thoughtful creators to build your hive.",
@@ -3220,7 +3228,17 @@
     "unfollowFailed": "Could not unfollow",
     "loadError": "We couldn't load this list.",
     "loadErrorHint": "Check your connection and try again.",
-    "showMore": "Show more ({{count}} remaining)"
+    "showMore": "Show more ({{count}} remaining)",
+    "suggestionsTab": "Suggestions",
+    "searchPlaceholder": "Search people…",
+    "followBack": "Follow back",
+    "followerRemoved": "Follower removed",
+    "noSearchResults": "No one here matches your search.",
+    "reasonMutual": "You follow each other’s circles",
+    "reasonSuggested": "Suggested for you",
+    "reasonTopic": "Shares your interests",
+    "removeFollower": "Remove",
+    "removeFollowerFailed": "Could not remove follower"
   },
   "payment": {
     "complete": "Payment complete",

@@ -61,7 +61,8 @@
     "editProfile": "Profil bearbeiten",
     "income": "Einkommen",
     "premium": "Premium",
-    "trustScore": "Vertrauenswert"
+    "trustScore": "Vertrauenswert",
+    "myProfileDesc": "Sieh dein Profil, wie andere es sehen"
   },
   "home": {
     "title": "Startseite",
@@ -447,7 +448,14 @@
     "reactionFunny": "Lustig",
     "chooseReaction": "Reaktion wählen",
     "removedFromSaved": "Aus Gespeichert entfernt",
-    "saveFailed": "Gespeicherte Beiträge konnten nicht aktualisiert werden"
+    "saveFailed": "Gespeicherte Beiträge konnten nicht aktualisiert werden",
+    "groupOwner": "Inhaber",
+    "groupPost": "Gruppenbeitrag",
+    "openPost": "Beitrag öffnen",
+    "pinned": "Angeheftet",
+    "poll": "Umfrage",
+    "question": "Frage",
+    "signInToComment": "Zum Kommentieren anmelden"
   },
   "notifications": {
     "title": "Benachrichtigungen",
@@ -3202,8 +3210,8 @@
   "network": {
     "title": "Mein Kreis",
     "subtitle": "Bleib bei den Menschen und Ideen, die deinen Hive formen.",
-    "followingTitle": "Personen, denen du folgst",
-    "followersTitle": "Personen, die dir folgen",
+    "followingTitle": "Abonniert",
+    "followersTitle": "Abonnenten",
     "suggestedTitle": "Vorschläge für dich",
     "followingEmpty": "Du folgst noch niemandem.",
     "followingEmptyHint": "Finde Kreative, um deinen Hive aufzubauen.",
@@ -3220,7 +3228,17 @@
     "unfollowFailed": "Entfolgen fehlgeschlagen",
     "loadError": "Diese Liste konnte nicht geladen werden.",
     "loadErrorHint": "Prüfe deine Verbindung und versuche es erneut.",
-    "showMore": "Mehr anzeigen ({{count}} übrig)"
+    "showMore": "Mehr anzeigen ({{count}} übrig)",
+    "suggestionsTab": "Vorschläge",
+    "searchPlaceholder": "Personen suchen…",
+    "followBack": "Zurückfolgen",
+    "followerRemoved": "Abonnent entfernt",
+    "noSearchResults": "Niemand hier passt zu deiner Suche.",
+    "reasonMutual": "Ihr folgt euren Kreisen",
+    "reasonSuggested": "Für dich vorgeschlagen",
+    "reasonTopic": "Teilt deine Interessen",
+    "removeFollower": "Entfernen",
+    "removeFollowerFailed": "Abonnent konnte nicht entfernt werden"
   },
   "payment": {
     "complete": "Zahlung abgeschlossen",

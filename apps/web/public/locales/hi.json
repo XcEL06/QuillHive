@@ -61,7 +61,8 @@
     "editProfile": "प्रोफ़ाइल संपादित करें",
     "income": "आय",
     "premium": "Premium",
-    "trustScore": "विश्वास स्कोर"
+    "trustScore": "विश्वास स्कोर",
+    "myProfileDesc": "अपनी प्रोफ़ाइल दूसरों की नज़र से देखें"
   },
   "home": {
     "title": "होम",
@@ -447,7 +448,14 @@
     "reactionFunny": "मज़ेदार",
     "chooseReaction": "प्रतिक्रिया चुनें",
     "removedFromSaved": "सहेजे गए से हटाया गया",
-    "saveFailed": "सहेजी गई पोस्ट अपडेट नहीं हो सकीं"
+    "saveFailed": "सहेजी गई पोस्ट अपडेट नहीं हो सकीं",
+    "groupOwner": "स्वामी",
+    "groupPost": "समूह पोस्ट",
+    "openPost": "पोस्ट खोलें",
+    "pinned": "पिन किया गया",
+    "poll": "पोल",
+    "question": "प्रश्न",
+    "signInToComment": "टिप्पणी के लिए साइन इन करें"
   },
   "notifications": {
     "title": "सूचनाएँ",
@@ -3202,8 +3210,8 @@
   "network": {
     "title": "मेरा सर्कल",
     "subtitle": "अपने हाइव को आकार देने वाले लोगों और विचारों से जुड़े रहें।",
-    "followingTitle": "जिन लोगों को आप फ़ॉलो करते हैं",
-    "followersTitle": "जो लोग आपको फ़ॉलो करते हैं",
+    "followingTitle": "फ़ॉलोइंग",
+    "followersTitle": "फ़ॉलोअर्स",
     "suggestedTitle": "आपके लिए सुझाव",
     "followingEmpty": "आप अभी किसी को फ़ॉलो नहीं कर रहे हैं।",
     "followingEmptyHint": "अपना हाइव बनाने के लिए रचनाकार खोजें।",
@@ -3220,7 +3228,17 @@
     "unfollowFailed": "अनफ़ॉलो नहीं हो सका",
     "loadError": "हम यह सूची लोड नहीं कर सके।",
     "loadErrorHint": "अपना कनेक्शन जांचें और फिर कोशिश करें।",
-    "showMore": "और दिखाएं ({{count}} शेष)"
+    "showMore": "और दिखाएं ({{count}} शेष)",
+    "suggestionsTab": "सुझाव",
+    "searchPlaceholder": "लोग खोजें…",
+    "followBack": "वापस फ़ॉलो करें",
+    "followerRemoved": "फ़ॉलोअर हटाया गया",
+    "noSearchResults": "यहाँ कोई आपकी खोज से मेल नहीं खाता।",
+    "reasonMutual": "आप एक-दूसरे के सर्कल फ़ॉलो करते हैं",
+    "reasonSuggested": "आपके लिए सुझाया गया",
+    "reasonTopic": "आपकी रुचियाँ साझा करता है",
+    "removeFollower": "हटाएँ",
+    "removeFollowerFailed": "फ़ॉलोअर नहीं हटाया जा सका"
   },
   "payment": {
     "complete": "भुगतान पूरा हुआ",

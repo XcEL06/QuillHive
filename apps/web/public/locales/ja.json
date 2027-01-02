@@ -61,7 +61,8 @@
     "editProfile": "プロフィールを編集",
     "income": "収入",
     "premium": "Premium",
-    "trustScore": "信頼スコア"
+    "trustScore": "信頼スコア",
+    "myProfileDesc": "他の人から見たプロフィールを表示"
   },
   "home": {
     "title": "ホーム",
@@ -447,7 +448,14 @@
     "reactionFunny": "面白い",
     "chooseReaction": "リアクションを選ぶ",
     "removedFromSaved": "保存済みから削除しました",
-    "saveFailed": "保存済み投稿の更新に失敗しました"
+    "saveFailed": "保存済み投稿の更新に失敗しました",
+    "groupOwner": "オーナー",
+    "groupPost": "グループ投稿",
+    "openPost": "投稿を開く",
+    "pinned": "固定済み",
+    "poll": "投票",
+    "question": "質問",
+    "signInToComment": "コメントするにはログイン"
   },
   "notifications": {
     "title": "通知",
@@ -3202,7 +3210,7 @@
   "network": {
     "title": "マイサークル",
     "subtitle": "あなたのハイブを作る人々とアイデアをフォローしましょう。",
-    "followingTitle": "フォロー中の人",
+    "followingTitle": "フォロー中",
     "followersTitle": "フォロワー",
     "suggestedTitle": "おすすめ",
     "followingEmpty": "まだ誰もフォローしていません。",
@@ -3220,7 +3228,17 @@
     "unfollowFailed": "フォロー解除できませんでした",
     "loadError": "このリストを読み込めませんでした。",
     "loadErrorHint": "接続を確認して再試行してください。",
-    "showMore": "もっと表示（残り{{count}}）"
+    "showMore": "もっと表示（残り{{count}}）",
+    "suggestionsTab": "おすすめ",
+    "searchPlaceholder": "ユーザーを検索…",
+    "followBack": "フォローバック",
+    "followerRemoved": "フォロワーを削除しました",
+    "noSearchResults": "検索に一致する人はいません。",
+    "reasonMutual": "お互いのサークルをフォロー中",
+    "reasonSuggested": "あなたへのおすすめ",
+    "reasonTopic": "興味が共通しています",
+    "removeFollower": "削除",
+    "removeFollowerFailed": "フォロワーを削除できませんでした"
   },
   "payment": {
     "complete": "支払い完了",
