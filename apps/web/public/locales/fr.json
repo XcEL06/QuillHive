@@ -1603,7 +1603,8 @@
     "sectionServices": "Des offres à prix fixe de créateurs. Achetez un service, demandez une commande ou publiez votre propre service.",
     "sectionReviews": "Notez les personnes après un travail terminé et voyez les avis laissés pour vous.",
     "sectionCollaborate": "Des demandes de travail ensemble, reçues ou envoyées par vous. Acceptez, refusez ou faites une contre-offre.",
-    "sectionRooms": "Des espaces privés partagés pour les collaborations acceptées : le brief, les membres, les tâches et les messages au même endroit."
+    "sectionRooms": "Des espaces privés partagés pour les collaborations acceptées : le brief, les membres, les tâches et les messages au même endroit.",
+    "safetyBodyEarningsOff": "Ne payez jamais de frais pour postuler à un travail. QuillHive ne détient pas les gains Workspace pour le moment : le paiement des services est désactivé, organisez donc tout paiement directement avec l'autre partie. Vérifiez avec qui vous travaillez, gardez des preuves et signalez tout problème."
   },
   "footer": {
     "taglineQuote": "« Votre plume est votre voix. Votre ruche est là où elle grandit. »",
@@ -4250,6 +4251,7 @@
     "trustScore": "Score de confiance",
     "level": "Niveau",
     "reachMultiplier": "Multiplicateur de portée",
-    "viewStoriesFrom": "Voir les Sparks de {{v1}}"
+    "viewStoriesFrom": "Voir les Sparks de {{v1}}",
+    "thisDraftRecordsMilestonesEarningsOff": "Ce brouillon enregistre uniquement les étapes et le partage des frais. QuillHive ne collecte ni ne détient les gains Workspace pour le moment, et le paiement des services est désactivé. Organisez tout paiement directement avec l'autre partie."
   }
 }

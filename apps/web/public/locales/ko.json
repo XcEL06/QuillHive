@@ -1603,7 +1603,8 @@
     "sectionServices": "크리에이터의 고정 가격 제안입니다. 서비스를 사거나, 의뢰하거나, 내 서비스를 등록하세요.",
     "sectionReviews": "일이 끝난 뒤 상대방을 평가하고, 나에게 남긴 리뷰를 확인하세요.",
     "sectionCollaborate": "함께 일하자는 요청(받은 것·보낸 것)입니다. 수락, 거절 또는 역제안하세요.",
-    "sectionRooms": "수락된 협업을 위한 비공개 공유 공간: 브리프, 멤버, 작업, 메시지가 한곳에 있습니다."
+    "sectionRooms": "수락된 협업을 위한 비공개 공유 공간: 브리프, 멤버, 작업, 메시지가 한곳에 있습니다.",
+    "safetyBodyEarningsOff": "일자리에 지원할 때 수수료를 내지 마세요. QuillHive는 현재 Workspace 수익을 보관하지 않습니다. 유료 서비스 결제가 꺼져 있으므로 결제는 상대방과 직접 정하세요. 상대방을 확인하고 기록을 남기며 의심스러운 점은 신고하세요."
   },
   "footer": {
     "taglineQuote": "\"당신의 깃펜은 당신의 목소리입니다. 당신의 벌집은 그것이 자라는 곳입니다.\"",
@@ -4250,6 +4251,7 @@
     "trustScore": "신뢰 점수",
     "level": "레벨",
     "reachMultiplier": "도달 배수",
-    "viewStoriesFrom": "{{v1}}의 Sparks 보기"
+    "viewStoriesFrom": "{{v1}}의 Sparks 보기",
+    "thisDraftRecordsMilestonesEarningsOff": "이 초안은 마일스톤과 금액 배분만 기록합니다. QuillHive는 현재 Workspace 수익을 받거나 보관하지 않으며 유료 서비스 결제가 꺼져 있습니다. 결제는 상대방과 직접 정하세요."
   }
 }

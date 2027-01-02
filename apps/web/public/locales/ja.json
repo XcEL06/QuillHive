@@ -1603,7 +1603,8 @@
     "sectionServices": "クリエイターの固定価格オファーです。サービスを購入、依頼、または自分のサービスを出品できます。",
     "sectionReviews": "仕事の完了後に相手を評価し、あなたへのレビューを確認できます。",
     "sectionCollaborate": "一緒に働くリクエスト（受信・送信）です。承認、却下、または対案を出せます。",
-    "sectionRooms": "承認済みコラボレーションのプライベート共有スペース：概要、メンバー、タスク、メッセージが一か所に。"
+    "sectionRooms": "承認済みコラボレーションのプライベート共有スペース：概要、メンバー、タスク、メッセージが一か所に。",
+    "safetyBodyEarningsOff": "仕事に応募するために料金を支払わないでください。QuillHiveは現在Workspaceの収益を預かっていません。有料サービスの購入は停止中です。支払いは相手と直接取り決めてください。相手を確認し、記録を残し、不審な点は報告してください。"
   },
   "footer": {
     "taglineQuote": "「あなたの羽ペンはあなたの声。あなたの巣はそれが育つ場所。」",
@@ -4250,6 +4251,7 @@
     "trustScore": "信頼スコア",
     "level": "レベル",
     "reachMultiplier": "リーチ倍率",
-    "viewStoriesFrom": "{{v1}} の Sparks を見る"
+    "viewStoriesFrom": "{{v1}} の Sparks を見る",
+    "thisDraftRecordsMilestonesEarningsOff": "この下書きはマイルストーンと報酬の配分だけを記録します。QuillHiveは現在Workspaceの収益を受け取ったり預かったりしておらず、有料サービスの購入は停止中です。支払いは相手と直接取り決めてください。"
   }
 }

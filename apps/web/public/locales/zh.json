@@ -1603,7 +1603,8 @@
     "sectionServices": "创作者的一口价服务。购买服务、请求定制，或上架你自己的服务。",
     "sectionReviews": "工作完成后评价对方，并查看别人给你的评价。",
     "sectionCollaborate": "一起工作的请求--别人发给你的或你发出的。接受、拒绝或还价。",
-    "sectionRooms": "已接受协作的私人共享空间：简报、成员、任务和消息都在一处。"
+    "sectionRooms": "已接受协作的私人共享空间：简报、成员、任务和消息都在一处。",
+    "safetyBodyEarningsOff": "切勿为申请工作支付费用。QuillHive 目前不持有 Workspace 收益：付费服务结账已关闭，请直接与对方安排付款。请核实合作对象，保留记录，并举报任何可疑情况。"
   },
   "footer": {
     "taglineQuote": "“你的羽毛笔是你的声音。你的蜂巢是它成长的地方。”",
@@ -4250,6 +4251,7 @@
     "trustScore": "信任分",
     "level": "等级",
     "reachMultiplier": "覆盖倍数",
-    "viewStoriesFrom": "查看 {{v1}} 的 Sparks"
+    "viewStoriesFrom": "查看 {{v1}} 的 Sparks",
+    "thisDraftRecordsMilestonesEarningsOff": "此草稿仅记录里程碑和费用分配。QuillHive 目前不收取或持有 Workspace 收益，付费服务结账已关闭。请直接与对方安排付款。"
   }
 }

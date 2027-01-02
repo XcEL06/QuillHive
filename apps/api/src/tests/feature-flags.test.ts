@@ -192,7 +192,7 @@ describe("earnings gating wiring", () => {
     expect(analytics).toContain("creatorIncomeEnabled");
   });
 
-  it("migration 0059 forces creator earnings off without touching earnings data", () => {
+  it("migration 0059 and 0088 force creator earnings off without touching earnings data", () => {
     const sql = readFileSync(
       join(process.cwd(), "../../packages/utils/db/drizzle/0059_creator_earnings_default_off.sql"),
       "utf8",
@@ -201,6 +201,14 @@ describe("earnings gating wiring", () => {
     expect(sql).toContain("ON CONFLICT (key) DO UPDATE");
     expect(sql.toLowerCase()).not.toMatch(/delete|drop table|truncate/);
     expect(sql).not.toContain("creator_earnings SET");
+    const sql0088 = readFileSync(
+      join(process.cwd(), "../../packages/utils/db/drizzle/0088_workspace_earnings_off.sql"),
+      "utf8",
+    );
+    expect(sql0088).toContain("'creator_income_enabled', 'false'");
+    expect(sql0088).toContain("ON CONFLICT (key) DO UPDATE");
+    expect(sql0088.toLowerCase()).not.toMatch(/delete|drop table|truncate/);
+    expect(sql0088).not.toContain("creator_earnings SET");
   });
 });
 

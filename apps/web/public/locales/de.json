@@ -1603,7 +1603,8 @@
     "sectionServices": "Festpreis-Angebote von Creatorn. Kaufe einen Service, fordere einen Auftrag an oder liste deinen eigenen Service.",
     "sectionReviews": "Bewerte Menschen nach abgeschlossener Arbeit und sieh dir Bewertungen über dich an.",
     "sectionCollaborate": "Anfragen zur Zusammenarbeit, an dich oder von dir gesendet. Nimm an, lehne ab oder mache ein Gegenangebot.",
-    "sectionRooms": "Private gemeinsame Räume für angenommene Zusammenarbeiten: Briefing, Mitglieder, Aufgaben und Nachrichten an einem Ort."
+    "sectionRooms": "Private gemeinsame Räume für angenommene Zusammenarbeiten: Briefing, Mitglieder, Aufgaben und Nachrichten an einem Ort.",
+    "safetyBodyEarningsOff": "Zahle niemals eine Gebühr, um dich für Arbeit zu bewerben. QuillHive hält derzeit keine Workspace-Einnahmen: Der Kauf bezahlter Dienste ist deaktiviert, vereinbare Zahlungen also direkt mit der anderen Partei. Prüfe, mit wem du arbeitest, bewahre Nachweise auf und melde Auffälligkeiten."
   },
   "footer": {
     "taglineQuote": "„Deine Feder ist deine Stimme. Dein Bienenstock ist, wo sie wächst.“",
@@ -4250,6 +4251,7 @@
     "trustScore": "Vertrauenswert",
     "level": "Stufe",
     "reachMultiplier": "Reichweitenmultiplikator",
-    "viewStoriesFrom": "Sparks von {{v1}} ansehen"
+    "viewStoriesFrom": "Sparks von {{v1}} ansehen",
+    "thisDraftRecordsMilestonesEarningsOff": "Dieser Entwurf hält nur Meilensteine und die Aufteilung fest. QuillHive zieht derzeit keine Workspace-Einnahmen ein und hält sie nicht, der Kauf bezahlter Dienste ist deaktiviert. Vereinbare Zahlungen direkt mit der anderen Partei."
   }
 }

@@ -1936,7 +1936,8 @@
     "sectionServices": "Fixed-price offers from creators. Buy a service, request a commission, or list your own service for others to buy.",
     "sectionReviews": "Rate people after completed work, and see the reviews others have left for you.",
     "sectionCollaborate": "Requests to work together, sent to you or by you. Accept, decline, or make a counter-offer.",
-    "sectionRooms": "Private shared spaces for accepted collaborations: the brief, members, tasks and messages in one place."
+    "sectionRooms": "Private shared spaces for accepted collaborations: the brief, members, tasks and messages in one place.",
+    "safetyBodyEarningsOff": "Never pay a fee to apply for work. QuillHive does not hold Workspace earnings right now: paid service checkout is switched off, so arrange any payment directly with the other party. Verify who you are working with, keep records, and report anything that feels wrong."
   },
   "groups": {
     "backToGroups": "Back to Groups",
@@ -4250,6 +4251,7 @@
     "trustScore": "Trust score",
     "level": "Level",
     "reachMultiplier": "Reach multiplier",
-    "viewStoriesFrom": "View Sparks from {{v1}}"
+    "viewStoriesFrom": "View Sparks from {{v1}}",
+    "thisDraftRecordsMilestonesEarningsOff": "This draft records milestones and the fee split only. QuillHive does not collect or hold Workspace earnings right now, and paid service checkout is switched off. Arrange any payment directly with the other party."
   }
 }

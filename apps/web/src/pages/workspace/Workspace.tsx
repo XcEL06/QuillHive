@@ -134,7 +134,9 @@ export default function Workspace() {
         {showSafetyNotice && (
           <div className="relative rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 pr-12 text-sm mb-4">
             <strong>{t("workspace.safetyTitle", "Stay safe on Workspace:")}</strong>{" "}
-            {t("workspace.safetyBody", "Never pay a fee to apply for work. For paid service purchases in Workspace, you pay QuillHive through the payment gateway and the creator's earnings stay pending in QuillHive's ledger (not third-party escrow) until you complete the work; other payment arrangements are between you and the other party. Verify who you're working with, and report anything that feels wrong.")}
+            {creatorIncomeEnabled
+              ? t("workspace.safetyBody", "Never pay a fee to apply for work. For paid service purchases in Workspace, you pay QuillHive through the payment gateway and the creator's earnings stay pending in QuillHive's ledger (not third-party escrow) until you complete the work; other payment arrangements are between you and the other party. Verify who you're working with, and report anything that feels wrong.")
+              : t("workspace.safetyBodyEarningsOff", "Never pay a fee to apply for work. QuillHive does not hold Workspace earnings right now: paid service checkout is switched off, so arrange any payment directly with the other party. Verify who you are working with, keep records, and report anything that feels wrong.")}
             <Link href="/safety" className="ml-1 underline">{t("common.learnMore", "Learn more")} →</Link>
             <button
               type="button"

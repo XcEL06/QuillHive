@@ -12,6 +12,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/api';
 import { useT } from "@/lib/i18n";
+import { useFeature } from "@/lib/features";
 
 interface Milestone {
   id: string;
@@ -38,6 +39,7 @@ function uid() {
 
 export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', collaborators = [] }: SmartProjectDraftProps) {
   const t = useT();
+  const creatorIncomeEnabled = useFeature("creator_income_enabled");
   const { toast } = useToast();
   const [projectTitle, setProjectTitle] = useState(defaultTitle);
   const [currency, setCurrency]         = useState('USD');
@@ -283,7 +285,9 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
           <div className="rounded-2xl border border-border/60 bg-card p-4">
             <p className="text-sm font-semibold">{t("ui.noEscrowIsHeld", "No escrow is held")}</p>
             <p className="text-xs text-muted-foreground">
-              {t("ui.thisDraftRecordsMilestonesAndThe", "This draft records milestones and the fee split only. QuillHive does not collect or hold payment for it, arrange payment directly, or use a paid service listing in Workspace, where the buyer pays QuillHive through the gateway and earnings stay pending in QuillHive's ledger until completion.")}
+              {creatorIncomeEnabled
+                ? t("ui.thisDraftRecordsMilestonesAndThe", "This draft records milestones and the fee split only. QuillHive does not collect or hold payment for it, arrange payment directly, or use a paid service listing in Workspace, where the buyer pays QuillHive through the gateway and earnings stay pending in QuillHive's ledger until completion.")
+                : t("ui.thisDraftRecordsMilestonesEarningsOff", "This draft records milestones and the fee split only. QuillHive does not collect or hold Workspace earnings right now, and paid service checkout is switched off. Arrange any payment directly with the other party.")}
             </p>
           </div>
 

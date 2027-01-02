@@ -1603,7 +1603,8 @@
     "sectionServices": "Ofertas de preço fixo de criadores. Compre um serviço, peça uma encomenda ou publique o seu próprio serviço.",
     "sectionReviews": "Avalie pessoas após trabalho concluído e veja as avaliações que deixaram para si.",
     "sectionCollaborate": "Pedidos para trabalhar juntos, recebidos ou enviados por si. Aceite, recuse ou faça uma contraproposta.",
-    "sectionRooms": "Espaços privados partilhados para colaborações aceites: o briefing, membros, tarefas e mensagens num só lugar."
+    "sectionRooms": "Espaços privados partilhados para colaborações aceites: o briefing, membros, tarefas e mensagens num só lugar.",
+    "safetyBodyEarningsOff": "Nunca pague uma taxa para se candidatar a um trabalho. A QuillHive não retém ganhos do Workspace por agora: o pagamento de serviços está desativado, por isso combine qualquer pagamento diretamente com a outra parte. Verifique com quem está trabalhando, guarde registros e denuncie qualquer problema."
   },
   "footer": {
     "taglineQuote": "\"Sua pena é sua voz. Sua colmeia é onde ela cresce.\"",
@@ -4250,6 +4251,7 @@
     "trustScore": "Pontuação de confiança",
     "level": "Nível",
     "reachMultiplier": "Multiplicador de alcance",
-    "viewStoriesFrom": "Ver Sparks de {{v1}}"
+    "viewStoriesFrom": "Ver Sparks de {{v1}}",
+    "thisDraftRecordsMilestonesEarningsOff": "Este rascunho registra apenas marcos e a divisão do valor. A QuillHive não cobra nem retém ganhos do Workspace por agora, e o pagamento de serviços está desativado. Combine qualquer pagamento diretamente com a outra parte."
   }
 }

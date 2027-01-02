@@ -589,6 +589,13 @@
       "when": 1797690920015,
       "tag": "0087_referral_attributions",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1797690921015,
+      "tag": "0088_workspace_earnings_off",
+      "breakpoints": true
     }
   ]
 }

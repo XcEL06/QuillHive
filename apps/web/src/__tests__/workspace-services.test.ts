@@ -41,6 +41,22 @@ describe("Workspace Services i18n", () => {
     expect(servicesPanel).not.toMatch(/credited/i);
   });
 
+  it("earnings-off copy says QuillHive holds no Workspace earnings", () => {
+    const workspace = readFileSync(join(process.cwd(), "src/pages/workspace/Workspace.tsx"), "utf8");
+    expect(workspace).toContain("creatorIncomeEnabled");
+    expect(workspace).toContain("safetyBodyEarningsOff");
+    expect(workspace).toContain("QuillHive does not hold Workspace earnings right now");
+    expect(workspace).toContain("arrange any payment directly with the other party");
+    const draft = readFileSync(join(process.cwd(), "src/components/collaboration/SmartProjectDraft.tsx"), "utf8");
+    expect(draft).toContain("thisDraftRecordsMilestonesEarningsOff");
+    expect(draft).toContain("paid service checkout is switched off");
+    for (const locale of LOCALES) {
+      const bundle = JSON.parse(readFileSync(join(process.cwd(), "public/locales", `${locale}.json`), "utf8"));
+      expect(bundle.workspace.safetyBodyEarningsOff, locale).toBeTruthy();
+      expect(bundle.ui.thisDraftRecordsMilestonesEarningsOff, locale).toBeTruthy();
+    }
+  });
+
   it("Collaborate panel accepts the API's bare-array response", () => {
     const panel = readFileSync(
       join(process.cwd(), "src/pages/workspace/CollaboratePanel.tsx"),

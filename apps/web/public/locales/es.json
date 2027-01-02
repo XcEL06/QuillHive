@@ -1603,7 +1603,8 @@
     "sectionServices": "Ofertas de precio fijo de creadores. Compra un servicio, pide un encargo o publica tu propio servicio.",
     "sectionReviews": "Califica a las personas tras completar un trabajo y mira las reseñas que te dejaron.",
     "sectionCollaborate": "Solicitudes para trabajar juntos, recibidas o enviadas por ti. Acepta, rechaza o haz una contraoferta.",
-    "sectionRooms": "Espacios privados compartidos para colaboraciones aceptadas: el encargo, los miembros, las tareas y los mensajes en un solo lugar."
+    "sectionRooms": "Espacios privados compartidos para colaboraciones aceptadas: el encargo, los miembros, las tareas y los mensajes en un solo lugar.",
+    "safetyBodyEarningsOff": "Nunca pagues una tarifa para postularte a un trabajo. QuillHive no retiene ganancias de Workspace por ahora: el pago de servicios está desactivado, así que acuerda cualquier pago directamente con la otra parte. Verifica con quién trabajas, guarda registros e informa cualquier cosa sospechosa."
   },
   "footer": {
     "taglineQuote": "\"Tu pluma es tu voz. Tu colmena es donde crece.\"",
@@ -4250,6 +4251,7 @@
     "trustScore": "Puntuación de confianza",
     "level": "Nivel",
     "reachMultiplier": "Multiplicador de alcance",
-    "viewStoriesFrom": "Ver Sparks de {{v1}}"
+    "viewStoriesFrom": "Ver Sparks de {{v1}}",
+    "thisDraftRecordsMilestonesEarningsOff": "Este borrador solo registra hitos y la división de tarifas. QuillHive no cobra ni retiene ganancias de Workspace por ahora, y el pago de servicios está desactivado. Acuerda cualquier pago directamente con la otra parte."
   }
 }
