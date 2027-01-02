@@ -1097,7 +1097,9 @@
     "signInIsNotAvailableRight": "{{v1}} 登录目前不可用。",
     "notConnectedLinkToSignIn": "尚未连接。关联 {{v1}} 后即可使用它登录。",
     "rewardsAreOnUpToRewarded": "奖励已开启：每天最多 {{v1}} 个有奖励的推荐，总计最多 {{v2}} 个。超过上限的推荐仍然计数，只是不会再获得奖励。",
-    "showingTheMostRecent": "，显示最近的 {{v1}} 条"
+    "showingTheMostRecent": "，显示最近的 {{v1}} 条",
+    "boostsAndPaymentHistory": "推广和付款记录",
+    "creatorEarningsOffSettlementOnly": "创作者收入已关闭，QuillHive 不持有新的 Workspace 收入。本部分仅显示关闭之前的记录，以便仍可结算任何已欠金额。新的提现请求已暂停，且没有自动付款服务商。"
   },
   "common": {
     "loading": "加载中...",
@@ -2811,7 +2813,8 @@
     "useThe": "使用",
     "actionOnAJobOrProfile": "在职位或个人资料上的操作（如果可用）。对于可疑消息或需要更多背景的问题，请联系",
     "quillHiveSupport": "QuillHive 支持",
-    "includeTheListingOrProfileLink": "。包括列表或个人资料链接，以及发生了什么的简短描述。等待回复期间不要再汇款或发送信息。如果你已经损失了钱或分享了敏感银行详情，请立即联系你的银行，并向相应的当地当局报告该事件。"
+    "includeTheListingOrProfileLink": "。包括列表或个人资料链接，以及发生了什么的简短描述。等待回复期间不要再汇款或发送信息。如果你已经损失了钱或分享了敏感银行详情，请立即联系你的银行，并向相应的当地当局报告该事件。",
+    "boostAndAdPaymentsArePlatformRevenue": "推广和创建广告付款属于平台收入，与创作者收入分开：为推广付费不会产生创作者余额，任何用户都不应分得其中份额。此前的收入、余额、提现或退款记录会被保留，以便仍可结算已欠金额。"
   },
   "write": {
     "chooseCoverImage": "选择封面图片",

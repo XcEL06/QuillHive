@@ -1097,7 +1097,9 @@
     "signInIsNotAvailableRight": "O login com {{v1}} não está disponível no momento.",
     "notConnectedLinkToSignIn": "Não conectado. Vincule {{v1}} para entrar com essa opção.",
     "rewardsAreOnUpToRewarded": "As recompensas estão ativadas: até {{v1}} indicações recompensadas por dia e {{v2}} no total. Indicações acima de um limite ainda contam, apenas não geram bônus adicional.",
-    "showingTheMostRecent": ", mostrando os {{v1}} mais recentes"
+    "showingTheMostRecent": ", mostrando os {{v1}} mais recentes",
+    "boostsAndPaymentHistory": "Impulsionamentos e histórico de pagamentos",
+    "creatorEarningsOffSettlementOnly": "Os ganhos de criadores estão desativados e a QuillHive não retém novos ganhos do Espaço de trabalho. Esta secção mostra apenas registos anteriores à desativação, para que qualquer montante já devido ainda possa ser liquidado. Novos pedidos de levantamento estão pausados e não há um fornecedor de pagamentos automatizado."
   },
   "common": {
     "loading": "Carregando...",
@@ -2811,7 +2813,8 @@
     "useThe": "Use a ação",
     "actionOnAJobOrProfile": "em um emprego ou perfil quando estiver disponível. Para mensagens suspeitas ou problemas que precisam de mais contexto, entre em contato com",
     "quillHiveSupport": "Suporte do QuillHive",
-    "includeTheListingOrProfileLink": ". Inclua o link do anúncio ou perfil e uma breve descrição do que aconteceu. Não envie mais dinheiro ou informações enquanto aguarda uma resposta. Se você já perdeu dinheiro ou compartilhou dados bancários sensíveis, entre em contato com seu banco imediatamente e denuncie o incidente às autoridades locais apropriadas."
+    "includeTheListingOrProfileLink": ". Inclua o link do anúncio ou perfil e uma breve descrição do que aconteceu. Não envie mais dinheiro ou informações enquanto aguarda uma resposta. Se você já perdeu dinheiro ou compartilhou dados bancários sensíveis, entre em contato com seu banco imediatamente e denuncie o incidente às autoridades locais apropriadas.",
+    "boostAndAdPaymentsArePlatformRevenue": "Os pagamentos de Impulsionamento e Criar anúncio são receita da plataforma, separados dos ganhos de criadores: pagar por promoção não cria um saldo de criador e nenhum utilizador tem direito a uma parte. Os registos de ganhos, saldos, levantamentos ou reembolsos anteriores são preservados para que os montantes já devidos ainda possam ser liquidados."
   },
   "write": {
     "chooseCoverImage": "Escolher imagem de capa",

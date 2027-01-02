@@ -1097,7 +1097,9 @@
     "signInIsNotAvailableRight": "Anmeldung mit {{v1}} ist derzeit nicht verfügbar.",
     "notConnectedLinkToSignIn": "Nicht verbunden. Verknüpfe {{v1}}, um dich damit anzumelden.",
     "rewardsAreOnUpToRewarded": "Belohnungen sind aktiv: bis zu {{v1}} belohnte Empfehlungen pro Tag und {{v2}} insgesamt. Empfehlungen über einer Obergrenze zählen weiterhin, sie bringen nur keinen weiteren Bonus.",
-    "showingTheMostRecent": ", die neuesten {{v1}} werden angezeigt"
+    "showingTheMostRecent": ", die neuesten {{v1}} werden angezeigt",
+    "boostsAndPaymentHistory": "Boosts und Zahlungsverlauf",
+    "creatorEarningsOffSettlementOnly": "Creator-Einnahmen sind deaktiviert und QuillHive hält keine neuen Workspace-Einnahmen. Dieser Bereich zeigt nur Datensätze aus der Zeit vor der Deaktivierung, damit bereits geschuldete Beträge noch beglichen werden können. Neue Auszahlungsanfragen sind pausiert, und es gibt keinen automatisierten Auszahlungsanbieter."
   },
   "common": {
     "loading": "Laden...",
@@ -2811,7 +2813,8 @@
     "useThe": "Nutze die",
     "actionOnAJobOrProfile": "Aktion bei einem Job oder Profil, wenn sie verfügbar ist. Bei verdächtigen Nachrichten oder Problemen, die mehr Kontext brauchen, kontaktiere",
     "quillHiveSupport": "QuillHive Support",
-    "includeTheListingOrProfileLink": ". Füge den Link zum Angebot oder Profil und eine kurze Beschreibung hinzu, was passiert ist. Sende kein weiteres Geld und keine weiteren Informationen, während du auf eine Antwort wartest. Wenn du bereits Geld verloren oder sensible Bankdetails geteilt hast, kontaktiere sofort deine Bank und melde den Vorfall den zuständigen lokalen Behörden."
+    "includeTheListingOrProfileLink": ". Füge den Link zum Angebot oder Profil und eine kurze Beschreibung hinzu, was passiert ist. Sende kein weiteres Geld und keine weiteren Informationen, während du auf eine Antwort wartest. Wenn du bereits Geld verloren oder sensible Bankdetails geteilt hast, kontaktiere sofort deine Bank und melde den Vorfall den zuständigen lokalen Behörden.",
+    "boostAndAdPaymentsArePlatformRevenue": "Zahlungen für Boosts und Create Ad sind Plattformumsatz und von Creator-Einnahmen getrennt: Die Zahlung für Werbung erstellt kein Creator-Guthaben, und keinem Nutzer steht ein Anteil daran zu. Datensätze früherer Einnahmen, Guthaben, Auszahlungen oder Rückerstattungen bleiben erhalten, damit bereits geschuldete Beträge noch beglichen werden können."
   },
   "write": {
     "chooseCoverImage": "Titelbild wählen",

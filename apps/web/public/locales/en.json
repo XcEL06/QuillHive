@@ -1134,7 +1134,9 @@
     "signInIsNotAvailableRight": "{{v1}} sign-in is not available right now.",
     "notConnectedLinkToSignIn": "Not connected. Link {{v1}} to sign in with it.",
     "rewardsAreOnUpToRewarded": "Rewards are on: up to {{v1}} rewarded referrals a day and {{v2}} in total. Referrals past a cap still count, they just earn no further bonus.",
-    "showingTheMostRecent": ", showing the most recent {{v1}}"
+    "showingTheMostRecent": ", showing the most recent {{v1}}",
+    "boostsAndPaymentHistory": "Boosts and payment history",
+    "creatorEarningsOffSettlementOnly": "Creator earnings are switched off and QuillHive does not hold new Workspace earnings. This section only shows records from before the switch-off, so any amount already owed can still be settled. New withdrawal requests are paused, and there is no automated payout provider."
   },
   "common": {
     "previous": "Previous",
@@ -2868,7 +2870,8 @@
     "useThe": "Use the",
     "actionOnAJobOrProfile": "action on a job or profile when it is available. For suspicious messages or problems that need more context, contact",
     "quillHiveSupport": "QuillHive Support",
-    "includeTheListingOrProfileLink": ". Include the listing or profile link and a short description of what happened. Do not send more money or information while you wait for a response. If you have already lost money or shared sensitive banking details, contact your bank immediately and report the incident to the appropriate local authorities."
+    "includeTheListingOrProfileLink": ". Include the listing or profile link and a short description of what happened. Do not send more money or information while you wait for a response. If you have already lost money or shared sensitive banking details, contact your bank immediately and report the incident to the appropriate local authorities.",
+    "boostAndAdPaymentsArePlatformRevenue": "Boost and Create Ad payments are platform revenue, kept separate from creator earnings: paying for promotion does not create a creator balance, and no user is owed a share of it. Records of any earlier earnings, balances, withdrawals or refunds are preserved so amounts already owed can still be settled."
   },
   "pwa": {
     "dismiss": "Dismiss install prompt",

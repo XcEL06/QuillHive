@@ -1097,7 +1097,9 @@
     "signInIsNotAvailableRight": "El inicio de sesión con {{v1}} no está disponible en este momento.",
     "notConnectedLinkToSignIn": "No conectado. Vincula {{v1}} para iniciar sesión con ese método.",
     "rewardsAreOnUpToRewarded": "Las recompensas están activadas: hasta {{v1}} referencias recompensadas al día y {{v2}} en total. Las referencias que superen un límite seguirán contando, pero ya no generarán bonificaciones.",
-    "showingTheMostRecent": ", mostrando los {{v1}} más recientes"
+    "showingTheMostRecent": ", mostrando los {{v1}} más recientes",
+    "boostsAndPaymentHistory": "Impulsos e historial de pagos",
+    "creatorEarningsOffSettlementOnly": "Las ganancias de creadores están desactivadas y QuillHive no retiene nuevas ganancias del Espacio de trabajo. Esta sección solo muestra registros anteriores a la desactivación, para que cualquier importe ya adeudado pueda liquidarse. Las nuevas solicitudes de retiro están pausadas y no hay un proveedor de pagos automatizado."
   },
   "common": {
     "loading": "Cargando...",
@@ -2811,7 +2813,8 @@
     "useThe": "Usa la acción",
     "actionOnAJobOrProfile": "en un empleo o perfil cuando esté disponible. Para mensajes sospechosos o problemas que necesiten más contexto, contacta con",
     "quillHiveSupport": "Soporte de QuillHive",
-    "includeTheListingOrProfileLink": ". Incluye el enlace del anuncio o perfil y una breve descripción de lo ocurrido. No envíes más dinero ni información mientras esperas una respuesta. Si ya perdiste dinero o compartiste datos bancarios sensibles, contacta con tu banco de inmediato e informa del incidente a las autoridades locales correspondientes."
+    "includeTheListingOrProfileLink": ". Incluye el enlace del anuncio o perfil y una breve descripción de lo ocurrido. No envíes más dinero ni información mientras esperas una respuesta. Si ya perdiste dinero o compartiste datos bancarios sensibles, contacta con tu banco de inmediato e informa del incidente a las autoridades locales correspondientes.",
+    "boostAndAdPaymentsArePlatformRevenue": "Los pagos de Impulso y Crear anuncio son ingresos de la plataforma, separados de las ganancias de creadores: pagar por promoción no crea un saldo de creador y ningún usuario tiene derecho a una parte. Los registros de ganancias, saldos, retiros o reembolsos anteriores se conservan para que los importes ya adeudados puedan liquidarse."
   },
   "write": {
     "chooseCoverImage": "Elegir imagen de portada",

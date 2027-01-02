@@ -1097,7 +1097,9 @@
     "signInIsNotAvailableRight": "La connexion avec {{v1}} n'est pas disponible pour le moment.",
     "notConnectedLinkToSignIn": "Non connecté. Associez {{v1}} pour vous connecter avec ce compte.",
     "rewardsAreOnUpToRewarded": "Les récompenses sont activées : jusqu'à {{v1}} parrainages récompensés par jour et {{v2}} au total. Les parrainages au-delà d'un plafond comptent toujours, ils ne rapportent simplement plus de bonus.",
-    "showingTheMostRecent": ", affichage des {{v1}} plus récents"
+    "showingTheMostRecent": ", affichage des {{v1}} plus récents",
+    "boostsAndPaymentHistory": "Boosts et historique des paiements",
+    "creatorEarningsOffSettlementOnly": "Les revenus des créateurs sont désactivés et QuillHive ne détient pas de nouveaux revenus de l'Espace de travail. Cette section n'affiche que les enregistrements antérieurs à la désactivation, afin que tout montant déjà dû puisse encore être réglé. Les nouvelles demandes de retrait sont suspendues et il n'y a pas de prestataire de paiement automatisé."
   },
   "common": {
     "loading": "Chargement...",
@@ -2811,7 +2813,8 @@
     "useThe": "Utilisez l'",
     "actionOnAJobOrProfile": "action sur un emploi ou un profil lorsqu'elle est disponible. Pour les messages suspects ou les problèmes qui nécessitent plus de contexte, contactez",
     "quillHiveSupport": "Assistance QuillHive",
-    "includeTheListingOrProfileLink": ". Incluez le lien de l'annonce ou du profil et une courte description de ce qui s'est passé. N'envoyez pas plus d'argent ou d'informations en attendant une réponse. Si vous avez déjà perdu de l'argent ou partagé des coordonnées bancaires sensibles, contactez immédiatement votre banque et signalez l'incident aux autorités locales appropriées."
+    "includeTheListingOrProfileLink": ". Incluez le lien de l'annonce ou du profil et une courte description de ce qui s'est passé. N'envoyez pas plus d'argent ou d'informations en attendant une réponse. Si vous avez déjà perdu de l'argent ou partagé des coordonnées bancaires sensibles, contactez immédiatement votre banque et signalez l'incident aux autorités locales appropriées.",
+    "boostAndAdPaymentsArePlatformRevenue": "Les paiements Boost et Créer une publicité sont des revenus de la plateforme, séparés des revenus des créateurs : payer une promotion ne crée pas de solde créateur et aucun utilisateur n'a droit à une part. Les enregistrements d'anciens revenus, soldes, retraits ou remboursements sont conservés afin que les montants déjà dus puissent encore être réglés."
   },
   "write": {
     "chooseCoverImage": "Choisir l'image de couverture",
