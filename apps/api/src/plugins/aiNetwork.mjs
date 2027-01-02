@@ -268,7 +268,7 @@ var InMemoryStore = class {
    * settings/keys, connections, pending approvals, switches, today's
    * published entries (daily caps count them) and exhausted retry
    * entries. Only history shrinks: activity log, older published texts,
-   * dedupe interactions and decided approvals — all of which already
+   * dedupe interactions and decided approvals, all of which already
    * had (much larger) caps. Mutates the store so memory stays bounded
    * too, and returns the JSON plus measurements for persist stats.
    */
@@ -618,14 +618,14 @@ function naturalize(input, opts = {}) {
   t = t.replace(/(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])/g, "$1");
   t = t.replace(/^\s*[-*•]\s+/gm, "");
   t = t.replace(/^\s*\d+[.)]\s+/gm, "");
-  t = t.replace(/\s*[—–]\s*/g, ", ");
+  t = t.replace(/\s*[-–]\s*/g, ", ");
   t = t.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/…/g, "...");
   if (!opts.allowEmoji) t = t.replace(EMOJI, "");
   else {
     let n = 0;
     t = t.replace(EMOJI, (m) => ++n <= 1 ? m : "");
   }
-  t = t.replace(/[ \t]{2,}/g, " ").replace(/ +([,.!?;:])/g, "$1").replace(/,\s*,/g, ",").replace(/\n{3,}/g, "\n\n").trim();
+  t = t.replace(/[ \t]{2,}/g, " ").replace(/ +([.!?;:])/g, "$1").replace(/,\s*,/g, ",").replace(/\n{3,}/g, "\n\n").trim();
   if (opts.maxChars && t.length > opts.maxChars) {
     const cut = t.slice(0, opts.maxChars);
     const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));

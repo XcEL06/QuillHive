@@ -9,6 +9,7 @@ import { rateLimit } from "../../middleware/rateLimit";
 import { createAuthTokens, getSessionTokenHash } from "../../lib/auth";
 import { getAccountBanStatus, temporaryRestrictionResponse } from "../../lib/accountRestriction";
 import { generateTotpSecret, otpauthUrl, verifyTotp } from "./totp";
+import { encryptTotpSecret, encryptedTotpSecretForStorage } from "./totpSecretCrypto";
 import { verifyTwoFactorLoginChallenge } from "./loginChallenge";
 import { generateRecoveryCodes } from "./recoveryCodes";
 import { verifyReauth } from "../profiles/reauth";
@@ -69,9 +70,17 @@ twofaRouter.post(
     if (!user || user.isDeleted) {
       return res.status(401).json({ error: "This sign-in challenge is no longer valid. Sign in again." });
     }
-    if (result.remainingRecoveryCodeHashes) {
+    if (result.remainingRecoveryCodeHashes || result.migratedTwoFactorSecret) {
       await db.update(usersTable)
-        .set({ twoFactorRecoveryCodeHashes: result.remainingRecoveryCodeHashes })
+        .set({
+          ...(result.remainingRecoveryCodeHashes
+            ? { twoFactorRecoveryCodeHashes: result.remainingRecoveryCodeHashes }
+            : {}),
+          // Migrate-on-use: rewrite a legacy plaintext TOTP secret encrypted.
+          ...(result.migratedTwoFactorSecret
+            ? { twoFactorSecret: result.migratedTwoFactorSecret }
+            : {}),
+        })
         .where(eq(usersTable.id, user.id));
     }
     const banStatus = getAccountBanStatus(user.isBanned, user.bannedUntil, user.banReason);
@@ -101,7 +110,9 @@ twofaRouter.post("/setup", requireAuth, strictLimit, async (req: any, res) => {
   }
   const secret = generateTotpSecret();
   await db.update(usersTable).set({
-    twoFactorSecret: secret,
+    // Encrypted at rest; the plaintext is returned once below for the
+    // authenticator app and never stored.
+    twoFactorSecret: encryptTotpSecret(secret),
     ...(reauth.remainingRecoveryCodeHashes
       ? { twoFactorRecoveryCodeHashes: reauth.remainingRecoveryCodeHashes }
       : {}),
@@ -119,7 +130,9 @@ twofaRouter.post("/enable", requireAuth, strictLimit, validateBody(z.object({ to
   if (!user?.twoFactorSecret) return res.status(400).json({ error: "Run /2fa/setup first" });
   if (!verifyTotp(user.twoFactorSecret, req.body.token)) return res.status(400).json({ error: "Invalid token" });
   const recovery = generateRecoveryCodes();
+  const migratedSecret = encryptedTotpSecretForStorage(user.twoFactorSecret);
   await db.update(usersTable).set({
+    ...(migratedSecret ? { twoFactorSecret: migratedSecret } : {}),
     twoFactorEnabled: true,
     twoFactorRecoveryCodeHashes: recovery.hashes,
     updatedAt: new Date(),
@@ -189,8 +202,13 @@ twofaRouter.post("/recovery-codes", requireAuth, strictLimit, async (req: any, r
   const reauth = verifyReauth(user, req.body ?? {});
   if (!reauth.ok) return res.status(403).json({ error: reauth.error, code: reauth.code });
   const recovery = generateRecoveryCodes();
+  const migratedSecret = encryptedTotpSecretForStorage(user.twoFactorSecret);
   await db.update(usersTable)
-    .set({ twoFactorRecoveryCodeHashes: recovery.hashes, updatedAt: new Date() })
+    .set({
+      twoFactorRecoveryCodeHashes: recovery.hashes,
+      ...(migratedSecret ? { twoFactorSecret: migratedSecret } : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(usersTable.id, req.currentUser.id));
   return res.json({ ok: true, recoveryCodes: recovery.codes });
 });
@@ -199,6 +217,14 @@ twofaRouter.post("/verify", requireAuth, strictLimit, validateBody(z.object({ to
   const [user] = await db.select({ twoFactorSecret: usersTable.twoFactorSecret, twoFactorEnabled: usersTable.twoFactorEnabled }).from(usersTable).where(eq(usersTable.id, req.currentUser.id));
   if (!user?.twoFactorEnabled) return res.status(400).json({ error: "2FA not enabled" });
   const valid = verifyTotp(user.twoFactorSecret!, req.body.token);
+  if (valid) {
+    const migratedSecret = encryptedTotpSecretForStorage(user.twoFactorSecret);
+    if (migratedSecret) {
+      await db.update(usersTable)
+        .set({ twoFactorSecret: migratedSecret })
+        .where(eq(usersTable.id, req.currentUser.id));
+    }
+  }
   return res.json({ valid });
 });
 

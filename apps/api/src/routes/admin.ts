@@ -6,12 +6,12 @@ import {
   userTrustScoresTable, topicsTable, moderationRulesTable, adminNotesTable,
   behaviorEventsTable, reputationEventsTable, blockedEmailAttemptsTable, translationCacheTable,
   boostRequestsTable,
-  inviteCodesTable, workHistoryTable, educationHistoryTable, messagesTable, groupMembersTable, groupsTable,
+  inviteCodesTable, referralAttributionsTable, workHistoryTable, educationHistoryTable, messagesTable, groupMembersTable, groupsTable,
 } from "@workspace/db/schema";
 import { eq, desc, asc, and, count, ne, lt, sql, inArray, or, gt, gte, isNotNull, ilike } from "drizzle-orm";
 import { requireAdmin, requireModeratorOrAdmin, requireSuperAdmin, requirePermission, hasPermission } from "../middleware/admin";
 import { getAllFeatureFlags, reloadFeatureFlags, isFeatureEnabled, parseFeatureFlagUpdates } from "../lib/featureFlags";
-import { maskEmail, canModerateTarget, clusterAccounts, bucketReports, parsePageParams } from "../features/admin/admin.logic";
+import { maskEmail, canModerateTarget, canStaffReadPost, clusterAccounts, bucketReports, parsePageParams } from "../features/admin/admin.logic";
 import { sendEmail } from "../features/email/email.service";
 import { notify, notifyOfficialNotice } from "../features/notifications/notification.service";
 import { BOOST_PLANS, type PlanKey } from "../features/boost/boost.routes";
@@ -28,6 +28,7 @@ import { invalidateUserCache } from "../features/profiles/profile.service";
 import { calculateCoinBalance } from "../features/rewards/rewards.service";
 import { applyAdsEnabledToggle } from "../features/ads/ad.lifecycle";
 import { collectCommentThreadIds } from "../features/posts/commentModeration.service";
+import { sanitizedPostFields } from "../lib/sanitize";
 
 const router = Router();
 router.use(requireModeratorOrAdmin);
@@ -211,19 +212,38 @@ router.get("/users", requirePermission("view_users"), async (req, res) => {
 });
 
 router.get("/referrals", requirePermission("view_analytics"), async (_req, res) => {
-  const { isFeatureEnabled } = await import("../lib/featureFlags");
-  const rewardsEnabled = await isFeatureEnabled("referral_rewards_enabled");
+  const [programEnabled, rewardsEnabled] = await Promise.all([
+    isFeatureEnabled("referral_program_enabled"),
+    isFeatureEnabled("referral_rewards_enabled"),
+  ]);
   const referrers = await db.execute(sql`
     SELECT u.id, u.username, u.display_name AS "displayName",
-           COUNT(r.id)::int AS "referredUserCount",
-           COUNT(DISTINCT i.id)::int AS "inviteCodeCount"
+           COUNT(DISTINCT r.id)::int AS "referredUserCount",
+           COUNT(DISTINCT i.id)::int AS "inviteCodeCount",
+           COUNT(DISTINCT a.id) FILTER (WHERE a.status = 'credited')::int AS "creditedCount",
+           COUNT(DISTINCT a.id) FILTER (WHERE a.status IN ('flagged_self', 'flagged_same_network'))::int AS "flaggedCount"
     FROM users u
     LEFT JOIN users r ON r.referred_by = u.id AND r.is_deleted = false
     LEFT JOIN invite_codes i ON i.created_by = u.id
+    LEFT JOIN referral_attributions a ON a.inviter_id = u.id
     WHERE u.is_deleted = false
     GROUP BY u.id, u.username, u.display_name
-    HAVING COUNT(r.id) > 0
-    ORDER BY COUNT(r.id) DESC, u.created_at ASC
+    HAVING COUNT(DISTINCT r.id) > 0 OR COUNT(DISTINCT a.id) > 0
+    ORDER BY COUNT(DISTINCT r.id) DESC, u.created_at ASC
+    LIMIT 100
+  `);
+  const statusTotals = await db
+    .select({ status: referralAttributionsTable.status, total: count() })
+    .from(referralAttributionsTable)
+    .groupBy(referralAttributionsTable.status);
+  const recentAttributions = await db.execute(sql`
+    SELECT a.id, a.status, a.reward_bonus AS "rewardBonus", a.created_at AS "createdAt",
+           inv.id AS "inviterId", inv.username AS "inviterUsername", inv.display_name AS "inviterDisplayName",
+           ref.id AS "referredId", ref.username AS "referredUsername", ref.display_name AS "referredDisplayName"
+    FROM referral_attributions a
+    JOIN users inv ON inv.id = a.inviter_id
+    JOIN users ref ON ref.id = a.referred_user_id
+    ORDER BY a.created_at DESC
     LIMIT 100
   `);
   const inviteCodes = await db
@@ -239,7 +259,15 @@ router.get("/referrals", requirePermission("view_analytics"), async (_req, res) 
     GROUP BY COALESCE(NULLIF(TRIM(referral_source), ''), 'unknown')
     ORDER BY COUNT(*) DESC
   `);
-  return res.json({ rewardsEnabled, referrers: referrers.rows, inviteCodes, referralSources: sources.rows });
+  return res.json({
+    programEnabled,
+    rewardsEnabled,
+    referrers: referrers.rows,
+    inviteCodes,
+    referralSources: sources.rows,
+    statusTotals: statusTotals.map((row) => ({ status: row.status, total: Number(row.total) })),
+    recentAttributions: recentAttributions.rows,
+  });
 });
 
 router.get("/suspicious-clusters", requireAdmin, async (_req, res) => {
@@ -573,12 +601,13 @@ router.post("/communications", requireSuperAdmin, async (req: any, res) => {
     const authorId = await getOfficialSystemAccountId();
     const now = new Date();
     const spotlightPlan = BOOST_PLANS.spotlight;
+    const cleanAnnouncement = sanitizedPostFields({ type: "post", title, content, excerpt: content });
     const [post] = await db.transaction(async tx => {
       const [createdPost] = await tx.insert(postsTable).values({
         authorId,
-        title,
-        content,
-        excerpt: content.slice(0, 500),
+        title: cleanAnnouncement.title,
+        content: cleanAnnouncement.content,
+        excerpt: cleanAnnouncement.excerpt,
         type: "post",
         isPublished: true,
         isOfficialPost: true,
@@ -856,7 +885,19 @@ router.get("/posts", requirePermission("view_posts"), async (req, res) => {
     return res.status(403).json({ error: "Only admins can view deleted posts" });
   }
   const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+  const isModerator = (req as any).currentUser.role === "moderator";
   const conditions = [includeDeleted ? sql`true` : eq(postsTable.isDeleted, false)];
+  if (isModerator) {
+    // Moderators never browse/search drafts or private content (see
+    // canStaffReadPost): published, non-private, not in a
+    // private/secret group. Search must not become an oracle for
+    // draft/private titles or bodies either, hence filtering in SQL.
+    conditions.push(
+      eq(postsTable.isPublished, true),
+      ne(postsTable.visibility, "private"),
+      sql`NOT EXISTS (SELECT 1 FROM groups g WHERE g.id = ${postsTable.groupId} AND (g.privacy = 'private' OR g.type = 'secret'))`,
+    );
+  }
   if (query) {
     const escapedQuery = query.replace(/[\\%_]/g, "\\$&");
     const parsedId = /^\d+$/.test(query) ? Number(query) : Number.NaN;
@@ -871,7 +912,7 @@ router.get("/posts", requirePermission("view_posts"), async (req, res) => {
     )!);
   }
   const posts = await db
-    .select({ id: postsTable.id, title: postsTable.title, type: postsTable.type, isPublished: postsTable.isPublished, isDeleted: postsTable.isDeleted, deletedAt: postsTable.deletedAt, moderationHiddenAt: postsTable.moderationHiddenAt, distributionLimited: postsTable.distributionLimited, isArchived: postsTable.isArchived, archiveType: postsTable.archiveType, authorId: postsTable.authorId, createdAt: postsTable.createdAt, authorUsername: usersTable.username, authorDisplayName: usersTable.displayName })
+    .select({ id: postsTable.id, title: postsTable.title, type: postsTable.type, visibility: postsTable.visibility, isPublished: postsTable.isPublished, isDeleted: postsTable.isDeleted, deletedAt: postsTable.deletedAt, moderationHiddenAt: postsTable.moderationHiddenAt, distributionLimited: postsTable.distributionLimited, isArchived: postsTable.isArchived, archiveType: postsTable.archiveType, authorId: postsTable.authorId, createdAt: postsTable.createdAt, authorUsername: usersTable.username, authorDisplayName: usersTable.displayName })
     .from(postsTable)
     .leftJoin(usersTable, eq(postsTable.authorId, usersTable.id))
     .where(and(...conditions))
@@ -901,6 +942,9 @@ router.get("/posts/:id", requirePermission("view_posts"), async (req, res) => {
       distributionLimited: postsTable.distributionLimited,
       isArchived: postsTable.isArchived,
       archiveType: postsTable.archiveType,
+      visibility: postsTable.visibility,
+      groupPrivacy: groupsTable.privacy,
+      groupType: groupsTable.type,
       createdAt: postsTable.createdAt,
       authorId: usersTable.id,
       authorUsername: usersTable.username,
@@ -908,9 +952,12 @@ router.get("/posts/:id", requirePermission("view_posts"), async (req, res) => {
     })
     .from(postsTable)
     .leftJoin(usersTable, eq(usersTable.id, postsTable.authorId))
+    .leftJoin(groupsTable, eq(groupsTable.id, postsTable.groupId))
     .where(eq(postsTable.id, id));
   if (!post) return res.status(404).json({ error: "Post not found" });
-  if (post.isDeleted && (req as any).currentUser.role === "moderator") {
+  // Moderators: no drafts/private/deleted (404, not 403, so existence
+  // of private content is not confirmed). Admins keep full access.
+  if (!canStaffReadPost((req as any).currentUser.role, post)) {
     return res.status(404).json({ error: "Post not found" });
   }
   return res.json(post);
@@ -1307,10 +1354,25 @@ router.get("/reports", requirePermission("view_reports"), async (req, res) => {
 
   const postIds = reports.filter((r) => r.targetType === "post").map((r) => r.targetId);
   const postPreviews = postIds.length
-    ? await db.select({ id: postsTable.id, title: postsTable.title, excerpt: postsTable.excerpt, authorId: postsTable.authorId, isPublished: postsTable.isPublished })
-        .from(postsTable).where(inArray(postsTable.id, postIds))
+    ? await db.select({
+        id: postsTable.id, title: postsTable.title, excerpt: postsTable.excerpt,
+        authorId: postsTable.authorId, isPublished: postsTable.isPublished,
+        isDeleted: postsTable.isDeleted, visibility: postsTable.visibility,
+        groupPrivacy: groupsTable.privacy, groupType: groupsTable.type,
+      })
+        .from(postsTable)
+        .leftJoin(groupsTable, eq(groupsTable.id, postsTable.groupId))
+        .where(inArray(postsTable.id, postIds))
     : [];
-  const postMap = new Map(postPreviews.map((p) => [p.id, p]));
+  const viewerRole = (req as any).currentUser.role as string;
+  const postMap = new Map(postPreviews.map((p) => {
+    // A report must not become a side door into draft/private content
+    // for moderators: keep the metadata needed to escalate, redact
+    // title/excerpt. Admins see the full preview.
+    if (canStaffReadPost(viewerRole, p)) return [p.id, p] as const;
+    const { title: _title, excerpt: _excerpt, ...rest } = p;
+    return [p.id, { ...rest, title: null, excerpt: null, contentRedacted: true }] as const;
+  }));
 
   const commentIds = reports.filter((r) => r.targetType === "comment").map((r) => r.targetId);
   const commentPreviews = commentIds.length
@@ -1776,9 +1838,20 @@ router.get("/users/:id/detail", requirePermission("view_users"), async (req, res
     db.select().from(moderationStrikesTable)
       .where(eq(moderationStrikesTable.userId, id))
       .orderBy(desc(moderationStrikesTable.createdAt)),
-    db.select({ id: postsTable.id, title: postsTable.title, type: postsTable.type, isPublished: postsTable.isPublished, createdAt: postsTable.createdAt })
+    db.select({ id: postsTable.id, title: postsTable.title, type: postsTable.type, visibility: postsTable.visibility, isPublished: postsTable.isPublished, createdAt: postsTable.createdAt })
       .from(postsTable)
-      .where(and(eq(postsTable.authorId, id), eq(postsTable.isDeleted, false)))
+      .where(and(
+        eq(postsTable.authorId, id),
+        eq(postsTable.isDeleted, false),
+        // Moderators do not see draft/private titles (canStaffReadPost).
+        ...((req as any).currentUser.role === "moderator"
+          ? [
+              eq(postsTable.isPublished, true),
+              ne(postsTable.visibility, "private"),
+              sql`NOT EXISTS (SELECT 1 FROM groups g WHERE g.id = ${postsTable.groupId} AND (g.privacy = 'private' OR g.type = 'secret'))`,
+            ]
+          : []),
+      ))
       .orderBy(desc(postsTable.createdAt))
       .limit(10),
     db.select().from(workHistoryTable).where(eq(workHistoryTable.userId, id)).orderBy(desc(workHistoryTable.startYear)),
@@ -1810,7 +1883,7 @@ router.get("/users/:id/detail", requirePermission("view_users"), async (req, res
 
 
 // ============================================================================
-// INLINE INSPECTION (drawer inside Admin — staff never leave the console)
+// INLINE INSPECTION (drawer inside Admin, staff never leave the console)
 // Permission-gated with the existing matrix (view_users / view_posts, which
 // moderators hold), every read audit-logged, explicit field allow-lists.
 // Private messages are never read here: no message/conversation table is
@@ -1873,13 +1946,24 @@ router.get("/users/:id/inspect", requirePermission("view_users"), async (req, re
     getUserTrustScore(id),
     db.select({
       id: postsTable.id, title: postsTable.title, excerpt: postsTable.excerpt,
-      type: postsTable.type, isPublished: postsTable.isPublished,
+      type: postsTable.type, visibility: postsTable.visibility, isPublished: postsTable.isPublished,
       isDeleted: postsTable.isDeleted, isArchived: postsTable.isArchived,
       moderationHiddenAt: postsTable.moderationHiddenAt,
       distributionLimited: postsTable.distributionLimited,
       scheduledAt: postsTable.scheduledAt, createdAt: postsTable.createdAt,
     }).from(postsTable)
-      .where(and(eq(postsTable.authorId, id), eq(postsTable.isDeleted, false)))
+      .where(and(
+        eq(postsTable.authorId, id),
+        eq(postsTable.isDeleted, false),
+        // Moderators do not see draft/private titles/excerpts.
+        ...(viewer.role === "moderator"
+          ? [
+              eq(postsTable.isPublished, true),
+              ne(postsTable.visibility, "private"),
+              sql`NOT EXISTS (SELECT 1 FROM groups g WHERE g.id = ${postsTable.groupId} AND (g.privacy = 'private' OR g.type = 'secret'))`,
+            ]
+          : []),
+      ))
       .orderBy(desc(postsTable.createdAt)).limit(20),
     db.select({
       id: reportsTable.id, targetType: reportsTable.targetType, targetId: reportsTable.targetId,
@@ -1967,12 +2051,14 @@ router.get("/posts/:id/inspect", requirePermission("view_posts"), async (req, re
     authorBannedUntil: usersTable.bannedUntil, authorCreatedAt: usersTable.createdAt,
     authorIsOfficialAccount: usersTable.isOfficialAccount, authorIsAi: usersTable.isAi,
     groupName: groupsTable.name, groupSlug: groupsTable.slug,
+    groupPrivacy: groupsTable.privacy, groupType: groupsTable.type,
   }).from(postsTable)
     .leftJoin(usersTable, eq(usersTable.id, postsTable.authorId))
     .leftJoin(groupsTable, eq(groupsTable.id, postsTable.groupId))
     .where(eq(postsTable.id, id));
   if (!post) return res.status(404).json({ error: "Post not found" });
-  if (post.isDeleted && viewer.role === "moderator") {
+  // Moderators: no drafts/private/deleted content, even via inspect.
+  if (!canStaffReadPost(viewer.role, post)) {
     return res.status(404).json({ error: "Post not found" });
   }
 
@@ -2471,15 +2557,25 @@ router.patch("/scheduled-posts/:id/publish", requireSuperAdmin, async (req: any,
     const { eq, and, isNotNull } = await import("drizzle-orm");
     const { db } = await import("@workspace/db");
 
-    const [updated] = await db.update(postsTable)
-      .set({ isPublished: true, scheduledAt: null, updatedAt: new Date() })
+    const [stored] = await db.select({
+      type: postsTable.type, title: postsTable.title,
+      content: postsTable.content, excerpt: postsTable.excerpt,
+    }).from(postsTable).where(and(
+      eq(postsTable.id, id),
+      eq(postsTable.isPublished, false),
+      eq(postsTable.isDeleted, false),
+      isNotNull(postsTable.scheduledAt),
+    ));
+    const [updated] = stored ? await db.update(postsTable)
+      // Re-sanitise stored markup in the publish flip itself.
+      .set({ ...sanitizedPostFields(stored), isPublished: true, scheduledAt: null, updatedAt: new Date() })
       .where(and(
         eq(postsTable.id, id),
         eq(postsTable.isPublished, false),
         eq(postsTable.isDeleted, false),
         isNotNull(postsTable.scheduledAt),
       ))
-      .returning({ id: postsTable.id });
+      .returning({ id: postsTable.id }) : [];
     if (!updated) {
       const [existing] = await db.select({ id: postsTable.id }).from(postsTable).where(eq(postsTable.id, id));
       return existing

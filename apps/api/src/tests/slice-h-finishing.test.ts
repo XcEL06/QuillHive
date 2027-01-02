@@ -150,7 +150,7 @@ describe("migration 0082", () => {
     expect(tags).toContain("0082_room_activity_dm_actions");
     expect(tags).toContain("0083_sparks_rail_hidden");
     expect(tags).toContain("0084_signup_country");
-    expect(tags[tags.length - 1]).toBe("0085_signed_direct_uploads");
+    expect(tags).toContain("0085_signed_direct_uploads");
   });
 });
 

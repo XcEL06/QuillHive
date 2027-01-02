@@ -191,9 +191,9 @@ function landingPageHtml() {
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>QuillHive — Where Work Speaks</title>
-<meta name="description" content="Proof over profile. QuillHive ranks creators by Trust Score, not follower count — built from streaks, real read time, and completed work. For talented people who are still invisible everywhere else." />
-<meta property="og:title" content="QuillHive — Where Work Speaks" />
+<title>QuillHive, Where Work Speaks</title>
+<meta name="description" content="Proof over profile. QuillHive ranks creators by Trust Score, not follower count, built from streaks, real read time, and completed work. For talented people who are still invisible everywhere else." />
+<meta property="og:title" content="QuillHive, Where Work Speaks" />
 <meta property="og:description" content="Not famous. Trusted." />
 <meta property="og:image" content="${LOGO_URL}" />
 <meta property="og:url" content="${APP_URL}" />
@@ -205,7 +205,7 @@ function landingPageHtml() {
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#0a0a0a;--surface:#111111;--border:#1f1f1f;--text:#f5f5f5;--muted:#737373;--primary:#8b5cf6;--primary-light:#a78bfa}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);line-height:1.6;min-height:100vh}
-.nav{display:flex;align-items:center;justify-content:space-between;padding:1.25rem 2rem;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(10,10,10,.95);backdrop-filter:blur(12px);z-index:10}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:1.25rem 2rem;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(10,10,10.95);backdrop-filter:blur(12px);z-index:10}
 .logo{display:inline-flex;align-items:center;gap:.55rem;font-size:1.25rem;font-weight:700;color:var(--text);text-decoration:none;letter-spacing:-.02em}
 .logo img{width:2rem;height:2rem;border-radius:.55rem;object-fit:cover}
 .nav-actions{display:flex;gap:.75rem;align-items:center}
@@ -250,10 +250,10 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center}
 <section class="hero">
   <div class="badge">Now in early access</div>
   <h1>Where work speaks.</h1>
-  <p class="hero-sub">Followers can be bought. A streak can't. QuillHive ranks you by what you actually show up and do — not who you know, not who you paid. For the writer, designer, developer, photographer, musician, entrepreneur, educator or student who's talented and still invisible everywhere else.</p>
-  <p class="hero-tagline">"Your quill is your voice. Your hive is where it grows." — free to join, always.</p>
+  <p class="hero-sub">Followers can be bought. A streak can't. QuillHive ranks you by what you actually show up and do, not who you know, not who you paid. For the writer, designer, developer, photographer, musician, entrepreneur, educator or student who's talented and still invisible everywhere else.</p>
+  <p class="hero-tagline">"Your quill is your voice. Your hive is where it grows.", free to join, always.</p>
   <div class="hero-actions">
-    <a href="${APP_URL}/register" class="btn btn-primary btn-lg">Start building proof — join free</a>
+    <a href="${APP_URL}/register" class="btn btn-primary btn-lg">Start building proof, join free</a>
     <a href="${APP_URL}/explore" class="btn btn-ghost btn-lg">See who's rising →</a>
   </div>
 </section>
@@ -261,8 +261,8 @@ footer{border-top:1px solid var(--border);padding:2rem;text-align:center}
   <p class="features-label">What makes QuillHive different</p>
   <div class="features-grid">
     <div class="feature-card"><div class="feature-icon">🏆</div><div class="feature-title">You can't fake a Trust Score</div><div class="feature-desc">We don't rank you by likes or connections. Your score is built from your consistency streak, how consistently you show up, and how many Workspace jobs you've actually finished. It's not a popularity contest. It's a track record.</div></div>
-    <div class="feature-card"><div class="feature-icon">🔍</div><div class="feature-title">We show what actually happened</div><div class="feature-desc">Instead of a like count, we show completion — how many people actually finished reading, not how many double-tapped. Serious readers and serious clients don't care about likes. Neither do we.</div></div>
-    <div class="feature-card"><div class="feature-icon">📈</div><div class="feature-title">Fair discovery, on purpose</div><div class="feature-desc">Our feed doesn't just push whoever already has the biggest following. We deliberately surface high-trust, low-follower creators doing real work. QuillHive is built to find you before you blow up — not after.</div></div>
+    <div class="feature-card"><div class="feature-icon">🔍</div><div class="feature-title">We show what actually happened</div><div class="feature-desc">Instead of a like count, we show completion, how many people actually finished reading, not how many double-tapped. Serious readers and serious clients don't care about likes. Neither do we.</div></div>
+    <div class="feature-card"><div class="feature-icon">📈</div><div class="feature-title">Fair discovery, on purpose</div><div class="feature-desc">Our feed doesn't just push whoever already has the biggest following. We deliberately surface high-trust, low-follower creators doing real work. QuillHive is built to find you before you blow up, not after.</div></div>
   </div>
 </section>
 <section class="cta-section">

@@ -7,7 +7,7 @@ interface EntrySummary {
   authorDisplayName?: string | null; authorUsername?: string;
 }
 
-// /library — public, no-login index of approved library entries.
+// /library, public, no-login index of approved library entries.
 // Prerenders crawlable links so search engines can discover every
 // public topic page from here (and from sitemap.xml).
 export async function onRequestGet(ctx: PagesContext): Promise<Response> {

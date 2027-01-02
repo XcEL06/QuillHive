@@ -9,6 +9,7 @@ import {
   deliveryTypeFor,
   directUploadParams,
   initialModerationStatus,
+  isInlineSafeMimeType,
   maxUploadBytes,
   resolveStorageConfig,
   uploadFolder,
@@ -257,8 +258,12 @@ function fileResponseBody(
     createdAt: file.createdAt,
     // Private files never expose a permanent Cloudinary URL; the
     // auth-checked /api/file/<id> endpoint redirects to a short-lived
-    // signed URL instead.
-    url: isPrivate ? `/api/file/${file.id}` : file.storagePath,
+    // signed URL instead. Non-inline-safe types (XML/text/documents)
+    // also go through /api/file/<id> so they are served as attachments
+    // with safe headers, never as a raw CDN URL that renders inline.
+    url: isPrivate || !isInlineSafeMimeType(file.mimeType)
+      ? `/api/file/${file.id}`
+      : file.storagePath,
     variants,
     provider: "cloudinary",
   };

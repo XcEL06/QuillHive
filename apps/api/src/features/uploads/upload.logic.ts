@@ -397,7 +397,7 @@ export function isEphemeralProduction(env: NodeJS.ProcessEnv = process.env): boo
  * Local disk is a development-only escape hatch: it needs BOTH a
  * non-production environment AND the explicit ALLOW_LOCAL_UPLOADS=true
  * flag. File bytes must never transit (or land on) the API host in
- * production — UPLOADS_DIR no longer rescues a production deploy, it
+ * production, UPLOADS_DIR no longer rescues a production deploy, it
  * just names the dev directory when the flag is on.
  */
 export function isLocalUploadAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -590,7 +590,7 @@ const FORMAT_BY_MIME: Record<string, string[]> = {
 
 /**
  * Cloudinary `allowed_formats` bound into the signature, derived from the
- * declared MIME type — the client cannot widen it without invalidating
+ * declared MIME type, the client cannot widen it without invalidating
  * the signature, and finalise re-checks the stored format against it.
  */
 export function allowedFormatsForMime(mimeType: string): string[] {
@@ -712,7 +712,7 @@ const CLOUDINARY_TRANSFORM_SEGMENT =
 
 /**
  * Parse a Cloudinary delivery URL. Returns the public_id only when the
- * URL belongs to OUR cloud (configured cloud name) — or, when no cloud
+ * URL belongs to OUR cloud (configured cloud name), or, when no cloud
  * is configured, when it sits under our quillhive/ folder. This closes
  * the hole where a URL variant (transform/version segments) of someone
  * else's upload, or a never-recorded object in our cloud, passed the
@@ -752,4 +752,92 @@ export function parseOwnCloudinaryUrl(
   if (!publicId) return null;
   if (!cloudName && !publicId.startsWith("quillhive/")) return null;
   return { publicId, resourceType, deliveryType };
+}
+
+// ─── Safe file serving ────────────────────────────────────────────────────────
+
+/**
+ * Types that may be served inline from our origin. Everything else,
+ * XML (XHTML/SVG/XSLT can carry script), text/* (HTML sniffing),
+ * JSON, RTF, office documents, archives, and any legacy/unknown type
+ * such as image/svg+xml, is download-only. Inline is an exact
+ * allowlist, never a prefix: "image/" admitted SVG, "text/" admitted
+ * text/xml.
+ */
+export const INLINE_SAFE_MIME_TYPES: ReadonlySet<string> = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+  "image/bmp",
+  "video/mp4",
+  "video/quicktime",
+  "video/webm",
+  "video/x-m4v",
+  "video/ogg",
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
+  "audio/x-wav",
+  "audio/ogg",
+  "audio/webm",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/flac",
+  "application/pdf",
+]);
+
+export function isInlineSafeMimeType(mimeType: string): boolean {
+  return INLINE_SAFE_MIME_TYPES.has(normalizeMimeType(mimeType));
+}
+
+/** Script-bearing / sniffable types that must never render inline. */
+export function isScriptBearingMimeType(mimeType: string): boolean {
+  const mime = normalizeMimeType(mimeType);
+  return (
+    mime.startsWith("text/") ||
+    mime === "application/xml" ||
+    mime === "application/json" ||
+    mime === "application/rtf" ||
+    mime === "image/svg+xml" ||
+    mime.endsWith("+xml")
+  );
+}
+
+export interface SafeFileServing {
+  contentType: string;
+  disposition: "inline" | "attachment";
+  /** Send Content-Security-Policy: sandbox (not for PDF/media players). */
+  sandbox: boolean;
+}
+
+export function safeFileServing(mimeType: string): SafeFileServing {
+  const mime = normalizeMimeType(mimeType);
+  if (INLINE_SAFE_MIME_TYPES.has(mime)) {
+    return {
+      contentType: mime,
+      disposition: "inline",
+      sandbox: mime.startsWith("image/"),
+    };
+  }
+  // Download-only with a neutral type: even if a client ignores
+  // Content-Disposition, nosniff + octet-stream + sandbox leave no
+  // script execution path in our origin.
+  return { contentType: "application/octet-stream", disposition: "attachment", sandbox: true };
+}
+
+/**
+ * Download filename derived from the validated MIME type, never the
+ * client-supplied name's extension: a "photo.html" text upload must not
+ * land on disk as an HTML file.
+ */
+export function safeDownloadFilename(originalName: string, mimeType: string): string {
+  const extension = extensionForMimeType(mimeType);
+  const base = String(originalName ?? "")
+    .replace(/["\r\n/\\]/g, "")
+    .replace(/\.[A-Za-z0-9]{1,10}$/, "")
+    .trim()
+    .slice(0, 120);
+  return `${base || "file"}${extension}`;
 }

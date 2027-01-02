@@ -10,7 +10,7 @@ import {
   achievementsTable,
 } from "@workspace/db/schema";
 import { and, eq } from "drizzle-orm";
-import { hashPassword } from "../lib/auth";
+import { hashPassword, verifyPassword } from "../lib/auth";
 import { logger } from "../lib/logger";
 import { ACHIEVEMENT_DEFS } from "../features/achievements/achievement.service";
 import { assertOfficialSystemAccount, OFFICIAL_SYSTEM_ACCOUNT } from "../lib/officialSystemAccount";
@@ -96,48 +96,117 @@ export async function seedOfficialAccount(database: typeof db = db): Promise<voi
   logger.info("[Seed] Created @quillhive official account");
 }
 
-async function seedCareereviveAdmin(): Promise<void> {
+export interface SuperAdminSeedConfig {
+  email: string;
+  username: string;
+  password: string;
+}
+
+/**
+ * The bootstrap super-admin identity comes from the environment only,
+ * never from a hard-coded email. Previously the seed promoted whoever
+ * owned one fixed address to super_admin on every boot (gated only by
+ * an unrelated env password being present), so registering that
+ * address before the owner did was a straight privilege escalation.
+ *
+ * Required: SUPER_ADMIN_EMAIL + SUPER_ADMIN_PASSWORD (16+ chars;
+ * CAREEREVIVE_ADMIN_PASSWORD is still accepted as the password for
+ * existing deployments, but it no longer implies any identity).
+ * Optional: SUPER_ADMIN_USERNAME (defaults to the email local part,
+ * sanitised). With no email configured the seed does nothing.
+ */
+export function resolveSuperAdminSeedConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): SuperAdminSeedConfig | null {
+  const email = (env.SUPER_ADMIN_EMAIL ?? "").trim().toLowerCase();
+  const password = env.SUPER_ADMIN_PASSWORD || env.CAREEREVIVE_ADMIN_PASSWORD || "";
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  if (password.length < 16) return null;
+  const fromEnv = (env.SUPER_ADMIN_USERNAME ?? "").trim().toLowerCase();
+  const derived = email.split("@")[0].replace(/[^a-z0-9_]/g, "_").replace(/^_+|_+$/g, "");
+  const username = (fromEnv || derived || "admin").slice(0, 30);
+  if (!/^[a-z0-9_]{3,30}$/.test(username)) return null;
+  return { email, username, password };
+}
+
+export type SuperAdminSeedAction = "create" | "promote" | "skip";
+
+/**
+ * Decide what the seed may do with the configured identity. An existing
+ * account is promoted ONLY when the env password matches that
+ * account's own password hash, proof the operator controls the
+ * account, never merely because the email matches. An account that is
+ * already super_admin is left untouched (including its password).
+ */
+export function superAdminSeedAction(
+  existing: { role: string; passwordHash: string; hasPassword?: boolean | null } | null | undefined,
+  config: SuperAdminSeedConfig,
+): SuperAdminSeedAction {
+  if (!existing) return "create";
+  if (existing.role === "super_admin") return "skip";
+  if (existing.hasPassword === false) return "skip";
+  return verifyPassword(config.password, existing.passwordHash) ? "promote" : "skip";
+}
+
+export async function seedSuperAdmin(
+  database: typeof db = db,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<void> {
   try {
-    const password = process.env.CAREEREVIVE_ADMIN_PASSWORD;
-    const [existing] = await db
-      .select({ id: usersTable.id, role: usersTable.role, passwordHash: usersTable.passwordHash })
+    const config = resolveSuperAdminSeedConfig(env);
+    if (!config) {
+      logger.info("[Seed] SUPER_ADMIN_EMAIL/SUPER_ADMIN_PASSWORD not configured; super-admin seed skipped");
+      return;
+    }
+    const [existing] = await database
+      .select({
+        id: usersTable.id,
+        role: usersTable.role,
+        passwordHash: usersTable.passwordHash,
+        hasPassword: usersTable.hasPassword,
+      })
       .from(usersTable)
-      .where(eq(usersTable.email, "careerevive@gmail.com"));
+      .where(eq(usersTable.email, config.email))
+      .limit(1);
 
-    if (!password || password.length < 16) {
-      logger.warn("[Seed] CAREEREVIVE_ADMIN_PASSWORD is missing or shorter than 16 characters; admin seed skipped");
+    const action = superAdminSeedAction(existing, config);
+    if (action === "skip") {
+      // Deliberately vague: do not log whether the account exists or
+      // why promotion was refused.
+      logger.info("[Seed] Configured super-admin account needs no seed change - skipping");
       return;
     }
-    const admin = {
-      username: "careerevive",
-      email: "careerevive@gmail.com",
-      displayName: "CareerEvive Admin",
-      bio: "Platform super-administrator.",
-      role: "super_admin" as const,
-      emailVerified: true,
-      passwordHash: hashPassword(password),
-    };
-    if (existing) {
-      // The env password only seeds a NEW account. Resetting an existing
-      // admin's password from env on every boot silently reverted any
-      // password change made in the UI and kept a long-lived env secret
-      // as a permanent credential. Rotate via the app / password reset.
-      if (existing.role !== "super_admin") {
-        await db
-          .update(usersTable)
-          .set({ role: "super_admin" as const })
-          .where(eq(usersTable.id, existing.id));
-        logger.info("[Seed] Configured careerevive account promoted to super_admin");
-      } else {
-        logger.info("[Seed] Configured careerevive account already super_admin - skipping");
-      }
+    if (action === "promote" && existing) {
+      await database
+        .update(usersTable)
+        .set({ role: "super_admin" as const })
+        .where(eq(usersTable.id, existing.id));
+      logger.info("[Seed] Configured account promoted to super_admin (env password matched the account)");
       return;
     }
 
-    await db.insert(usersTable).values(admin).onConflictDoNothing();
-    logger.info("[Seed] Created configured careerevive super_admin account");
+    const [created] = await database
+      .insert(usersTable)
+      .values({
+        username: config.username,
+        email: config.email,
+        displayName: "Platform Admin",
+        bio: "Platform super-administrator.",
+        role: "super_admin" as const,
+        emailVerified: true,
+        passwordHash: hashPassword(config.password),
+      })
+      .onConflictDoNothing()
+      .returning({ id: usersTable.id });
+    if (!created) {
+      // Username/email collision with a different account: never
+      // promote or overwrite the colliding row.
+      logger.warn("[Seed] Super-admin seed identity collides with an existing account; nothing changed");
+      return;
+    }
+    logger.info("[Seed] Created configured super_admin account");
   } catch (err) {
-    logger.warn({ err }, "[Seed] Failed to seed careerevive admin");
+    logger.warn({ err }, "[Seed] Failed to seed super admin");
   }
 }
 
@@ -177,7 +246,7 @@ export async function runSeed(): Promise<void> {
   logger.info("[Seed] Starting platform seed…");
   await Promise.all([
     seedOfficialAccount(),
-    seedCareereviveAdmin(),
+    seedSuperAdmin(),
     seedTopics(),
     seedAchievements(),
   ]);

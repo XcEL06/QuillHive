@@ -10,7 +10,7 @@ import {
 } from "../features/translation/providers";
 
 /**
- * Provider-chain tests. All network access is mocked — no live calls to
+ * Provider-chain tests. All network access is mocked, no live calls to
  * MyMemory, LibreTranslate or Anthropic.
  */
 

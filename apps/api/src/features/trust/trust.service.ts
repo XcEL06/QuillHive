@@ -29,7 +29,7 @@ import { logger } from "../../lib/logger";
  * Platform-owner trust pin (Emmanuel, 2026-12-28: "as an admin, my
  * trust score must never go down"). Super admins and official accounts
  * are pinned at 100 / Luminary permanently: no decay, no strikes, no
- * gain caps, no drops — including when score calculation itself errors.
+ * gain caps, no drops, including when score calculation itself errors.
  * Plain admins/moderators are NOT pinned; they earn trust normally
  * unless the account is also an official account.
  */

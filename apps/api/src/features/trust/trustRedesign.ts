@@ -3,7 +3,7 @@
  *
  * Pure scoring so every worked example is unit-testable without a DB.
  * The DB layer feeds ONLY eligible engagement (non-self, non-AI actors,
- * per-actor capped — see trustAntiFarm.ts). All tunable numbers live in
+ * per-actor capped, see trustAntiFarm.ts). All tunable numbers live in
  * TRUST_CONFIG below; Emmanuel can change the game by editing this one
  * object (weights must keep summing to 100).
  *
@@ -312,7 +312,7 @@ export function nextActionsFor(
     }
     if (!nextGate.activeWeeks.met) {
       nextActions.push(
-        `Stay active for ${nextGate.activeWeeks.need - nextGate.activeWeeks.have} more week(s) — ${label} needs ${nextGate.activeWeeks.need} active weeks.`,
+        `Stay active for ${nextGate.activeWeeks.need - nextGate.activeWeeks.have} more week(s), ${label} needs ${nextGate.activeWeeks.need} active weeks.`,
       );
     }
     if (nextGate.proof && !nextGate.proof.met) {

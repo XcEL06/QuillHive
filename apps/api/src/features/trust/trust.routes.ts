@@ -12,6 +12,7 @@ import {
   spamReviewFlagsTable,
   userTrustScoresTable,
   usersTable,
+  groupsTable,
 } from "@workspace/db/schema";
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { getSessionUserId } from "../../lib/auth";
@@ -21,6 +22,7 @@ import { gateStatus, nextActionsFor } from "./trustRedesign";
 import { resolveTrustBadge } from "./trustVisibility";
 import { STAFF_ROLES } from "./trustVisibilityPolicy";
 import { getUserReputationTimeline } from "./reputation.service";
+import { canStaffReadPost } from "../admin/admin.logic";
 
 export const trustRouter = Router();
 export const adminTrustRouter = Router();
@@ -146,7 +148,7 @@ trustRouter.get("/:userId", async (req, res) => {
   }
 
   // Everyone else gets exactly what the owner's visibility/display
-  // settings allow — a hidden score is null here, never UI-hidden data.
+  // settings allow, a hidden score is null here, never UI-hidden data.
   const badge = await resolveTrustBadge(viewerId, targetId);
   if (!badge) {
     return res.json({ userId: targetId, uti: null, creatorLevel: null, tier: null, hidden: true });
@@ -309,7 +311,7 @@ adminTrustRouter.get("/accounts", requirePermission("view_users"), async (req, r
   });
 });
 
-adminTrustRouter.get("/moderation", requirePermission("view_reports"), async (_req, res) => {
+adminTrustRouter.get("/moderation", requirePermission("view_reports"), async (req, res) => {
   const [reports, strikes, bannedUsers, spamFlags, behaviorSignals, reputationSignals] = await Promise.all([
     db.select({
       id: reportsTable.id,
@@ -378,7 +380,14 @@ adminTrustRouter.get("/moderation", requirePermission("view_reports"), async (_r
   const messageIds = [...new Set(reports.filter((row) => row.targetType === "message").map((row) => row.targetId))];
   const [users, posts, comments, messages] = await Promise.all([
     userIds.length ? db.select({ id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName }).from(usersTable).where(inArray(usersTable.id, userIds)) : [],
-    postIds.length ? db.select({ id: postsTable.id, title: postsTable.title, excerpt: postsTable.excerpt, authorId: postsTable.authorId, isPublished: postsTable.isPublished }).from(postsTable).where(inArray(postsTable.id, postIds)) : [],
+    postIds.length ? db.select({
+      id: postsTable.id, title: postsTable.title, excerpt: postsTable.excerpt,
+      authorId: postsTable.authorId, isPublished: postsTable.isPublished,
+      isDeleted: postsTable.isDeleted, visibility: postsTable.visibility,
+      groupPrivacy: groupsTable.privacy, groupType: groupsTable.type,
+    }).from(postsTable)
+      .leftJoin(groupsTable, eq(groupsTable.id, postsTable.groupId))
+      .where(inArray(postsTable.id, postIds)) : [],
     commentIds.length ? db.select({ id: commentsTable.id, postId: commentsTable.postId, authorId: commentsTable.authorId, content: commentsTable.content }).from(commentsTable).where(inArray(commentsTable.id, commentIds)) : [],
     // Message content itself is only served by the audit-logged
     // /admin/reports preview; here moderators see who sent it.
@@ -393,7 +402,15 @@ adminTrustRouter.get("/moderation", requirePermission("view_reports"), async (_r
     ? await db.select({ id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName }).from(usersTable).where(inArray(usersTable.id, extraUserIds))
     : [];
   const userById = new Map([...users, ...extraUsers].map((user) => [user.id, user] as const));
-  const postById = new Map(posts.map((post) => [post.id, { ...post, author: userById.get(post.authorId) ?? null }] as const));
+  const viewerRole = (req as any).currentUser?.role as string;
+  const postById = new Map(posts.map((post) => {
+    // Same rule as /admin/reports: a report preview must not expose
+    // draft/private titles/excerpts to moderators.
+    const visible = canStaffReadPost(viewerRole, post)
+      ? post
+      : { ...post, title: null, excerpt: null, contentRedacted: true };
+    return [post.id, { ...visible, author: userById.get(post.authorId) ?? null }] as const;
+  }));
   const commentById = new Map(comments.map((comment) => [comment.id, { ...comment, content: comment.content.slice(0, 500), author: userById.get(comment.authorId) ?? null }] as const));
   const messageById = new Map(messages.map((message) => [message.id, { ...message, sender: userById.get(message.senderId) ?? null }] as const));
   return res.json({

@@ -201,7 +201,7 @@ router.get("/", async (req, res) => {
   const now = new Date();
   // scope=mine is the owner's management list (closed / under-review /
   // expired included). The default list is public-only for everyone,
-  // including the owner, so total/page counts match what is rendered —
+  // including the owner, so total/page counts match what is rendered,
   // previously own closed rows inflated counts and produced short pages
   // the client then hid.
   const scopeMine = req.query.scope === "mine";

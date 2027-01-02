@@ -4,6 +4,7 @@ import {
   TWO_FACTOR_CHALLENGE_TTL_SECONDS,
 } from "../../lib/auth";
 import { verifyTotp } from "./totp";
+import { encryptedTotpSecretForStorage } from "./totpSecretCrypto";
 import { consumeRecoveryCode } from "./recoveryCodes";
 
 // Second-factor gate for every primary login path (password, email-code,
@@ -73,7 +74,14 @@ export function twoFactorChallengeBody(user: Pick<TwoFactorUser, "id" | "authVer
 }
 
 export type TwoFactorVerifyResult =
-  | { ok: true; userId: number; authVersion: number; remainingRecoveryCodeHashes?: string[] }
+  | {
+      ok: true;
+      userId: number;
+      authVersion: number;
+      remainingRecoveryCodeHashes?: string[];
+      /** Encrypted rewrite of a legacy plaintext secret; caller persists it. */
+      migratedTwoFactorSecret?: string;
+    }
   | { ok: false; error: "invalid_challenge" | "invalid_code" | "too_many_attempts"; attemptsRemaining?: number };
 
 /**
@@ -125,10 +133,12 @@ export async function verifyTwoFactorLoginChallenge(
   }
 
   state.consumed = true;
+  const migratedTwoFactorSecret = encryptedTotpSecretForStorage(user.twoFactorSecret);
   return {
     ok: true,
     userId: user.id,
     authVersion: user.authVersion,
+    ...(migratedTwoFactorSecret ? { migratedTwoFactorSecret } : {}),
     // Caller persists this to consume the recovery code exactly once.
     ...(remainingRecoveryCodeHashes ? { remainingRecoveryCodeHashes } : {}),
   };

@@ -25,7 +25,7 @@ import { getCreatorLevel } from "../features/trust/trust.service";
 
 /**
  * Worked examples for the anti-farm patch. Counts here are ELIGIBLE
- * engagement only — the DB layer excludes self and AI actors before
+ * engagement only, the DB layer excludes self and AI actors before
  * counting, so a self-comment or AI ring arrives as all zeros.
  */
 function utiFor(c: EngagementCounts & { uniqueTypes: number; activeDays: number; perPostCis: number[] }) {

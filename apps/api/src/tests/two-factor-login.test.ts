@@ -7,6 +7,7 @@ import {
   type TwoFactorUser,
 } from "../features/twofa/loginChallenge";
 import { generateTotpSecret, totpCode } from "../features/twofa/totp";
+import { decryptTotpSecret, isEncryptedTotpSecret } from "../features/twofa/totpSecretCrypto";
 
 function currentCode(secret: string): string {
   return totpCode(secret, Math.floor(Date.now() / 30_000))!;
@@ -49,7 +50,13 @@ describe("2FA login challenge", () => {
     const { twoFactor } = twoFactorChallengeBody(user);
     const code = currentCode(secret);
     const first = await verifyTwoFactorLoginChallenge(twoFactor.challengeToken, code, loadUser);
-    expect(first).toEqual({ ok: true, userId: 42, authVersion: 3 });
+    // The fixture secret is legacy plaintext, so a successful login
+    // also returns its encrypted rewrite for the caller to persist
+    // (migrate-on-use); it must decrypt back to the same secret.
+    expect(first).toMatchObject({ ok: true, userId: 42, authVersion: 3 });
+    if (!first.ok) throw new Error("expected login challenge to succeed");
+    expect(isEncryptedTotpSecret(first.migratedTwoFactorSecret)).toBe(true);
+    expect(decryptTotpSecret(first.migratedTwoFactorSecret!)).toBe(secret);
 
     const replay = await verifyTwoFactorLoginChallenge(twoFactor.challengeToken, code, loadUser);
     expect(replay).toEqual({ ok: false, error: "invalid_challenge" });

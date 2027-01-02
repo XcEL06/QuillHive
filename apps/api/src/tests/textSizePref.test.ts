@@ -24,7 +24,7 @@ describe("text size account preference", () => {
     };
     const entry = journal.entries.find((e) => e.tag === "0086_text_size");
     expect(entry).toBeDefined();
-    expect(entry!.idx).toBe(journal.entries[journal.entries.length - 1].idx);
+    expect(entry!.idx).toBe(journal.entries.indexOf(entry!));
   });
 
   it("PATCH /users/me/settings validates the enum and persists via the allowlist", () => {

@@ -91,7 +91,7 @@ export async function setCache(key: string, value: unknown, ttlSeconds: number):
 export async function deleteCache(key: string): Promise<void> {
   // Both backends, always: trending/user payloads are also written to
   // the in-process cache directly (memSet), so deleting only the
-  // configured backend left the other serving stale copies — e.g. a
+  // configured backend left the other serving stale copies, e.g. a
   // profile made private kept appearing in mem-cached trending.
   memDelete(key);
   const client = getRedis();

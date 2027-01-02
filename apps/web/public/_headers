@@ -9,6 +9,31 @@
   Cache-Control: no-cache
 /sw.js
   Cache-Control: no-cache
+# Security headers for every response.
+#
+# CSP notes (keep in sync with the app, or features break silently):
+# - script-src: own bundle + theme-init.js, the inline JSON-LD block in
+#   index.html (sha256 hash, recompute if that block changes), Cloudflare
+#   Turnstile, and AdSense (only loaded when VITE_ADSENSE_* is configured).
+#   No 'unsafe-inline'/'unsafe-eval' for scripts.
+# - style-src needs 'unsafe-inline' (React inline styles / chart styles)
+#   plus Google Fonts CSS; fonts themselves come from fonts.gstatic.com.
+# - connect-src: the API + Socket.IO origin (update if VITE_API_URL moves
+#   off quillhive.onrender.com), direct-to-Cloudinary uploads, Turnstile,
+#   Sentry ingest, AdSense.
+# - img-src/media-src allow https: because avatars, post media and link
+#   previews are user-supplied external URLs; blob:/data: cover previews
+#   and generated images.
+# - frame-src: Turnstile widget and AdSense frames only. frame-ancestors
+#   'none' + X-Frame-Options stop the app itself being framed (clickjacking);
+#   the post-embed iframe is served by the API origin, not Pages.
+# HSTS is set without preload (a pages.dev subdomain cannot be preloaded).
 /*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-mWaSy0UDwGdXRKiwAPl/HjSTY6Y6+KSYCsmctQIsnMI=' https://challenges.cloudflare.com https://pagead2.googlesyndication.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://quillhive.onrender.com wss://quillhive.onrender.com https://api.cloudinary.com https://challenges.cloudflare.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io https://pagead2.googlesyndication.com; frame-src https://challenges.cloudflare.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), publickey-credentials-get=(self), publickey-credentials-create=(self), autoplay=(self), fullscreen=(self)
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  X-Permitted-Cross-Domain-Policies: none

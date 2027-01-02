@@ -11,7 +11,7 @@ import { canReportGroupPost, pickOwnerSuccessor } from "../features/groups/group
 import { escapeLike, likeContainsPattern } from "../lib/likeEscape";
 import { isBlockedBetween } from "../features/safety/blocks.service";
 import { postVisibilityCondition } from "../features/posts/postVisibility";
-import { sanitizeRichText } from "../lib/sanitize";
+import { sanitizePlain, sanitizeRichText } from "../lib/sanitize";
 import { deleteCachePattern } from "../lib/cache";
 import { assessGroupReputation, readTrustScoreAtJoin } from "../features/groups/groupReputation";
 import { isValidMediaUrl } from "../features/uploads/upload.logic";
@@ -484,7 +484,7 @@ router.post("/:id/posts", async (req, res) => {
   let pollData: { options: string[]; endsAt: string | null; allowMultiple: boolean; votes: Record<string, number[]> } | null = null;
   if (type === "poll") {
     const options = Array.isArray(poll?.options)
-      ? poll.options.map((option: unknown) => typeof option === "string" ? option.trim().slice(0, 120) : "").filter(Boolean).slice(0, 6)
+      ? poll.options.map((option: unknown) => typeof option === "string" ? sanitizePlain(option).slice(0, 120) : "").filter(Boolean).slice(0, 6)
       : [];
     if (options.length < 2 || options.length > 5) return res.status(400).json({ error: "Polls need between two and five non-empty options." });
     const duration = ["1d", "3d", "1w", "never"].includes(poll.duration) ? poll.duration : "1d";
@@ -508,9 +508,9 @@ router.post("/:id/posts", async (req, res) => {
   const cleanContent = sanitizeRichText(content.trim());
   const [post] = await db.insert(postsTable).values({
     authorId: viewerId,
-    title: typeof title === "string" ? title.trim().slice(0, 180) || null : null,
+    title: typeof title === "string" ? sanitizePlain(title).slice(0, 180) || null : null,
     content: cleanContent,
-    excerpt: cleanContent.replace(/<[^>]*>/g, " ").slice(0, 500),
+    excerpt: sanitizePlain(cleanContent).slice(0, 500),
     type: "post",
     visibility: "public",
     tags: JSON.stringify(normalizedTags),
@@ -645,9 +645,9 @@ router.post("/:id/opportunities/:opportunityId/reshare", async (req, res) => {
   });
   const [post] = await db.insert(postsTable).values({
     authorId: viewerId,
-    title: opportunity.title.slice(0, 180),
-    content: `<p>Shared an opportunity: <strong>${sanitizeRichText(opportunity.title)}</strong></p>`,
-    excerpt: opportunity.title.slice(0, 500),
+    title: sanitizePlain(opportunity.title).slice(0, 180),
+    content: `<p>Shared an opportunity: <strong>${sanitizePlain(opportunity.title)}</strong></p>`,
+    excerpt: sanitizePlain(opportunity.title).slice(0, 500),
     type: "post",
     visibility: "public",
     groupId,
@@ -919,8 +919,8 @@ router.get("/:id", async (req, res) => {
 
   // Plain privacy semantics: secret and archived groups are invisible
   // (404, no metadata) to non-members. Private groups give a
-  // logged-in non-member a preview only — about, rules and member
-  // count, with a request-to-join action — never posts, members or
+  // logged-in non-member a preview only, about, rules and member
+  // count, with a request-to-join action, never posts, members or
   // activity. Logged-out viewers get 404 for private groups.
   // Open/public groups are readable by anyone.
   if ((isPrivateGroup(group) || group.isArchived) && group.creatorId !== viewerId && viewer?.role !== "super_admin") {

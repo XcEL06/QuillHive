@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
+import { decryptTotpSecret } from "./totpSecretCrypto";
 
 // Standard RFC 4226/6238 TOTP: base32 secret, HMAC-SHA1, 30s step, 6 digits.
 // The previous implementation used a hex secret with a home-grown SHA-256
@@ -73,8 +74,17 @@ function codesEqual(a: string, b: string): boolean {
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
 }
 
-export function verifyTotp(secret: string, token: string, nowMs = Date.now()): boolean {
+export function verifyTotp(storedSecret: string, token: string, nowMs = Date.now()): boolean {
   if (!/^\d{6}$/.test(token)) return false;
+  // Secrets are encrypted at rest (enc:v1:...); legacy plaintext rows
+  // pass through decryptTotpSecret unchanged. A tampered ciphertext or
+  // a missing/wrong key is simply an invalid code, never a 500.
+  let secret: string;
+  try {
+    secret = decryptTotpSecret(storedSecret);
+  } catch {
+    return false;
+  }
   const counter = Math.floor(nowMs / 1000 / 30);
   const isLegacy = /^[0-9A-F]{40}$/.test(secret);
   for (let i = -1; i <= 1; i++) {

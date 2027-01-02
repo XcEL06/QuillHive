@@ -31,7 +31,7 @@ describe("post reactions", () => {
 
   it("picking a type creates, switches in place, or untoggles the same type", () => {
     expect(nextReactionAction(null, "love")).toEqual({ action: "create", reactionType: "love" });
-    // Switch updates the same record — count must not double.
+    // Switch updates the same record, count must not double.
     expect(nextReactionAction("like", "celebrate")).toEqual({ action: "switch", reactionType: "celebrate" });
     expect(nextReactionAction("funny", "funny")).toEqual({ action: "remove", reactionType: null });
   });

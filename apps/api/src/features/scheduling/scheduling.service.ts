@@ -12,6 +12,7 @@ import { SPARK_LIFETIME_MS } from "../posts/postExpiry";
 import { getWeeklyDigestIntervalMs } from "../email/emailSendGuard";
 import { DEFAULT_OPPORTUNITY_LIFETIME_MS } from "../creator-economy/opportunityWorkflow";
 import { completeExpiredAds } from "../ads/ad.lifecycle";
+import { sanitizedPostFields } from "../../lib/sanitize";
 
 /**
  * Persisted last-run claim for interval jobs. In-memory timestamps meant
@@ -153,7 +154,7 @@ export async function publishDuePosts(): Promise<void> {
   try {
     const now = new Date();
     const duePosts = await db
-      .select({ id: postsTable.id, type: postsTable.type })
+      .select({ id: postsTable.id, type: postsTable.type, title: postsTable.title, content: postsTable.content, excerpt: postsTable.excerpt })
       .from(postsTable)
       .where(and(eq(postsTable.isPublished, false), eq(postsTable.isDeleted, false), isNotNull(postsTable.scheduledAt), lte(postsTable.scheduledAt, now)))
       .orderBy(asc(postsTable.scheduledAt))
@@ -165,6 +166,8 @@ export async function publishDuePosts(): Promise<void> {
       const queued = await addJob("publish_scheduled_post", { postId: post.id });
       if (!queued) {
         const updates = {
+          // Re-sanitise stored markup in the publish flip itself.
+          ...sanitizedPostFields(post),
           isPublished: true,
           scheduledAt: null,
           updatedAt: new Date(),
@@ -680,7 +683,7 @@ async function sendWeeklyCreatorDigests(): Promise<void> {
         ...(report.topPost ? [
           "",
           "YOUR STANDOUT POST",
-          `"${report.topPost.title || "Untitled"}" — ${report.topPost.views || 0} views`,
+          `"${report.topPost.title || "Untitled"}", ${report.topPost.views || 0} views`,
         ] : []),
         "",
         `View your creator dashboard: ${appUrl}/dashboard`,

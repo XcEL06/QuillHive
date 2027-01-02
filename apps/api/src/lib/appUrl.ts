@@ -4,7 +4,7 @@
  * APP_URL is the one canonical env var. PUBLIC_APP_URL and FRONTEND_URL
  * are legacy aliases kept as fallbacks so existing deployments keep
  * working; if set, they must equal APP_URL. In production the fallback
- * is the real site origin — never localhost, which previously leaked
+ * is the real site origin, never localhost, which previously leaked
  * into canonical/OG/sitemap/email links when env was missing.
  */
 export function appUrl(): string {

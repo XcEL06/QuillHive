@@ -19,7 +19,10 @@ import {
   canAccessPrivateUpload,
   extensionForMimeType,
   initialModerationStatus,
+  isInlineSafeMimeType,
   isPrivateUpload,
+  safeDownloadFilename,
+  safeFileServing,
   normalizeCategory,
   parseOwnCloudinaryUrl,
   resolveStorageConfig,
@@ -366,7 +369,29 @@ uploadRouter.post("/", requireAuth, rateLimit({ windowMs: 60_000, max: 60, prefi
   });
 });
 
-const INLINE_MIME_PREFIXES = ["image/", "video/", "audio/"];
+/**
+ * Headers for serving stored bytes from our origin. Only exact
+ * inline-safe types render inline; XML/text/documents/unknown types are
+ * attachments with a neutral content type, nosniff and a sandboxed CSP,
+ * so script-bearing uploads cannot execute in the API origin.
+ */
+function applySafeServingHeaders(
+  res: Response,
+  file: { mimeType: string; originalName: string },
+  cacheControl: string,
+): void {
+  const serving = safeFileServing(file.mimeType);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  if (serving.sandbox) {
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+  }
+  res.setHeader("Content-Type", serving.contentType);
+  res.setHeader(
+    "Content-Disposition",
+    `${serving.disposition}; filename="${safeDownloadFilename(file.originalName, file.mimeType)}"`,
+  );
+  res.setHeader("Cache-Control", cacheControl);
+}
 
 uploadRouter.get(
   "/:id",
@@ -443,20 +468,21 @@ uploadRouter.get(
     if (isPrivateFile && file.deliveryType !== "authenticated" && /^https:\/\//i.test(file.storagePath)) {
       // Legacy private file stored as a public Cloudinary object:
       // redirecting would expose its permanent URL, so proxy the bytes
-      // (bounded by the old caps) until such rows age out.
+      // (bounded by the old caps) until such rows age out. Only our own
+      // Cloudinary objects are proxied, a poisoned storage_path must
+      // not turn this into an SSRF fetch of an arbitrary URL.
+      if (!parseOwnCloudinaryUrl(
+        file.storagePath,
+        storage.kind === "cloudinary" ? storage.cloudName : null,
+      )) {
+        return res.status(502).json({ error: "File is temporarily unavailable." });
+      }
       try {
         const upstream = await fetch(file.storagePath, { signal: AbortSignal.timeout(30_000) });
         if (!upstream.ok || !upstream.body) {
           return res.status(502).json({ error: "File is temporarily unavailable." });
         }
-        res.setHeader("Content-Type", file.mimeType);
-        res.setHeader("Cache-Control", "private, no-store");
-        const inlinePrivate = INLINE_MIME_PREFIXES.some((prefix) => file.mimeType.startsWith(prefix))
-          || file.mimeType === "application/pdf" || file.mimeType.startsWith("text/");
-        res.setHeader(
-          "Content-Disposition",
-          `${inlinePrivate ? "inline" : "attachment"}; filename="${file.originalName.replace(/["\r\n]/g, "")}"`,
-        );
+        applySafeServingHeaders(res, file, "private, no-store");
         const { Readable } = await import("stream");
         return Readable.fromWeb(upstream.body as any).pipe(res);
       } catch (err) {
@@ -472,7 +498,7 @@ uploadRouter.get(
         if (file.deliveryType === "authenticated") {
           // Auth checked above; hand off to a short-lived signed
           // Cloudinary URL. Bytes and Range requests are served by
-          // Cloudinary — this API sends only the redirect.
+          // Cloudinary, this API sends only the redirect.
           const format =
             file.format ||
             file.storagePath.match(/\.([A-Za-z0-9]{1,10})(?:\?.*)?$/)?.[1] ||
@@ -482,10 +508,49 @@ uploadRouter.get(
             format,
             file.resourceType ?? legacyCloudinary?.resourceType ?? "raw",
           );
+          if (!isInlineSafeMimeType(file.mimeType)) {
+            // Script-bearing private file: proxy with attachment/safe
+            // headers instead of handing the browser a CDN URL whose
+            // disposition we do not control.
+            try {
+              const upstream = await fetch(signedUrl, { signal: AbortSignal.timeout(30_000) });
+              if (!upstream.ok || !upstream.body) {
+                return res.status(502).json({ error: "File is temporarily unavailable." });
+              }
+              applySafeServingHeaders(res, file, "private, no-store");
+              const { Readable } = await import("stream");
+              return Readable.fromWeb(upstream.body as any).pipe(res);
+            } catch (err) {
+              logger.error({ err, fileId: file.id }, "private_file_proxy_failed");
+              return res.status(502).json({ error: "File is temporarily unavailable." });
+            }
+          }
           res.setHeader("Cache-Control", "private, no-store");
           return res.redirect(302, signedUrl);
         }
         return res.status(502).json({ error: "File is temporarily unavailable." });
+      }
+      if (!isInlineSafeMimeType(file.mimeType)) {
+        // XML/text/document: redirecting to the raw CDN URL would render
+        // it inline under Cloudinary's headers. Proxy our own object
+        // (bounded by the upload caps) with attachment/safe headers.
+        if (!parseOwnCloudinaryUrl(file.storagePath, storage.cloudName)) {
+          return res.status(502).json({ error: "File is temporarily unavailable." });
+        }
+        try {
+          const upstream = await fetch(file.storagePath, { signal: AbortSignal.timeout(30_000) });
+          if (!upstream.ok || !upstream.body) {
+            return res.status(502).json({ error: "File is temporarily unavailable." });
+          }
+          applySafeServingHeaders(res, file, "public, max-age=86400");
+          const length = upstream.headers.get("content-length");
+          if (length) res.setHeader("Content-Length", length);
+          const { Readable } = await import("stream");
+          return Readable.fromWeb(upstream.body as any).pipe(res);
+        } catch (err) {
+          logger.error({ err, fileId: file.id }, "public_file_proxy_failed");
+          return res.status(502).json({ error: "File is temporarily unavailable." });
+        }
       }
       // Public: cacheable redirect straight to the CDN; sized variants
       // are Cloudinary transforms, never API-proxied bytes.
@@ -504,7 +569,9 @@ uploadRouter.get(
 
     if (/^https:\/\//i.test(file.storagePath)) {
       // External/legacy URL with no Cloudinary identity we can sign for.
-      if (isPrivateFile) {
+      // Non-inline-safe types are not redirected to an uncontrolled
+      // origin to render script-bearing content.
+      if (isPrivateFile || !isInlineSafeMimeType(file.mimeType)) {
         return res.status(502).json({ error: "File is temporarily unavailable." });
       }
       res.setHeader("Cache-Control", "public, max-age=86400");
@@ -523,9 +590,9 @@ uploadRouter.get(
       try {
         await access(vp);
         const data = await readFile(vp);
-        res.setHeader("Content-Type", "image/webp");
-        res.setHeader(
-          "Cache-Control",
+        applySafeServingHeaders(
+          res,
+          { mimeType: "image/webp", originalName: file.originalName },
           isPrivateFile ? "private, no-store" : "public, max-age=31536000, immutable",
         );
         return res.send(data);
@@ -536,20 +603,10 @@ uploadRouter.get(
 
     try {
       const info = await stat(file.storagePath);
-      const inline =
-        INLINE_MIME_PREFIXES.some((prefix) => file.mimeType.startsWith(prefix)) ||
-        file.mimeType === "application/pdf" ||
-        file.mimeType.startsWith("text/");
-      res.setHeader("Content-Type", file.mimeType);
-      res.setHeader(
-        "Content-Disposition",
-        `${inline ? "inline" : "attachment"}; filename="${file.originalName.replace(/["\r\n]/g, "")}"`,
-      );
-      res.setHeader(
-        "Cache-Control",
-        isPrivateFile
-          ? "private, no-store"
-          : "public, max-age=31536000, immutable",
+      applySafeServingHeaders(
+        res,
+        file,
+        isPrivateFile ? "private, no-store" : "public, max-age=31536000, immutable",
       );
       // Local dev files stream with HTTP Range support.
       res.setHeader("Accept-Ranges", "bytes");

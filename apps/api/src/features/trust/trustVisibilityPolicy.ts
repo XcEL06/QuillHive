@@ -8,16 +8,16 @@
  *
  * Owner choices:
  * - visibility: who may see it
- *     public    — everyone, including signed-out visitors
- *     followers — people who follow the owner
- *     mutuals   — people who follow the owner AND whom the owner follows
- *     private   — nobody else
+ *     public   , everyone, including signed-out visitors
+ *     followers, people who follow the owner
+ *     mutuals  , people who follow the owner AND whom the owner follows
+ *     private  , nobody else
  *   ("following-only" was deliberately not offered: it is easily confused
  *   with followers-only, and mutuals already covers the close-circle case.)
  * - display: what they see
- *     score_level — numeric score + Creator Level
- *     level_only  — Creator Level only (no number, no legacy tier)
- *     hidden      — nothing, regardless of visibility
+ *     score_level, numeric score + Creator Level
+ *     level_only , Creator Level only (no number, no legacy tier)
+ *     hidden     , nothing, regardless of visibility
  *
  * Hard rules that override the owner's display choice:
  * - The owner always sees their own full score.
@@ -30,7 +30,7 @@
  * - Anonymous viewers only ever see `public` + non-hidden badges.
  *
  * Visibility/display settings never change the score itself, ranking
- * inputs, or perks — they only control disclosure.
+ * inputs, or perks, they only control disclosure.
  */
 
 export const TRUST_VISIBILITIES = ["public", "followers", "mutuals", "private"] as const;
@@ -123,7 +123,7 @@ export function trustDisclosure(signals: TrustVisibilitySignals): TrustDisclosur
 /**
  * Shape a raw score row into the badge a viewer may receive, or null when
  * nothing may be disclosed. Platform-trusted accounts (super_admin /
- * official) keep their existing 100 / luminary / trusted presentation —
+ * official) keep their existing 100 / luminary / trusted presentation,
  * but only when disclosure is allowed at all.
  */
 export function shapeTrustBadge(

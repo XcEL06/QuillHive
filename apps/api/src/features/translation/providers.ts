@@ -4,14 +4,14 @@ import { translationSystemPrompt } from "./translate.service";
 /**
  * Ordered translation provider chain: free providers first, Anthropic last.
  *
- *   1. MyMemory      — free, no key. ~5,000 chars/day anonymous,
+ *   1. MyMemory     , free, no key. ~5,000 chars/day anonymous,
  *                      ~50,000/day when MYMEMORY_EMAIL is set (sent as `de`).
  *                      Each request's `q` is capped at 500 bytes, so text is
  *                      segmented well under that (see segmentText).
- *   2. LibreTranslate — only when LIBRETRANSLATE_URL is configured
+ *   2. LibreTranslate, only when LIBRETRANSLATE_URL is configured
  *                      (self-hosted or a public instance); optional
  *                      LIBRETRANSLATE_API_KEY.
- *   3. Anthropic     — the pre-existing implementation, injected by the
+ *   3. Anthropic    , the pre-existing implementation, injected by the
  *                      caller (routes/ai.ts `callAnthropic`) so there is a
  *                      single Anthropic client; only attempted when the
  *                      caller reports it configured (API key present).
@@ -21,8 +21,8 @@ import { translationSystemPrompt } from "./translate.service";
  * logged; an empty/unusable value falls back to the default order.
  *
  * Every provider attempt is bounded by a per-request timeout
- * (TRANSLATE_PROVIDER_TIMEOUT_MS, default 8s). Any failure — HTTP error,
- * rate limit, quota exhaustion, timeout, malformed/empty result — falls
+ * (TRANSLATE_PROVIDER_TIMEOUT_MS, default 8s). Any failure, HTTP error,
+ * rate limit, quota exhaustion, timeout, malformed/empty result, falls
  * through to the next provider. A provider either translates the whole
  * text or fails; partial results from different providers are never mixed.
  * TranslationUnavailableError is thrown only when every configured
@@ -625,7 +625,7 @@ export async function translateWithProviders(
     } catch (err) {
       const reason = (err instanceof Error ? err.message : String(err)).slice(0, 200);
       attempts.push({ provider, reason });
-      // Reason only — never log the text being translated or any credential.
+      // Reason only, never log the text being translated or any credential.
       logWarn(`Translation provider ${provider} failed; falling through`, { provider, reason });
     }
   }

@@ -2,7 +2,7 @@
  * Payment-provider configuration summary for the admin health endpoint
  * and the public Promotions/Boost/Ads payment-status responses.
  * Pure env inspection: reports only booleans, test/live mode and the
- * NAMES of missing variables — never key values. Alias-aware (FLW_* and
+ * NAMES of missing variables, never key values. Alias-aware (FLW_* and
  * FLUTTERWAVE_* are both accepted by the payment services, so health must
  * not report "unconfigured" for a working FLUTTERWAVE_*-only setup), and
  * blank values count as missing: a variable created empty in the Render
@@ -53,7 +53,7 @@ const STRIPE_FLOW_WEBHOOK_ENV: Record<StripeWebhookKind, string> = {
   workspace: "STRIPE_WORKSPACE_WEBHOOK_SECRET",
 };
 
-/** Per-endpoint secret, generic fallback — mirrors stripeWebhookSecret(). */
+/** Per-endpoint secret, generic fallback, mirrors stripeWebhookSecret(). */
 function stripeWebhookSecret(
   kind: StripeWebhookKind,
   env: NodeJS.ProcessEnv,
@@ -106,7 +106,7 @@ export function paymentHealth(env: NodeJS.ProcessEnv = process.env) {
     warnings: [
       ...(flwMode !== "unconfigured" && flwPublicMode !== "unconfigured" &&
       flwMode !== "unknown" && flwPublicMode !== "unknown" && flwMode !== flwPublicMode
-        ? [`Flutterwave public key looks ${flwPublicMode} but the secret key looks ${flwMode} — use keys from the same mode.`]
+        ? [`Flutterwave public key looks ${flwPublicMode} but the secret key looks ${flwMode}, use keys from the same mode.`]
         : []),
     ],
   };
@@ -177,7 +177,7 @@ export function paymentHealth(env: NodeJS.ProcessEnv = process.env) {
       ...(stripeSecretMode !== "unconfigured" && stripePubMode !== "unconfigured" &&
       stripeSecretMode !== "unknown" && stripePubMode !== "unknown" &&
       stripeSecretMode !== stripePubMode
-        ? [`Stripe publishable key is ${stripePubMode} but the secret key is ${stripeSecretMode} — use keys from the same mode.`]
+        ? [`Stripe publishable key is ${stripePubMode} but the secret key is ${stripeSecretMode}, use keys from the same mode.`]
         : []),
       ...(firstEnvValue(env, ["STRIPE_WEBHOOK_SECRET"]) &&
       !firstEnvValue(env, ["STRIPE_BOOST_WEBHOOK_SECRET"])
@@ -201,13 +201,13 @@ export function paymentHealth(env: NodeJS.ProcessEnv = process.env) {
     stripe,
     setup: {
       where:
-        "Render dashboard → quillhive-api (the API web service) → Environment → Add Environment Variable, then redeploy/restart the API. Do not put secret keys on the Cloudflare Pages web service — the browser never needs them.",
+        "Render dashboard → quillhive-api (the API web service) → Environment → Add Environment Variable, then redeploy/restart the API. Do not put secret keys on the Cloudflare Pages web service, the browser never needs them.",
       test_mode:
         "Set up test mode first: Flutterwave dashboard Test mode keys contain _TEST; Stripe test keys start sk_test_/pk_test_. Webhook signing secrets are also per-mode, so register the webhook endpoints in the same mode and copy each endpoint's secret. Test purchases move no real money. Only swap in live keys (no _TEST, sk_live_/pk_live_) plus live webhook secrets after a full test purchase succeeds.",
       flutterwave_webhook:
         "Flutterwave dashboard → Settings → Webhooks: one URL, <API origin>/api/payments/webhook, with a secret hash you invent; put that same hash in FLW_WEBHOOK_SECRET and enable retries.",
       stripe_webhooks:
-        "Stripe dashboard → Webhooks: three endpoints — <API origin>/api/boost/stripe/webhook (STRIPE_BOOST_WEBHOOK_SECRET), <API origin>/api/ads/stripe/webhook (STRIPE_ADS_WEBHOOK_SECRET), <API origin>/api/payments/stripe/webhook (STRIPE_WORKSPACE_WEBHOOK_SECRET) — event checkout.session.completed on each.",
+        "Stripe dashboard → Webhooks: three endpoints, <API origin>/api/boost/stripe/webhook (STRIPE_BOOST_WEBHOOK_SECRET), <API origin>/api/ads/stripe/webhook (STRIPE_ADS_WEBHOOK_SECRET), <API origin>/api/payments/stripe/webhook (STRIPE_WORKSPACE_WEBHOOK_SECRET), event checkout.session.completed on each.",
     },
   };
 }
@@ -215,7 +215,7 @@ export function paymentHealth(env: NodeJS.ProcessEnv = process.env) {
 /**
  * Public (non-admin) payment status for one checkout flow: whether each
  * provider can actually take a payment, and in which mode. No variable
- * names or values — those belong to the admin health endpoint.
+ * names or values, those belong to the admin health endpoint.
  */
 export function publicPaymentStatus(
   flow: StripeWebhookKind,

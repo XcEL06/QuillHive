@@ -2,6 +2,7 @@ import { Worker, type Job } from "bullmq";
 import { logger } from "../logger";
 import { createBullMQConnection, isBullMqConfigured, type JobName, type JobPayloads } from "./queue";
 import { SPARK_LIFETIME_MS } from "../../features/posts/postExpiry";
+import { sanitizedPostFields } from "../sanitize";
 
 let worker: Worker | null = null;
 
@@ -75,8 +76,13 @@ async function processJob(job: Job): Promise<void> {
         const { db } = await import("@workspace/db");
         const { postsTable } = await import("@workspace/db/schema");
         const { eq } = await import("drizzle-orm");
-        const [post] = await db.select({ type: postsTable.type }).from(postsTable).where(eq(postsTable.id, postId));
+        const [post] = await db.select({
+          type: postsTable.type, title: postsTable.title,
+          content: postsTable.content, excerpt: postsTable.excerpt,
+        }).from(postsTable).where(eq(postsTable.id, postId));
         await db.update(postsTable).set({
+          // Re-sanitise stored markup in the publish flip itself.
+          ...(post ? sanitizedPostFields(post) : {}),
           isPublished: true,
           scheduledAt: null,
           updatedAt: new Date(),
@@ -221,7 +227,7 @@ async function processJob(job: Job): Promise<void> {
 <title>Your QuillHive Week - ${name}</title>
 <style>
   body{margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
-  .wrapper{max-width:580px;margin:32px auto;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.08)}
+  .wrapper{max-width:580px;margin:32px auto;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0.08)}
   .header{background:#0a0a0a;padding:32px 40px}
   .header h1{color:#fff;font-size:22px;font-weight:700;margin:0 0 4px;letter-spacing:-.02em}
   .header p{color:#737373;font-size:14px;margin:0}
@@ -437,8 +443,8 @@ async function processJob(job: Job): Promise<void> {
 
         // Page followers by cursor (the old silent 200 cap dropped the
         // rest). The shared bulk helper applies prefs, block/mute, and
-        // AI/banned/deleted exclusion; topicNotificationEnabled — the
-        // dedicated opt-out that nothing previously read — filters here.
+        // AI/banned/deleted exclusion; topicNotificationEnabled, the
+        // dedicated opt-out that nothing previously read, filters here.
         let lastUserId = 0;
         let sentCount = 0;
         for (;;) {

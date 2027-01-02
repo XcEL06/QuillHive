@@ -20,9 +20,9 @@ type OwnershipResult = { ok: true } | { ok: false; status: number; error: string
 /**
  * Pure ownership decision over already-fetched rows (unit-testable).
  *
- * A reference to one of OUR uploads — by /api/file/<id>, by its stored
+ * A reference to one of OUR uploads, by /api/file/<id>, by its stored
  * URL, or by any Cloudinary URL variant (transform/version segments) of
- * an object in our cloud — must resolve to an uploaded_files row owned
+ * an object in our cloud, must resolve to an uploaded_files row owned
  * by the attaching user. An own-cloud URL with no row is rejected too:
  * previously it passed as a "plain external URL", so anyone could claim
  * another user's upload (or an unrecorded object) by URL. Genuinely

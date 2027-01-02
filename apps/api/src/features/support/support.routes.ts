@@ -121,7 +121,7 @@ supportRouter.get("/admin/tickets", requirePermission("manage_support"), async (
     .leftJoin(usersTable, eq(usersTable.id, supportTicketsTable.userId))
     .where(conditions.length ? and(...conditions) : undefined)
     // Queue order: active tickets first, most severe first, then the one
-    // waiting longest (oldest update) — not most-recently-touched first,
+    // waiting longest (oldest update), not most-recently-touched first,
     // which buried aging tickets.
     .orderBy(
       sql`CASE ${supportTicketsTable.status} WHEN 'open' THEN 0 WHEN 'pending' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END`,
@@ -188,12 +188,12 @@ supportRouter.post("/admin/tickets/:id/message", requirePermission("manage_suppo
     if (customerEmail) {
       await sendEmail({
         to: customerEmail,
-        subject: `Re: ${ticket.subject} — QuillHive Support`,
+        subject: `Re: ${ticket.subject}, QuillHive Support`,
         // Only promise "reply to this email" when a monitored Reply-To
         // is configured; the default sender is a no-reply address.
         ...(process.env.SUPPORT_REPLY_TO ? { replyTo: process.env.SUPPORT_REPLY_TO } : {}),
-        text: `${req.body.message}\n\n— QuillHive Support\n${process.env.SUPPORT_REPLY_TO ? "Reply to this email" : "Use the contact form"} at ${getAppUrl()}/contact if you need anything else.`,
-        html: `<p>${escapeHtmlText(req.body.message).replace(/\n/g, "<br>")}</p><p>— QuillHive Support</p><p style="color:#666;font-size:12px">Need anything else? Use the contact form at <a href="${escapeHtmlAttr(`${getAppUrl()}/contact`)}">${escapeHtmlText(`${getAppUrl()}/contact`)}</a>.</p>`,
+        text: `${req.body.message}\n\n, QuillHive Support\n${process.env.SUPPORT_REPLY_TO ? "Reply to this email" : "Use the contact form"} at ${getAppUrl()}/contact if you need anything else.`,
+        html: `<p>${escapeHtmlText(req.body.message).replace(/\n/g, "<br>")}</p><p>, QuillHive Support</p><p style="color:#666;font-size:12px">Need anything else? Use the contact form at <a href="${escapeHtmlAttr(`${getAppUrl()}/contact`)}">${escapeHtmlText(`${getAppUrl()}/contact`)}</a>.</p>`,
       }).catch(() => {});
     }
   } else {
@@ -497,7 +497,7 @@ supportRouter.post("/report", preventSpam("reports", { max: 8, windowMs: 60_000,
     if (process.env.OWNER_EMAIL) {
       await sendEmail({
         to: process.env.OWNER_EMAIL,
-        subject: "🚨 Scam report on QuillHive — needs review",
+        subject: "🚨 Scam report on QuillHive, needs review",
         html: `<p>A user reported ${escapeHtmlText(req.body.targetType)} #${escapeHtmlText(req.body.targetId)} for scam/fraud.</p><p>Details: ${escapeHtmlText(details || "No additional details provided.")}</p><p><a href="${escapeHtmlAttr(`${getAppUrl()}/admin`)}">Review now →</a></p>`,
         text: `A user reported ${req.body.targetType} #${req.body.targetId} for scam/fraud. Details: ${details || "No additional details provided."}`,
       });

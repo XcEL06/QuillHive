@@ -65,8 +65,8 @@ describe("inline inspection audit + privacy", () => {
     expect(userInspect).not.toContain("signupIpHash");
   });
 
-  it("post inspection hides deleted posts from moderators and gates comment bodies", () => {
-    expect(postInspect).toContain('post.isDeleted && viewer.role === "moderator"');
+  it("post inspection hides deleted/draft/private posts from moderators and gates comment bodies", () => {
+    expect(postInspect).toContain("canStaffReadPost(viewer.role, post)");
     expect(postInspect).toContain('hasPermission(viewer, "manage_content")');
     expect(postInspect).toContain("commentsVisible: canSeeComments");
   });
