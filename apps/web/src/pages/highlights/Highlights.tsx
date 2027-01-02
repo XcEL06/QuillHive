@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { Link } from 'wouter';
 import { Sparkles } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -42,6 +43,7 @@ export default function Highlights() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-2xl space-y-6">
+        <BackButton fallback="/" />
         <div className="flex items-center gap-3 pt-4">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/10">
             <Sparkles className="h-5 w-5 text-amber-500" />

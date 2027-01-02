@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import { Timestamp } from '@/lib/postTimestamp';
 import { useLocation } from "wouter";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -141,6 +142,7 @@ export default function Drafts() {
   return (
     <AppLayout>
       <div className="max-w-2xl mx-auto space-y-6 pb-12">
+        <BackButton fallback="/profile" />
         {/* Header */}
         <div className="flex items-center justify-between pt-4">
           <div className="flex items-center gap-3">

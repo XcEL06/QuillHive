@@ -20,11 +20,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { apiFetch, apiUrl, clearStoredToken, copyTextToClipboard, getApiErrorMessage, getStoredToken, mediaUrl } from '@/lib/api';
 import { uploadFile } from '@/lib/uploadFile';
 import { useI18n, useT, SUPPORTED_LANGS } from '@/lib/i18n';
-import { IDENTITY_VALUES, identityLabel } from '@/lib/identity';
+import { IdentityCombobox } from '@/components/settings/IdentityCombobox';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { SessionsCard } from '@/components/settings/SessionsCard';
 import { WebhooksSection } from '@/components/settings/WebhooksSection';
+import { CreatorToolsHub } from '@/components/settings/CreatorToolsHub';
 import QRCode from 'qrcode';
+import {
+  bufferToBase64Url,
+  humanPasskeyBrowserError,
+  passkeyRpProblem,
+  passkeysSupported,
+  prepareRegistrationOptions,
+} from '@/lib/passkey';
 import { enablePushNotifications } from '@/hooks/usePushNotifications';
 import { TrustBadge } from '@/components/trust/TrustBadge';
 import {
@@ -39,7 +47,7 @@ import {
   User, Lock, Bell, Palette, Shield, Trash2, Moon, Sun, ChevronRight, Save, Loader2, Eye, Globe, Link2,
   MessageCircle, GraduationCap, Briefcase, Plus, Pencil, X, Upload, Camera, Facebook, Linkedin,
   Twitter, Instagram, KeyRound, Smartphone, Download, AlertTriangle, CreditCard, Rocket, Coins, Copy,
-  CheckCircle2, Clock, XCircle, MonitorSmartphone, VolumeX, RotateCcw, BellRing, Search, ArrowLeft, Database,
+  CheckCircle2, Clock, XCircle, MonitorSmartphone, VolumeX, RotateCcw, BellRing, Search, Database,
   LifeBuoy, Share2,
 } from 'lucide-react';
 
@@ -282,7 +290,7 @@ export default function Settings() {
   const [educationLoadError, setEducationLoadError] = useState<string | null>(null);
 
   // Security / 2FA state
-  const [twofaStatus, setTwofaStatus] = useState<{ enabled: boolean } | null>(null);
+  const [twofaStatus, setTwofaStatus] = useState<{ enabled: boolean; setupPending?: boolean; secretReadable?: boolean } | null>(null);
   const [twofaStatusLoading, setTwofaStatusLoading] = useState(true);
   const [twofaStatusLoadError, setTwofaStatusLoadError] = useState<string | null>(null);
   const [twofaSecret, setTwofaSecret] = useState<string | null>(null);
@@ -355,9 +363,13 @@ export default function Settings() {
     try {
       const res = await apiFetch('/api/auth/2fa/status', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not load two-factor authentication status.'));
-      const data = await res.json() as { enabled?: unknown; recoveryCodesRemaining?: unknown };
+      const data = await res.json() as { enabled?: unknown; recoveryCodesRemaining?: unknown; setupPending?: unknown; secretReadable?: unknown };
       if (typeof data.enabled !== 'boolean') throw new Error('The two-factor status response was invalid.');
-      setTwofaStatus({ enabled: data.enabled });
+      setTwofaStatus({
+        enabled: data.enabled,
+        setupPending: data.setupPending === true,
+        secretReadable: data.secretReadable !== false,
+      });
       setRecoveryCodesRemaining(typeof data.recoveryCodesRemaining === 'number' ? data.recoveryCodesRemaining : null);
     } catch (error) {
       setTwofaStatus(null);
@@ -447,7 +459,7 @@ export default function Settings() {
   };
 
   const addPasskey = async () => {
-    if (!('credentials' in navigator) || typeof window.PublicKeyCredential === 'undefined') {
+    if (!passkeysSupported()) {
       toast({ title: t('settings.passkeyNotSupported'), variant: 'destructive' });
       return;
     }
@@ -455,31 +467,25 @@ export default function Settings() {
     try {
       // Adding a passkey requires re-authentication (the "Confirm it's
       // you" fields above): a stolen session alone cannot enrol one.
+      // The proof is checked once, when options are issued; the
+      // challenge carries that grant to /register so an authenticator
+      // code cannot expire while the browser prompt is open.
       const optsRes = await apiFetch('/api/auth/passkey/registration-options', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(reauthBody()),
       });
-      if (!optsRes.ok) throw new Error(await getApiErrorMessage(optsRes, 'Could not start passkey registration'));
+      if (!optsRes.ok) throw new Error(await getApiErrorMessage(optsRes, t('settings.couldNotAddPasskey')));
       const { challengeId, publicKeyOptions } = await optsRes.json();
-      const b64uToBuf = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
-      const opts: any = {
-        ...publicKeyOptions,
-        challenge: b64uToBuf(publicKeyOptions.challenge),
-        user: { ...publicKeyOptions.user, id: new TextEncoder().encode(String(publicKeyOptions.user.id)) },
-        // WebAuthn requires credential ids as buffers; leaving the
-        // server's base64url strings in place made create() throw for
-        // anyone who already had a passkey.
-        excludeCredentials: Array.isArray(publicKeyOptions.excludeCredentials)
-          ? publicKeyOptions.excludeCredentials.map((cred: any) => ({ ...cred, id: b64uToBuf(cred.id) }))
-          : [],
-      };
-      const cred = (await navigator.credentials.create({ publicKey: opts })) as any;
-      if (!cred) throw new Error('Cancelled');
-      const bufToB64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      const credentialId = bufToB64u(cred.rawId);
-      const attestationObject = bufToB64u(cred.response.attestationObject);
-      const clientDataJSON = bufToB64u(cred.response.clientDataJSON);
+      const rpProblem = passkeyRpProblem(publicKeyOptions?.rp?.id, window.location.hostname, t);
+      if (rpProblem) throw new Error(rpProblem);
+      let cred: any;
+      try {
+        cred = await navigator.credentials.create({ publicKey: prepareRegistrationOptions(publicKeyOptions) });
+      } catch (browserError) {
+        throw new Error(humanPasskeyBrowserError(browserError, t));
+      }
+      if (!cred) throw new Error(humanPasskeyBrowserError({ name: 'AbortError' }, t));
       const transports = Array.isArray(cred.response.getTransports?.())
         ? cred.response.getTransports()
         : [];
@@ -487,12 +493,16 @@ export default function Settings() {
       const reg = await apiFetch('/api/auth/passkey/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ challengeId, credentialId, attestationObject, clientDataJSON, transports, deviceName, ...reauthBody() }),
+        body: JSON.stringify({
+          challengeId,
+          credentialId: bufferToBase64Url(cred.rawId),
+          attestationObject: bufferToBase64Url(cred.response.attestationObject),
+          clientDataJSON: bufferToBase64Url(cred.response.clientDataJSON),
+          transports,
+          deviceName,
+        }),
       });
-      if (!reg.ok) {
-        const err = await reg.json().catch(() => ({}));
-        throw new Error(err?.error || 'Passkey registration failed');
-      }
+      if (!reg.ok) throw new Error(await getApiErrorMessage(reg, t('settings.couldNotAddPasskey')));
       toast({ title: t('settings.passkeyAdded') });
       await fetchPasskeys();
     } catch (e: any) {
@@ -582,11 +592,18 @@ export default function Settings() {
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(reauthBody()),
       });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, t('settings.failedToStartTwoFA')));
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
       setTwofaSecret(data.secret || null);
       setTwofaOtpauthUrl(data.otpauthUrl || null);
-      setTwofaQrDataUrl(data.otpauthUrl ? await QRCode.toDataURL(data.otpauthUrl, { width: 220, margin: 1 }) : null);
+      setTwofaCode('');
+      // A QR rendering failure must not lose the secret: manual entry
+      // below still works.
+      try {
+        setTwofaQrDataUrl(data.otpauthUrl ? await QRCode.toDataURL(data.otpauthUrl, { width: 220, margin: 1 }) : null);
+      } catch {
+        setTwofaQrDataUrl(null);
+      }
     } catch (e: any) {
       toast({ title: e?.message || t('settings.failedToStartTwoFA'), variant: 'destructive' });
     } finally { setTwofaBusy(false); }
@@ -601,8 +618,8 @@ export default function Settings() {
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ token: twofaCode }),
       });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, t('settings.failedToEnableTwoFA')));
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || t('settings.enterSixDigitCode'));
       toast({ title: t('settings.twoFaEnabled'), description: data.message });
       setTwofaSecret(null);
       setTwofaOtpauthUrl(null);
@@ -624,8 +641,8 @@ export default function Settings() {
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ token: twofaCode, recoveryCode: twofaCode }),
       });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, t('settings.failedToDisableTwoFA')));
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
       toast({ title: t('settings.twoFaDisabled'), description: data.message });
       setTwofaCode('');
       setRecoveryCodes(null);
@@ -644,8 +661,8 @@ export default function Settings() {
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(reauthBody()),
       });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, t('settings.couldNotGenerateRecoveryCodes', 'Could not generate recovery codes')));
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
       setRecoveryCodes(Array.isArray(data.recoveryCodes) ? data.recoveryCodes : null);
       fetch2faStatus();
     } catch (e: any) {
@@ -1195,7 +1212,7 @@ export default function Settings() {
     { id: 'profile', icon: User, label: t('settings.profile'), description: t("settings.photoCoverBioAndLinksPeople", "Photo, cover, bio and links people see"), keywords: 'avatar cover photo bio headline location website birthday name', value: user?.username ? `@${user.username}` : undefined },
     { id: 'account', icon: Lock, label: t('settings.account'), description: t("settings.usernameEmailAndSignInDetails", "Username, email and sign-in details"), keywords: 'username email change email display name', value: user?.email || undefined },
     { id: 'connectedApps', icon: Link2, label: t('settings.connectedApps', 'Connected Accounts'), description: t("settings.googleAndOtherAccountsLinkedTo", "Google and other accounts linked to you"), keywords: 'google oauth link unlink sign in providers' },
-    { id: 'creatorTools', icon: Briefcase, label: t('settings.creatorTools', 'Creator tools'), description: t("settings.hireMeEmailDigestAndWebhooks", "Hire-me, email digest and webhooks"), keywords: 'hire me digest webhooks creator discoverability' },
+    { id: 'creatorTools', icon: Briefcase, label: t('settings.creatorTools', 'Creator tools'), description: t('settings.creatorToolsDesc', 'Open to work, your creator tools and webhooks'), keywords: 'hire me open to opportunities creator tools dashboard analytics trust drafts archive library sparks promotions boost ads workspace cv series profile viewers invite webhooks zapier automation discoverability' },
     { id: 'experience', icon: Briefcase, label: t('settings.workExperience'), description: t("settings.jobsAndRolesOnYourProfile", "Jobs and roles on your profile"), keywords: 'work job career history' },
     { id: 'education', icon: GraduationCap, label: t('settings.educationSection'), description: t("settings.schoolsAndQualifications", "Schools and qualifications"), keywords: 'school degree university study' },
     { id: 'invites', icon: User, label: t('settings.inviteFriends'), description: t("settings.inviteCreatorsAndTrackRewards", "Invite creators and track rewards"), keywords: 'invite creators referral rewards friends link' },
@@ -1267,7 +1284,7 @@ export default function Settings() {
   return (
     <AppLayout>
       <div className="max-w-6xl mx-auto px-4 md:px-0 py-4">
-        <BackButton />
+        <div className={mobileDetailOpen ? "hidden md:block" : undefined}><BackButton /></div>
         <h1 className="text-3xl font-serif font-bold mb-2">{t('settings.title')}</h1>
         <p className="text-sm text-muted-foreground mb-6">{t("settings.yourQuillIsYourVoiceYour", "Your quill is your voice. Your hive is where it grows.")}</p>
 
@@ -1331,10 +1348,7 @@ export default function Settings() {
 
           {/* Detail column: the existing section controls, unchanged. */}
           <div data-testid="settings-detail" className={`min-w-0 flex-1 ${mobileDetailOpen ? 'block' : 'hidden md:block'}`}>
-            <button type="button" onClick={() => setMobileDetailOpen(false)}
-              className="mb-4 flex min-h-10 items-center gap-1.5 text-sm font-medium text-primary md:hidden">
-              <ArrowLeft className="h-4 w-4 rtl:rotate-180" />  {t("settings.allSettings", "All settings")}
-            </button>
+            <BackButton label={t("settings.allSettings", "All settings")} onClick={() => setMobileDetailOpen(false)} className="md:hidden" />
             <header className="mb-5">
               <h2 className="text-xl font-semibold mb-1">{activeGroup.label}</h2>
               <p className="text-sm text-muted-foreground">{activeGroup.description}</p>
@@ -1416,14 +1430,12 @@ export default function Settings() {
                     </div>
                     <div><div className="flex items-center justify-between gap-2"><Label htmlFor="profile-bio">{t('settings.bio')}</Label><CharCounter value={profileForm.bio} max={1000} /></div><Textarea id="profile-bio" maxLength={1000} value={profileForm.bio} onChange={e => setProfileForm(f => ({ ...f, bio: e.target.value }))} className="mt-1.5 rounded-lg resize-none" rows={3} placeholder={t('settings.bioPlaceholder')} /></div>
                     <div>
-                      <Label>{t('settings.identityLabel', 'What best describes you')}</Label>
-                      <Select value={profileForm.identityType || 'none'} onValueChange={value => setProfileForm(f => ({ ...f, identityType: value === 'none' ? null : value }))}>
-                        <SelectTrigger className="mt-1.5 rounded-lg"><SelectValue placeholder={t('settings.identityPlaceholder', 'Choose what fits you best')} /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">{t('settings.identityNotSpecified', 'Not specified')}</SelectItem>
-                          {IDENTITY_VALUES.map((identity) => <SelectItem key={identity} value={identity}>{identityLabel(identity, t)}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+                      <Label htmlFor="profile-identity-type">{t('settings.identityLabel', 'What best describes you')}</Label>
+                      <IdentityCombobox
+                        id="profile-identity-type"
+                        value={profileForm.identityType}
+                        onChange={value => setProfileForm(f => ({ ...f, identityType: value }))}
+                      />
                       <p className="mt-1 text-xs text-muted-foreground">{t('settings.identityHint', 'QuillHive is for everyone, creators, students, professionals, hobbyists and anyone with something to share. This appears on your profile.')}</p>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1537,8 +1549,9 @@ export default function Settings() {
               )}
 
               {activeSection === 'creatorTools' && (
-                <div className="space-y-4">
-                  <div>
+                <div className="space-y-6">
+                  <CreatorToolsHub onInviteFriends={() => openSection('invites')} />
+                  <div className="border-t border-border pt-6">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                       <div className="min-w-0">
                         <h3 className="font-medium">{t('settings.hireMeButton', 'Open to opportunities')}</h3>
@@ -1662,11 +1675,25 @@ export default function Settings() {
                       </span>
                     </div>
 
+                    {twofaStatus?.secretReadable === false && (
+                      <p role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+                        {t('settings.authenticatorSecretUnreadable', 'Authenticator codes cannot be checked right now because the server encryption key changed. Recovery codes still work. An admin needs to restore the original key, or you can disable two-factor authentication with a recovery code and set it up again.')}
+                      </p>
+                    )}
                     {!twofaStatus?.enabled && !twofaSecret && (
-                      <Button onClick={setup2fa} disabled={twofaBusy} className="rounded-xl">
-                        {twofaBusy ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <KeyRound className="w-4 h-4 me-2" />}
-                        {t('settings.setup2fa')}
-                      </Button>
+                      <div className="space-y-2">
+                        {twofaStatus?.setupPending && (
+                          <p className="text-sm text-muted-foreground">
+                            {t('settings.authenticatorSetupPending', 'Setup was started but not finished. Start again to get a new QR code. Any earlier QR code will stop working.')}
+                          </p>
+                        )}
+                        <Button onClick={setup2fa} disabled={twofaBusy} className="rounded-xl">
+                          {twofaBusy ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <KeyRound className="w-4 h-4 me-2" />}
+                          {twofaStatus?.setupPending
+                            ? t('settings.restartAuthenticatorSetup', 'Start setup again')
+                            : t('settings.setup2fa')}
+                        </Button>
+                      </div>
                     )}
 
                     {!twofaStatus?.enabled && twofaSecret && (
@@ -1680,7 +1707,7 @@ export default function Settings() {
                         <div>
                           <Label htmlFor="twofa-manual-secret" className="text-xs">{t("settings.canTScanEnterThisSecret", "Can’t scan? Enter this secret manually")}</Label>
                           <div className="mt-1.5 flex gap-2">
-                            <Input id="twofa-manual-secret" readOnly value={twofaSecret} className="rounded-xl font-mono text-xs" />
+                            <Input id="twofa-manual-secret" readOnly value={twofaSecret.replace(/(.{4})/g, '$1 ').trim()} className="rounded-xl font-mono text-xs" />
                             <Button type="button" variant="outline" className="rounded-xl" onClick={async () => { try { await navigator.clipboard.writeText(twofaSecret); toast({ title: t("settings.secretCopied", "Secret copied") }); } catch { toast({ title: t("settings.couldNotCopyTheSecret", "Could not copy the secret"), variant: 'destructive' }); } }}>
                               <Copy className="w-4 h-4 me-2" />  {t("common.copy", "Copy")}
                             </Button>
@@ -1699,7 +1726,8 @@ export default function Settings() {
                             placeholder="123456"
                           />
                         </div>
-                        <Button onClick={enable2fa} disabled={twofaBusy} className="rounded-xl">
+                        <p className="text-xs text-muted-foreground">{t('settings.authenticatorClockHint', 'Codes change every 30 seconds. If a code is rejected, check that your phone time is set automatically and enter the newest code.')}</p>
+                        <Button onClick={enable2fa} disabled={twofaBusy || twofaCode.length !== 6} className="rounded-xl">
                           {twofaBusy ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : null}
                           {t('settings.verifyEnable')}
                         </Button>
@@ -1767,6 +1795,12 @@ export default function Settings() {
                     </>}
                   </div>
 
+                  {!passkeyEnabled && (
+                    <div className="rounded-xl border border-border/60 bg-card p-4">
+                      <h3 className="font-medium">{t('settings.passkeys')}</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">{t('settings.passkeysTurnedOff', 'Passkeys are turned off for QuillHive right now. An admin can turn them on in Admin, Feature flags.')}</p>
+                    </div>
+                  )}
                   {passkeyEnabled && <div className="rounded-xl border border-border/60 bg-card p-4 space-y-4">
                     <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-4">
                       <div className="flex min-w-0 items-start gap-3">
@@ -2506,7 +2540,7 @@ export default function Settings() {
               {activeSection === 'apiKeys' && user?.role !== 'super_admin' && (
                 <div className="space-y-3">
                   <h2 className="text-xl font-semibold">{t('settings.apiKeys')}</h2>
-                  <p className="text-sm text-muted-foreground">{t("settings.aPIKeysAreCurrentlySuperAdmin", "API keys are currently super-admin only, so there is nothing to manage here for your account. For your own integrations, use Webhooks under Creator tools.")}</p>
+                  <p className="text-sm text-muted-foreground">{t("settings.aPIKeysAreCurrentlySuperAdmin", "API keys are currently managed by the QuillHive team only, so there is nothing to manage here for your account. For your own integrations, use Webhooks under Creator tools.")}</p>
                   <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => openSection('creatorTools')}>{t("settings.openCreatorTools", "Open Creator tools")}</Button>
                 </div>
               )}
@@ -3537,7 +3571,7 @@ function ApiKeysSection() {
         </p>
         <p className="text-sm text-muted-foreground">
           
-          {t("settings.aPIKeysAreCurrentlySuperAdmin2", "API keys are currently super-admin only, they are not per-user keys and regular members cannot create them. For your own integrations, use Webhooks under Creator tools instead.")}
+          {t("settings.aPIKeysAreCurrentlySuperAdmin2", "API keys are currently managed by the QuillHive team only, they are not per-user keys and regular members cannot create them. For your own integrations, use Webhooks under Creator tools instead.")}
         </p>
       </div>
       <Separator />

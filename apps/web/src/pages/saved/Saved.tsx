@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PostCard } from '@/components/post/PostCard';
 import { PostCardSkeleton } from '@/components/skeletons';
@@ -92,6 +93,7 @@ export default function Saved() {
   return (
     <AppLayout>
       <div className="max-w-2xl mx-auto space-y-6">
+        <BackButton fallback="/profile" />
         <div className="flex items-center gap-3 pt-4">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
             <Bookmark className="w-5 h-5 text-primary" />

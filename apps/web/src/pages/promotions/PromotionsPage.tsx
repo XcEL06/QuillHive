@@ -233,6 +233,7 @@ export default function PromotionsPage() {
         stripe: Boolean(data.stripe),
         modes: data.modes,
         anyConfigured: data.anyConfigured,
+        diagnostics: data.diagnostics,
       }))
       // A failed check is not "not configured", say so plainly.
       .catch(() => setPaymentStatusFailed(true));

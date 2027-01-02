@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import { Link } from "wouter";
 import {
-  ArrowLeft, CheckCircle2, DoorOpen, Handshake, ListChecks, Loader2,
+  CheckCircle2, DoorOpen, Handshake, ListChecks, Loader2,
   MessageSquare, Plus, RefreshCw, Send, Users, XCircle,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -430,10 +431,7 @@ function RoomDetail({
 
   return (
     <div className="space-y-6">
-      <Button type="button" variant="ghost" size="sm" className="min-h-11 gap-1.5" onClick={onBack}>
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        {t("workspace.roomsBack", "All rooms")}
-      </Button>
+      <BackButton label={t("workspace.roomsBack", "All rooms")} onClick={onBack} />
 
       <Card className="space-y-5 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-2">

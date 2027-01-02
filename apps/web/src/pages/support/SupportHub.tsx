@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import { apiFetch } from "@/lib/api";
 import { Timestamp } from '@/lib/postTimestamp';
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -145,6 +146,7 @@ export default function SupportHub() {
   return (
     <AppLayout>
       <div className="max-w-5xl mx-auto space-y-6">
+        <BackButton fallback="/settings" />
         <div>
           <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{t("support.title", "Support Hub")}</h1>
           <p className="text-muted-foreground">{t("support.subtitle", "Get help, report issues, and manage safety preferences.")}</p>

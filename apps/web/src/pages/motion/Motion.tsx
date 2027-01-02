@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { apiFetch, mediaThumb } from "@/lib/api";
 import { Link } from 'wouter';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -415,40 +416,47 @@ export default function Motion() {
     return out;
   }, [posts]);
 
+  const [likingIds, setLikingIds] = useState<ReadonlySet<number>>(new Set());
   const handleLike = async (postId: number) => {
     if (!isAuthenticated) {
       toast({ title: t('motion.signInToLike', 'Sign in to like this motion'), variant: 'destructive' });
       return;
     }
-    setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? {
-              ...p,
-              isLiked: !p.isLiked,
-              likeCount: p.likeCount + (p.isLiked ? -1 : 1),
-            }
-          : p,
-      ),
-    );
+    if (likingIds.has(postId)) return;
+    const previous = posts.find((p) => p.id === postId);
+    if (!previous) return;
+    const applyLocal = (isLiked: boolean, likeCount: number) => {
+      setPosts((prev) => prev.map((p) => p.id === postId ? { ...p, isLiked, likeCount } : p));
+    };
+    applyLocal(!previous.isLiked, Math.max(0, previous.likeCount + (previous.isLiked ? -1 : 1)));
+    setLikingIds((current) => new Set(current).add(postId));
     try {
       const res = await apiFetch(`/api/posts/${postId}/like`, {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: '{}',
       });
-      if (!res.ok) throw new Error('like failed');
+      const result = await res.json().catch(() => null) as { liked?: boolean; likesCount?: number } | null;
+      if (!res.ok || !result) throw new Error('like failed');
+      applyLocal(Boolean(result.liked), Number(result.likesCount ?? previous.likeCount));
     } catch {
-      // Roll the optimistic like back and say so, never fake it.
-      setPosts((prev) => prev.map((p) => p.id === postId
-        ? { ...p, isLiked: !p.isLiked, likeCount: p.likeCount + (p.isLiked ? -1 : 1) }
-        : p));
+      // Roll the optimistic like back to the exact previous state.
+      applyLocal(Boolean(previous.isLiked), previous.likeCount);
       toast({ title: t('motion.likeFailed', 'Could not update your like'), description: t('motion.likeFailedDesc', 'Please try again.'), variant: 'destructive' });
+    } finally {
+      setLikingIds((current) => {
+        const next = new Set(current);
+        next.delete(postId);
+        return next;
+      });
     }
   };
+
 
   return (
     <AppLayout>
       <div className="mx-auto w-full max-w-6xl py-8">
+        <BackButton fallback="/" />
         {/* Header */}
         <header className="mb-8 rounded-3xl border border-border/60 bg-gradient-to-br from-primary/5 via-card to-accent/5 p-6 sm:p-8">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

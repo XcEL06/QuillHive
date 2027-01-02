@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { useLocation } from 'wouter';
 import { useMutation } from '@tanstack/react-query';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -9,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/api';
-import { Link2, ArrowLeft, Loader2 } from 'lucide-react';
+import { Link2, Loader2 } from 'lucide-react';
 import { Link } from 'wouter';
 import { useT } from "@/lib/i18n";
 
@@ -53,9 +54,7 @@ export default function ChainNew() {
       <div className="max-w-xl mx-auto py-6 space-y-6">
         {/* Header */}
         <div className="flex items-center gap-3">
-          <Button asChild variant="ghost" size="icon" className="rounded-xl"><Link href="/chains">
-              <ArrowLeft className="w-4 h-4" />
-            </Link></Button>
+          <BackButton fallback="/chains" iconOnly className="mb-0" />
           <div>
             <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
               <Link2 className="w-5 h-5 text-primary" /> {t("ui.startAChain", "Start a Chain")}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { useGetConversations, useGetMessages, useSendMessage, getGetMessagesQueryKey } from '@workspace/api-client-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useRoute, useSearch } from 'wouter';
@@ -9,7 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { ArrowLeft, Send, Users, Search, MessageCircle, PenSquare, Check, CheckCheck, BadgeCheck, Heart, Pencil, Trash2, Copy, MoreHorizontal } from 'lucide-react';
+import { Send, Users, Search, MessageCircle, PenSquare, Check, CheckCheck, BadgeCheck, Pencil, Trash2, Copy, MoreHorizontal } from 'lucide-react';
 import NewConversationModal from '@/components/messages/NewConversationModal';
 import { ReportDialog } from '@/components/report/ReportDialog';
 import { Timestamp, formatPostTimestamp } from '@/lib/postTimestamp';
@@ -28,6 +29,13 @@ import {
 import { reportCaughtError } from '@/lib/reportCaughtError';
 import { AttachmentPicker, type Attachment } from '@/components/post/AttachmentPicker';
 import { useToast } from '@/hooks/use-toast';
+import {
+  MESSAGE_REACTIONS,
+  summarizeMessageReactions,
+  toggleMessageReactionRows,
+  type MessageReactionKind,
+} from './messageReactions';
+import { shouldShowQueryError } from '@/lib/queryState';
 
 function AuthenticatedFileLink({ path }: { path: string }) {
   const t = useT();
@@ -37,7 +45,7 @@ function AuthenticatedFileLink({ path }: { path: string }) {
     if (busy) return;
     setBusy(true);
     try {
-      const response = await fetch(apiUrl(path), {
+      const response = await apiFetch(path, {
         headers: getStoredToken() ? { Authorization: `Bearer ${getStoredToken()}` } : {},
         credentials: 'include',
       });
@@ -196,7 +204,7 @@ export default function Messages() {
       setLoadingMoreConvs(false);
     }
   };
-  const { data: messageRequests = [], isLoading: isRequestsLoading, isError: requestsFailed } = useQuery<MessageRequest[]>({
+  const { data: messageRequests = [], isLoading: isRequestsLoading, isError: requestsFailed, isFetching: isRequestsFetching } = useQuery<MessageRequest[]>({
     queryKey: ['/api/messages/requests'],
     queryFn: async () => {
       const response = await apiFetch('/api/messages/requests');
@@ -230,7 +238,7 @@ export default function Messages() {
       .catch(() => {});
   }, []);
 
-  const { data: messages, isLoading: isMsgsLoading, isError: isMsgsError, refetch: refetchMessages } = useGetMessages(activeConvId ?? 0, {
+  const { data: messages, isLoading: isMsgsLoading, isError: isMsgsError, isFetching: isMsgsFetching, refetch: refetchMessages } = useGetMessages(activeConvId ?? 0, {
     query: { enabled: !!activeConvId, queryKey: getGetMessagesQueryKey(activeConvId ?? 0) }
   });
   const activeConvRequest = conversationList.find((conversation) => conversation.id === activeConvId) as
@@ -560,33 +568,32 @@ export default function Messages() {
     }
   };
 
-  const toggleReaction = async (msg: LocalMessage) => {
-    if (!activeConvId || msg.deletedAt) return;
-    // Optimistic toggle; server response (and socket echo) reconciles.
-    const mine = (msg.reactions ?? []).some(r => r.userId === currentUser?.id && r.reaction === 'heart');
+  const toggleReaction = async (msg: LocalMessage, kind: MessageReactionKind) => {
+    if (!activeConvId || msg.deletedAt || !currentUser) return;
+    // Optimistic toggle of this one kind; the exact previous rows are
+    // restored on failure, the server response (and socket echo)
+    // reconciles on success.
+    const previous = msg.reactions ?? [];
     setLocalMessages(prev => prev.map(row => row.id === msg.id
-      ? {
-          ...row,
-          reactions: mine
-            ? (row.reactions ?? []).filter(r => !(r.userId === currentUser?.id && r.reaction === 'heart'))
-            : [...(row.reactions ?? []), { userId: currentUser?.id ?? 0, reaction: 'heart' }],
-        }
+      ? { ...row, reactions: toggleMessageReactionRows(row.reactions, currentUser.id, kind) }
       : row));
     try {
       const response = await apiFetch(`/api/messages/conversations/${activeConvId}/messages/${msg.id}/react`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reaction: 'heart' }),
+        body: JSON.stringify({ reaction: kind }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error ?? 'Could not react to this message.');
       setLocalMessages(prev => prev.map(row =>
         row.id === msg.id ? { ...row, reactions: data.reactions ?? row.reactions } : row));
     } catch (error) {
-      void refetchMessages();
+      setLocalMessages(prev => prev.map(row =>
+        row.id === msg.id ? { ...row, reactions: previous } : row));
       toast({ title: error instanceof Error ? error.message : 'Could not react to this message.', variant: 'destructive' });
     }
   };
+
 
   const toggleMute = async (userId: number) => {
     const isMuted = mutedIds.has(userId);
@@ -756,9 +763,7 @@ export default function Messages() {
           <div className="p-4 border-b border-border/50">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-1">
-                <Link href="/" aria-label={t('nav.home', 'Home')} title={t('nav.home', 'Home')} className="rounded-full p-2 -ms-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-                </Link>
+                <BackButton fallback="/" iconOnly className="mb-0 -ms-2" />
                 <h2 className="text-xl font-bold">{t('messages.title')}</h2>
               </div>
               <Button
@@ -811,7 +816,7 @@ export default function Messages() {
             {conversationFolder === 'requests' ? (
               isRequestsLoading ? (
                 <div className="p-6 text-center text-sm text-muted-foreground">{t('messages.loadingRequests', 'Loading message requests...')}</div>
-              ) : requestsFailed ? (
+              ) : shouldShowQueryError({ isError: requestsFailed, isFetching: isRequestsFetching, isLoading: isRequestsLoading, hasData: visibleRequests.length > 0 }) ? (
                 <div className="p-6 text-center text-sm text-destructive">{t('messages.requestsLoadFailed', 'Could not load message requests. Please try again.')}</div>
               ) : visibleRequests.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center px-6 py-16 text-center text-muted-foreground">
@@ -966,20 +971,17 @@ export default function Messages() {
             <>
               {/* Header */}
               <div className="min-h-16 border-b border-border/50 flex flex-wrap items-center px-3 sm:px-6 py-2 bg-card shrink-0 gap-2 sm:gap-3 shadow-sm z-10">
-                <button
-                  type="button"
-                  aria-label={t('messages.backToConversations', 'Back to conversations')}
-                  title={t('messages.backToConversations', 'Back to conversations')}
-                  className="rounded-full p-2 -ms-2 text-muted-foreground md:hidden hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                <BackButton
+                  iconOnly
+                  label={t('messages.backToConversations', 'Back to conversations')}
+                  className="mb-0 -ms-2 md:hidden"
                   onClick={() => {
                     setActiveConvId(null);
                     setLocalMessages([]);
                     setConversationFolder('inbox');
                     setLocation('/messages');
                   }}
-                >
-                  <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-                </button>
+                />
                 {activeConv?.isGroup ? (
                   <Avatar className="w-9 h-9">
                     <AvatarFallback className="bg-primary/20 text-primary"><Users className="w-4 h-4" /></AvatarFallback>
@@ -1042,7 +1044,7 @@ export default function Messages() {
                       {t('messages.conversationUnavailable', 'This conversation is unavailable in your inbox. Check Requests to review a message request.')}
                     </div>
                   )}
-                  {isMsgsError && activeConv && (
+                  {shouldShowQueryError({ isError: isMsgsError, isFetching: isMsgsFetching, isLoading: isMsgsLoading, hasData: localMessages.length > 0 }) && activeConv && (
                     <div className="my-auto text-center text-sm text-destructive">
                       {t('messages.conversationLoadFailed', 'Could not load this conversation. Please try again.')}
                     </div>
@@ -1057,7 +1059,7 @@ export default function Messages() {
                   {isMsgsLoading && localMessages.length === 0 && (
                     <div className="text-center text-muted-foreground">{t('messages.loadingMessages')}</div>
                   )}
-                  {!isMsgsLoading && localMessages.length === 0 && (
+                  {!isMsgsLoading && !isMsgsError && localMessages.length === 0 && (
                     <div className="flex flex-col items-center text-center py-16 px-4"><div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3"><MessageCircle className="w-5 h-5 text-muted-foreground" /></div><p className="text-sm font-medium">{t('messages.noMessagesYet', 'No messages yet')}</p><p className="text-xs text-muted-foreground mt-1">{t('messages.startConversation', 'Start the conversation and say hello.')}</p></div>
                   )}
                   {localMessages.map((msg, index) => {
@@ -1161,9 +1163,13 @@ export default function Messages() {
                             {showMeta && (
                               <div className="mt-0.5 flex items-center justify-end gap-1.5 text-[10px] leading-3 opacity-80">
                                 {reactionCount > 0 && (
-                                  <span className="me-auto inline-flex items-center gap-0.5" aria-label={t("ui.heartReactions", "{{v1}} heart reactions", { v1: reactionCount })}>
-                                    <Heart className="h-3 w-3 fill-current" aria-hidden="true" />
-                                    {reactionCount}
+                                  <span className="me-auto inline-flex items-center gap-1" aria-label={t("messages.reactionsCount", "{{v1}} reactions", { v1: reactionCount })}>
+                                    {summarizeMessageReactions(msg.reactions).map(entry => (
+                                      <span key={entry.kind} className="inline-flex items-center gap-0.5">
+                                        <span aria-hidden="true" className="text-[11px] leading-none">{entry.emoji}</span>
+                                        {entry.count}
+                                      </span>
+                                    ))}
                                   </span>
                                 )}
                                 {msg.editedAt && !msg.deletedAt && <span>edited</span>}
@@ -1196,21 +1202,27 @@ export default function Messages() {
                               <button type="button" role="menuitem" onClick={() => void copyMessage(msg)} className={menuButtonClass}>
                                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />  {t("common.copy", "Copy")}
                               </button>
-                              {!msg.pending && msg.id > 0 && (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => { setOpenMenuId(null); void toggleReaction(msg); }}
-                                  aria-pressed={(msg.reactions ?? []).some(r => r.userId === currentUser?.id && r.reaction === 'heart')}
-                                  aria-label={t("messages.reactWithAHeart", "React with a heart")}
-                                  className={menuButtonClass}
-                                >
-                                  <Heart
-                                    className={`h-3.5 w-3.5 ${(msg.reactions ?? []).some(r => r.userId === currentUser?.id && r.reaction === 'heart') ? 'fill-current' : ''}`}
-                                    aria-hidden="true"
-                                  />  {t("messages.react", "React")}
-                                </button>
-                              )}
+                              {!msg.pending && msg.id > 0 && MESSAGE_REACTIONS.map(entry => {
+                                const active = (msg.reactions ?? []).some(
+                                  r => r.userId === currentUser?.id && r.reaction === entry.kind,
+                                );
+                                const label = t(entry.labelKey, entry.fallback);
+                                return (
+                                  <button
+                                    key={entry.kind}
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => { setOpenMenuId(null); void toggleReaction(msg, entry.kind); }}
+                                    aria-pressed={active}
+                                    aria-label={t("messages.reactWith", "React with {{v1}}", { v1: label })}
+                                    title={label}
+                                    data-testid={`message-reaction-${entry.kind}-${msg.id}`}
+                                    className={`${menuButtonClass} ${active ? 'bg-primary/10 ring-1 ring-primary' : ''}`}
+                                  >
+                                    <span aria-hidden="true" className="text-sm leading-none">{entry.emoji}</span>
+                                  </button>
+                                );
+                              })}
                               {editable && (
                                 <button
                                   type="button"

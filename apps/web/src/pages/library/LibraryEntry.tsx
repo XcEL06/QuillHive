@@ -122,7 +122,7 @@ export default function LibraryEntry() {
         setEntry(d.entry);
         document.title = t("ui.quillHiveLibrary", "{{v1}} - QuillHive Library", { v1: d.entry.title });
         // fetch more by same author
-        return fetch(
+        return apiFetch(
           `/api/library?category=${d.entry.category}&limit=4`,
           { headers: token ? { Authorization: `Bearer ${token}` } : {} },
         );

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { useRoute, Link } from 'wouter';
 import { ChainShareSheet } from '@/components/chains/ChainShareSheet';
 import {
@@ -18,10 +19,11 @@ import { useAuthStore } from '@/store/auth';
 import { apiRequest, apiFetch } from '@/lib/api';
 import { Timestamp } from '@/lib/postTimestamp';
 import {
-  Link2, ArrowLeft, Plus, CheckCircle2, Eye, Users,
+  Link2, Plus, CheckCircle2, Eye, Users,
   ExternalLink, Lock, BarChart3, Loader2, ChevronRight, Share2, Trash2
 } from 'lucide-react';
 import { useT } from "@/lib/i18n";
+import { shouldShowQueryError, shouldShowQueryLoading } from '@/lib/queryState';
 
 interface ChainEntry {
   id: number;
@@ -261,13 +263,13 @@ export default function ChainView() {
     }
   }
 
-  const { data: chain, isLoading, isError, refetch } = useQuery({
+  const { data: chain, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: [`/api/chains/${chainId}`],
     queryFn: async () => (await apiRequest('GET', `/api/chains/${chainId}`)).json() as Promise<ChainDetail>,
     enabled: !isNaN(chainId),
   });
 
-  if (isLoading) {
+  if (shouldShowQueryLoading({ isLoading, isFetching, hasData: Boolean(chain) })) {
     return (
       <AppLayout>
         <div className="max-w-2xl mx-auto py-6 space-y-4">
@@ -280,7 +282,7 @@ export default function ChainView() {
     );
   }
 
-  if (!chain || isError) {
+  if (!chain || shouldShowQueryError({ isError, isFetching, isLoading, hasData: Boolean(chain) })) {
     return (
       <AppLayout>
         <div className="max-w-2xl mx-auto py-16 text-center" role={isError ? 'alert' : undefined}>
@@ -296,9 +298,7 @@ export default function ChainView() {
             <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void refetch()}>
               {t("common.retry", "Retry")}
             </Button>
-            <Button asChild variant="ghost" className="min-h-11 rounded-xl">
-              <Link href="/chains">{t("ui.allChains", "All Chains")}</Link>
-            </Button>
+            <BackButton fallback="/chains" label={t("ui.allChains", "All Chains")} className="mb-0" />
           </div>
         </div>
       </AppLayout>
@@ -314,9 +314,7 @@ export default function ChainView() {
     <AppLayout>
       <div className="max-w-2xl mx-auto py-6 space-y-6">
         {/* Back */}
-        <Button asChild variant="ghost" size="sm" className="rounded-xl gap-1.5 -ms-2 text-xs"><Link href="/chains">
-            <ArrowLeft className="w-3 h-3" /> {t("ui.allChains", "All Chains")}
-          </Link></Button>
+        <BackButton fallback="/chains" label={t("ui.allChains", "All Chains")} />
 
         {/* Chain header */}
         <div className="bg-card border border-border/60 rounded-2xl p-5 space-y-4">

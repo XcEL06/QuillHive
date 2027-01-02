@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, boolean, real, jsonb, index, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, boolean, real, jsonb, index, uniqueIndex, check, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -101,17 +101,23 @@ export const commentLikesTable = pgTable("comment_likes", {
   id: serial("id").primaryKey(),
   commentId: integer("comment_id").notNull().references(() => commentsTable.id),
   userId: integer("user_id").notNull().references(() => usersTable.id),
+  // Same nine reaction types as post likes (migration 0089); every type
+  // counts exactly like a plain like, existing rows default to 'like'.
+  reactionType: text("reaction_type").notNull().default("like"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => ({
   idxCommentLikesCommentId: index("idx_comment_likes_comment_id").on(t.commentId),
   idxCommentLikesUserId: index("idx_comment_likes_user_id").on(t.userId),
+  uniqueCommentLikePerUser: uniqueIndex("comment_likes_comment_user_unique").on(t.commentId, t.userId),
+  reactionTypeCheck: check("comment_likes_reaction_type_check",
+    sql`${t.reactionType} IN ('like', 'love', 'celebrate', 'support', 'insightful', 'funny', 'wow', 'sad', 'angry')`),
 }));
 
 export const likesTable = pgTable("likes", {
   id: serial("id").primaryKey(),
   postId: integer("post_id").notNull().references(() => postsTable.id),
   userId: integer("user_id").notNull().references(() => usersTable.id),
-  // Reaction picker: like | love | celebrate | support | insightful | funny.
+  // Reaction picker: like | love | celebrate | support | insightful | funny | wow | sad | angry.
   // Every type counts exactly like a plain like; existing rows default to 'like'.
   reactionType: text("reaction_type").notNull().default("like"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -119,6 +125,8 @@ export const likesTable = pgTable("likes", {
   idxLikesPostId: index("idx_likes_post_id").on(t.postId),
   idxLikesUserId: index("idx_likes_user_id").on(t.userId),
   uniqueLikePerUserPost: uniqueIndex("likes_user_post_unique").on(t.postId, t.userId),
+  reactionTypeCheck: check("likes_reaction_type_check",
+    sql`${t.reactionType} IN ('like', 'love', 'celebrate', 'support', 'insightful', 'funny', 'wow', 'sad', 'angry')`),
 }));
 
 export const postSharesTable = pgTable("post_shares", {

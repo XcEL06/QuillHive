@@ -17,20 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useFeature } from "@/lib/features";
 import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 import { useT } from "@/lib/i18n";
-
-const IDENTITY_LABELS: Record<string, string> = {
-  everyone: "Member",
-  reader: "Reader",
-  writer: "Writer",
-  artist: "Artist",
-  professional: "Professional",
-  student: "Student",
-  builder: "Builder",
-  community: "Community",
-  creator: "Creator",
-  hobbyist: "Hobbyist",
-  other: "Other",
-};
+import { identityLabel } from "@/lib/identity";
 
 interface FeaturedPost {
   id: number;
@@ -188,7 +175,7 @@ export default function Portfolio() {
           <Briefcase className="w-16 h-16 text-muted-foreground mx-auto mb-4 opacity-30" />
           <h1 className="text-2xl font-semibold mb-2">{t("ui.portfolioNotFound", "Portfolio not found")}</h1>
           <p className="text-muted-foreground mb-6">{t("ui.weCouldnTFindAPortfolio", "We couldn't find a portfolio for that username.")}</p>
-          <Button asChild><Link href="/">{t("ui.backToHome", "Back to home")}</Link></Button>
+          <BackButton label={t("ui.backToHome", "Back to home")} className="mb-0" />
         </div>
       </AppLayout>
     );
@@ -196,7 +183,7 @@ export default function Portfolio() {
 
   const { user, featuredPosts, stats, portfolioItems, achievements, verifiedOutcomes, publishedSeries, publicChains } = data;
   const isMe = viewer?.username.replace(/^@+/, "").toLowerCase() === user.username.replace(/^@+/, "").toLowerCase();
-  const identityLabel = user.identityType && IDENTITY_LABELS[user.identityType] ? IDENTITY_LABELS[user.identityType] : "Member";
+  const identityText = identityLabel(user.identityType, t) ?? t("profile.member", "Member");
 
   return (
     <AppLayout>
@@ -225,7 +212,7 @@ export default function Portfolio() {
                 </h1>
                 {user.isPremium && <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20">{t("nav.premium", "Premium")}</Badge>}
                 <AiBadge isAi={resolveIsAi(user)} />
-                <Badge variant="outline">{identityLabel}</Badge>
+                <Badge variant="outline">{identityText}</Badge>
               </div>
               {user.headline && <p className="text-base text-muted-foreground mb-2">{user.headline}</p>}
               <p className="text-sm text-muted-foreground">@{user.username}</p>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +36,7 @@ export default function UploadCenter() {
   return (
     <AppLayout>
       <div className="max-w-3xl mx-auto space-y-6">
+        <BackButton fallback="/" />
         <div>
           <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{t('upload.title')}</h1>
           <p className="text-muted-foreground">{t('upload.subtitle')}</p>

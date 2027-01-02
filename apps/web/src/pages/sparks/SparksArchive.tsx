@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { apiFetch, getApiErrorMessage } from '@/lib/api';
@@ -43,6 +44,7 @@ export default function SparksArchive() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-2xl space-y-6 py-4">
+        <BackButton fallback="/profile" />
         <div>
           <h1 className="text-2xl font-bold">{t("ui.yourExpiredSparks", "Your expired Sparks")}</h1>
           <p className="text-sm text-muted-foreground">{t("ui.onlyYouCanSeeTheseExpired", "Only you can see these. Expired Sparks are no longer shown to anyone else.")}</p>

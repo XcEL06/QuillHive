@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { User } from "@workspace/api-client-react";
-import { apiFetch, refreshSession, getLegacyRefreshToken, hasStoredSession, getStoredToken, clearStoredToken, setStoredToken } from "@/lib/api";
+import { apiFetch, refreshSession, getLegacyRefreshToken, hasStoredSession, getStoredToken, clearStoredToken, setStoredToken, markSessionPresent } from "@/lib/api";
 
 export type AuthUser = User & {
   role?: string;
@@ -95,6 +95,9 @@ export const useAuthStore = create<AuthState>((set, get) => {
         return;
       }
       setStoredToken(token);
+      // The refresh cookie was set by the sign-in response; record the
+      // hint so refresh is attempted even if this path skipped it.
+      markSessionPresent();
       set({ user, token, isAuthenticated: true, isInitializing: false, status: "authenticated" });
     },
 

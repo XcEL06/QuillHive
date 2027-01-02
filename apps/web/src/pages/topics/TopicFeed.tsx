@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { useRoute, Link } from 'wouter';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PostCard } from '@/components/post/PostCard';
 import { PostCardSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Users, BookOpen, Check, ChevronLeft } from 'lucide-react';
+import { Users, BookOpen, Check } from 'lucide-react';
 import { getStoredToken, apiFetch } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { useT } from '@/lib/i18n';
@@ -91,7 +92,7 @@ export default function TopicFeed() {
       <AppLayout>
         <div className="max-w-3xl mx-auto py-6 text-center text-muted-foreground">
           <p>{t('topics.notFound')}</p>
-          <Link href="/explore" className="text-primary text-sm hover:underline mt-2 block">{t('topics.backToExplore')}</Link>
+          <div className="mt-2"><BackButton fallback="/explore" label={t('topics.backToExplore')} className="mb-0" /></div>
         </div>
       </AppLayout>
     );
@@ -100,9 +101,7 @@ export default function TopicFeed() {
   return (
     <AppLayout>
       <div className="max-w-3xl mx-auto py-6 space-y-6">
-        <Link href="/explore" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors">
-          <ChevronLeft className="w-4 h-4" /> {t('topics.backToExplore')}
-        </Link>
+        <BackButton fallback="/explore" label={t('topics.backToExplore')} />
 
         <div className="bg-card border border-border/60 rounded-2xl p-6">
           <div className="flex items-start justify-between gap-4">

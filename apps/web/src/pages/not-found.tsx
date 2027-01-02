@@ -1,4 +1,5 @@
 import { Card, CardContent } from "@/components/ui/card";
+import { BackButton } from "@/components/ui/BackButton";
 import { Button } from "@/components/ui/button";
 import { Compass, Home as HomeIcon } from "lucide-react";
 import { Link } from "wouter";
@@ -11,6 +12,7 @@ export default function NotFound() {
     <PublicLayout><div className="min-h-[70vh] w-full flex items-center justify-center bg-background px-4 py-16">
       <Card className="w-full max-w-lg border-border/60 shadow-xl shadow-primary/5">
         <CardContent className="flex flex-col items-center px-6 py-12 text-center sm:px-12">
+          <div className="self-start"><BackButton /></div>
           <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             <Compass className="h-9 w-9" aria-hidden="true" />
           </div>

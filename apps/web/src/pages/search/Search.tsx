@@ -17,6 +17,7 @@ import { useT } from '@/lib/i18n';
 import { BackButton } from '@/components/ui/BackButton';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { appendPage } from '@/lib/composerValidation';
+import { shouldShowQueryError, shouldShowQueryLoading } from '@/lib/queryState';
 
 const PAGE = 20;
 const TABS = ['posts', 'people', 'groups', 'topics', 'library', 'series', 'chains'] as const;
@@ -70,7 +71,7 @@ export default function Search() {
   const trimmed = query.trim();
   const queryTooShort = trimmed.length === 1;
   const { data: postsData, isLoading: postsLoading } = useGetPosts({ limit: PAGE });
-  const { data: groupsData, isLoading: groupsLoading, isError: groupsError, refetch: refetchGroups } =
+  const { data: groupsData, isLoading: groupsLoading, isError: groupsError, isFetching: groupsFetching, refetch: refetchGroups } =
     useGetGroups({ search: trimmed.length >= 2 ? trimmed : undefined, page: groupsPage });
 
   useEffect(() => { setPostsOffset(0); setTopicsOffset(0); setPeoplePage(1); setGroupsPage(1); setExtraGroups([]); }, [trimmed, skillFilter, countryFilter, categoryFilter]);
@@ -456,18 +457,18 @@ export default function Search() {
           </TabsContent>
 
           <TabsContent value="groups" className="space-y-3">
-            {groupsError && groupRows.length === 0 && (
+            {shouldShowQueryError({ isError: groupsError, isFetching: groupsFetching, isLoading: groupsLoading, hasData: groupRows.length > 0 }) && (
               <div className="py-14 text-center" role="alert">
                 <p className="font-medium">{t("ui.groupsCouldNotBeLoaded", "Groups could not be loaded.")}</p>
                 <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void refetchGroups()}>{t("common.retry", "Retry")}</Button>
               </div>
             )}
-            {groupsLoading && groupRows.length === 0 && Array.from({ length: 3 }).map((_, i) => (
+            {shouldShowQueryLoading({ isLoading: groupsLoading, isFetching: groupsFetching, hasData: groupRows.length > 0 }) && Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="p-4 bg-card rounded-2xl border border-border/50 space-y-3">
                 <div className="flex items-center gap-3"><Skeleton className="w-10 h-10 rounded-full" /><div className="space-y-2"><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-28" /></div></div>
               </div>
             ))}
-            {!groupsLoading && !groupsError && groupRows.length === 0 && (
+            {!shouldShowQueryLoading({ isLoading: groupsLoading, isFetching: groupsFetching, hasData: groupRows.length > 0 }) && !groupsError && groupRows.length === 0 && (
               <div className="text-center py-16 text-muted-foreground">
                 <Hash className="w-12 h-12 mx-auto mb-3 opacity-30" />
                 <p className="text-lg font-medium">{t('search.noGroupsFound')}</p>

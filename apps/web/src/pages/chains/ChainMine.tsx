@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -54,6 +55,7 @@ export default function ChainMine() {
   return (
     <AppLayout>
       <div className="max-w-2xl mx-auto py-6 space-y-6">
+        <BackButton fallback="/chains" />
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>

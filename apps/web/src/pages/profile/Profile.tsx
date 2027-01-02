@@ -40,6 +40,7 @@ import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { ProfileAchievements } from '@/components/profile/ProfileAchievements';
 import WritingStreakWidget from '@/components/profile/WritingStreakWidget';
 import QRCode from 'qrcode';
+import { shouldShowQueryError, shouldShowQueryLoading } from '@/lib/queryState';
 
 interface CreatorProfile {
   skills: string[]; links: { label: string; url: string }[];
@@ -188,7 +189,7 @@ export default function Profile() {
     }
   }
 
-  const { data: rawData, isLoading, isError, refetch } = useGetUserByUsername(username);
+  const { data: rawData, isLoading, isError, isFetching, refetch } = useGetUserByUsername(username);
   const data = rawData as ExtendedProfileData | undefined;
   const { mutate: toggleFollow, isPending: isFollowing } = useFollowUser({ mutation: { onSuccess: () => refetch() } });
 
@@ -536,7 +537,7 @@ export default function Profile() {
     finally { setIsSendingCollab(false); }
   };
 
-  if (isLoading) {
+  if (shouldShowQueryLoading({ isLoading, isFetching, hasData: Boolean(data) })) {
     return (
       <AppLayout>
         <div className="h-24 w-full animate-pulse bg-muted md:h-36 md:rounded-b-[28px]" />
@@ -548,7 +549,7 @@ export default function Profile() {
     );
   }
 
-  if (isError && !data) {
+  if (shouldShowQueryError({ isError, isFetching, isLoading, hasData: Boolean(data) })) {
     return (
       <AppLayout>
         <div className="mx-auto max-w-xl py-16 text-center">

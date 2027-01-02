@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { Timestamp } from '@/lib/postTimestamp';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -100,6 +101,7 @@ export default function IncomePage() {
   return (
     <AppLayout>
       <div className="max-w-3xl mx-auto pb-20 space-y-6">
+        <BackButton fallback="/dashboard" />
         <div className="pt-4 flex items-center justify-between">
           <div>
             <h1 className="flex items-center gap-2 text-2xl font-bold leading-tight sm:text-3xl">

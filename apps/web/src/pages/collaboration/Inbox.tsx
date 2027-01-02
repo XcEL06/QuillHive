@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import { Timestamp } from '@/lib/postTimestamp';
 import { Link, useSearch } from "wouter";
 import { apiFetch } from "@/lib/api";
@@ -413,6 +414,7 @@ export default function Inbox() {
   return (
     <AppLayout>
       <div className="max-w-3xl mx-auto py-6">
+        <BackButton fallback="/workspace" />
         {/* Page header */}
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">

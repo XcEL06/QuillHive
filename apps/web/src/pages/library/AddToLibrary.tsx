@@ -460,7 +460,7 @@ export default function AddToLibrary() {
             <Button type="submit" disabled={submitting || sourceLoading} className="min-h-11 flex-1">
               {submitting ? t("ui.submitting", "Submitting…") : t("ui.submitForReview", "Submit for review")}
             </Button>
-            <Button type="button" variant="outline" onClick={() => window.history.back()}>
+            <Button type="button" variant="outline" onClick={() => setLocation("/library")}>
               {t("common.cancel", "Cancel")}
             </Button>
           </div>

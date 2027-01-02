@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "wouter";
 import { apiFetch } from "@/lib/api";
 import { useT } from "@/lib/i18n";
+import { FlutterwaveProblemLines, type FlutterwaveProblem } from "@/components/payments/PaymentStatusCard";
 import { useFeature } from "@/lib/features";
 import { useAuthStore } from "@/store/auth";
 import { useToast } from "@/hooks/use-toast";
@@ -88,7 +89,7 @@ export function ServicesPanel() {
   // USD/GBP/EUR-priced services.
   const [provider, setProvider] = useState<"flutterwave" | "stripe">("flutterwave");
   const [providers, setProviders] = useState<{
-    flutterwave: { configured: boolean; currencies: string[] };
+    flutterwave: { configured: boolean; currencies: string[]; diagnostics?: { problems?: FlutterwaveProblem[] } };
     stripe: { configured: boolean; currencies: string[] };
   } | null>(null);
 
@@ -416,6 +417,9 @@ export function ServicesPanel() {
             );
           })}
         </div>
+        {providers && !providers.flutterwave.configured && (providers.flutterwave.diagnostics?.problems?.length ?? 0) > 0 && (
+          <FlutterwaveProblemLines problems={providers.flutterwave.diagnostics?.problems} />
+        )}
         {providers && !providers.flutterwave.configured && !providers.stripe.configured && (
           <p className="text-xs text-muted-foreground">
             {t("workspace.services.noProvider", "Payments are not configured yet, so services cannot be bought right now.")}

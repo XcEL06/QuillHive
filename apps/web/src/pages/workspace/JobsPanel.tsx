@@ -12,7 +12,7 @@ import {
 import { Link, useLocation } from 'wouter';
 import { Timestamp } from '@/lib/postTimestamp';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { apiFetch, apiUrl, getStoredToken } from '@/lib/api';
+import { apiFetch, getStoredToken } from '@/lib/api';
 import { InviteToThisJobButton } from './InviteToJob';
 import { PostJobDialog, type EditableJob } from './PostJobDialog';
 import { Input } from '@/components/ui/input';
@@ -24,6 +24,7 @@ import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { jobTypeLabel } from './labels';
 import { useToast } from '@/hooks/use-toast';
 import { useT } from "@/lib/i18n";
+import { shouldShowQueryError, shouldShowQueryLoading } from '@/lib/queryState';
 
 type JobType = 'all' | 'freelance' | 'micro_contract' | 'full_time' | 'collaboration' | 'syndicate_funding';
 
@@ -175,7 +176,7 @@ export function JobsPanel() {
   const [reportJobId, setReportJobId] = useState<number | null>(null);
   const [matchedIds, setMatchedIds] = useState<ReadonlySet<number>>(new Set());
 
-  const { data, isLoading, isError, refetch } = useGetJobs(
+  const { data, isLoading, isError, isFetching, refetch } = useGetJobs(
     {
       type: typeFilter === 'all' ? undefined : typeFilter as any,
       q: debouncedSearch || undefined,
@@ -268,7 +269,7 @@ export function JobsPanel() {
           </div>
         ))}
 
-        {!isLoading && isError && (
+        {shouldShowQueryError({ isError, isFetching, isLoading, hasData: visibleJobs.length > 0 }) && (
           <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-center" role="alert">
             <p className="text-sm text-destructive">{t("ui.couldNotLoadOpportunitiesPleaseTry", "Could not load opportunities. Please try again.")}</p>
             <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => void refetch()}>
@@ -289,7 +290,7 @@ export function JobsPanel() {
             if (!confirmed) return;
             try {
               const token = getStoredToken();
-              const res = await fetch(apiUrl(`/api/jobs/${job.id}`), {
+              const res = await apiFetch(`/api/jobs/${job.id}`, {
                 method: 'DELETE',
                 headers: token ? { Authorization: `Bearer ${token}` } : {},
               });
@@ -307,7 +308,7 @@ export function JobsPanel() {
             if (!isOwner) return;
             try {
               const token = getStoredToken();
-              const res = await fetch(apiUrl(`/api/jobs/${job.id}`), {
+              const res = await apiFetch(`/api/jobs/${job.id}`, {
                 method: 'PATCH',
                 headers: {
                   'Content-Type': 'application/json',

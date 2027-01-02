@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { useGetPosts, GetPostsType } from '@workspace/api-client-react';
 import { useQuery } from '@tanstack/react-query';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -16,6 +17,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useT } from '@/lib/i18n';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { appendPage } from '@/lib/composerValidation';
+import { shouldShowQueryError, shouldShowQueryLoading } from '@/lib/queryState';
 
 const EXPLORE_PAGE = 24;
 const TOPICS_PAGE = 24;
@@ -517,6 +519,7 @@ export default function Explore() {
   return (
     <AppLayout>
       <div className="max-w-7xl mx-auto">
+        <BackButton fallback="/" />
         <div className="mb-8 text-center max-w-2xl mx-auto pt-4">
           <h1 className="mb-2 text-[28px] font-bold leading-tight text-foreground md:text-4xl">{t('explore.discover')}</h1>
           <p className="text-[15px] leading-snug text-muted-foreground sm:text-base">
@@ -572,10 +575,10 @@ export default function Explore() {
               ))}
             </div>
             {!token && <SignInPrompt action="follow creators, react and save posts" />}
-            {isError && explorePosts.length === 0 && !isLoading && (
+            {shouldShowQueryError({ isError, isFetching, isLoading, hasData: explorePosts.length > 0 }) && (
               <LoadError message="Explore could not be loaded." onRetry={() => void refetch()} />
             )}
-            {!isError && !isLoading && explorePosts.length === 0 && (
+            {!isError && !shouldShowQueryLoading({ isLoading, isFetching, hasData: explorePosts.length > 0 }) && explorePosts.length === 0 && (
               <p className="py-14 text-center text-sm text-muted-foreground">
                 {t("ui.nothingHereYetInThisCategory", "Nothing here yet in this category. Try another one, or be the first to post.")}
               </p>
@@ -585,7 +588,7 @@ export default function Explore() {
                 <Button variant="outline" className="rounded-lg" disabled={isFetching} onClick={() => (isError ? void refetch() : setPage(p => p + 1))}>
                   {isFetching ? t("settings.loading", "Loading…") : t("common.loadMore", "Load more")}
                 </Button>
-                {isError && <p className="mt-2 text-xs text-destructive">{t("ui.thatPageFailedToLoadYour", "That page failed to load, your place is kept. Try again.")}</p>}
+                {shouldShowQueryError({ isError, isFetching }) && <p className="mt-2 text-xs text-destructive">{t("ui.thatPageFailedToLoadYour", "That page failed to load, your place is kept. Try again.")}</p>}
               </div>
             )}
           </TabsContent>

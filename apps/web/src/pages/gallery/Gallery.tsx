@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { AppLayout } from '@/components/layout/AppLayout';
-import { useGetPosts, useCreatePost, useLikePost } from '@workspace/api-client-react';
+import { useGetPosts, useCreatePost } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/auth';
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,9 @@ import {
 } from 'lucide-react';
 import type { Post } from '@workspace/api-client-react';
 import { useT } from "@/lib/i18n";
+import { ReactionPicker, useHoldToOpenPicker } from '@/components/post/ReactionPicker';
+import { isReactionType, optimisticReaction, optimisticReactionCounts, reactionEmoji, type ReactionType } from '@/components/post/reactions';
+import { shouldShowQueryError, shouldShowQueryLoading } from '@/lib/queryState';
 
 export default function Gallery() {
   const t = useT();
@@ -76,9 +80,69 @@ export default function Gallery() {
     }
   });
 
-  const { mutate: toggleLike } = useLikePost({
-    mutation: { onSuccess: () => queryClient.invalidateQueries({ queryKey: ['/api/posts'] }) }
-  });
+  // Reaction state for the open artwork. The old mutation only
+  // invalidated the list query, so the dialog heart and count never
+  // moved and a failure was silent.
+  const [viewerReaction, setViewerReaction] = useState<ReactionType | null>(null);
+  const [reactionCounts, setReactionCounts] = useState<Partial<Record<ReactionType, number>> | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [liking, setLiking] = useState(false);
+  const holdPicker = useHoldToOpenPicker(setPickerOpen);
+  useEffect(() => {
+    const raw = viewPost as (Post & { viewerReaction?: string | null; reactionCounts?: Partial<Record<ReactionType, number>> | null }) | null;
+    setViewerReaction(isReactionType(raw?.viewerReaction) ? raw.viewerReaction : raw?.isLiked ? 'like' : null);
+    setReactionCounts(raw?.reactionCounts ?? null);
+    setPickerOpen(false);
+  }, [viewPost?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleLike = async (requested?: ReactionType) => {
+    if (!viewPost || liking) return;
+    if (!user) {
+      toast({ title: t('post.signInToLike', 'Sign in to like posts'), variant: 'destructive' });
+      return;
+    }
+    const postId = viewPost.id;
+    const previousReaction = viewerReaction;
+    const previousCount = Number(viewPost.likesCount ?? 0);
+    const previousCounts = reactionCounts;
+    const next = optimisticReaction(previousReaction, previousCount, requested);
+    const applyLocal = (reaction: ReactionType | null, count: number) => {
+      setViewerReaction(reaction);
+      setViewPost(current => current && current.id === postId
+        ? { ...current, isLiked: reaction !== null, likesCount: count } as Post
+        : current);
+      setAccumulated(current => current.map(post => post.id === postId
+        ? { ...post, isLiked: reaction !== null, likesCount: count } as Post
+        : post));
+    };
+    applyLocal(next.reaction, next.count);
+    setReactionCounts(optimisticReactionCounts(previousCounts, previousReaction, requested));
+    setLiking(true);
+    try {
+      const res = await apiFetch(`/api/posts/${postId}/like`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requested ? { reactionType: requested } : {}),
+      });
+      const result = await res.json().catch(() => null) as {
+        liked?: boolean; likesCount?: number; reactionType?: string | null;
+        reactionCounts?: Partial<Record<ReactionType, number>>; error?: string;
+      } | null;
+      if (!res.ok || !result) throw new Error(result?.error || 'Could not like post');
+      applyLocal(
+        isReactionType(result.reactionType) ? result.reactionType : null,
+        Number(result.likesCount ?? next.count),
+      );
+      if (result.reactionCounts) setReactionCounts(result.reactionCounts);
+      void queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
+    } catch {
+      applyLocal(previousReaction, previousCount);
+      setReactionCounts(previousCounts);
+      toast({ title: t('post.couldNotLike', 'Could not like post'), variant: 'destructive' });
+    } finally {
+      setLiking(false);
+    }
+  };
 
   const handleUpload = () => {
     if (!form.imageUrl) {
@@ -108,6 +172,7 @@ export default function Gallery() {
   return (
     <AppLayout>
       <div className="max-w-6xl mx-auto py-4">
+        <BackButton fallback="/" />
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{t("nav.gallery", "Gallery")}</h1>
@@ -133,14 +198,14 @@ export default function Gallery() {
         </div>
 
         {/* Gallery Grid */}
-        {isError && galleryPosts.length === 0 ? (
+        {shouldShowQueryError({ isError, isFetching, isLoading, hasData: galleryPosts.length > 0 }) ? (
           <div className="text-center py-24 bg-muted/20 rounded-3xl border border-dashed border-border" role="alert">
             <ImageOff className="w-16 h-16 mx-auto mb-4 text-destructive/60" />
             <h3 className="text-xl font-medium mb-2">{t("ui.couldnTLoadTheGallery", "Couldn't load the gallery")}</h3>
             <p className="text-muted-foreground mb-6">{t("ui.thisIsALoadingProblemNot_c401a9", "This is a loading problem, not an empty gallery. Please try again.")}</p>
             <Button onClick={() => void refetch()} className="rounded-xl">{t("common.retry", "Retry")}</Button>
           </div>
-        ) : isLoading && galleryPosts.length === 0 ? (
+        ) : shouldShowQueryLoading({ isLoading, isFetching, hasData: galleryPosts.length > 0 }) ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
             {Array.from({ length: 8 }).map((_, i) => (
               <Skeleton key={i} className="aspect-square rounded-2xl" />
@@ -194,7 +259,7 @@ export default function Gallery() {
             <Button variant="outline" className="rounded-xl" disabled={isFetching} onClick={() => setPage((p) => p + 1)}>
               {isFetching ? t("settings.loading", "Loading…") : t("common.loadMore", "Load more")}
             </Button>
-            {isError && <p className="mt-2 text-xs text-destructive" role="alert">{t("ui.couldnTLoadMoreYourPlace", "Couldn't load more. Your place is kept, try again.")}</p>}
+            {shouldShowQueryError({ isError, isFetching }) && <p className="mt-2 text-xs text-destructive" role="alert">{t("ui.couldnTLoadMoreYourPlace", "Couldn't load more. Your place is kept, try again.")}</p>}
           </div>
         )}
       </div>
@@ -272,13 +337,31 @@ export default function Gallery() {
                   )}
                 </div>
                 <div className="p-4 border-t border-border/50 flex items-center gap-4">
-                  <button
-                    onClick={() => toggleLike({ id: viewPost.id })}
-                    className={`flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-medium tabular-nums transition-colors ${viewPost.isLiked ? 'text-rose-500' : 'text-muted-foreground hover:text-rose-500'}`}
-                  >
-                    <Heart className={`h-[17px] w-[17px] ${viewPost.isLiked ? 'fill-current' : ''}`} strokeWidth={1.75} />
-                    {viewPost.likesCount}
-                  </button>
+                  <span className="relative inline-flex" {...holdPicker.containerHandlers}>
+                    {pickerOpen && (
+                      <ReactionPicker
+                        current={viewerReaction}
+                        onPick={(type) => { setPickerOpen(false); void toggleLike(type); }}
+                        onClose={() => setPickerOpen(false)}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => { if (!holdPicker.consumeHoldClick()) void toggleLike(); }}
+                      {...holdPicker.buttonHandlers}
+                      disabled={liking}
+                      aria-pressed={viewerReaction !== null}
+                      aria-haspopup="true"
+                      aria-expanded={pickerOpen}
+                      title={t('post.chooseReaction', 'Hold or hover for more reactions')}
+                      className={`flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-medium tabular-nums transition-colors select-none [-webkit-touch-callout:none] ${viewerReaction ? 'text-rose-500' : 'text-muted-foreground hover:text-rose-500'}`}
+                    >
+                      {viewerReaction && viewerReaction !== 'like'
+                        ? <span aria-hidden="true" className="text-base leading-none">{reactionEmoji(viewerReaction)}</span>
+                        : <Heart className={`h-[17px] w-[17px] ${viewerReaction ? 'fill-current' : ''}`} strokeWidth={1.75} />}
+                      {viewPost.likesCount}
+                    </button>
+                  </span>
                   {user?.id === (viewPost as { authorId?: number }).authorId || user?.id === viewPost.author.id ? (
                     <Button type="button" variant="ghost" size="sm" disabled={deleting} onClick={() => void deleteGalleryPost(viewPost.id)} className="gap-1.5 text-destructive hover:text-destructive" data-testid={`gallery-delete-${viewPost.id}`}>
                       <Trash2 className="h-4 w-4" /> {t("common.delete", "Delete")}

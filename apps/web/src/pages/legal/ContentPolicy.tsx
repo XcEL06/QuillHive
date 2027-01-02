@@ -93,7 +93,7 @@ export function ContentPolicy() {
             </p>
             <p className="text-gray-700 dark:text-gray-300">
               
-              {t("legal.weReviewAllAppealsWithin7", "We review all appeals within 7 business days. Decisions made by a super_admin on appeal are final.")}
+              {t("legal.weReviewAllAppealsWithin7", "We review all appeals within 7 business days. Decisions made by the QuillHive team on appeal are final.")}
             </p>
           </section>
 

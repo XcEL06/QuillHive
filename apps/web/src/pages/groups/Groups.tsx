@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import type { ComponentType, ReactNode } from 'react';
 import { Timestamp } from '@/lib/postTimestamp';
 import { EditorContent, useEditor } from '@tiptap/react';
@@ -22,7 +23,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
-import { Search, Plus, Users, Hash, Loader2, ArrowLeft, BadgeCheck, Megaphone, Settings, Trash2, Send, Share2, MoreHorizontal, Copy, LogOut, UserPlus, CircleDot, MessageSquare, BarChart3, Bold, Italic, List, ListOrdered, ImagePlus, AtSign, Pin, Archive, MessageCircleOff, Flag, Check, X, Compass, Redo2, Bell, BellOff, HelpCircle } from 'lucide-react';
+import { Search, Plus, Users, Hash, Loader2, BadgeCheck, Megaphone, Settings, Trash2, Send, Share2, MoreHorizontal, Copy, LogOut, UserPlus, CircleDot, MessageSquare, BarChart3, Bold, Italic, List, ListOrdered, ImagePlus, AtSign, Pin, Archive, MessageCircleOff, Flag, Check, X, Compass, Redo2, Bell, BellOff, HelpCircle } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { useI18n, useT } from '@/lib/i18n';
 
@@ -37,6 +38,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { ReportDialog } from '@/components/report/ReportDialog';
 import { getSocket } from '@/lib/socket';
 import { copyTextToClipboard } from '@/lib/api';
+import { shouldShowQueryError, shouldShowQueryLoading } from '@/lib/queryState';
 
 async function uploadGroupCover(file: File): Promise<string> {
   const uploaded = await uploadFile(file, 'group');
@@ -54,7 +56,8 @@ export const GROUP_PRIVACY_COPY: Record<string, { label: string; description: st
 };
 
 export function groupRoleLabel(role: string | null | undefined): string | null {
-  if (role === 'owner') return 'Owner';
+  // No Owner label anywhere in group post UI (Emmanuel).
+  if (role === 'owner') return null;
   if (role === 'admin') return 'Admin';
   if (role === 'moderator') return 'Moderator';
   if (role === 'member') return 'Member';
@@ -351,11 +354,11 @@ function GroupDetail({ id }: { id: number }) {
   const t = useT();
   const [location, setLocation] = useLocation();
 
-  const { data: group, isLoading: groupLoading, isError: groupError, refetch } = useGetGroup(id);
+  const { data: group, isLoading: groupLoading, isError: groupError, isFetching: groupFetching, refetch } = useGetGroup(id);
   const [postsPage, setPostsPage] = useState(1);
   const [loadedPosts, setLoadedPosts] = useState<any[]>([]);
   const [pinnedRefreshKey, setPinnedRefreshKey] = useState(0);
-  const { data: postsData, isLoading: postsLoading, isError: postsError, refetch: refetchPosts } = useGetGroupPosts(id, { page: postsPage });
+  const { data: postsData, isLoading: postsLoading, isError: postsError, isFetching: postsFetching, refetch: refetchPosts } = useGetGroupPosts(id, { page: postsPage });
   const { token } = useAuthStore();
   const [myRole, setMyRole] = useState<GroupView['memberRole']>(null);
   const [settings, setSettings] = useState({
@@ -902,7 +905,7 @@ function GroupDetail({ id }: { id: number }) {
     toast({ title: t("post.reportSubmitted", "Report submitted") });
   };
 
-  if (groupLoading) return (
+  if (shouldShowQueryLoading({ isLoading: groupLoading, isFetching: groupFetching, hasData: Boolean(group) })) return (
     <AppLayout publicPage={!user}>
       <div className="max-w-4xl mx-auto animate-pulse space-y-4">
         <Skeleton className="w-full h-48 rounded-2xl" />
@@ -912,7 +915,7 @@ function GroupDetail({ id }: { id: number }) {
     </AppLayout>
   );
 
-  if (groupError) return <AppLayout publicPage={!user}><div className="mx-auto max-w-xl py-20 text-center"><p className="text-sm text-destructive" role="alert">{t("ui.couldNotLoadThisGroup", "Could not load this group.")}</p><Button type="button" variant="outline" className="mt-4" onClick={() => void refetch()}>{t('common.retry', 'Retry')}</Button></div></AppLayout>;
+  if (shouldShowQueryError({ isError: groupError, isFetching: groupFetching, isLoading: groupLoading, hasData: Boolean(group) })) return <AppLayout publicPage={!user}><div className="mx-auto max-w-xl py-20 text-center"><p className="text-sm text-destructive" role="alert">{t("ui.couldNotLoadThisGroup", "Could not load this group.")}</p><Button type="button" variant="outline" className="mt-4" onClick={() => void refetch()}>{t('common.retry', 'Retry')}</Button></div></AppLayout>;
   if (!group) return <AppLayout publicPage={!user}><div className="py-20 text-center text-muted-foreground">{t('groups.notFound', 'Group not found')}</div></AppLayout>;
 
   const groupView = group as GroupView;
@@ -961,8 +964,8 @@ function GroupDetail({ id }: { id: number }) {
   const renderGroupPost = (post: any) => {
     const groupPostType = post.groupPost?.type ?? post.groupDetails?.type;
     const authorRole = post.groupPost?.authorRole ?? post.authorGroupRole;
-    // PostCard labels any non-admin authorGroupRole "Moderator"; only pass
-    // real moderator/admin/owner roles through, and label members here.
+    // PostCard badges only Admin/Moderator authors (owner/member get no
+    // chip there); label members here.
     const cardPost = authorRole === 'member' ? { ...post, authorGroupRole: undefined } : post;
     return <div key={post.id} className="relative">
     {post.groupDetails?.type === 'opportunity_reshare' && <div className="mb-3 rounded-e-lg border-s-4 border-primary bg-primary/5 px-4 py-3">
@@ -1026,9 +1029,7 @@ function GroupDetail({ id }: { id: number }) {
   return (
     <AppLayout publicPage={!user}>
       <div className="mx-auto w-full max-w-6xl pb-8">
-        <Link href="/groups" className="mb-4 flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" /> {t('groups.backToGroups', 'Back to Groups')}
-        </Link>
+        <BackButton fallback="/groups" label={t('groups.backToGroups', 'Back to Groups')} />
 
         <div className="relative aspect-[16/5] w-full">
           <div className="absolute inset-0 overflow-hidden rounded-xl bg-muted">
@@ -1245,7 +1246,7 @@ function GroupDetail({ id }: { id: number }) {
                   <div className="min-w-0"><p className="text-sm font-semibold">{report.postTitle || t("ui.post", "Post #{{v1}}", { v1: report.targetId })}</p><p className="mt-1 text-xs text-muted-foreground">{report.reason.replace(/_/g, ' ')} {t("ui.reportedBy", "· reported by")} {report.reporterName || `@${report.reporterUsername}`} · <Timestamp value={report.createdAt} mode="date" /></p></div>
                   <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => void reviewGroupReport(report.id, 'dismiss')}>{t("common.dismiss", "Dismiss")}</Button><Button size="sm" variant="destructive" onClick={() => void reviewGroupReport(report.id, 'remove_post')}>{t("ui.removePost", "Remove post")}</Button><Button size="sm" variant="ghost" onClick={() => void reviewGroupReport(report.id, 'escalate')}>{t("ui.escalate", "Escalate")}</Button></div>
                 </article>)}
-              </div> : ((postsLoading && loadedPosts.length === 0) || (activeTab === 'pending' && pendingLoading)) ? <div className="space-y-4">{Array.from({ length: 3 }).map((_, index) => <Skeleton key={index} className="h-44 rounded-xl" />)}              </div> : (postsError && loadedPosts.length === 0) ? <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-center" role="alert"><p className="text-sm text-destructive">{t("ui.couldNotLoadGroupPosts", "Could not load group posts.")}</p><Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => void refetchPosts()}>{t("common.retry", "Retry")}</Button></div> : <>
+              </div> : ((postsLoading && loadedPosts.length === 0) || (activeTab === 'pending' && pendingLoading)) ? <div className="space-y-4">{Array.from({ length: 3 }).map((_, index) => <Skeleton key={index} className="h-44 rounded-xl" />)}              </div> : shouldShowQueryError({ isError: postsError, isFetching: postsFetching, isLoading: postsLoading, hasData: loadedPosts.length > 0 }) ? <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-center" role="alert"><p className="text-sm text-destructive">{t("ui.couldNotLoadGroupPosts", "Could not load group posts.")}</p><Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => void refetchPosts()}>{t("common.retry", "Retry")}</Button></div> : <>
                 {visiblePosts.length === 0 ? <div className="flex min-h-64 flex-col items-center justify-center border-y border-dashed border-border px-6 text-center">
                   <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 text-primary"><EmptyIcon className="h-7 w-7" /></div>
                   <h3 className="font-semibold">{emptyStates[activeTab]?.title}</h3><p className="mt-1 max-w-sm text-sm text-muted-foreground">{emptyStates[activeTab]?.body}</p>
@@ -1345,7 +1346,7 @@ function GroupsList() {
   const [isUploadingCover, setIsUploadingCover] = useState(false);
   const [isUploadingIcon, setIsUploadingIcon] = useState(false);
 
-  const { data, isLoading, isError, refetch } = useGetGroups({
+  const { data, isLoading, isError, isFetching, refetch } = useGetGroups({
     search: search.trim() || undefined,
     scope,
     category: category || undefined,
@@ -1512,11 +1513,11 @@ function GroupsList() {
           </div>
         )}
 
-        {isLoading ? (
+        {shouldShowQueryLoading({ isLoading, isFetching, hasData: groups.length > 0 }) ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-52 rounded-2xl" />)}
           </div>
-        ) : isError ? (
+        ) : shouldShowQueryError({ isError, isFetching, isLoading, hasData: groups.length > 0 }) ? (
           <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-center" role="alert">
             <p className="text-sm text-destructive">{t('groups.loadFailed', 'Could not load groups.')}</p>
             <Button type="button" variant="outline" className="mt-4" onClick={() => void refetch()}>{t('common.retry', 'Retry')}</Button>
@@ -1734,7 +1735,7 @@ function GroupMembersRoute({ slug }: { slug: string }) {
   if (loading) return <AppLayout><div className="mx-auto max-w-5xl p-6 text-sm text-muted-foreground">{t("ui.loadingMembers", "Loading members...")}</div></AppLayout>;
   if (error || !group) return <AppLayout><div className="py-20 text-center"><p className={`text-sm ${error === 'Group not found.' || !error ? 'text-muted-foreground' : 'text-destructive'}`} role={error && error !== 'Group not found.' ? 'alert' : undefined}>{error || t("ui.groupNotFound", "Group not found.")}</p>{error && error !== 'Group not found.' && <Button type="button" variant="outline" className="mt-4" onClick={() => setAttempt(value => value + 1)}>{t("common.retry", "Retry")}</Button>}</div></AppLayout>;
   return <AppLayout><main className="mx-auto max-w-5xl space-y-5 py-6">
-    <Link href={groupPath(group)} className="text-sm text-muted-foreground hover:text-foreground">{t("ui.backTo", "← Back to")} {group.name}</Link>
+    <BackButton fallback={groupPath(group)} label={`${t("ui.backTo", "Back to")} ${group.name}`} />
     <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4"><div><p className="text-xs font-semibold uppercase text-muted-foreground">{group.name}</p><h1 className="mt-1 text-2xl font-semibold">{t("ui.memberManagement", "Member management")}</h1></div><span className="text-sm text-muted-foreground">{group.memberCount ?? group.membersCount} {t("search.members", "members")}</span></header>
     <GroupMembersList groupId={group.id} />
   </main></AppLayout>;

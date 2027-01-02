@@ -41,12 +41,13 @@ import { LiveReadCounter } from '@/components/post/LiveReadCounter';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { useSavePost } from '@/hooks/useSavePost';
 import { AttachmentList } from '@/components/post/AttachmentList';
-import { ReactionPicker } from '@/components/post/ReactionPicker';
-import { isReactionType, optimisticReaction, reactionEmoji, topReactionEmojis, type ReactionType } from '@/components/post/reactions';
+import { ReactionPicker, useHoldToOpenPicker } from '@/components/post/ReactionPicker';
+import { isReactionType, optimisticReaction, optimisticReactionCounts, reactionEmoji, topReactionEmojis, type ReactionType } from '@/components/post/reactions';
 import { ReportDialog } from '@/components/report/ReportDialog';
 import { appendPage } from '@/lib/composerValidation';
 import { classifyPostLoadError, humanizeErrorMessage } from '@/lib/apiErrors';
 import { Flag } from 'lucide-react';
+import { shouldShowQueryError, shouldShowQueryLoading } from '@/lib/queryState';
 
 const COMMENTS_PAGE = 20;
 
@@ -135,6 +136,8 @@ type CommentWithReplies = {
   depth?: number;
   likeCount?: number;
   isLiked?: boolean;
+  viewerReaction?: string | null;
+  reactionCounts?: Partial<Record<ReactionType, number>> | null;
   replyCount?: number;
   parentCommentId?: number | null;
   replies?: CommentWithReplies[];
@@ -171,9 +174,17 @@ function CommentNode({
   const [showReplyBox, setShowReplyBox] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [isReplying, setIsReplying] = useState(false);
-  const [liked, setLiked] = useState(Boolean(comment.isLiked));
+  const [viewerReaction, setViewerReaction] = useState<ReactionType | null>(
+    isReactionType(comment.viewerReaction) ? comment.viewerReaction : comment.isLiked ? 'like' : null,
+  );
+  const liked = viewerReaction !== null;
   const [isLiking, setIsLiking] = useState(false);
   const [likeCount, setLikeCount] = useState(comment.likeCount ?? 0);
+  const [reactionCounts, setReactionCounts] = useState<Partial<Record<ReactionType, number>> | null>(
+    comment.reactionCounts ?? null,
+  );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const holdPicker = useHoldToOpenPicker(setPickerOpen);
   const [showReplies, setShowReplies] = useState(targetAncestors.has(comment.id));
   const [replies, setReplies] = useState<CommentWithReplies[]>(
     Array.isArray(comment.replies) ? comment.replies : []
@@ -200,8 +211,11 @@ function CommentNode({
   };
   const targetLoadStarted = useRef(false);
 
-  useEffect(() => setLiked(Boolean(comment.isLiked)), [comment.isLiked]);
+  useEffect(() => {
+    setViewerReaction(isReactionType(comment.viewerReaction) ? comment.viewerReaction : comment.isLiked ? 'like' : null);
+  }, [comment.isLiked, comment.viewerReaction]);
   useEffect(() => setLikeCount(comment.likeCount ?? 0), [comment.likeCount]);
+  useEffect(() => setReactionCounts(comment.reactionCounts ?? null), [comment.reactionCounts]);
 
   const loadReplies = async () => {
     if (repliesLoaded) { setShowReplies(true); return; }
@@ -236,23 +250,38 @@ function CommentNode({
     document.getElementById(`comment-${comment.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [comment.id, targetCommentId]);
 
-  const handleLike = async () => {
+  const handleLike = async (requested?: ReactionType) => {
     if (!user) {
       toast({ title: t("ui.signInToLikeComments", "Sign in to like comments"), variant: 'destructive' });
       return;
     }
     if (isLiking) return;
+    const previousReaction = viewerReaction;
+    const previousCount = likeCount;
+    const previousCounts = reactionCounts;
+    const next = optimisticReaction(previousReaction, previousCount, requested);
+    setViewerReaction(next.reaction);
+    setLikeCount(next.count);
+    setReactionCounts(optimisticReactionCounts(previousCounts, previousReaction, requested));
     setIsLiking(true);
     try {
       const res = await apiFetch(`/api/comments/${comment.id}/like`, {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(requested ? { reactionType: requested } : {}),
       });
-      const data = await res.json() as { liked?: boolean; likeCount?: number; error?: string };
-      if (!res.ok) throw thrownApiError(data, 'Could not update comment like. Please try again.');
-      setLiked(Boolean(data.liked));
-      setLikeCount(Number(data.likeCount ?? 0));
+      const data = await res.json().catch(() => null) as {
+        liked?: boolean; likeCount?: number; reactionType?: string | null;
+        reactionCounts?: Partial<Record<ReactionType, number>>; error?: string;
+      } | null;
+      if (!res.ok || !data) throw thrownApiError(data, 'Could not update comment like. Please try again.');
+      setViewerReaction(isReactionType(data.reactionType) ? data.reactionType : null);
+      setLikeCount(Number(data.likeCount ?? next.count));
+      if (data.reactionCounts) setReactionCounts(data.reactionCounts);
     } catch (error) {
+      setViewerReaction(previousReaction);
+      setLikeCount(previousCount);
+      setReactionCounts(previousCounts);
       toast({
         title: t("ui.failedToLikeComment", "Failed to like comment"),
         description: humanizeErrorMessage(error),
@@ -262,6 +291,7 @@ function CommentNode({
       setIsLiking(false);
     }
   };
+
 
   const handleReply = async () => {
     if (!replyText.trim()) return;
@@ -341,19 +371,44 @@ function CommentNode({
           </div>
 
           <div className="flex items-center gap-3 mt-1.5 ms-1">
-            {likesEnabled && <button
-              onClick={handleLike}
-              disabled={isLiking}
-              aria-label={liked ? t("ui.unlikeComment", "Unlike comment") : t("ui.likeComment", "Like comment")}
-              aria-pressed={liked}
-              className={clsx(
-                'flex items-center gap-1 text-xs font-medium transition-colors disabled:opacity-60',
-                liked ? 'text-rose-500' : 'text-muted-foreground hover:text-rose-500'
-              )}
-            >
-              <Heart className={clsx('w-3.5 h-3.5', liked && 'fill-current')} />
-              {likeCount > 0 && <span>{likeCount}</span>}
-            </button>}
+            {likesEnabled && (
+              <span className="relative inline-flex" {...holdPicker.containerHandlers}>
+                {pickerOpen && (
+                  <ReactionPicker
+                    current={viewerReaction}
+                    onPick={(type) => { setPickerOpen(false); void handleLike(type); }}
+                    onClose={() => setPickerOpen(false)}
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={() => { if (!holdPicker.consumeHoldClick()) void handleLike(); }}
+                  {...holdPicker.buttonHandlers}
+                  disabled={isLiking}
+                  aria-label={liked ? t("ui.unlikeComment", "Unlike comment") : t("ui.likeComment", "Like comment")}
+                  aria-pressed={liked}
+                  aria-haspopup="true"
+                  aria-expanded={pickerOpen}
+                  title={t('post.chooseReaction', 'Hold or hover for more reactions')}
+                  className={clsx(
+                    'flex min-h-8 items-center gap-1 text-xs font-medium transition-colors select-none [-webkit-touch-callout:none] disabled:opacity-60',
+                    liked ? 'text-rose-500' : 'text-muted-foreground hover:text-rose-500'
+                  )}
+                >
+                  {viewerReaction && viewerReaction !== 'like'
+                    ? <span aria-hidden="true" className="text-sm leading-none">{reactionEmoji(viewerReaction)}</span>
+                    : <Heart className={clsx('w-3.5 h-3.5', liked && 'fill-current')} />}
+                  {likeCount > 0 && (
+                    <span>
+                      {topReactionEmojis(reactionCounts).length > 0 && (
+                        <span aria-hidden="true" className="me-0.5 text-[10px] leading-none tracking-[-2px]">{topReactionEmojis(reactionCounts).join('')}</span>
+                      )}
+                      {likeCount}
+                    </span>
+                  )}
+                </button>
+              </span>
+            )}
 
             {commentsEnabled && depth < MAX_DEPTH && (
               <button
@@ -521,6 +576,7 @@ export default function PostDetail() {
   const [showBoostModal, setShowBoostModal] = useState(false);
   const [cwAcknowledged, setCwAcknowledged] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const holdPicker = useHoldToOpenPicker(setPickerOpen);
   const [viewerReaction, setViewerReaction] = useState<ReactionType | null>(null);
   const [reactionCount, setReactionCount] = useState(0);
   const [reactionCounts, setReactionCounts] = useState<Partial<Record<ReactionType, number>> | null>(null);
@@ -530,7 +586,7 @@ export default function PostDetail() {
   const [fetchedGroup, setFetchedGroup] = useState<GroupContext | null>(null);
   const [joiningGroup, setJoiningGroup] = useState(false);
 
-  const { data: post, isLoading: isLoadingPost, isError: postError, error: postLoadError, refetch: refetchPost } = useGetPost(postId);
+  const { data: post, isLoading: isLoadingPost, isError: postError, isFetching: isFetchingPost, error: postLoadError, refetch: refetchPost } = useGetPost(postId);
   useEffect(() => {
     if (!post) return;
     const raw = post as typeof post & { viewerReaction?: string | null; reactionCounts?: Partial<Record<ReactionType, number>> | null };
@@ -555,6 +611,9 @@ export default function PostDetail() {
   const groupContext: GroupContext | null = postGroup ?? fetchedGroup;
   const isGroupPost = groupId != null;
   const isGroupMember = Boolean(groupContext?.isMember || groupContext?.memberRole);
+  // No Owner label on group posts (Emmanuel): owner/unknown authors get no
+  // badge; Admin/Moderator/Member badges remain.
+  const authorGroupRoleLabel = ({ admin: 'Admin', moderator: 'Moderator', member: 'Member' } as Record<string, string>)[String(groupPost?.authorRole ?? (post as any)?.authorGroupRole)] ?? null;
   const needsJoinToComment = isGroupPost && Boolean(groupContext) && !isGroupMember;
   const canComment = commentsEnabled && !needsJoinToComment;
 
@@ -591,7 +650,7 @@ export default function PostDetail() {
     (post as { isSaved?: boolean } | undefined)?.isSaved,
   );
   useRecordRead(post ? postId : null, !!user && !!post);
-  const { data: firstComments, isLoading: isLoadingComments, isError: commentsError, error: commentsLoadError, refetch: refetchComments } = useGetPostComments(postId);
+  const { data: firstComments, isLoading: isLoadingComments, isError: commentsError, isFetching: isFetchingComments, error: commentsLoadError, refetch: refetchComments } = useGetPostComments(postId);
   const [extraComments, setExtraComments] = useState<CommentWithReplies[]>([]);
   const [commentsPage, setCommentsPage] = useState(1);
   const [commentsHasMore, setCommentsHasMore] = useState(false);
@@ -673,6 +732,7 @@ export default function PostDetail() {
     const next = optimisticReaction(previousReaction, previousCount, requested);
     setViewerReaction(next.reaction);
     setReactionCount(next.count);
+    setReactionCounts(optimisticReactionCounts(previousCounts, previousReaction, requested));
     setIsReacting(true);
     try {
       const res = await apiFetch(`/api/posts/${post.id}/like`, {
@@ -722,7 +782,7 @@ export default function PostDetail() {
     queryClient.invalidateQueries({ queryKey: [`/api/posts/${postId}/comments`] });
   }, [postId, queryClient]);
 
-  if (isLoadingPost) {
+  if (shouldShowQueryLoading({ isLoading: isLoadingPost, isFetching: isFetchingPost, hasData: Boolean(post) })) {
     return (
       <AppLayout>
         <div className="max-w-3xl mx-auto py-8 space-y-6">
@@ -902,9 +962,9 @@ export default function PostDetail() {
                 <h3 className="flex flex-wrap items-center gap-1 text-[15px] font-bold tracking-tight text-foreground transition-colors group-hover:text-primary">
                   <span className="min-w-0 break-words">{post.author.displayName}</span>
                   <AiBadge isAi={resolveIsAi(post, post.author)} />
-                  {isGroupPost && (groupPost?.authorRole ?? (post as any).authorGroupRole) && (
+                  {isGroupPost && authorGroupRoleLabel && (
                     <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-                      {{ owner: 'Owner', admin: 'Admin', moderator: 'Moderator', member: 'Member' }[String(groupPost?.authorRole ?? (post as any).authorGroupRole)] ?? t("profile.member", "Member")}
+                      {authorGroupRoleLabel}
                     </Badge>
                   )}
                   {(post as any).authorIsOfficial && (
@@ -956,7 +1016,7 @@ export default function PostDetail() {
 
           <div data-testid="post-action-row" className="mt-3 flex flex-wrap items-center gap-0.5 border-y border-border/60 py-1">
               {likesEnabled && (
-                <div className="relative">
+                <div className="relative" {...holdPicker.containerHandlers}>
                   {pickerOpen && (
                     <ReactionPicker
                       current={viewerReaction}
@@ -973,8 +1033,8 @@ export default function PostDetail() {
                     aria-expanded={pickerOpen}
                     aria-label={viewerReaction ? t("ui.changeYourReaction", "Change your reaction") : t("ui.reactToThisPost", "React to this post")}
                     title={t("ui.reactRightClickOrLongPress", "React, right-click or long-press for more reactions")}
-                    onClick={() => void handleReact()}
-                    onContextMenu={(event) => { event.preventDefault(); setPickerOpen(true); }}
+                    onClick={() => { if (!holdPicker.consumeHoldClick()) void handleReact(); }}
+                    {...holdPicker.buttonHandlers}
                     className={`min-h-11 min-w-11 [&_svg]:size-[17px] ${viewerReaction ? 'text-rose-500 hover:text-rose-600' : 'text-muted-foreground'}`}
                   >
                     {viewerReaction && viewerReaction !== 'like'
@@ -1199,9 +1259,9 @@ export default function PostDetail() {
           </div>}
 
           <div className="space-y-6">
-            {isLoadingComments ? (
+            {shouldShowQueryLoading({ isLoading: isLoadingComments, isFetching: isFetchingComments, hasData: comments.length > 0 }) ? (
               <Skeleton className="h-24 w-full rounded-2xl" />
-            ) : commentsError && comments.length === 0 ? (
+            ) : shouldShowQueryError({ isError: commentsError, isFetching: isFetchingComments, isLoading: isLoadingComments, hasData: comments.length > 0 }) ? (
               <div className="py-10 text-center" role="alert">
                 <p className="text-muted-foreground">{t("ui.commentsCouldNotBeLoaded", "Comments could not be loaded.")}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{humanizeErrorMessage(commentsLoadError, t("ui.commentsLoadRetryHint", "Check your connection, then try again."))}</p>

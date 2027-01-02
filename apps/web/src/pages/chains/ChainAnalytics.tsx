@@ -1,4 +1,5 @@
 import { useRoute, Link } from 'wouter';
+import { BackButton } from "@/components/ui/BackButton";
 import { Timestamp } from '@/lib/postTimestamp';
 import { useQuery } from '@tanstack/react-query';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -21,7 +22,6 @@ import {
   Cell,
 } from 'recharts';
 import {
-  ArrowLeft,
   BarChart3,
   Eye,
   Users,
@@ -32,6 +32,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { useT } from "@/lib/i18n";
+import { shouldShowQueryError, shouldShowQueryLoading } from '@/lib/queryState';
 
 interface Contributor {
   id: number;
@@ -116,13 +117,13 @@ export default function ChainAnalytics() {
   const [, params] = useRoute('/chains/:id/analytics');
   const chainId = Number(params?.id);
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: [`/api/chains/${chainId}/analytics`],
     queryFn: async () => (await apiRequest('GET', `/api/chains/${chainId}/analytics`)).json() as Promise<AnalyticsData>,
     enabled: !isNaN(chainId),
   });
 
-  if (isLoading) {
+  if (shouldShowQueryLoading({ isLoading, isFetching, hasData: Boolean(data) })) {
     return (
       <AppLayout>
         <div className="max-w-3xl mx-auto py-6 space-y-4">
@@ -137,13 +138,13 @@ export default function ChainAnalytics() {
     );
   }
 
-  if (isError || !data) {
+  if (shouldShowQueryError({ isError, isFetching, isLoading, hasData: Boolean(data) }) || !data) {
     return (
       <AppLayout>
         <div className="max-w-3xl mx-auto py-16 text-center">
           <BarChart3 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
           <p className="text-muted-foreground">{t("ui.analyticsUnavailableOnlyTheChainCreator", "Analytics unavailable. Only the chain creator can view this.")}</p>
-          <Button asChild variant="outline" className="mt-4 rounded-xl"><Link href={`/chains/${chainId}`}>{t("ui.backToChain", "Back to Chain")}</Link></Button>
+          <div className="mt-4"><BackButton fallback={`/chains/${chainId}`} label={t("ui.backToChain", "Back to Chain")} className="mb-0" /></div>
         </div>
       </AppLayout>
     );
@@ -157,9 +158,7 @@ export default function ChainAnalytics() {
       <div className="max-w-3xl mx-auto py-6 space-y-6">
         {/* Header */}
         <div className="flex items-start gap-3">
-          <Button asChild variant="ghost" size="sm" className="rounded-xl gap-1.5 text-xs -ms-2 mt-0.5"><Link href={`/chains/${chainId}`}>
-              <ArrowLeft className="w-3 h-3" /> {t("common.back", "Back")}
-            </Link></Button>
+          <BackButton fallback={`/chains/${chainId}`} className="mb-0" />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl font-bold text-foreground truncate">

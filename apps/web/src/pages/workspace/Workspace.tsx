@@ -10,7 +10,6 @@ import { ServicesPanel } from "./ServicesPanel";
 import { ApplicationsPanel } from "./ApplicationsPanel";
 import { RoomsPanel } from "./RoomsPanel";
 import { PendingReviews } from "@/components/reviews/PendingReviews";
-import { BackButton } from "@/components/ui/BackButton";
 import { useT } from "@/lib/i18n";
 import { useFeature } from "@/lib/features";
 
@@ -123,7 +122,6 @@ export default function Workspace() {
   return (
     <AppLayout>
       <div className="mx-auto w-full max-w-4xl overflow-hidden px-4 py-5 sm:px-6 sm:py-6">
-        <BackButton />
         <div className="mb-5 mt-3">
           <h1 className="text-2xl font-bold tracking-tight">{t("workspace.title", "Workspace")}</h1>
           <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">

@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -17,6 +18,7 @@ import { useI18n, useT } from '@/lib/i18n';
 import { OFFICIAL_NOTICE_WARNING } from '@/lib/official-notice';
 import { enablePushNotifications } from '@/hooks/usePushNotifications';
 import { useAuthStore } from '@/store/auth';
+import { shouldShowQueryError, shouldShowQueryLoading } from '@/lib/queryState';
 
 const FILTER_TABS = [
   { key: 'all', get label() { return useI18n.getState().t("motion.all", "All"); } },
@@ -62,7 +64,7 @@ export default function Notifications() {
   // Previously only the newest 50 were ever reachable, and a failed load
   // rendered as "You're all caught up!".
   const {
-    data, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage,
+    data, isLoading, isError, isFetching, refetch, fetchNextPage, hasNextPage, isFetchingNextPage,
   } = useInfiniteQuery({
     queryKey: ['/api/notifications', filter],
     initialPageParam: undefined as { id: number; createdAt: string } | undefined,
@@ -212,6 +214,7 @@ export default function Notifications() {
   return (
     <AppLayout>
       <div className="max-w-3xl mx-auto pt-4 pb-20">
+        <BackButton fallback="/" />
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <h1 className="text-2xl font-bold leading-tight text-foreground sm:text-3xl">{t('notifications.title')}</h1>
           {unreadCount > 0 && (
@@ -261,7 +264,7 @@ export default function Notifications() {
             </div>
           ))}
 
-          {!isLoading && isError && (
+          {shouldShowQueryError({ isError, isFetching, isLoading, hasData: allNotifs.length > 0 }) && (
             <div className="p-12 text-center text-muted-foreground">
               <Bell className="w-12 h-12 mx-auto mb-3 opacity-20" />
               <p>{t('notifications.loadError', 'Could not load your notifications.')}</p>
@@ -269,7 +272,7 @@ export default function Notifications() {
             </div>
           )}
 
-          {!isLoading && !isError && allNotifs.length === 0 && (
+          {!shouldShowQueryLoading({ isLoading, isFetching, hasData: allNotifs.length > 0 }) && !isError && allNotifs.length === 0 && (
             <div className="p-12 text-center text-muted-foreground">
               <Bell className="w-12 h-12 mx-auto mb-3 opacity-20" />
               <p>{t('notifications.allCaughtUp', "You're all caught up!")}</p>

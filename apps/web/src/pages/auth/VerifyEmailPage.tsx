@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,7 @@ export default function VerifyEmailPage() {
       </div>
       <Card className="max-w-md w-full">
         <CardContent className="p-8 text-center space-y-4">
+          <div className="text-start"><BackButton fallback="/login" label={t("auth.backToSignIn", "Back to sign in")} /></div>
           {status === "loading" && <Loader2 className="w-12 h-12 mx-auto text-primary animate-spin" />}
           {status === "success" && <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-500" />}
           {status === "error" && <AlertCircle className="w-12 h-12 mx-auto text-destructive" />}
@@ -106,9 +108,6 @@ export default function VerifyEmailPage() {
               >
                 {resendLoading && <Loader2 className="w-4 h-4 animate-spin me-2" />}
                 {t("auth.resendVerification", "Resend verification email")}
-              </Button>
-              <Button onClick={() => setLocation("/login")} variant="ghost" className="rounded-xl" data-testid="button-back">
-                {t("auth.backToSignIn", "Back to sign in")}
               </Button>
             </>
           )}

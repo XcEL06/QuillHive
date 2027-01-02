@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import { Link } from "wouter";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -250,6 +251,7 @@ export default function CreatorDashboard() {
     <AppLayout>
       <ErrorBoundary>
         <div className="mx-auto max-w-5xl space-y-5 pb-8">
+        <BackButton fallback="/profile" />
         <div className="pt-4">
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
             <div className="min-w-0 flex-1">

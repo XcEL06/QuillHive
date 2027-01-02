@@ -18,6 +18,10 @@ services:
         value: production
       - key: APP_URL
         value: https://quillhive.pages.dev
+      # Public API origin (this service). Admin Monitoring Payments uses
+      # it to show the exact Flutterwave webhook URL to register.
+      - key: API_URL
+        sync: false
       # Set the rest in the Render dashboard (see apps/api/.env.example):
       # DATABASE_URL, JWT_SECRET, Cloudinary trio (or UPLOADS_DIR), payment,
       # email, AI-network and provider keys as needed.

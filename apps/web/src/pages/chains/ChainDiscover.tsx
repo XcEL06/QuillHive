@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { useI18n, useT } from '@/lib/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
@@ -11,6 +12,7 @@ import { ChainInvitesPanel } from '@/components/chains/ChainModeration';
 import { apiRequest } from '@/lib/api';
 import { Link2, Plus, Sparkles, BookOpen, Feather, Mic2, Laugh, Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { shouldShowQueryError, shouldShowQueryLoading } from '@/lib/queryState';
 
 const CATEGORIES = [
   { get label() { return useI18n.getState().t("motion.all", "All"); }, value: '' },
@@ -77,6 +79,7 @@ export default function ChainDiscover() {
   return (
     <AppLayout>
       <div className="max-w-2xl mx-auto py-6 space-y-6">
+        <BackButton fallback="/" />
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
@@ -144,13 +147,13 @@ export default function ChainDiscover() {
         </div>
 
         {/* Chain list */}
-        {isLoading ? (
+        {shouldShowQueryLoading({ isLoading, isFetching, hasData: displayed.length > 0 }) ? (
           <div className="space-y-4">
             {[1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-32 w-full rounded-2xl" />
             ))}
           </div>
-        ) : isError ? (
+        ) : shouldShowQueryError({ isError, isFetching, isLoading, hasData: displayed.length > 0 }) ? (
           <div role="alert" className="text-center py-16 bg-muted/20 rounded-3xl border border-dashed border-border">
             <Link2 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
             <h3 className="font-semibold text-foreground mb-1">{t("ui.couldNotLoadChains", "Could not load chains")}</h3>

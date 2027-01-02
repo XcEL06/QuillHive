@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
-import { useFeature } from "@/lib/features";
+import { useFeature, useFeatureFlagState } from "@/lib/features";
 import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,21 +18,26 @@ function download(blob: Blob, name: string) {
 }
 export default function CvBuilder() {
   const t = useT(); const { toast } = useToast();
-  const enabled = useFeature("profile_cv_enabled");
+  const { enabled, loaded: flagsLoaded } = useFeatureFlagState("profile_cv_enabled");
   const premiumOnly = useFeature("profile_cv_premium_only");
   const [cv, setCv] = useState<CvData | null>(null);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [jobText, setJobText] = useState("");
   useEffect(() => { if (!enabled) return;
+    let cancelled = false;
+    setError("");
     apiFetch("/api/users/me/cv").then(async r => { const d = await r.json().catch(() => null);
-      if (!r.ok || !d?.cv) throw new Error(d?.error || "Could not load CV"); setCv(d.cv); })
-      .catch(e => setError(e.message));
-  }, [enabled]);
+      if (!r.ok || !d?.cv) throw new Error(d?.error || "Could not load CV"); if (!cancelled) setCv(d.cv); })
+      .catch(e => { if (!cancelled) setError(e.message); });
+    return () => { cancelled = true; };
+  }, [enabled, attempt]);
   const keywords = useMemo(() => extractKeywords(jobText), [jobText]);
   const match = useMemo(() => cv ? keywordMatch(cv, keywords) : null, [cv, keywords]);
   const meter = useMemo(() => cv ? completeness(cv) : null, [cv]);
+  if (!flagsLoaded) return <AppLayout><main className="mx-auto max-w-3xl p-6">{t("common.loading", "Loading...")}</main></AppLayout>;
   if (!enabled) return <AppLayout><main className="mx-auto max-w-3xl p-6"><h1 className="text-2xl font-bold">{t("cv.title", "CV Builder")}</h1><p className="mt-2 text-muted-foreground">{t("cv.disabled", "CV downloads are not available yet.")}</p></main></AppLayout>;
-  if (error) return <AppLayout><main className="mx-auto max-w-3xl p-6"><p role="alert" className="text-destructive">{error}</p></main></AppLayout>;
+  if (error && !cv) return <AppLayout><main className="mx-auto max-w-3xl p-6"><p role="alert" className="text-destructive">{error}</p><Button type="button" variant="outline" className="mt-4 min-h-11" onClick={() => setAttempt(a => a + 1)}>{t("common.retry", "Retry")}</Button></main></AppLayout>;
   if (!cv || !meter) return <AppLayout><main className="mx-auto max-w-3xl p-6">{t("common.loading", "Loading...")}</main></AppLayout>;
   const set = (patch: Partial<CvData>) => setCv({ ...cv, ...patch });
   const save = async () => {
