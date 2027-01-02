@@ -24,7 +24,7 @@ import { StoriesRow, type StoryGroup } from "./StoriesRow";
  * Users can hide it: the rail collapses to a slim sticky "Sparks
  * hidden" bar with an unhide button, so the way back is always on
  * screen too. The choice persists in localStorage immediately and on
- * the account (users.sparks_rail_hidden) for other devices — see
+ * the account (users.sparks_rail_hidden) for other devices, see
  * lib/sparksRailPref. With quick_posts_enabled off, neither the rail
  * nor the collapsed bar renders.
  */

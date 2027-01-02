@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { apiFetch, getApiErrorMessage } from '@/lib/api';
+import { apiFetch, copyTextToClipboard, getApiErrorMessage } from '@/lib/api';
 import { useT } from "@/lib/i18n";
 
 const EVENTS = ['post.published', 'post.updated', 'user.followed', 'comment.created'] as const;
@@ -38,6 +38,7 @@ export function WebhooksSection() {
   const [events, setEvents] = useState<string[]>(['post.published']);
   const [creating, setCreating] = useState(false);
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
+  const [busyHookId, setBusyHookId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -82,6 +83,7 @@ export function WebhooksSection() {
   };
 
   const patch = async (hook: Webhook, body: Record<string, unknown>) => {
+    setBusyHookId(hook.id);
     try {
       const res = await apiFetch(`/api/me/webhooks/${hook.id}`, {
         method: 'PATCH',
@@ -89,14 +91,18 @@ export function WebhooksSection() {
         body: JSON.stringify(body),
       });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not update webhook.'));
+      toast({ title: body.isActive ? 'Webhook resumed' : 'Webhook paused' });
       void load();
     } catch (err) {
       toast({ title: t("ui.couldNotUpdateWebhook", "Could not update webhook"), description: err instanceof Error ? err.message : undefined, variant: 'destructive' });
+    } finally {
+      setBusyHookId(null);
     }
   };
 
   const remove = async (hook: Webhook) => {
     if (!window.confirm(t("ui.deleteTheWebhookFor", "Delete the webhook for {{v1}}?", { v1: hook.url }))) return;
+    setBusyHookId(hook.id);
     try {
       const res = await apiFetch(`/api/me/webhooks/${hook.id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not delete webhook.'));
@@ -104,6 +110,18 @@ export function WebhooksSection() {
       toast({ title: t("ui.webhookDeleted", "Webhook deleted") });
     } catch (err) {
       toast({ title: t("ui.couldNotDeleteWebhook", "Could not delete webhook"), description: err instanceof Error ? err.message : undefined, variant: 'destructive' });
+    } finally {
+      setBusyHookId(null);
+    }
+  };
+
+  const copySecret = async () => {
+    if (!revealedSecret) return;
+    try {
+      await copyTextToClipboard(revealedSecret);
+      toast({ title: 'Webhook secret copied' });
+    } catch {
+      toast({ title: 'Could not copy the secret. Copy it from the field instead.', variant: 'destructive' });
     }
   };
 
@@ -112,15 +130,18 @@ export function WebhooksSection() {
       <div>
         <h3 className="font-medium">{t("ui.webhooks", "Webhooks")}</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          {t("ui.sendYourOwnEventsNewPosts", "Send your own events (new posts, comments, follows) to a URL you control. Each delivery is signed with your webhook secret — verify it before trusting the payload.")}
+          {t("ui.sendYourOwnEventsNewPosts", "Send your own events (new posts, comments, follows) to a URL you control. Each delivery is signed with your webhook secret, verify it before trusting the payload.")}
         </p>
       </div>
 
       {revealedSecret && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 space-y-2">
-          <p className="text-sm font-medium">{t("ui.copyThisSigningSecretNowIt", "Copy this signing secret now — it won't be shown again.")}</p>
+          <p className="text-sm font-medium">{t("ui.copyThisSigningSecretNowIt", "Copy this signing secret now, it won't be shown again.")}</p>
           <code className="block break-all rounded-md bg-background px-3 py-2 text-xs">{revealedSecret}</code>
-          <Button size="sm" variant="ghost" onClick={() => setRevealedSecret(null)}>{t("common.dismiss", "Dismiss")}</Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => void copySecret()}>Copy secret</Button>
+            <Button size="sm" variant="ghost" onClick={() => setRevealedSecret(null)}>{t("common.dismiss", "Dismiss")}</Button>
+          </div>
         </div>
       )}
 
@@ -150,7 +171,7 @@ export function WebhooksSection() {
       </div>
 
       {loading && hooks.length === 0 && <p className="text-sm text-muted-foreground">{t("ui.loadingWebhooks", "Loading webhooks…")}</p>}
-      {!loading && error && hooks.length === 0 && (
+      {!loading && error && (
         <div role="alert">
           <p className="text-sm text-destructive">{error}</p>
           <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void load()}>{t("common.retry", "Retry")}</Button>
@@ -172,10 +193,10 @@ export function WebhooksSection() {
               </p>
             </div>
             <div className="flex gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => void patch(hook, { isActive: !hook.isActive })}>
-                {hook.isActive ? t("ui.pause", "Pause") : t("ui.resume", "Resume")}
+              <Button type="button" size="sm" variant="outline" disabled={busyHookId === hook.id} onClick={() => void patch(hook, { isActive: !hook.isActive })}>
+                {busyHookId === hook.id ? 'Working…' : hook.isActive ? t("ui.pause", "Pause") : t("ui.resume", "Resume")}
               </Button>
-              <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={() => void remove(hook)}>{t("common.delete", "Delete")}</Button>
+              <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={busyHookId === hook.id} onClick={() => void remove(hook)}>{t("common.delete", "Delete")}</Button>
             </div>
           </div>
         ))}

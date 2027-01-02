@@ -45,7 +45,7 @@ export function keywordMatch(cv: CvData, keywords: string[]) {
   const missing = keywords.filter(k => !matched.includes(k));
   return { matched, missing, coverage: keywords.length ? Math.round(matched.length / keywords.length * 100) : 0 };
 }
-/** Ordered plain-text lines — single source for preview/PDF/DOCX reading order. */
+/** Ordered plain-text lines, single source for preview/PDF/DOCX reading order. */
 export function cvLines(raw: CvData): Array<{ text: string; kind: "name" | "title" | "contact" | "heading" | "entry" | "body" | "bullet" }> {
   const cv = exportableCv(raw); const out: ReturnType<typeof cvLines> = [];
   if (cv.fullName) out.push({ text: cv.fullName, kind: "name" });

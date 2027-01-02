@@ -23,7 +23,7 @@ const FLAG_METADATA: Record<string, { label: string; description: string; catego
   embed_enabled: { get label() { return useI18n.getState().t("ui.postEmbedsLinkPreviews", "Post Embeds & Link Previews"); }, get description() { return useI18n.getState().t("ui.allowEmbedCodesForPostsAnd", "Allow embed codes for posts and link previews in the editor. Off by default."); }, category: "Future" },
   creator_income_enabled: {
     get label() { return useI18n.getState().t("ui.creatorEarningsIncomeMonetization", "Creator Earnings (Income & Monetization)"); },
-    get description() { return useI18n.getState().t("ui.masterSwitchForALLUserEarnings", "Master switch for ALL user earnings: income tracking, paid service listings and commissions, service checkout, hourly rates, earnings balances and withdrawal requests. Off by default — users cannot earn while off. Skills, availability and endorsements are not earnings and keep working either way. Boost and Create Ad payments are platform revenue and keep working either way. Existing earnings data is preserved and stays admin-readable while off."); },
+    get description() { return useI18n.getState().t("ui.masterSwitchForALLUserEarnings", "Master switch for ALL user earnings: income tracking, paid service listings and commissions, service checkout, hourly rates, earnings balances and withdrawal requests. Off by default, users cannot earn while off. Skills, availability and endorsements are not earnings and keep working either way. Boost and Create Ad payments are platform revenue and keep working either way. Existing earnings data is preserved and stays admin-readable while off."); },
     category: "Core",
   },
   magic_link_enabled: { get label() { return useI18n.getState().t("ui.magicLinkSignIn", "Magic Link Sign-In"); }, get description() { return useI18n.getState().t("ui.allowPasswordlessEmailSignInLinks", "Allow passwordless email sign-in links. Off by default."); }, category: "Core" },
@@ -62,7 +62,7 @@ const FLAG_METADATA: Record<string, { label: string; description: string; catego
   },
   boost_enabled: {
     get label() { return useI18n.getState().t("ui.boostPaidPostPromotion", "Boost (Paid Post Promotion)"); },
-    get description() { return useI18n.getState().t("ui.allowNewPaidBoostCheckoutsAnd", "Allow new paid Boost checkouts and admin-granted boosts. On by default; only super admins can change this. Turning it off stops new purchases — already-paid boosts still fulfil, run, pause/resume and refund normally, so no paid time is stranded. Platform revenue, separate from Creator Earnings."); },
+    get description() { return useI18n.getState().t("ui.allowNewPaidBoostCheckoutsAnd", "Allow new paid Boost checkouts and admin-granted boosts. On by default; only super admins can change this. Turning it off stops new purchases, already-paid boosts still fulfil, run, pause/resume and refund normally, so no paid time is stranded. Platform revenue, separate from Creator Earnings."); },
     category: "Core",
   },
   profile_cv_enabled: {

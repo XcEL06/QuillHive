@@ -15,7 +15,7 @@ export { TEXT_SIZES, TEXT_SIZE_SCALES } from '@/lib/textSizePref';
 /**
  * Global text size. Applying sets `data-text-size` on <html>; index.css
  * turns that into a root font-size scale, so every rem-based utility
- * (posts, nav, Messages, Workspace, Admin — the whole app) grows or
+ * (posts, nav, Messages, Workspace, Admin, the whole app) grows or
  * shrinks together, plus explicit overrides for the fixed-px text
  * utilities. public/theme-init.js sets the attribute before first
  * paint from the same localStorage record.
@@ -30,7 +30,7 @@ interface TextSizeState {
   /**
    * User picked a size in Settings: apply + persist on this device
    * immediately, then save to the account (when signed in). Resolves
-   * false when the account save failed — the device choice still
+   * false when the account save failed, the device choice still
    * stands and is re-saved on next sign-in (see reconcileTextSize).
    */
   setTextSize: (value: TextSize, userId?: number | string | null) => Promise<boolean>;

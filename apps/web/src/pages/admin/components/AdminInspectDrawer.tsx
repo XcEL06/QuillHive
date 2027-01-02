@@ -48,7 +48,7 @@ interface Props extends AdminProps {
 /**
  * Inline inspection drawer: profile, posts, activity, trust, account
  * status and the existing moderation actions for any user, plus full
- * post/content detail — without leaving Admin. Private messages are
+ * post/content detail, without leaving Admin. Private messages are
  * never fetched or shown here.
  */
 export default function AdminInspectDrawer({ target, onClose, onChanged, token, toast, currentUser }: Props) {
@@ -198,8 +198,8 @@ export default function AdminInspectDrawer({ target, onClose, onChanged, token, 
               </SheetTitle>
               <SheetDescription className="text-xs">
                 {current?.kind === "group" || current?.kind === "opportunity"
-                  ? "Inside Admin only — you stay in the console. Private messages are never shown."
-                  : t("ui.insideAdminOnlyThisViewIs", "Inside Admin only — this view is audit-logged. Private messages are never shown.")}
+                  ? "Inside Admin only, you stay in the console. Private messages are never shown."
+                  : t("ui.insideAdminOnlyThisViewIs", "Inside Admin only, this view is audit-logged. Private messages are never shown.")}
               </SheetDescription>
             </div>
           </div>
@@ -348,7 +348,7 @@ function OpportunityInspect({ record: opportunity, onInspectUser }: { record: an
     } catch { return []; }
   })();
   const budget = opportunity.budgetMin != null || opportunity.budgetMax != null
-    ? `${opportunity.budgetCurrency ? `${opportunity.budgetCurrency} ` : ""}${opportunity.budgetMin ?? "—"}–${opportunity.budgetMax ?? "—"}${opportunity.budgetPeriod ? ` / ${opportunity.budgetPeriod}` : ""}`
+    ? `${opportunity.budgetCurrency ? `${opportunity.budgetCurrency} ` : ""}${opportunity.budgetMin ?? "-"}–${opportunity.budgetMax ?? "-"}${opportunity.budgetPeriod ? ` / ${opportunity.budgetPeriod}` : ""}`
     : opportunity.budget != null ? String(opportunity.budget) : null;
   return (
     <div className="space-y-5">

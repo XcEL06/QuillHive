@@ -2,7 +2,7 @@
  * Home feed pagination helpers.
  *
  * The API paginates by `page`/`limit` offset (there is no cursor and no
- * `hasMore`/`nextCursor` in the feed payload yet — see contract note for
+ * `hasMore`/`nextCursor` in the feed payload yet, see contract note for
  * Part A). Ranked pages can therefore overlap when new posts arrive or
  * scores shift between requests, so the client must:
  *  - dedupe by post id when appending a page (never render a card twice),

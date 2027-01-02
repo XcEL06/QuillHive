@@ -30,9 +30,9 @@ type Dashboard = {
 type Retention = { overall?: { d1: { rate: number | null }; d7: { rate: number | null }; d30: { rate: number | null } } };
 
 const RANGES = [7, 30, 90, 365] as const;
-const fmt = (v: number | null | undefined) => (v == null ? "—" : Number(v).toLocaleString());
+const fmt = (v: number | null | undefined) => (v == null ? "-" : Number(v).toLocaleString());
 const money = (cents: number | undefined) =>
-  cents == null ? "—" : `$${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  cents == null ? "-" : `$${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const countryName = (code: string | null) => {
   if (!code) return "Unknown";
   try {
@@ -122,7 +122,7 @@ export default function AdminDashboard({ token, toast, currentUser }: AdminProps
       <div className="min-w-0">
         <h2 className="text-base font-semibold tracking-tight sm:text-lg">{t("ui.platformOverview", "Platform overview")}</h2>
         <p className="mt-0.5 max-w-xl text-xs text-muted-foreground sm:text-sm">
-          {t("ui.signupsCountriesActivityQueuesAndMoney", "Signups, countries, activity, queues and money — aggregate only, AI accounts excluded from people metrics.")}
+          {t("ui.signupsCountriesActivityQueuesAndMoney", "Signups, countries, activity, queues and money, aggregate only, AI accounts excluded from people metrics.")}
           {data ? t("ui.updated", "Updated {{v1}}.", { v1: new Date(data.generatedAt).toLocaleTimeString() }) : ""}
         </p>
       </div>
@@ -150,7 +150,7 @@ export default function AdminDashboard({ token, toast, currentUser }: AdminProps
             <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${cardAccents[index % cardAccents.length]}`}><Icon className="h-4 w-4" /></span>
           </div>
           <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-lg font-bold tracking-tight tabular-nums sm:text-2xl">
-            {label.startsWith("Revenue") ? (data ? money(data.money.boostRevenueCents + data.money.adsRevenueCents) : "—") : fmt(value as number | undefined)}
+            {label.startsWith("Revenue") ? (data ? money(data.money.boostRevenueCents + data.money.adsRevenueCents) : "-") : fmt(value as number | undefined)}
             {label.startsWith("Signups ·") && change != null && (change >= 0
               ? <ArrowUpRight className="h-4 w-4 text-emerald-600" />
               : <ArrowDownRight className="h-4 w-4 text-rose-600" />)}
@@ -227,7 +227,7 @@ export default function AdminDashboard({ token, toast, currentUser }: AdminProps
             <Link key={label} href={`/admin?section=${section}`} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-muted/20">
               <span className="flex items-center gap-2 text-sm"><Icon className="h-4 w-4 text-primary" />{label}</span>
               <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${(typeof value === "number" && value > 0) || (label === "Refund owed" && (data?.money.refundOwedCents ?? 0) > 0) ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-muted text-muted-foreground"}`}>
-                {label === "Refund owed" ? (data ? money(data.money.refundOwedCents) : "—") : fmt(value)}
+                {label === "Refund owed" ? (data ? money(data.money.refundOwedCents) : "-") : fmt(value)}
               </span>
             </Link>
           ))}
@@ -242,7 +242,7 @@ export default function AdminDashboard({ token, toast, currentUser }: AdminProps
         <div className="grid grid-cols-3 divide-x divide-border/60 text-center">
           {(["d1", "d7", "d30"] as const).map((h) => (
             <div key={h} className="px-2 py-3 sm:py-4">
-              <p className="text-lg font-bold tabular-nums sm:text-xl">{retention?.overall?.[h]?.rate == null ? "—" : `${retention.overall[h].rate}%`}</p>
+              <p className="text-lg font-bold tabular-nums sm:text-xl">{retention?.overall?.[h]?.rate == null ? "-" : `${retention.overall[h].rate}%`}</p>
               <div className="mx-auto mt-1.5 h-1.5 w-full max-w-16 overflow-hidden rounded-full bg-muted">
                 <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400" style={{ width: `${Math.min(100, Math.max(0, retention?.overall?.[h]?.rate ?? 0))}%` }} />
               </div>
@@ -251,7 +251,7 @@ export default function AdminDashboard({ token, toast, currentUser }: AdminProps
           ))}
         </div>
         <div className="border-t border-border/60 px-4 py-3 text-xs text-muted-foreground">
-          {t("ui.featureFlags", "Feature flags:")} <span className="font-medium text-foreground">{data ? t("ui.ofEnabled", "{{v1}} of {{v2}} enabled", { v1: data.featureFlags.enabled, v2: data.featureFlags.total }) : "—"}</span>
+          {t("ui.featureFlags", "Feature flags:")} <span className="font-medium text-foreground">{data ? t("ui.ofEnabled", "{{v1}} of {{v2}} enabled", { v1: data.featureFlags.enabled, v2: data.featureFlags.total }) : "-"}</span>
           {data && data.featureFlags.enabledKeys.length > 0 && <span className="mt-1 block break-words">{data.featureFlags.enabledKeys.map((key) => adminLabel(key)).join(" · ")}</span>}
           <span className="mt-2 block">{t("ui.aPIHealth", "API health:")} <span className="font-medium text-foreground">{adminLabel(data?.health.api)}</span>
             {data ? ` · uptime ${Math.floor(data.health.uptimeSeconds / 3600)}h ${Math.floor((data.health.uptimeSeconds % 3600) / 60)}m` : ""}</span>

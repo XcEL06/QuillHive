@@ -26,7 +26,7 @@ function targetHref(slot: FeaturedSlot): string {
 }
 
 /** Home consumer for admin featured slots (restored from original).
- *  Renders nothing when no active slot exists — no empty box, no burn
+ *  Renders nothing when no active slot exists, no empty box, no burn
  *  beyond one cached-able GET. */
 export function FeaturedHero({ slotKey = 'home_hero' }: { slotKey?: string }) {
   const t = useT();

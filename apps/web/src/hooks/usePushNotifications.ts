@@ -107,7 +107,7 @@ export async function enablePushNotifications(userId: number): Promise<PushOptIn
 
 /**
  * Remove this device's subscription server-side and locally. Must run
- * while still authenticated for the server delete to succeed — the auth
+ * while still authenticated for the server delete to succeed, the auth
  * store's logout should await this before clearing the session
  * (flagged: auth store is messaging-owned). The mount hook also calls
  * it on the logged-in → logged-out transition as a backstop; the local

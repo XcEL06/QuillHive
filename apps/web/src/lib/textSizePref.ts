@@ -113,7 +113,7 @@ export function resolveTextSize(
   if (local && localIsMine && !local.synced) {
     // Most recent action on this device; its account save may not have
     // landed. Keep it and re-save if the account disagrees (or is
-    // unknown — saving is idempotent).
+    // unknown, saving is idempotent).
     return {
       value: local.value,
       mirrorToLocal: null,

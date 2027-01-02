@@ -140,14 +140,14 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold">Payments</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Why Promotions/Boost/Ads can or cannot take a payment. Variable names only — values are never shown.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Why Promotions/Boost/Ads can or cannot take a payment. Variable names only, values are never shown.</p>
           </div>
           <Badge variant={payments?.status === "ok" ? "outline" : "destructive"}>
             {paymentsFailed ? "Check failed" : !payments ? "Loading" : payments.status === "ok" ? "At least one provider ready" : "Not configured"}
           </Badge>
         </div>
         {paymentsFailed ? (
-          <p className="mt-4 text-sm text-muted-foreground">Could not load payment health from the API. This does not prove payments are unconfigured — refresh, and check the API is up.</p>
+          <p className="mt-4 text-sm text-muted-foreground">Could not load payment health from the API. This does not prove payments are unconfigured, refresh, and check the API is up.</p>
         ) : !payments ? (
           <p className="mt-4 text-sm text-muted-foreground">Checking payment configuration…</p>
         ) : (

@@ -66,7 +66,7 @@ function ReviewForm({
       if (!res.ok) throw new Error(data?.error ?? "Could not post your review.");
       toast({
         title: t("ui.reviewPosted", "Review posted"),
-        description: `Thanks — ${pending.reviewee.displayName} has been notified. You can edit it for 14 days.`,
+        description: `Thanks, ${pending.reviewee.displayName} has been notified. You can edit it for 14 days.`,
       });
       onDone();
     } catch (e: any) {

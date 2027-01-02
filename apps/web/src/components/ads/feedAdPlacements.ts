@@ -24,7 +24,7 @@ export function getFeedAdPlacementPostIds(posts: readonly FeedAdCandidate[]): Se
 
 /**
  * Where paid Sponsored ads sit in the feed: after post index 2, then
- * every 6 posts. Any ads that do not fit (short or empty feed — the
+ * every 6 posts. Any ads that do not fit (short or empty feed, the
  * normal case on a young platform) trail the post list instead of never
  * being delivered at all.
  */

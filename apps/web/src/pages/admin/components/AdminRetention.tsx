@@ -27,7 +27,7 @@ interface RetentionData {
 }
 
 function formatBucket(bucket: RetentionBucket | undefined): string {
-  if (!bucket || bucket.rate === null) return "—";
+  if (!bucket || bucket.rate === null) return "-";
   return `${bucket.rate}% (${bucket.retained}/${bucket.eligible})`;
 }
 

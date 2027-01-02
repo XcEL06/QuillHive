@@ -62,7 +62,7 @@ beforeEach(() => {
 
 // Regression: useT() selected the store's `t`, whose identity never
 // changed, so zustand's selector equality meant components using only
-// useT() never re-rendered when the language changed — picking a new
+// useT() never re-rendered when the language changed, picking a new
 // language in Settings appeared to do nothing until a full reload.
 describe("language switching re-renders keyed UI text", () => {
   it("changes t identity and rendered text without reload, and persists", async () => {

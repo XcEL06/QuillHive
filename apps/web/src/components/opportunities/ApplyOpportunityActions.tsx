@@ -19,7 +19,7 @@ type ApplyMode = "apply" | "apply_and_message";
  * Apply / re-apply actions. Status comes from the applications API
  * (scoped to this job): pending/accepted/completed show their state,
  * rejected/withdrawn applications can re-apply. Both plain Apply and
- * Apply + discuss fee go through a confirmation dialog first — nothing
+ * Apply + discuss fee go through a confirmation dialog first, nothing
  * is sent on the first click.
  */
 export function ApplyOpportunityActions({ jobId, title, compact = false, externalHref, closed = false }: { jobId: number; title: string; compact?: boolean; externalHref?: string; closed?: boolean }) {
@@ -122,7 +122,7 @@ export function ApplyOpportunityActions({ jobId, title, compact = false, externa
           </DropdownMenu>
         </div>
         <span className="basis-full text-[11px] text-muted-foreground">
-          {canReapply ? t("ui.youCanApplyAgainYourPrevious", "You can apply again — your previous application was closed.") : t("ui.applyIfYouCanDoThis", "Apply if you can do this work.")}
+          {canReapply ? t("ui.youCanApplyAgainYourPrevious", "You can apply again, your previous application was closed.") : t("ui.applyIfYouCanDoThis", "Apply if you can do this work.")}
         </span>
       </>}
       {externalHref && !closed && <a href={externalHref} target={externalHref.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" className="text-[10px] text-muted-foreground underline">{t("ui.externalApplication", "External application")}</a>}
@@ -133,7 +133,7 @@ export function ApplyOpportunityActions({ jobId, title, compact = false, externa
           <DialogTitle>{canReapply ? t("ui.reApply", "Re-apply") : t("ui.apply", "Apply")} {t("ui.for", "for")} {title}</DialogTitle>
           <DialogDescription>
             {mode === "apply"
-              ? t("ui.confirmYourApplicationThePosterWill", "Confirm your application. The poster will see your profile and any note you add — nothing is sent until you confirm.")
+              ? t("ui.confirmYourApplicationThePosterWill", "Confirm your application. The poster will see your profile and any note you add, nothing is sent until you confirm.")
               : t("ui.yourApplicationAndAMessageThread", "Your application and a message thread with the poster will be sent together.")}
           </DialogDescription>
         </DialogHeader>
@@ -146,7 +146,7 @@ export function ApplyOpportunityActions({ jobId, title, compact = false, externa
             <div><Label htmlFor={`apply-budget-${jobId}`}>{t("ui.proposedFeeOrRate", "Proposed fee or rate")}</Label><Input id={`apply-budget-${jobId}`} className="mt-1.5" type="number" min="0" step="0.01" value={budget} onChange={(event) => setBudget(event.target.value)} placeholder={t("common.optional", "Optional")} /></div>
             <div><Label htmlFor={`apply-currency-${jobId}`}>{t("income.currency", "Currency")}</Label><Input id={`apply-currency-${jobId}`} className="mt-1.5" maxLength={3} value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} /></div>
           </div>
-          <p className="text-xs text-muted-foreground">{t("ui.neverPayAFeeToApply", "Never pay a fee to apply for work. QuillHive does not hold payment for Workspace work — agree scope and payment timing with the poster directly.")}</p>
+          <p className="text-xs text-muted-foreground">{t("ui.neverPayAFeeToApply", "Never pay a fee to apply for work. QuillHive does not hold payment for Workspace work, agree scope and payment timing with the poster directly.")}</p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>{t("common.cancel", "Cancel")}</Button>

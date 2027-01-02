@@ -73,7 +73,7 @@ export class ErrorBoundary extends Component<Props, State> {
           </div>
           <div>
             <h2 className="text-lg font-bold">
-              {chunkLoadFailed ? useI18n.getState().t("ui.updateAvailableReload", "Update available — reload") : t("common.somethingWentWrong", "Something went wrong")}
+              {chunkLoadFailed ? useI18n.getState().t("ui.updateAvailableReload", "Update available, reload") : t("common.somethingWentWrong", "Something went wrong")}
             </h2>
             <p className="text-sm text-muted-foreground mt-1">
               {chunkLoadFailed

@@ -21,8 +21,8 @@ describe("group web UI (slice C)", () => {
   });
 
   it("privacy tiers are plain words in create and edit", () => {
-    expect(groups).toContain("Public — anyone can read, joining needs approval");
-    expect(groups).toContain("Private — members only, request to join");
+    expect(groups).toContain("Public, anyone can read, joining needs approval");
+    expect(groups).toContain("Private, members only, request to join");
     expect(groups.match(/GROUP_PRIVACY_COPY/g)?.length).toBeGreaterThanOrEqual(3);
   });
 
@@ -98,8 +98,9 @@ describe("profile three-dot menu", () => {
     expect(profile).toContain("QRCode.toDataURL(profileUrl()");
     expect(profile).toContain("View as visitor");
     expect(profile).toContain("Exit visitor view");
-    expect(profile).not.toContain('href="/trust"');
-    expect(profile).toContain("<TrustProfilePanel");
+    // One owner link to /trust beside the badge; no breakdown panel.
+    expect(profile.match(/href="\/trust"/g)).toHaveLength(1);
+    expect(profile).not.toContain("TrustProfilePanel");
   });
 
   it("other-user safety actions never target own profile in visitor view", () => {

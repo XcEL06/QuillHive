@@ -10,7 +10,7 @@ import { adminLabel } from "./adminLabels";
 /**
  * Read-only view of public Chains. There is no admin moderation API
  * for chains yet, and the whole feature sits behind chains_enabled
- * (off by default) — say so plainly instead of showing an empty list
+ * (off by default), say so plainly instead of showing an empty list
  * that looks like "no chains exist".
  */
 export default function AdminChains({ token, toast, currentUser }: AdminProps) {

@@ -90,7 +90,7 @@ export default function AdminMaster({ token, toast, currentUser }: AdminProps) {
 }
 
 function Metric({ label, value, detail, icon }: { label: string; value?: number; detail?: string; icon?: React.ReactNode }) {
-  return <div className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4"><div className="flex items-center justify-between text-xs text-muted-foreground"><span>{label}</span>{icon}</div><p className="mt-2 text-lg font-semibold sm:text-2xl tabular-nums">{value == null ? "—" : Number(value).toLocaleString()}</p>{detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}</div>;
+  return <div className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4"><div className="flex items-center justify-between text-xs text-muted-foreground"><span>{label}</span>{icon}</div><p className="mt-2 text-lg font-semibold sm:text-2xl tabular-nums">{value == null ? "-" : Number(value).toLocaleString()}</p>{detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}</div>;
 }
 
 function InspectionDetail({ kind, data, onInspectPost, onInspectUser }: { kind: "user" | "group"; data: Row; onInspectPost: (id: number) => void; onInspectUser: (id: number) => void }) {
@@ -135,7 +135,7 @@ function fieldLabel(key: string): string {
 }
 
 function fieldValue(field: unknown): string {
-  if (field === null || field === undefined || field === "") return "—";
+  if (field === null || field === undefined || field === "") return "-";
   if (typeof field === "boolean") return field ? "Yes" : "No";
   if (typeof field === "number") return field.toLocaleString();
   if (typeof field === "string") {
@@ -147,8 +147,8 @@ function fieldValue(field: unknown): string {
     if (/^[a-z]+(_[a-z]+)+$/.test(field)) return adminLabel(field);
     return field;
   }
-  if (Array.isArray(field)) return field.length ? field.map((item) => fieldValue(item)).join(", ") : "—";
-  return Object.entries(field as Row).map(([key, value]) => `${fieldLabel(key)}: ${fieldValue(value)}`).join(" · ") || "—";
+  if (Array.isArray(field)) return field.length ? field.map((item) => fieldValue(item)).join(", ") : "-";
+  return Object.entries(field as Row).map(([key, value]) => `${fieldLabel(key)}: ${fieldValue(value)}`).join(" · ") || "-";
 }
 
 function DataGrid({ value }: { value: Row }) {

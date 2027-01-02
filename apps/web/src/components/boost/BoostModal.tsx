@@ -124,7 +124,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
   // not be configured (a dead Pay button that fails after clicking).
   const [availableGateways, setAvailableGateways] = useState<{ flutterwave: boolean; stripe: boolean } | null>(null);
   const [gatewayModes, setGatewayModes] = useState<{ flutterwave?: string; stripe?: string }>({});
-  // A failed status check is not "not configured" — keep them distinct.
+  // A failed status check is not "not configured", keep them distinct.
   const [gatewayCheckFailed, setGatewayCheckFailed] = useState(false);
   const [boostEnabled, setBoostEnabled] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -380,7 +380,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
               )}
               {gatewayCheckFailed && (
                 <p className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-center text-sm text-muted-foreground" role="status">
-                  We could not check payment status — the server did not answer. This does not mean payments are unconfigured. Close and try again; you have not been charged.
+                  We could not check payment status, the server did not answer. This does not mean payments are unconfigured. Close and try again; you have not been charged.
                 </p>
               )}
               {availableGateways && !availableGateways.flutterwave && !availableGateways.stripe && (

@@ -130,7 +130,7 @@ describe("15-minute edit window in the UI", () => {
   });
 });
 
-// Emmanuel 2027-01-01 item 10: no payment/USD UI inside Messages —
+// Emmanuel 2027-01-01 item 10: no payment/USD UI inside Messages,
 // plain messaging only. Backend proposal endpoints are left in place.
 describe("no payment UI in Messages", () => {
   it("has no payment proposal entry, amounts, currency or display", () => {

@@ -175,7 +175,7 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
           </div>
         </div>
         <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
-          <div className="border-b border-border/70 px-4 py-3 sm:px-5"><h3 className="text-sm font-semibold">{t("ui.reports_974c13", "Reports (")}{reports.length})</h3><p className="text-xs text-muted-foreground">{t("ui.resolveDismissWarnOrStrikeInspect", "Resolve, dismiss, warn or strike — inspect the reported post or account inline first.")}</p></div>
+          <div className="border-b border-border/70 px-4 py-3 sm:px-5"><h3 className="text-sm font-semibold">{t("ui.reports_974c13", "Reports (")}{reports.length})</h3><p className="text-xs text-muted-foreground">{t("ui.resolveDismissWarnOrStrikeInspect", "Resolve, dismiss, warn or strike, inspect the reported post or account inline first.")}</p></div>
           <div className="divide-y divide-border/60">
             {reports.filter((report) => `${report.reason} ${report.status}`.toLowerCase().includes(needle)).map((report) => (
               <div key={report.id} className="px-5 py-4">

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Every locale must carry exactly the English key set. The runtime merges
- * English underneath, so a missing key degrades silently to English UI —
+ * English underneath, so a missing key degrades silently to English UI,
  * this test is what makes that visible. Placeholders must also match, or
  * interpolation leaves raw {{vars}} on screen.
  */

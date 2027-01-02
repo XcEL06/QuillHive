@@ -2,7 +2,7 @@
 // were created for QuillHive (not copied from any other app's status
 // palette). Only the KEY is stored on the Spark record; the server
 // validates against the same key list (see
-// apps/api/src/features/posts/sparkBackgrounds.ts — keep keys in sync).
+// apps/api/src/features/posts/sparkBackgrounds.ts, keep keys in sync).
 // Every option pairs a background with a text color whose contrast ratio
 // is >= 7:1 against both gradient stops.
 export interface SparkBackground {

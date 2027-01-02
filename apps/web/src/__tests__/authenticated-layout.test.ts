@@ -8,8 +8,8 @@ const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 // Emmanuel: a page with "Request Boost" took him out of his account
 // into another page showing the (public) footer. Root cause: the
 // dashboard Request Boost button links to /pricing, and Pricing (like
-// every legal page) rendered PublicLayout unconditionally — public
-// header + Footer, no app nav — even for a signed-in user.
+// every legal page) rendered PublicLayout unconditionally, public
+// header + Footer, no app nav, even for a signed-in user.
 describe("authenticated users never get the public layout/footer", () => {
   it("layout decision: signed-in -> app shell, resolving -> no chrome, guest -> public", () => {
     expect(layoutForAuth("authenticated", { id: 1 })).toBe("app");

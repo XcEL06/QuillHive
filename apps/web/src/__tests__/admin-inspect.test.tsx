@@ -27,8 +27,8 @@ describe("admin labels never leak raw enum values", () => {
   it("de-snakes unknown values instead of showing the raw key", () => {
     expect(adminLabel("some_new_status")).toBe("Some new status");
     expect(adminLabel("creator_income_enabled")).toBe("Creator income enabled");
-    expect(adminLabel(null)).toBe("—");
-    expect(adminLabel("")).toBe("—");
+    expect(adminLabel(null)).toBe("-");
+    expect(adminLabel("")).toBe("-");
   });
 
   it("derives account and post status in plain words", () => {

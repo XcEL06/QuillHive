@@ -30,7 +30,8 @@ describe("Workspace Services i18n", () => {
       "utf8",
     );
     expect(paymentComplete).not.toMatch(/has been credited/i);
-    expect(paymentComplete).toMatch(/held pending/i);
+    expect(paymentComplete).toMatch(/pending in QuillHive's ledger \(not third-party escrow\)/i);
+    expect(paymentComplete).not.toMatch(/held pending/i);
 
     const servicesPanel = readFileSync(
       join(process.cwd(), "src/pages/workspace/ServicesPanel.tsx"),

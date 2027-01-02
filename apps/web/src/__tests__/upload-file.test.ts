@@ -99,7 +99,7 @@ describe("uploadFile (signed direct upload)", () => {
 
     expect(uploaded.id).toBe(42);
     expect(uploaded.url).toContain("res.cloudinary.com");
-    // API only ever saw small JSON sign/finalise calls — no file bytes.
+    // API only ever saw small JSON sign/finalise calls, no file bytes.
     expect(fetchCalls).toHaveLength(2);
     for (const call of fetchCalls) {
       expect(call.init?.body).toBeTypeOf("string");

@@ -41,7 +41,7 @@ interface AppLayoutProps {
 
 // Mobile bottom nav (Emmanuel: navigation down shown well;
 // Profile is already in the dropdown and Notifications are in
-// the top header, so neither duplicates here — Groups takes the
+// the top header, so neither duplicates here, Groups takes the
 // slot): Home, Network, Create (centre), Groups, Workspace.
 // Explore lives on the Home tab (Explore/Following); the sidebar
 // does not duplicate it. Collaborate lives in the Workspace tab;
@@ -177,7 +177,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
     ...(galleryEnabled ? [{ href: "/gallery", icon: Images, label: t("nav.gallery", "Gallery") }] : []),
     ...(seriesEnabled ? [{ href: "/series", icon: Layers, label: t("nav.series", "Series") }] : []),
     { href: "/network", icon: NetworkIcon, label: t("nav.network", "Circle") },
-    // Notifications: header bell beside Messages only — not sidebar,
+    // Notifications: header bell beside Messages only, not sidebar,
     // not dropdown, not bottom nav (Emmanuel).
     { href: "__create__", icon: PenLine, label: t("nav.create", "Create"), primary: true },
     ...(canAccessStudio ? [{ href: "/motion", icon: Film, label: t("nav.studio", "Studio") }] : []),
@@ -261,7 +261,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
 
           {/* Right: Language + Notifications bell immediately beside
               Messages (all widths) + Avatar. Notifications live here
-              only — not dropdown, not bottom nav, not sidebar. */}
+              only, not dropdown, not bottom nav, not sidebar. */}
           <div className="flex items-center gap-1 shrink-0">
             <LanguageSwitcher saveToBackend={!!user} />
             {user && (
@@ -354,7 +354,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
                     </DropdownMenuItem>
                   )}
                   {/* Explore lives on Home (Explore/Following tabs) and
-                      Trending is part of the feed algorithm — neither
+                      Trending is part of the feed algorithm, neither
                       belongs in this dropdown (Emmanuel). */}
                   
                   

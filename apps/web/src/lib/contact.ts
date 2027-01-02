@@ -1,7 +1,7 @@
 // Contact addresses are only shown when a real, monitored mailbox is
 // configured (VITE_*_EMAIL) or the site runs on a custom domain that
 // can actually receive mail. The previous fallback invented addresses
-// like privacy@quillhive.pages.dev — pages.dev cannot receive email,
+// like privacy@quillhive.pages.dev, pages.dev cannot receive email,
 // so legal/DMCA mail sent there silently vanished. When no mailbox is
 // configured these return "" and pages link to the /contact form
 // (which creates a real support ticket) instead.

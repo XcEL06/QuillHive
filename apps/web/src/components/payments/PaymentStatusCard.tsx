@@ -11,14 +11,14 @@ export interface PaymentStatus {
 
 function providerLine(name: string, ready: boolean, mode?: PaymentMode): string {
   if (!ready) return `${name}: not set up`;
-  if (mode === "test") return `${name}: ready (test mode — no real money moves)`;
+  if (mode === "test") return `${name}: ready (test mode, no real money moves)`;
   if (mode === "live") return `${name}: ready (live)`;
   return `${name}: ready`;
 }
 
 /**
  * Clear payment status for Promotions: which providers can actually take
- * a payment right now, and — when none can — why purchases are disabled.
+ * a payment right now, and, when none can, why purchases are disabled.
  * `status === null` means the check has not finished; `loadFailed` means
  * the API could not be reached, which must never be reported as
  * "not configured" (that sent the owner hunting for keys that may exist).
@@ -44,7 +44,7 @@ export function PaymentStatusCard({
       </h2>
       {loadFailed ? (
         <p className="mt-2 text-sm text-muted-foreground" role="status">
-          We could not check payment status right now — the server did not
+          We could not check payment status right now, the server did not
           answer. This does not mean payments are unconfigured; refresh to
           try again. You will not be charged while checkout cannot start.
         </p>
@@ -56,11 +56,11 @@ export function PaymentStatusCard({
         <>
           <ul className="mt-3 space-y-1.5 text-sm">
             <li className={status.flutterwave ? "text-foreground" : "text-muted-foreground"}>
-              {status.flutterwave ? "✓ " : "— "}
+              {status.flutterwave ? "✓ " : ", "}
               {providerLine("Flutterwave", status.flutterwave, status.modes?.flutterwave)}
             </li>
             <li className={status.stripe ? "text-foreground" : "text-muted-foreground"}>
-              {status.stripe ? "✓ " : "— "}
+              {status.stripe ? "✓ " : ", "}
               {providerLine("Stripe (card)", status.stripe, status.modes?.stripe)}
             </li>
           </ul>

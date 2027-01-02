@@ -1,7 +1,7 @@
 import {
   apiFetch,
   apiUrl,
-  getStoredRefreshToken,
+  hasStoredSession,
   getStoredToken,
   mediaUrl,
   refreshAccessToken,
@@ -205,7 +205,7 @@ async function uploadViaLocalApi(
     throw error;
   };
   return attempt(getStoredToken()).catch(async (error: Error & { status?: number }) => {
-    if (error.status !== 401 || !getStoredRefreshToken()) throw error;
+    if (error.status !== 401 || !hasStoredSession()) throw error;
     const newToken = await refreshAccessToken();
     if (!newToken) throw error;
     onProgress?.(0);
@@ -215,11 +215,11 @@ async function uploadViaLocalApi(
 
 /**
  * Upload one file. Production flow (signed direct upload):
- *   1. POST /api/upload/sign      — tiny JSON; server validates, gates,
+ *   1. POST /api/upload/sign     , tiny JSON; server validates, gates,
  *      reserves quota and returns a short-lived Cloudinary signature.
- *   2. XHR file bytes straight to api.cloudinary.com with progress —
+ *   2. XHR file bytes straight to api.cloudinary.com with progress,
  *      bytes never transit our API host.
- *   3. POST /api/upload/finalise  — tiny JSON; server verifies the stored
+ *   3. POST /api/upload/finalise , tiny JSON; server verifies the stored
  *      object via the Cloudinary Admin API before it becomes usable.
  * Local development (explicit server flag) uses the multipart endpoint.
  * Every upload surface goes through here, so all of them get progress.

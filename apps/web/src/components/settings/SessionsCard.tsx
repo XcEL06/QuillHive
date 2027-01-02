@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Timestamp } from '@/lib/postTimestamp';
-import { apiFetch, clearStoredToken } from '@/lib/api';
+import { apiFetch, clearStoredToken, getApiErrorMessage } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Loader2, LogOut, Monitor, MapPin } from 'lucide-react';
 import { useT } from "@/lib/i18n";
@@ -49,7 +49,10 @@ export function SessionsCard({
 
   const load = useCallback(async () => {
     if (!token) {
+      // No session token: show the error/retry state instead of an empty
+      // list with dead buttons.
       setLoading(false);
+      setLoadError(true);
       return;
     }
     setLoading(true);
@@ -59,9 +62,13 @@ export function SessionsCard({
         apiFetch('/api/auth/sessions', { headers }),
         apiFetch('/api/auth/login-activity', { headers }),
       ]);
-      if (!sRes.ok || !eRes.ok) throw new Error('Could not load session activity.');
-      setSessions(await sRes.json());
-      setEvents(await eRes.json());
+      if (!sRes.ok) throw new Error(await getApiErrorMessage(sRes, 'Could not load session activity.'));
+      if (!eRes.ok) throw new Error(await getApiErrorMessage(eRes, 'Could not load session activity.'));
+      const sessionRows = await sRes.json();
+      const eventRows = await eRes.json();
+      if (!Array.isArray(sessionRows) || !Array.isArray(eventRows)) throw new Error('The session activity response was invalid.');
+      setSessions(sessionRows);
+      setEvents(eventRows);
     } catch (error) {
       setLoadError(true);
       toast({ title: t("ui.couldNotLoadSessionActivity", "Could not load session activity"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
@@ -81,7 +88,7 @@ export function SessionsCard({
     setRevoking(true);
     try {
       const res = await apiFetch('/api/auth/sessions/logout-all', { method: 'POST', headers });
-      if (!res.ok) throw new Error('Could not revoke sessions.');
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not revoke sessions.'));
       const { revoked } = await res.json();
       toast({ title: t("ui.sessionsRevoked", "Sessions revoked"), description: `${revoked} device session(s) revoked. You will be signed out on this device too.` });
       // This device's session is gone too: clear local credentials instead
@@ -100,7 +107,7 @@ export function SessionsCard({
     setRevokingSession(sessionId);
     try {
       const res = await apiFetch(`/api/auth/sessions/${sessionId}`, { method: 'DELETE', headers });
-      if (!res.ok) throw new Error('Could not revoke this session.');
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not revoke this session.'));
       const wasCurrent = sessions.find((session) => session.id === sessionId)?.isCurrent;
       toast({ title: t("ui.sessionRevoked", "Session revoked"), description: t("ui.thatDeviceWillNeedToSign", "That device will need to sign in again. Protected requests from that device are now rejected.") });
       if (wasCurrent) {
@@ -121,7 +128,7 @@ export function SessionsCard({
     setRevokingOthers(true);
     try {
       const res = await apiFetch('/api/auth/sessions/logout-others', { method: 'POST', headers });
-      if (!res.ok) throw new Error('Could not revoke other sessions.');
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not revoke other sessions.'));
       const { revoked } = await res.json();
       toast({ title: t("ui.otherSessionsRevoked", "Other sessions revoked"), description: `${revoked} other device session(s) signed out.` });
       void load();

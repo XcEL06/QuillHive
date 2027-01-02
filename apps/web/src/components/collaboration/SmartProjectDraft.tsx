@@ -151,7 +151,7 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
             <div>
               <DialogTitle className="text-lg font-bold">{t("ui.smartProjectDraft", "Smart Project Draft")}</DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                {t("ui.milestonesAndFeeSplitSavedTo", "Milestones and fee split — saved to your account")}
+                {t("ui.milestonesAndFeeSplitSavedTo", "Milestones and fee split, saved to your account")}
               </DialogDescription>
             </div>
           </div>
@@ -283,12 +283,12 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
           <div className="rounded-2xl border border-border/60 bg-card p-4">
             <p className="text-sm font-semibold">{t("ui.noEscrowIsHeld", "No escrow is held")}</p>
             <p className="text-xs text-muted-foreground">
-              {t("ui.thisDraftRecordsMilestonesAndThe", "This draft records milestones and the fee split only. QuillHive does not collect or hold payment for it — arrange payment directly, or use a paid service listing in Workspace where earnings are held pending completion.")}
+              {t("ui.thisDraftRecordsMilestonesAndThe", "This draft records milestones and the fee split only. QuillHive does not collect or hold payment for it, arrange payment directly, or use a paid service listing in Workspace, where the buyer pays QuillHive through the gateway and earnings stay pending in QuillHive's ledger until completion.")}
             </p>
           </div>
 
           <p className="text-xs text-muted-foreground border-t border-border pt-3 mt-3">
-            {t("ui.quillHiveHelpsYouDiscoverAndConnect", "QuillHive helps you discover and connect with opportunities. Any payment arrangement is made directly between you and the other party — QuillHive does not process, hold, or guarantee any payment made outside the platform. Always verify who you're working with before sending money or sensitive information.")}
+            {t("ui.quillHiveHelpsYouDiscoverAndConnect", "QuillHive helps you discover and connect with opportunities. Any payment arrangement is made directly between you and the other party, QuillHive does not process, hold, or guarantee any payment made outside the platform. Always verify who you're working with before sending money or sensitive information.")}
           </p>
 
           {/* Actions */}

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
 describe("UI density (Emmanuel feedback)", () => {
-  it("Sparks viewer has Like/Comment/Report only — no Save, no Share", () => {
+  it("Sparks viewer has Like/Comment/Report only, no Save, no Share", () => {
     const viewer = read("src/components/sparks/StoryViewer.tsx");
     expect(viewer).toContain("spark-like-");
     expect(viewer).toContain("spark-comments-");

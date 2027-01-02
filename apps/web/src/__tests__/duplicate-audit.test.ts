@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
-// Emmanuel: no duplicated features — one clear entry each.
+// Emmanuel: no duplicated features, one clear entry each.
 describe("duplicate audit locks", () => {
   const layout = read("src/components/layout/AppLayout.tsx");
   const dropdown = layout.slice(
@@ -110,9 +110,9 @@ describe("duplicate audit locks: one clear entry each", () => {
     expect(read("src/components/post/PostOptionsMenu.tsx")).toContain("ui.boostPost");
   });
 
-  it("/invite redirects to Settings; dead Trending/Inbox imports are gone", () => {
+  it("/invite redirects to Settings invites; dead Trending/Inbox imports are gone", () => {
     const app = read("src/App.tsx");
-    expect(app).toContain('<Route path="/invite"><Redirect replace to="/settings" /></Route>');
+    expect(app).toContain('<Route path="/invite"><Redirect replace to="/settings#invites" /></Route>');
     expect(app).not.toContain("InvitePage");
     expect(app).not.toContain("pages/trending/Trending");
     expect(app).not.toContain("collaboration/Inbox");
@@ -127,14 +127,16 @@ describe("duplicate audit locks: one clear entry each", () => {
     expect(profile).not.toContain('href="/inbox"');
   });
 
-  it("profile three-dot: no standalone Copy link or Trust Score; Share, QR, Edit, Trust panel stay", () => {
+  it("profile three-dot: no standalone Copy link or Trust Score; Share, QR, Edit stay, Trust is badge + link", () => {
     const profile = read("src/pages/profile/Profile.tsx");
     // Copy link survives only inside the QR dialog.
     expect(profile.match(/Copy link/g)).toHaveLength(1);
     expect(profile).toContain("profile.shareProfile");
     expect(profile).toContain("Profile code");
-    expect(profile).not.toContain('href="/trust"');
-    expect(profile).toContain("<TrustProfilePanel showOpenLink />");
+    // Exactly one Trust Score link (beside the badge, owner only);
+    // the breakdown panel is not on the profile.
+    expect(profile.match(/href="\/trust"/g)).toHaveLength(1);
+    expect(profile).not.toContain("TrustProfilePanel");
     // Edit Profile button + three-dot (Emmanuel approved).
     expect(profile.match(/\/settings#profile/g)?.length).toBeGreaterThanOrEqual(2);
   });

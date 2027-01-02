@@ -167,7 +167,7 @@ export function ReportChainButton({ chainId, chainTitle }: { chainId: number; ch
     if (result.ok) {
       setOpen(false);
       setDetails("");
-      toast({ title: t("chains.reportSent", "Report submitted. Thanks — our team will review it.") });
+      toast({ title: t("chains.reportSent", "Report submitted. Thanks, our team will review it.") });
     } else {
       toast({ title: errorText(result, t("chains.reportFailed", "Could not submit your report.")), variant: "destructive" });
     }
@@ -421,7 +421,7 @@ export function ChainInvitesPanel() {
         : prev);
       toast({
         title: action === "accept"
-          ? t("chains.inviteAccepted", "Invite accepted — you can now view and join this chain.")
+          ? t("chains.inviteAccepted", "Invite accepted, you can now view and join this chain.")
           : t("chains.inviteDeclined", "Invite declined."),
       });
     } else {
@@ -586,7 +586,7 @@ export function PrivateChainInviteGate({
     const result = await respondToInvite(invite, "accept");
     setActing(false);
     if (result.ok) {
-      toast({ title: t("chains.inviteAccepted", "Invite accepted — you can now view and join this chain.") });
+      toast({ title: t("chains.inviteAccepted", "Invite accepted, you can now view and join this chain.") });
       onAccepted();
     } else {
       toast({
@@ -658,7 +658,7 @@ export function ReportChainEntryButton({
     if (result.ok) {
       setOpen(false);
       setDetails("");
-      toast({ title: t("chains.entryReportSent", "Report submitted. Thanks — our team will review this link.") });
+      toast({ title: t("chains.entryReportSent", "Report submitted. Thanks, our team will review this link.") });
     } else {
       toast({ title: errorText(result, t("chains.reportFailed", "Could not submit your report.")), variant: "destructive" });
     }

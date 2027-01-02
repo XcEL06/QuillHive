@@ -4,7 +4,8 @@ const authMocks = vi.hoisted(() => ({
   apiFetch: vi.fn(),
   refreshSession: vi.fn(),
   clearStoredToken: vi.fn(),
-  getStoredRefreshToken: vi.fn((): string | null => "refresh-token"),
+  hasStoredSession: vi.fn((): boolean => true),
+  getLegacyRefreshToken: vi.fn((): string | null => null),
   getStoredToken: vi.fn((): string | null => "access-token"),
   setStoredToken: vi.fn(),
 }));
@@ -23,7 +24,8 @@ describe("auth session persistence", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     authMocks.getStoredToken.mockReturnValue("access-token");
-    authMocks.getStoredRefreshToken.mockReturnValue("refresh-token");
+    authMocks.hasStoredSession.mockReturnValue(true);
+    authMocks.getLegacyRefreshToken.mockReturnValue(null);
     useAuthStore.setState({
       user: null,
       isAuthenticated: false,
@@ -69,8 +71,8 @@ describe("auth session persistence", () => {
     expect(useAuthStore.getState()).toMatchObject({ status: "unavailable", token: "access-token" });
   });
 
-  it("clears credentials when the access token is rejected and no refresh token exists", async () => {
-    authMocks.getStoredRefreshToken.mockReturnValue(null);
+  it("clears credentials when the access token is rejected and no refresh session exists", async () => {
+    authMocks.hasStoredSession.mockReturnValue(false);
     authMocks.apiFetch.mockResolvedValue(new Response(null, { status: 401 }));
 
     await useAuthStore.getState().refreshUser();
@@ -108,7 +110,7 @@ describe("auth session persistence", () => {
     expect(useAuthStore.getState().user).toMatchObject({ username: "writer" });
   });
 
-  it("recovers when only a refresh token is stored (access token missing)", async () => {
+  it("recovers when only the refresh cookie exists (access token missing)", async () => {
     authMocks.getStoredToken.mockReturnValueOnce(null).mockReturnValue("fresh-token");
     authMocks.apiFetch
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
@@ -122,7 +124,7 @@ describe("auth session persistence", () => {
 
   it("reports unauthenticated without a network call when nothing is stored", async () => {
     authMocks.getStoredToken.mockReturnValue(null);
-    authMocks.getStoredRefreshToken.mockReturnValue(null);
+    authMocks.hasStoredSession.mockReturnValue(false);
 
     await useAuthStore.getState().refreshUser();
 

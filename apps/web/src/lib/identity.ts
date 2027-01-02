@@ -1,5 +1,5 @@
 /**
- * "What best describes you" — QuillHive is for everyone, not only
+ * "What best describes you", QuillHive is for everyone, not only
  * professionals. The stored field is still `identityType` (text column, no
  * DB enum), and every legacy value remains valid so existing profiles and
  * old API clients keep working; creator/hobbyist/other were added.

@@ -336,7 +336,7 @@ label {
 /* ═══ Text size (Settings → Appearance) ═══════════════════════════════ */
 /* The chosen size scales the root font size, so every rem-based
    utility in the app (posts, nav, Messages, Workspace, Admin, …)
-   grows/shrinks together — spacing and control heights included,
+   grows/shrinks together, spacing and control heights included,
    which is what keeps larger text from clipping inside fixed boxes.
    Percentage (not px) so the browser/OS font-size preference the user
    already set remains the base this multiplies. data-text-size is set

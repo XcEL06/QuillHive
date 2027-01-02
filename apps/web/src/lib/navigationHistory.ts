@@ -2,7 +2,7 @@
  * In-app navigation history.
  *
  * Why this exists: `document.referrer` only describes the page that
- * loaded the app — it is empty for every in-app (SPA) navigation, so a
+ * loaded the app, it is empty for every in-app (SPA) navigation, so a
  * back button keyed on it always fell back to Home. Instead we record
  * each in-app location as it is visited (sessionStorage, so it survives
  * reloads in the same tab) and treat "there is a previous in-app entry"

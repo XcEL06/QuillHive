@@ -13,7 +13,7 @@ import { useT } from "@/lib/i18n";
  * Emmanuel: tapping Request Boost took him out of his account into a
  * page showing the public footer. A signed-in user must stay inside
  * the authenticated AppLayout (app header, sidebar, bottom nav, no
- * public footer) on every page — the public shell is for guests only.
+ * public footer) on every page, the public shell is for guests only.
  * While the session is still resolving ("unknown") render neither
  * shell's chrome, so a signed-in refresh/deep link never flashes the
  * public header/footer before switching into the app.

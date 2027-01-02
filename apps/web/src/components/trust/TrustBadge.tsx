@@ -7,7 +7,7 @@ import { AiBadge } from './AiBadge';
 /**
  * Trust badge payload as resolved server-side from the owner's
  * visibility/display settings. `null` (or a missing creatorLevel) means
- * this viewer may not see the score or level — render nothing.
+ * this viewer may not see the score or level, render nothing.
  * `uti: null` with a level means the owner chose level-only display.
  */
 export interface TrustBadgeData {

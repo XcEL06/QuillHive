@@ -6,7 +6,7 @@ const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
 // Emmanuel: mobile navigation down shown well. Profile is already
 // in the dropdown and Notifications are in the top header, so
-// neither duplicates in the bottom nav — Groups takes the slot.
+// neither duplicates in the bottom nav, Groups takes the slot.
 describe("mobile bottom nav", () => {
   const layout = read("src/components/layout/AppLayout.tsx");
   const mobile = layout.slice(

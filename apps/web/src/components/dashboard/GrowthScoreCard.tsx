@@ -94,7 +94,7 @@ export function GrowthScoreCard() {
     })
       .then(async r => {
         const d = await r.json().catch(() => null);
-        // An error body is not growth data — rendering it crashed the card.
+        // An error body is not growth data, rendering it crashed the card.
         if (!r.ok || !d || typeof d.score !== "number" || !d.tier) throw new Error("growth-score unavailable");
         setData(d);
       })

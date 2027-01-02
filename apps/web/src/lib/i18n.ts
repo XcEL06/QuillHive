@@ -156,7 +156,7 @@ let fallbackPromise: Promise<Translations> | null = null;
 let initPromise: Promise<void> | null = null;
 /**
  * Monotonic generation of language requests. A slow locale fetch (or the
- * startup init) must never overwrite a newer explicit choice — e.g. the
+ * startup init) must never overwrite a newer explicit choice, e.g. the
  * backend language applied after login while init() is still in flight.
  */
 let langGeneration = 0;
@@ -190,7 +190,7 @@ export const useI18n = create<I18nStore>((set, get) => {
       // CRITICAL: a NEW t identity per language. Previously t was created
       // once and never changed, so zustand's selector equality meant every
       // component using only useT() (the majority) never re-rendered when
-      // the language changed — the UI stayed in the old language until a
+      // the language changed, the UI stayed in the old language until a
       // full reload, and even then only keyed strings updated.
       t: makeT(),
     });
@@ -234,7 +234,7 @@ export const useI18n = create<I18nStore>((set, get) => {
 
       if (saveToBackend) {
         // apiFetch does NOT throw on HTTP errors, so check res.ok
-        // explicitly — previously a 401/500 here was swallowed and the
+        // explicitly, previously a 401/500 here was swallowed and the
         // preference silently never reached the backend.
         const res = await apiFetch('/api/user/language', {
           method: 'PUT',

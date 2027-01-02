@@ -5,8 +5,8 @@ import { useT } from "@/lib/i18n";
 
 /**
  * Read-only catalogue of the languages the API offers. There are no
- * admin controls to add/remove languages — the list is defined in
- * code — so this page says that instead of pretending to manage it.
+ * admin controls to add/remove languages, the list is defined in
+ * code, so this page says that instead of pretending to manage it.
  */
 export default function AdminLanguages({ token, toast }: AdminProps) {
   const t = useT();

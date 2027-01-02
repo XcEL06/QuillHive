@@ -35,7 +35,7 @@ function isStandalone(): boolean {
 /**
  * Add-to-home prompt. Dismissal is permanent (localStorage) whether the
  * user taps our close button or dismisses the browser's own install
- * dialog — no nagging on later visits. Never shows when already
+ * dialog, no nagging on later visits. Never shows when already
  * installed/running standalone.
  */
 export function PwaInstallBanner() {

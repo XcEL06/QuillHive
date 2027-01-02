@@ -7,7 +7,7 @@ import type { AuthStatus } from "@/store/auth";
  * The core rule: a guard may only send the user to /login once auth state is
  * definitively "unauthenticated". While bootstrap is still resolving
  * ("unknown") it must wait, and when bootstrap failed transiently
- * ("unavailable" — network/429/5xx with credentials still stored) it must
+ * ("unavailable", network/429/5xx with credentials still stored) it must
  * offer a retry in place instead of bouncing a signed-in user to /login.
  */
 export type AuthGuardAction = "wait" | "allow" | "unavailable" | "login";

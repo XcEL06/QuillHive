@@ -87,7 +87,16 @@ export async function getApiErrorMessage(
 }
 
 export const TOKEN_KEY = "qh_token";
+/**
+ * Legacy key: the refresh token used to live in localStorage. It now lives
+ * only in an httpOnly cookie set by the API (see apps/api refreshCookie),
+ * so page JS can never read it. A legacy value found here is presented
+ * exactly once to /api/auth/refresh (which rotates it into the cookie)
+ * and then deleted; it is never written again.
+ */
 export const REFRESH_TOKEN_KEY = "qh_refresh_token";
+/** Non-sensitive hint that an httpOnly refresh cookie should exist. */
+export const SESSION_HINT_KEY = "qh_has_session";
 
 // Storage can throw (private mode, disabled storage, quota). A throw here
 // must never crash auth bootstrap or be mistaken for a logged-out session.
@@ -123,17 +132,30 @@ export function setStoredToken(token: string): void {
   storageSet(TOKEN_KEY, token);
 }
 
-export function getStoredRefreshToken(): string | null {
+/** Legacy localStorage refresh token awaiting one-time cookie migration. */
+export function getLegacyRefreshToken(): string | null {
   return storageGet(REFRESH_TOKEN_KEY);
 }
 
-export function setStoredRefreshToken(token: string): void {
-  storageSet(REFRESH_TOKEN_KEY, token);
+/** Record that the API set the httpOnly refresh cookie (login/refresh). */
+export function markSessionPresent(): void {
+  storageSet(SESSION_HINT_KEY, "1");
+  storageRemove(REFRESH_TOKEN_KEY);
+}
+
+/**
+ * Whether a refresh is worth attempting: either the cookie hint is set or
+ * a legacy token still needs migrating. The cookie itself is httpOnly and
+ * cannot be inspected from JS.
+ */
+export function hasStoredSession(): boolean {
+  return storageGet(SESSION_HINT_KEY) === "1" || Boolean(getLegacyRefreshToken());
 }
 
 export function clearStoredToken(): void {
   storageRemove(TOKEN_KEY);
   storageRemove(REFRESH_TOKEN_KEY);
+  storageRemove(SESSION_HINT_KEY);
 }
 
 setAuthTokenGetter(getStoredToken);
@@ -143,13 +165,13 @@ setAuthTokenGetter(getStoredToken);
 // (the reported "Settings saving is not working" bug). Refresh once
 // (single-flight) and retry the original request with the new token.
 //
-// The backend rotates refresh tokens: a successful refresh deletes the old
-// session row, so presenting the same refresh token twice yields one success
-// and one 401. Every refresh path (apiFetch, customFetch via the unauthorized
-// handler, and auth bootstrap) must therefore share this single flight, and
-// a 401 must only clear storage if the stored refresh token is still the one
-// that was rejected — another tab may have won the rotation and already
-// stored a fresh pair, which the loser must not wipe.
+// The refresh token itself is never in JS reach: it travels as an httpOnly
+// cookie (credentials: "include"), set/rotated/cleared by the API. The
+// backend rotates refresh tokens, so two tabs refreshing at once yield one
+// success and one 401 for the loser, whose cookie jar has by then been
+// updated with the winner's rotated cookie, so the loser retries once
+// before giving up. A legacy localStorage refresh token (pre-cookie
+// sessions) is presented in the body once to migrate it into the cookie.
 export type RefreshOutcome =
   | { status: "refreshed"; token: string }
   | { status: "no-session" }
@@ -158,50 +180,67 @@ export type RefreshOutcome =
 
 let refreshInFlight: Promise<RefreshOutcome> | null = null;
 
+async function attemptRefresh(legacyRefreshToken: string | null): Promise<Response> {
+  return fetch(apiUrl("/api/auth/refresh"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    // Empty body = cookie transport. A legacy token is sent only for the
+    // one-time migration; the API rotates it into the httpOnly cookie and
+    // does not return the new refresh token to browsers.
+    body: JSON.stringify(legacyRefreshToken ? { refreshToken: legacyRefreshToken } : {}),
+    credentials: "include",
+  });
+}
+
 export function refreshSession(): Promise<RefreshOutcome> {
   if (refreshInFlight) return refreshInFlight;
   const flight = (async (): Promise<RefreshOutcome> => {
-    const refreshToken = getStoredRefreshToken();
-    if (!refreshToken) return { status: "no-session" };
+    if (!hasStoredSession()) return { status: "no-session" };
+    const accessAtStart = getStoredToken();
+    const legacyAtStart = getLegacyRefreshToken();
+    // True when storage was changed by another tab (sign-in/out/rotation)
+    // while this refresh was in flight; that newer state must win.
+    const superseded = () => {
+      const current = getStoredToken();
+      if (current && current !== accessAtStart) return { status: "refreshed", token: current } as const;
+      if (!current && !hasStoredSession()) return { status: "no-session" } as const;
+      return null;
+    };
     try {
-      const res = await fetch(apiUrl("/api/auth/refresh"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken }),
-        credentials: "include",
-      });
+      let res = await attemptRefresh(legacyAtStart);
+      if ((res.status === 401 || res.status === 403) && !legacyAtStart) {
+        // Possibly the cross-tab rotation race described above: the shared
+        // cookie jar may already hold the winner's cookie. Retry once,
+        // unless another tab signed out meanwhile (superseded), in which
+        // case retrying would resurrect a session the user just ended.
+        const raced = superseded();
+        if (raced) return raced;
+        // Give the winning tab a moment to land its rotated cookie/access
+        // token before presenting the cookie again.
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        const racedAfterWait = superseded();
+        if (racedAfterWait) return racedAfterWait;
+        res = await attemptRefresh(null);
+      }
       if (!res.ok) {
-        // 401/403: token invalid, expired, revoked, or already rotated.
-        // 400: stored value fails endpoint validation (e.g. truncated) and
-        // can never succeed. Everything else (429, 5xx, ...) is transient
-        // and must not destroy the stored session.
+        // 401/403: cookie session invalid, expired, or revoked.
+        // 400: legacy value fails endpoint validation and can never
+        // succeed. Everything else (429, 5xx, ...) is transient and must
+        // not destroy the stored session.
         if (res.status === 401 || res.status === 403 || res.status === 400) {
-          if (getStoredRefreshToken() === refreshToken) {
-            clearStoredToken();
-            return { status: "invalid" };
-          }
-          // Storage changed while we were in flight: another tab rotated
-          // (or the user signed in/out). Adopt whatever is stored now
-          // instead of clearing it.
-          const currentToken = getStoredToken();
-          return currentToken && getStoredRefreshToken()
-            ? { status: "refreshed", token: currentToken }
-            : { status: "no-session" };
+          const raced = superseded();
+          if (raced) return raced;
+          clearStoredToken();
+          return { status: "invalid" };
         }
         return { status: "transient", httpStatus: res.status };
       }
-      const data = await res.json().catch(() => null) as { token?: string; refreshToken?: string } | null;
+      const data = await res.json().catch(() => null) as { token?: string } | null;
       if (!data?.token) return { status: "transient", httpStatus: res.status };
-      if (getStoredRefreshToken() !== refreshToken) {
-        // Signed out or signed in as someone else while refreshing; do not
-        // overwrite the newer stored session with this older one.
-        const currentToken = getStoredToken();
-        return currentToken && getStoredRefreshToken()
-          ? { status: "refreshed", token: currentToken }
-          : { status: "no-session" };
-      }
+      const raced = superseded();
+      if (raced) return raced;
       setStoredToken(data.token);
-      if (data.refreshToken) setStoredRefreshToken(data.refreshToken);
+      markSessionPresent();
       return { status: "refreshed", token: data.token };
     } catch {
       // Network failure / timeout / abort: transient, keep the session.
@@ -213,6 +252,25 @@ export function refreshSession(): Promise<RefreshOutcome> {
     if (refreshInFlight === flight) refreshInFlight = null;
   });
   return flight;
+}
+
+/**
+ * Migrate a refresh token received out-of-band (legacy OAuth token-in-URL
+ * flow) into the httpOnly cookie without ever persisting it in storage:
+ * presenting it to /refresh rotates it and the API sets the cookie.
+ */
+export async function adoptLegacyRefreshToken(refreshToken: string): Promise<boolean> {
+  try {
+    const res = await attemptRefresh(refreshToken);
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => null) as { token?: string } | null;
+    if (!data?.token) return false;
+    setStoredToken(data.token);
+    markSessionPresent();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function refreshAccessToken(): Promise<string | null> {
@@ -246,7 +304,7 @@ export async function apiFetch(path: string, options: ApiFetchOptions = {}): Pro
     return fetch(apiUrl(path), { ...requestOptions, headers, credentials: requestOptions.credentials ?? "include" });
   };
   const response = await attempt(getStoredToken());
-  if (skipAuthRefresh || response.status !== 401 || isAuthEndpoint(path) || !getStoredRefreshToken()) {
+  if (skipAuthRefresh || response.status !== 401 || isAuthEndpoint(path) || !hasStoredSession()) {
     return response;
   }
   const newToken = await refreshAccessToken();

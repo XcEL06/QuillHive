@@ -5,7 +5,7 @@ import { hasInAppHistory } from "@/lib/navigationHistory";
 
 /**
  * Back returns to the previous in-app page (same as phone/browser back).
- * Only a deep link / fresh tab with no in-app history uses the fallback —
+ * Only a deep link / fresh tab with no in-app history uses the fallback,
  * never Home by default when the user actually came from somewhere.
  */
 export function BackButton({ fallback = "/" }: { fallback?: string }) {

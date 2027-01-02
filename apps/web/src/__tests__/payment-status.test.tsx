@@ -24,7 +24,7 @@ describe("PaymentStatusCard (Promotions)", () => {
         status={{ flutterwave: true, stripe: false, modes: { flutterwave: "test", stripe: "unconfigured" } }}
       />,
     );
-    expect(html).toContain("Flutterwave: ready (test mode — no real money moves)");
+    expect(html).toContain("Flutterwave: ready (test mode, no real money moves)");
     expect(html).toContain("Stripe (card): not set up");
     expect(html).not.toContain("No payment provider is set up");
   });

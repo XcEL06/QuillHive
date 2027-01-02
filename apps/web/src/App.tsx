@@ -1,5 +1,5 @@
 import { useEffect, lazy, Suspense } from "react";
-import { TOKEN_KEY, REFRESH_TOKEN_KEY, getStoredToken, getStoredRefreshToken } from "@/lib/api";
+import { TOKEN_KEY, SESSION_HINT_KEY, getStoredToken, hasStoredSession } from "@/lib/api";
 import { authGuardAction, loginPathFor, postLoginPath } from "@/lib/auth-redirect";
 import { Switch, Route, Router as WouterRouter, useLocation, useSearch, Redirect, Link } from "wouter";
 import { recordNavigation } from "@/lib/navigationHistory";
@@ -144,9 +144,9 @@ function AppRoot({ children }: { children: React.ReactNode }) {
     // Multi-tab: another tab signing in/out (or rotating tokens) updates
     // localStorage; reflect that here instead of acting on stale state.
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== TOKEN_KEY && event.key !== REFRESH_TOKEN_KEY) return;
+      if (event.key !== TOKEN_KEY && event.key !== SESSION_HINT_KEY) return;
       const state = useAuthStore.getState();
-      if (!getStoredToken() && !getStoredRefreshToken()) {
+      if (!getStoredToken() && !hasStoredSession()) {
         if (state.status === "authenticated" || state.status === "unavailable") state.logout();
       } else if (state.status !== "unknown") {
         // Rotation or a different account signing in over there: revalidate
@@ -284,7 +284,7 @@ function AdminGuard({ children }: { children: React.ReactNode }) {
 
 // Lazy so the app shell stays out of the entry chunk; only needed when
 // a signed-in user lands on a switched-off feature (e.g. /promotions
-// with boost off) — that must stay inside their account, not a bare page.
+// with boost off), that must stay inside their account, not a bare page.
 const LazyAppLayout = lazy(() =>
   import("@/components/layout/AppLayout").then((m) => ({ default: m.AppLayout })),
 );
@@ -553,7 +553,7 @@ function Router() {
         }
       </Route>
       {/* Invites live in Settings; /invite is only a redirect. */}
-      <Route path="/invite"><Redirect replace to="/settings" /></Route>
+      <Route path="/invite"><Redirect replace to="/settings#invites" /></Route>
 
       <Route path="/opportunities/search"><Redirect replace to="/workspace?tab=talent" /></Route>
       <Route path="/opportunities/:id"><AuthGuard><OpportunityDetail /></AuthGuard></Route>

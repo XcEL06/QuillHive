@@ -76,10 +76,11 @@ describe("safe restore plan (original Dec 10 behaviour reference)", () => {
 
   it("profile three-dot labels are unambiguous", () => {
     const profile = read("src/pages/profile/Profile.tsx");
-    // Trust Score is not duplicated in the profile three-dot; the
-    // account dropdown and the profile Trust panel carry it.
-    expect(profile).not.toContain('href="/trust"');
-    expect(profile).toContain("<TrustProfilePanel");
+    // Trust Score is not duplicated in the profile three-dot. The
+    // profile keeps only the badge plus one owner link to /trust;
+    // the breakdown panel lives on the Trust Score page, not here.
+    expect(profile.match(/href="\/trust"/g)).toHaveLength(1);
+    expect(profile).not.toContain("TrustProfilePanel");
     // Emmanuel 2027-01-01: Settings does not belong in the profile
     // three-dot menu (it lives in the account dropdown).
     expect(profile).not.toContain("All settings");
@@ -103,8 +104,8 @@ describe("safe restore plan (original Dec 10 behaviour reference)", () => {
     // Visibility controls primary home is Settings Privacy.
     expect(page).toContain('href="/settings#privacy"');
     expect(read("src/pages/settings/Settings.tsx")).toContain("trustScoreVisibility");
-    // Profile panel + dashboard card link out to /trust too.
-    expect(read("src/components/trust/TrustProfilePanel.tsx")).toContain('href="/trust"');
+    // Profile badge link + dashboard card link out to /trust too.
+    expect(read("src/pages/profile/Profile.tsx")).toContain('href="/trust"');
     expect(read("src/pages/dashboard/CreatorDashboard.tsx")).toContain('href="/trust"');
     expect(read("src/pages/profile/Profile.tsx")).not.toContain("#trust");
   });
