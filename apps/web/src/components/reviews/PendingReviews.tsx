@@ -77,7 +77,7 @@ function ReviewForm({
   }
 
   return (
-    <li className="rounded-xl border bg-card p-4">
+    <li className="space-y-4 rounded-xl border bg-card p-5 sm:p-6">
       <div className="flex items-center gap-3">
         <Avatar className="h-10 w-10 shrink-0">
           <AvatarImage src={pending.reviewee.avatarUrl ?? undefined} alt="" />
@@ -90,29 +90,30 @@ function ReviewForm({
               {pending.reviewee.displayName}
             </Link>
           </p>
-          <p className="truncate text-xs text-muted-foreground">
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">
             {TYPE_LABELS[pending.transactionType]} · {pending.title}
           </p>
         </div>
       </div>
-      <div className="mt-3">
+      <div>
         <StarsInput value={stars} onChange={setStars} name={`stars-${key}`} />
       </div>
-      <label className="sr-only" htmlFor={`review-body-${key}`}>
-        {t("ui.yourReviewOf", "Your review of")} {pending.reviewee.displayName}
-      </label>
-      <Textarea
-        id={`review-body-${key}`}
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        maxLength={2000}
-        rows={3}
-        className="mt-2"
-        placeholder={t("ui.howWasWorkingTogetherCommunicationQuality", "How was working together? Communication, quality, reliability…")}
-      />
-      <div className="mt-2 flex items-center justify-between gap-2">
+      <div className="space-y-1.5">
+        <label className="text-sm font-medium" htmlFor={`review-body-${key}`}>
+          {t("ui.yourReviewOf", "Your review of")} {pending.reviewee.displayName}
+        </label>
+        <Textarea
+          id={`review-body-${key}`}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          maxLength={2000}
+          rows={4}
+          placeholder={t("ui.howWasWorkingTogetherCommunicationQuality", "How was working together? Communication, quality, reliability…")}
+        />
+      </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <span className="text-xs text-muted-foreground">{body.length}/2000</span>
-        <Button size="sm" disabled={busy || stars < 1} onClick={() => void submit()}>
+        <Button size="sm" className="w-full sm:w-auto" disabled={busy || stars < 1} onClick={() => void submit()}>
           {t("ui.postReview", "Post review")}
         </Button>
       </div>
@@ -149,25 +150,25 @@ export function PendingReviews() {
   useEffect(() => { void load(); }, [load]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <section aria-label={t("ui.workAwaitingYourReview", "Work awaiting your review")}>
         <h2 className="text-base font-semibold">{t("ui.awaitingYourReview", "Awaiting your review")}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
           {t("ui.reviewsOpenAfterWorkIsCompleted", "Reviews open after work is completed, one per person per job, service or collaboration.")}
         </p>
         {loading ? (
-          <Skeleton className="mt-3 h-40 w-full" />
+          <Skeleton className="mt-4 h-40 w-full" />
         ) : error ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
-            <p className="text-sm text-destructive">{error}</p>
-            <button type="button" className="min-h-11 rounded-md border border-input bg-background px-3 text-sm font-medium" onClick={() => void load()}>{t("common.retry", "Retry")}</button>
+          <div className="mt-4 flex flex-col gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6" role="alert">
+            <p className="text-sm leading-relaxed text-destructive">{error}</p>
+            <button type="button" className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm font-medium sm:w-auto" onClick={() => void load()}>{t("common.retry", "Retry")}</button>
           </div>
         ) : pending.length === 0 ? (
-          <p className="mt-3 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+          <p className="mt-4 rounded-xl border border-dashed p-5 text-sm leading-relaxed text-muted-foreground sm:p-6">
             {t("ui.nothingWaitingWhenAJobService", "Nothing waiting. When a job, service or collaboration is completed, you can review the other person here.")}
           </p>
         ) : (
-          <ul className="mt-3 space-y-3">
+          <ul className="mt-4 space-y-4">
             {pending.map((p) => (
               <ReviewForm
                 key={`${p.transactionType}-${p.transactionId}`}

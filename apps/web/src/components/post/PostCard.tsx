@@ -22,7 +22,7 @@ import { clsx } from 'clsx';
 import { safeHtml } from '@/lib/sanitize';
 import { linkifyHashtags } from '@/lib/hashtags';
 import { getStoredToken } from '@/lib/api';
-import { useI18n, useT } from '@/lib/i18n';
+import { useI18n, useLang, useT } from '@/lib/i18n';
 import { PollBlock, samePollText, type PollData } from '@/components/post/PollBlock';
 import { ShareSheet } from './ShareSheet';
 import { PostOptionsMenu, type PostOptionAction, type PostOptionPost, type PostOptionsMenuProps } from './PostOptionsMenu';
@@ -461,9 +461,9 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   const canPinToGroup = !!post.groupId && (isOwner || isModerator);
   const token = getStoredToken();
   const t = useT();
-  const { lang } = useI18n();
-  const translation = useInlineTranslation('post', post.id, post.content || post.excerpt || '');
-  const { translatedText: translatedContent, showTranslated } = translation;
+  const lang = useLang();
+  const translation = useInlineTranslation('post', post.id, post.content || post.excerpt || '', post.title);
+  const { translatedText: translatedContent, translatedTitle, showTranslated } = translation;
 
   // Blocking an author hides ALL of their mounted cards (feed, trending,
   // search, profile…), not just the card the menu was opened from.
@@ -1182,7 +1182,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             )}
             {!isSpark && (post.title || abDisplayedTitle) && (
               <h2 className={`mb-1 line-clamp-2 font-bold leading-snug tracking-tight text-foreground transition-colors group-hover:text-primary ${isLongForm ? 'font-serif text-[19px]' : 'text-base'}`}>
-                {abDisplayedTitle || post.title}
+                {showTranslated && translatedTitle ? translatedTitle : abDisplayedTitle || post.title}
               </h2>
             )}
 

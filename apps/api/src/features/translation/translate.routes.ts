@@ -71,6 +71,7 @@ translateRouter.post(
       // Resolve the entity and its parent post (for comments) under the
       // normal post-visibility condition, then apply the explicit gate.
       let rawText: string;
+      let rawTitle: string | null = null;
       let post: typeof postsTable.$inferSelect;
       if (entityType === "post") {
         const [row] = await db
@@ -84,6 +85,7 @@ translateRouter.post(
         if (!row) return res.status(404).json({ error: "Post not found" });
         post = row;
         rawText = row.content;
+        rawTitle = row.title;
       } else {
         const [row] = await db
           .select({ comment: commentsTable, post: postsTable })
@@ -143,12 +145,13 @@ translateRouter.post(
       }
 
       const text = htmlToPlainText(rawText);
+      const titleText = rawTitle ? htmlToPlainText(rawTitle) : "";
       if (!text) return res.status(400).json({ error: "Nothing to translate" });
       if (text.length > MAX_TRANSLATE_CHARS) {
         return res.status(413).json({ error: `Text too long to translate (max ${MAX_TRANSLATE_CHARS} chars)` });
       }
 
-      const detected = detectLanguage(text);
+      const detected = detectLanguage(titleText ? `${titleText}\n${text}` : text);
       if (!detected) {
         return res.json({ skipped: true, reason: "undetected", detectedLang: null, targetLang });
       }
@@ -156,7 +159,8 @@ translateRouter.post(
         return res.json({ skipped: true, reason: "same-language", detectedLang: detected.lang, targetLang });
       }
 
-      const cacheKey = translationCacheKey(entityType, entityId, text, targetLang);
+      // v2: cached value is JSON {title, body}; title was not translated before.
+      const cacheKey = translationCacheKey(entityType, entityId, `v2\n${titleText}\n${text}`, targetLang);
       try {
         const [cached] = await db
           .select()
@@ -167,13 +171,23 @@ translateRouter.post(
           ))
           .limit(1);
         if (cached) {
+          let cachedTitle: string | null = null;
+          let cachedBody = cached.translatedText;
+          try {
+            const parsedCache = JSON.parse(cached.translatedText) as { title?: unknown; body?: unknown };
+            if (typeof parsedCache.body === "string") {
+              cachedBody = parsedCache.body;
+              cachedTitle = typeof parsedCache.title === "string" ? parsedCache.title : null;
+            }
+          } catch { /* legacy plain-text cache entry */ }
           await db
             .update(translationCacheTable)
             .set({ hitCount: cached.hitCount + 1, updatedAt: new Date() })
             .where(eq(translationCacheTable.id, cached.id))
             .catch(() => undefined);
           return res.json({
-            translatedText: cached.translatedText,
+            translatedText: cachedBody,
+            translatedTitle: cachedTitle,
             detectedLang: detected.lang,
             targetLang,
             cached: true,
@@ -189,24 +203,32 @@ translateRouter.post(
       // configured), Anthropic as final fallback. A cache hit above calls
       // no provider. 503 only when every provider fails/unconfigured.
       let translatedText: string;
+      let translatedTitle: string | null = null;
       let provider: string;
-      try {
-        const result = await translateWithProviders(
-          { text, sourceLang: detected.lang, targetLang },
-          {
-            anthropic: {
-              configured: Boolean(getAnthropicConfig()),
-              translateChunk: (system, chunk, maxTokens, signal) => {
-                if (!consumeAnthropicTranslateBudget(chunk.length)) {
-                  throw new Error("Daily Anthropic translation budget reached");
-                }
-                return callAnthropic(system, chunk, maxTokens, signal);
-              },
+      const translateOne = (value: string) => translateWithProviders(
+        { text: value, sourceLang: detected.lang, targetLang },
+        {
+          anthropic: {
+            configured: Boolean(getAnthropicConfig()),
+            translateChunk: (system, chunk, maxTokens, signal) => {
+              if (!consumeAnthropicTranslateBudget(chunk.length)) {
+                throw new Error("Daily Anthropic translation budget reached");
+              }
+              return callAnthropic(system, chunk, maxTokens, signal);
             },
           },
-        );
+        },
+      );
+      try {
+        const result = await translateOne(text);
         translatedText = result.translatedText;
         provider = result.provider;
+        if (titleText) {
+          // Title failure must not lose a good body translation.
+          translatedTitle = await translateOne(titleText)
+            .then((r) => r.translatedText.trim() || null)
+            .catch(() => null);
+        }
       } catch (err) {
         if (err instanceof TranslationUnavailableError) {
           logger.warn({ attempts: err.attempts }, "All translation providers failed");
@@ -223,7 +245,7 @@ translateRouter.post(
           originalHash: cacheKey,
           sourceLang: detected.lang,
           targetLang,
-          translatedText,
+          translatedText: JSON.stringify({ title: translatedTitle, body: translatedText }),
         });
       } catch (err) {
         logger.warn({ err }, "Translation cache write failed");
@@ -231,6 +253,7 @@ translateRouter.post(
 
       return res.json({
         translatedText,
+        translatedTitle,
         detectedLang: detected.lang,
         targetLang,
         cached: false,

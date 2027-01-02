@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getInitials } from "@/lib/utils";
@@ -134,36 +135,39 @@ export function ApplicationsPanel() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Tabs value={role} onValueChange={(v) => { setRole(v as "owner" | "applicant"); setPage(1); }}>
-          <TabsList>
-            <TabsTrigger value="owner">{t("ui.applicantsToMe", "Applicants to me")}</TabsTrigger>
-            <TabsTrigger value="applicant">{t("ui.myApplications", "My applications")}</TabsTrigger>
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+        <Tabs value={role} onValueChange={(v) => { setRole(v as "owner" | "applicant"); setPage(1); }} className="w-full sm:w-auto">
+          <TabsList className="w-full sm:w-auto">
+            <TabsTrigger value="owner" className="min-h-11 flex-1 sm:flex-none">{t("ui.applicantsToMe", "Applicants to me")}</TabsTrigger>
+            <TabsTrigger value="applicant" className="min-h-11 flex-1 sm:flex-none">{t("ui.myApplications", "My applications")}</TabsTrigger>
           </TabsList>
         </Tabs>
-        <select
-          aria-label={t("ui.filterByStatus", "Filter by status")}
-          value={status}
-          onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-        >
+        <div className="space-y-1.5">
+          <Label htmlFor="applications-status-filter">{t("ui.filterByStatus", "Filter by status")}</Label>
+          <select
+            id="applications-status-filter"
+            value={status}
+            onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-48"
+          >
           <option value="all">{t("ui.allStatuses", "All statuses")}</option>
-          {Object.entries(STATUS_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </select>
+            {Object.entries(STATUS_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </div>
         {jobId && (
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="flex flex-wrap items-center gap-2 pb-1 text-xs leading-relaxed text-muted-foreground">
             {t("ui.showingApplicationsForOneOpportunity", "Showing applications for one opportunity.")}
             <Link href="/workspace?tab=applications" className="underline">{t("ui.showAll", "Show all")}</Link>
           </span>
         )}
-        {total > 0 && <span className="text-xs text-muted-foreground">{total} {t("ui.application", "application")}{total === 1 ? "" : "s"}</span>}
+        {total > 0 && <span className="pb-1 text-xs text-muted-foreground">{total} {t("ui.application", "application")}{total === 1 ? "" : "s"}</span>}
       </div>
 
       {error && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-5 sm:p-6" role="alert">
           <p className="text-sm text-destructive">{error}</p>
           <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
             <RefreshCw className="mr-2 h-3.5 w-3.5" />{t("common.retry", "Retry")}
@@ -172,11 +176,11 @@ export function ApplicationsPanel() {
       )}
 
       {loading && applications.length === 0 ? (
-        <div className="space-y-3">{[0, 1].map(i => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
+        <div className="space-y-4">{[0, 1].map(i => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
       ) : !error && applications.length === 0 ? (
-        <Card className="p-6 text-center">
+        <Card className="p-6 text-center sm:p-8">
           <Inbox className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             {status !== "all"
               ? t("ui.noApplicationsWithThisStatus", "No applications with this status.")
               : role === "owner"
@@ -184,13 +188,13 @@ export function ApplicationsPanel() {
                 : t("ui.youHaveNotAppliedToAny", "You have not applied to any opportunities yet. Browse opportunities and apply to one you can help with.")}
           </p>
           {status !== "all"
-            ? <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => { setStatus("all"); setPage(1); }}>{t("ui.clearFilter", "Clear filter")}</Button>
+            ? <Button type="button" variant="outline" size="sm" className="mt-4 w-full sm:w-auto" onClick={() => { setStatus("all"); setPage(1); }}>{t("ui.clearFilter", "Clear filter")}</Button>
             : role === "owner"
-              ? <Button asChild variant="outline" size="sm" className="mt-3"><Link href="/workspace?tab=work">{t("ui.postAnOpportunity", "Post an opportunity")}</Link></Button>
-              : <Button asChild variant="outline" size="sm" className="mt-3"><Link href="/workspace?tab=work">{t("ui.browseOpportunities", "Browse opportunities")}</Link></Button>}
+              ? <Button asChild variant="outline" size="sm" className="mt-4 w-full sm:w-auto"><Link href="/workspace?tab=work">{t("ui.postAnOpportunity", "Post an opportunity")}</Link></Button>
+              : <Button asChild variant="outline" size="sm" className="mt-4 w-full sm:w-auto"><Link href="/workspace?tab=work">{t("ui.browseOpportunities", "Browse opportunities")}</Link></Button>}
         </Card>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {applications.map((application) => {
             const busy = busyId === application.id;
             const completionRequestedByMe = application.completionRequestedById != null
@@ -199,8 +203,8 @@ export function ApplicationsPanel() {
             const completionAwaitingMe = application.status === "accepted"
               && application.completionRequestedById != null && !completionRequestedByMe;
             return (
-              <Card key={application.id} className="space-y-2 p-4">
-                <div className="flex flex-wrap items-start gap-3">
+              <Card key={application.id} className="space-y-4 p-5 sm:p-6">
+                <div className="flex flex-wrap items-start gap-4">
                   <Link href={`/profile/${application.applicant.username}`} className="shrink-0">
                     <Avatar className="h-10 w-10">
                       {application.applicant.avatarUrl ? <AvatarImage src={application.applicant.avatarUrl} alt="" /> : null}
@@ -214,43 +218,43 @@ export function ApplicationsPanel() {
                         : t("ui.youAppliedTo", "You applied to")}
                       <Link href={`/opportunities/${application.jobId}`} className="font-semibold hover:text-primary">{application.jobTitle}</Link>
                     </p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                       {new Date(application.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
                       {application.proposedBudget != null && <> {t("ui.proposed", "· Proposed")} {application.proposedCurrency} {application.proposedBudget}</>}
                       {!application.jobIsActive && <> {t("ui.opportunityClosed", "· Opportunity closed")}</>}
                     </p>
-                    {application.message && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{application.message}</p>}
+                    {application.message && <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{application.message}</p>}
                     {application.status === "accepted" && application.completionRequestedById != null && (
-                      <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                      <p className="mt-2 text-xs font-medium leading-relaxed text-amber-600 dark:text-amber-400">
                         {completionAwaitingMe ? t("ui.theOtherPersonAskedToMark", "The other person asked to mark this complete, confirm when the work is done.") : t("ui.completionRequestedWaitingForTheOther", "Completion requested, waiting for the other person to confirm.")}
                       </p>
                     )}
                   </div>
                   <Badge variant="outline" className="shrink-0 text-[10px]">{statusLabel(application.status)}</Badge>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                   {application.isOwner && application.status === "pending" && (
                     <>
-                      <Button size="sm" disabled={busy} onClick={() => void act(application, "accepted")}>{t("messages.accept", "Accept")}</Button>
-                      <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(application, "rejected")}>{t("ui.reject", "Reject")}</Button>
+                      <Button size="sm" className="w-full sm:w-auto" disabled={busy} onClick={() => void act(application, "accepted")}>{t("messages.accept", "Accept")}</Button>
+                      <Button size="sm" variant="outline" className="w-full sm:w-auto" disabled={busy} onClick={() => void act(application, "rejected")}>{t("ui.reject", "Reject")}</Button>
                     </>
                   )}
                   {(application.status === "pending" || application.status === "accepted") && (
-                    <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => void act(application, "cancelled")}>
+                    <Button size="sm" variant="ghost" className="w-full text-destructive sm:w-auto" disabled={busy} onClick={() => void act(application, "cancelled")}>
                       {application.isMine ? t("ui.withdraw", "Withdraw") : t("common.cancel", "Cancel")}
                     </Button>
                   )}
                   {application.status === "accepted" && application.completionRequestedById == null && (
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void completion(application, "request")}>{t("ui.requestCompletion", "Request completion")}</Button>
+                    <Button size="sm" variant="outline" className="w-full sm:w-auto" disabled={busy} onClick={() => void completion(application, "request")}>{t("ui.requestCompletion", "Request completion")}</Button>
                   )}
                   {completionAwaitingMe && (
-                    <Button size="sm" disabled={busy} onClick={() => void completion(application, "confirm")}>{t("ui.confirmComplete", "Confirm complete")}</Button>
+                    <Button size="sm" className="w-full sm:w-auto" disabled={busy} onClick={() => void completion(application, "confirm")}>{t("ui.confirmComplete", "Confirm complete")}</Button>
                   )}
                   {application.isMine && (application.status === "rejected" || application.status === "cancelled") && application.jobIsActive && (
-                    <Button asChild size="sm" variant="outline"><Link href={`/opportunities/${application.jobId}`}>{t("ui.reApply", "Re-apply")}</Link></Button>
+                    <Button asChild size="sm" variant="outline" className="w-full sm:w-auto"><Link href={`/opportunities/${application.jobId}`}>{t("ui.reApply", "Re-apply")}</Link></Button>
                   )}
                   {application.conversationId && (
-                    <Button asChild size="sm" variant="outline">
+                    <Button asChild size="sm" variant="outline" className="w-full sm:w-auto">
                       <Link href={`/messages?conv=${application.conversationId}`}><MessageSquare className="mr-1.5 h-3.5 w-3.5" />{t("profile.message", "Message")}</Link>
                     </Button>
                   )}
@@ -262,7 +266,7 @@ export function ApplicationsPanel() {
       )}
 
       {total > PAGE_SIZE && (
-        <div className="flex items-center justify-center gap-2 pt-2">
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage(p => Math.max(1, p - 1))}>{t("common.previous", "Previous")}</Button>
           <span className="text-xs text-muted-foreground">{t("ui.page", "Page")} {page} {t("ui.of", "of")} {totalPages}</span>
           <Button variant="outline" size="sm" disabled={page >= totalPages || loading} onClick={() => setPage(p => p + 1)}>{t("common.next", "Next")}</Button>

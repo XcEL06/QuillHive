@@ -96,7 +96,7 @@ export function ApplyOpportunityActions({ jobId, title, compact = false, externa
   };
 
   return <>
-    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       {settled ? (
         <span className="flex items-center gap-2">
           <Badge variant="secondary">{status === "pending" ? t("ui.applied_733d43", "Applied") : status === "accepted" ? t("ui.accepted", "Accepted") : t("ui.completed", "Completed")}</Badge>
@@ -121,36 +121,36 @@ export function ApplyOpportunityActions({ jobId, title, compact = false, externa
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <span className="basis-full text-[11px] text-muted-foreground">
+        <span className="basis-full text-[11px] leading-relaxed text-muted-foreground">
           {canReapply ? t("ui.youCanApplyAgainYourPrevious", "You can apply again, your previous application was closed.") : t("ui.applyIfYouCanDoThis", "Apply if you can do this work.")}
         </span>
       </>}
       {externalHref && !closed && <a href={externalHref} target={externalHref.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" className="text-[10px] text-muted-foreground underline">{t("ui.externalApplication", "External application")}</a>}
     </div>
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="gap-5 p-5 sm:max-w-lg sm:p-6">
+        <DialogHeader className="space-y-2 pe-8 text-start">
           <DialogTitle>{canReapply ? t("ui.reApply", "Re-apply") : t("ui.apply", "Apply")} {t("ui.for", "for")} {title}</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="leading-relaxed">
             {mode === "apply"
               ? t("ui.confirmYourApplicationThePosterWill", "Confirm your application. The poster will see your profile and any note you add, nothing is sent until you confirm.")
               : t("ui.yourApplicationAndAMessageThread", "Your application and a message thread with the poster will be sent together.")}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-2">
-          <div>
+        <div className="space-y-5">
+          <div className="space-y-2">
             <Label htmlFor={`apply-message-${jobId}`}>{t("ui.messageToThePoster", "Message to the poster")}{mode === "apply" ? t("settings.optional", "(optional)") : ""}</Label>
-            <Textarea id={`apply-message-${jobId}`} className="mt-1.5" rows={5} value={message} onChange={(event) => setMessage(event.target.value)} placeholder={t("ui.introduceYourselfDiscussTheScopeAnd", "Introduce yourself, discuss the scope, and ask or propose a fee...")} />
+            <Textarea id={`apply-message-${jobId}`} rows={5} value={message} onChange={(event) => setMessage(event.target.value)} placeholder={t("ui.introduceYourselfDiscussTheScopeAnd", "Introduce yourself, discuss the scope, and ask or propose a fee...")} />
           </div>
-          <div className="grid grid-cols-[1fr_5rem] gap-2">
-            <div><Label htmlFor={`apply-budget-${jobId}`}>{t("ui.proposedFeeOrRate", "Proposed fee or rate")}</Label><Input id={`apply-budget-${jobId}`} className="mt-1.5" type="number" min="0" step="0.01" value={budget} onChange={(event) => setBudget(event.target.value)} placeholder={t("common.optional", "Optional")} /></div>
-            <div><Label htmlFor={`apply-currency-${jobId}`}>{t("income.currency", "Currency")}</Label><Input id={`apply-currency-${jobId}`} className="mt-1.5" maxLength={3} value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} /></div>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className="space-y-2"><Label htmlFor={`apply-budget-${jobId}`}>{t("ui.proposedFeeOrRate", "Proposed fee or rate")}</Label><Input id={`apply-budget-${jobId}`} type="number" min="0" step="0.01" value={budget} onChange={(event) => setBudget(event.target.value)} placeholder={t("common.optional", "Optional")} /></div>
+            <div className="space-y-2"><Label htmlFor={`apply-currency-${jobId}`}>{t("income.currency", "Currency")}</Label><Input id={`apply-currency-${jobId}`} maxLength={3} value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} /></div>
           </div>
-          <p className="text-xs text-muted-foreground">{t("ui.neverPayAFeeToApply", "Never pay a fee to apply for work. QuillHive does not hold payment for Workspace work, agree scope and payment timing with the poster directly.")}</p>
+          <p className="rounded-md bg-muted/50 p-3 text-xs leading-relaxed text-muted-foreground">{t("ui.neverPayAFeeToApply", "Never pay a fee to apply for work. QuillHive does not hold payment for Workspace work, agree scope and payment timing with the poster directly.")}</p>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>{t("common.cancel", "Cancel")}</Button>
-          <Button onClick={() => void submit()} disabled={sending || (mode === "apply_and_message" && !message.trim())}>
+        <DialogFooter className="gap-3 pt-1 sm:space-x-0">
+          <Button variant="outline" className="w-full sm:w-auto" onClick={() => setOpen(false)}>{t("common.cancel", "Cancel")}</Button>
+          <Button className="w-full sm:w-auto" onClick={() => void submit()} disabled={sending || (mode === "apply_and_message" && !message.trim())}>
             <Send className="me-2 h-4 w-4" />{sending ? t("legal.contact.sending", "Sending...") : mode === "apply" ? t("ui.confirmApplication", "Confirm application") : t("ui.applyDiscussFee", "Apply + discuss fee")}
           </Button>
         </DialogFooter>

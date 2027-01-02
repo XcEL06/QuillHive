@@ -37,7 +37,20 @@ type ListState = {
 const PAGE_SIZE = 20;
 const initialList = (): ListState => ({ items: [], status: "loading", page: 0, total: null, loadingMore: false });
 
+const normalizeProfileText = (value?: string | null) =>
+  (value ?? "").toLowerCase().replace(/[\u2026.]+$/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
 function PersonRow({ user, reason, action }: { user: NetworkUser; reason?: string; action?: React.ReactNode }) {
+  const headline = user.headline?.trim();
+  const bio = user.bio?.trim();
+  const normalizedHeadline = normalizeProfileText(headline);
+  const normalizedBio = normalizeProfileText(bio);
+  // AI/profile data often copies the headline into the start of the bio.
+  // Showing both reads as the same sentence twice, so keep the fuller bio.
+  const headlineDuplicatesBio = Boolean(
+    normalizedHeadline && normalizedBio &&
+    (normalizedBio.startsWith(normalizedHeadline) || normalizedHeadline.startsWith(normalizedBio)),
+  );
   return (
     <div className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
       <Link href={`/profile/${user.username}`} className="shrink-0">
@@ -54,10 +67,10 @@ function PersonRow({ user, reason, action }: { user: NetworkUser; reason?: strin
           <AiBadge isAi={resolveIsAi(user)} />
         </div>
         <p className="truncate text-xs text-muted-foreground">
-          {user.headline ? `${user.headline} · @${user.username}` : `@${user.username}`}
+          {headline && !headlineDuplicatesBio ? `${headline} · @${user.username}` : `@${user.username}`}
         </p>
-        {user.bio?.trim() && (
-          <p className="mt-1 line-clamp-2 text-sm text-foreground/85">{user.bio.trim()}</p>
+        {bio && (
+          <p className="mt-1 line-clamp-2 text-sm text-foreground/85">{bio}</p>
         )}
         {reason && <p className="mt-1 text-xs font-medium text-primary">{reason}</p>}
       </div>
@@ -197,8 +210,8 @@ export default function Network() {
   const actionFor = (person: NetworkUser) => {
     if (tab === "following") {
       return (
-        <Button size="sm" variant="outline" className="min-h-11 shrink-0 rounded-lg" disabled={busyId === person.id} onClick={() => void toggleFollow(person, true)}>
-          <UserRoundX className="me-1.5 h-4 w-4" aria-hidden="true" />{t("network.unfollow", "Unfollow")}
+        <Button size="sm" variant="outline" className="shrink-0 rounded-full px-3" disabled={busyId === person.id} onClick={() => void toggleFollow(person, true)}>
+          <UserRoundX className="me-1 h-3.5 w-3.5" aria-hidden="true" />{t("network.unfollow", "Unfollow")}
         </Button>
       );
     }
@@ -206,19 +219,19 @@ export default function Network() {
       return (
         <span className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
           {!person.isFollowing && (
-            <Button size="sm" className="min-h-11 rounded-lg" disabled={busyId === person.id} onClick={() => void toggleFollow(person, false)}>
+            <Button size="sm" className="rounded-full px-3" disabled={busyId === person.id} onClick={() => void toggleFollow(person, false)}>
               {t("network.followBack", "Follow back")}
             </Button>
           )}
-          <Button size="sm" variant="outline" className="min-h-11 rounded-lg" disabled={busyId === person.id} onClick={() => void removeFollower(person)}>
+          <Button size="sm" variant="outline" className="rounded-full px-3" disabled={busyId === person.id} onClick={() => void removeFollower(person)}>
             {t("network.removeFollower", "Remove")}
           </Button>
         </span>
       );
     }
     return (
-      <Button size="sm" variant="outline" className="min-h-11 shrink-0 rounded-lg" disabled={busyId === person.id} onClick={() => void toggleFollow(person, false)}>
-        <UserRoundCheck className="me-1.5 h-4 w-4" aria-hidden="true" />{t("network.follow", "Follow")}
+      <Button size="sm" variant="outline" className="shrink-0 rounded-full px-3" disabled={busyId === person.id} onClick={() => void toggleFollow(person, false)}>
+        <UserRoundCheck className="me-1 h-3.5 w-3.5" aria-hidden="true" />{t("network.follow", "Follow")}
       </Button>
     );
   };
@@ -253,7 +266,7 @@ export default function Network() {
           <p className="mt-1 text-sm text-muted-foreground">{t("network.subtitle", "Keep up with the people and ideas shaping your hive.")}</p>
         </div>
 
-        <div className="flex gap-1 overflow-x-auto rounded-xl bg-muted p-1" role="tablist" aria-label={t("network.title", "My Circle")}>
+        <div className="flex max-w-full gap-1 overflow-x-auto overscroll-x-contain rounded-xl bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={t("network.title", "My Circle")}>
           {tabs.map(({ id, label }) => {
             const count = countFor(id);
             return (
@@ -263,9 +276,12 @@ export default function Network() {
                 role="tab"
                 aria-selected={tab === id}
                 onClick={() => { setTab(id); setQuery(""); }}
-                className={`min-h-11 flex-1 shrink-0 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors ${tab === id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                className={`inline-flex min-h-9 min-w-max flex-none snap-start items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors ${tab === id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
               >
-                {label}{count !== null ? ` (${count})` : ""}
+                <span>{label}</span>
+                {count !== null && (
+                  <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-bold leading-none text-primary">{count}</span>
+                )}
               </button>
             );
           })}

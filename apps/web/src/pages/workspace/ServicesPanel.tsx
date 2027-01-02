@@ -8,6 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -321,44 +322,66 @@ export function ServicesPanel() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-48 flex-1">
-          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => { setQuery(e.target.value); setPage(1); }}
-            placeholder={t("workspace.services.search", "Search services…")}
-            className="h-9 pl-9 text-sm"
-          />
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="w-full min-w-0 flex-1 space-y-1.5">
+          <Label htmlFor="services-search">{t("workspace.services.search", "Search services…")}</Label>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id="services-search"
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+              placeholder={t("workspace.services.search", "Search services…")}
+              className="h-10 pl-9 text-sm"
+            />
+          </div>
         </div>
         {user && (
-          <Button size="sm" className="h-9 gap-1.5" onClick={() => { setEditing(null); setTitle(""); setDescription(""); setCategory(""); setPrice(""); setSkills(""); setShowCreate((v) => !v); }}>
+          <Button size="sm" className="h-10 w-full gap-1.5 sm:w-auto" onClick={() => { setEditing(null); setTitle(""); setDescription(""); setCategory(""); setPrice(""); setSkills(""); setShowCreate((v) => !v); }}>
             <Plus className="h-4 w-4" /> {t("workspace.services.create", "Offer a service")}
           </Button>
         )}
       </div>
 
       {showCreate && (
-        <Card className="space-y-3 p-4">
+        <Card className="space-y-5 p-5 sm:p-6">
           <div>
             <h3 className="text-sm font-semibold">{editing ? t("workspace.services.editTitle", "Edit your service") : t("workspace.services.createTitle", "Offer a service")}</h3>
-            <p className="mt-1 text-xs text-muted-foreground">{t("workspace.services.createHint", "Say what you deliver, set one fixed price, and publish. Buyers pay QuillHive through the payment gateway; your earnings stay pending in QuillHive's ledger (not third-party escrow) and become available when the work is completed, then payout is manual.")}</p>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{t("workspace.services.createHint", "Say what you deliver, set one fixed price, and publish. Buyers pay QuillHive through the payment gateway; your earnings stay pending in QuillHive's ledger (not third-party escrow) and become available when the work is completed, then payout is manual.")}</p>
           </div>
-          <Input aria-label={t("workspace.services.titlePlaceholder", "Service title")} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("workspace.services.titlePlaceholder", "Service title")} />
-          <Textarea aria-label={t("workspace.services.descriptionPlaceholder", "Describe what you deliver (at least 20 characters)")} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("workspace.services.descriptionPlaceholder", "Describe what you deliver (at least 20 characters)")} rows={3} />
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Input aria-label={t("workspace.services.category", "Category")} value={category} onChange={(e) => setCategory(e.target.value)} placeholder={t("workspace.services.category", "Category")} />
-            <Input aria-label={t("workspace.services.price", "Fixed price")} value={price} onChange={(e) => setPrice(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.price", "Fixed price")} />
-            <Input value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} aria-label={t("workspace.services.currency", "Currency")} />
-            <Input aria-label={t("workspace.services.skills", "Skills, comma separated")} value={skills} onChange={(e) => setSkills(e.target.value)} placeholder={t("workspace.services.skills", "Skills, comma separated")} />
+          <div className="space-y-1.5">
+            <Label htmlFor="service-title">{t("workspace.services.titlePlaceholder", "Service title")}</Label>
+            <Input id="service-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("workspace.services.titlePlaceholder", "Service title")} />
           </div>
-          <div className="flex gap-2">
-            <Button size="sm" onClick={() => void createListing()}>
+          <div className="space-y-1.5">
+            <Label htmlFor="service-description">{t("workspace.services.descriptionPlaceholder", "Describe what you deliver (at least 20 characters)")}</Label>
+            <Textarea id="service-description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("workspace.services.descriptionPlaceholder", "Describe what you deliver (at least 20 characters)")} rows={4} />
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="service-category">{t("workspace.services.category", "Category")}</Label>
+              <Input id="service-category" value={category} onChange={(e) => setCategory(e.target.value)} placeholder={t("workspace.services.category", "Category")} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="service-price">{t("workspace.services.price", "Fixed price")}</Label>
+              <Input id="service-price" value={price} onChange={(e) => setPrice(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.price", "Fixed price")} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="service-currency">{t("workspace.services.currency", "Currency")}</Label>
+              <Input id="service-currency" value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="service-skills">{t("workspace.services.skills", "Skills, comma separated")}</Label>
+              <Input id="service-skills" value={skills} onChange={(e) => setSkills(e.target.value)} placeholder={t("workspace.services.skills", "Skills, comma separated")} />
+            </div>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Button size="sm" className="w-full sm:w-auto" onClick={() => void createListing()}>
               {editing ? t("workspace.services.saveChanges", "Save changes") : t("workspace.services.publish", "Publish listing")}
             </Button>
             {editing && (
-              <Button size="sm" variant="outline" onClick={() => { setEditing(null); setShowCreate(false); }}>
+              <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => { setEditing(null); setShowCreate(false); }}>
                 {t("common.cancel", "Cancel")}
               </Button>
             )}
@@ -366,11 +389,11 @@ export function ServicesPanel() {
         </Card>
       )}
 
-      <fieldset className="space-y-1">
+      <fieldset className="space-y-2">
         <legend className="text-xs font-medium text-muted-foreground">
           {t("workspace.services.payWith", "Pay with")}
         </legend>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-3 sm:flex-row">
           {(["flutterwave", "stripe"] as const).map((option) => {
             const configured = providers ? providers[option].configured : option === "flutterwave";
             return (
@@ -380,11 +403,11 @@ export function ServicesPanel() {
                 disabled={!configured}
                 aria-pressed={provider === option}
                 onClick={() => setProvider(option)}
-                className={`rounded-lg border px-3 py-2 text-left text-sm disabled:opacity-40 ${provider === option ? "border-amber-400 bg-amber-400/10 text-foreground" : "border-border text-muted-foreground"}`}
+                className={`flex-1 rounded-lg border px-4 py-3 text-left text-sm disabled:opacity-40 ${provider === option ? "border-amber-400 bg-amber-400/10 text-foreground" : "border-border text-muted-foreground"}`}
               >
                 <span className="font-medium capitalize">{option}</span>
                 {!configured && <span> ({t("workspace.services.notConfigured", "not configured")})</span>}
-                <span className="block text-[11px] text-muted-foreground">
+                <span className="mt-1 block text-[11px] leading-relaxed text-muted-foreground">
                   {option === "flutterwave"
                     ? t("workspace.services.flutterwaveHint", "Nigeria/Africa (NGN, GHS, KES…) and international")
                     : t("workspace.services.stripeHint", "International cards · USD/GBP/EUR services")}
@@ -401,7 +424,7 @@ export function ServicesPanel() {
       </fieldset>
 
       {error && (
-        <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">
+        <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm leading-relaxed text-destructive sm:p-6" role="alert">
           {error} <Button variant="outline" size="sm" className="ml-2" onClick={() => void load()}>{t("common.retry", "Retry")}</Button>
         </div>
       )}
@@ -409,7 +432,7 @@ export function ServicesPanel() {
       {loading && listings.length === 0 ? (
         <p className="py-6 text-sm text-muted-foreground">{t("common.loading", "Loading…")}</p>
       ) : listings.length === 0 && !error ? (
-        <Card className="p-6 text-center">
+        <Card className="p-6 text-center sm:p-8">
           <Store className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">
             {query.trim()
@@ -417,32 +440,32 @@ export function ServicesPanel() {
               : t("workspace.services.empty", "No services listed yet.")}
           </p>
           {query.trim() ? (
-            <Button variant="outline" size="sm" className="mt-3" onClick={() => { setQuery(""); setPage(1); }}>
+            <Button variant="outline" size="sm" className="mt-4 w-full sm:w-auto" onClick={() => { setQuery(""); setPage(1); }}>
               {t("workspace.services.clearSearch", "Clear search")}
             </Button>
           ) : user ? (
-            <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowCreate(true)}>
+            <Button variant="outline" size="sm" className="mt-4 w-full sm:w-auto" onClick={() => setShowCreate(true)}>
               {t("workspace.services.create", "Offer a service")}
             </Button>
           ) : null}
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {listings.map((listing) => (
-            <Card key={listing.id} className="flex flex-col gap-2 p-4">
-              <div className="flex items-start justify-between gap-2">
+            <Card key={listing.id} className="flex flex-col gap-3 p-5 sm:p-6">
+              <div className="flex items-start justify-between gap-3">
                 <h4 className="text-sm font-semibold">{listing.title}</h4>
                 <Badge variant="outline" className="shrink-0 text-[10px]">{listing.category}</Badge>
               </div>
-              <p className="line-clamp-3 text-xs text-muted-foreground">{listing.description}</p>
+              <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">{listing.description}</p>
               {parseSkills(listing.skills).length > 0 && (
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   {parseSkills(listing.skills).slice(0, 5).map((skill) => (
-                    <span key={skill} className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">{skill}</span>
+                    <span key={skill} className="rounded-full bg-primary/10 px-2 py-1 text-[10px] text-primary">{skill}</span>
                   ))}
                 </div>
               )}
-              <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+              <div className="mt-auto flex flex-wrap items-center gap-3 pt-2">
                 {listing.creator && (
                   <Link href={`/profile/${listing.creator.username}`} className="flex items-center gap-1.5 text-xs font-medium hover:text-primary">
                     <Avatar className="h-6 w-6">
@@ -458,7 +481,7 @@ export function ServicesPanel() {
                 </span>
               </div>
               {user && listing.creatorId !== user.id && (
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-3">
                   {listing.pricingModel === "fixed" && listing.priceFrom != null && (() => {
                     const info = providers?.[provider];
                     const currencyOk = !info || info.currencies.includes(listing.currency.toUpperCase());
@@ -481,7 +504,7 @@ export function ServicesPanel() {
                   <Button
                     size="sm"
                     variant="outline"
-                    className="flex-1"
+                    className="w-full"
                     onClick={() => { setCommissionFor(listing); setCommissionTitle(listing.title); }}
                   >
                     {t("workspace.services.commission", "Request commission")}
@@ -489,19 +512,28 @@ export function ServicesPanel() {
                 </div>
               )}
               {commissionFor?.id === listing.id && (
-                <div className="space-y-2 border-t border-border pt-3">
-                  <Input value={commissionTitle} onChange={(e) => setCommissionTitle(e.target.value)} placeholder={t("workspace.services.commissionTitle", "Commission title")} />
-                  <Textarea value={commissionDescription} onChange={(e) => setCommissionDescription(e.target.value)} placeholder={t("workspace.services.commissionBrief", "Brief (at least 20 characters)")} rows={3} />
-                  <Input value={commissionBudget} onChange={(e) => setCommissionBudget(e.target.value)} type="number" min="0" step="0.01" placeholder={`${t("workspace.services.budget", "Budget")} (${listing.currency})`} />
-                  <label className="block text-xs text-muted-foreground">
-                    {t("workspace.services.deadline", "Deadline (optional)")}
-                    <Input value={commissionDeadline} onChange={(e) => setCommissionDeadline(e.target.value)} type="date" className="mt-1" />
-                  </label>
-                  <div className="flex gap-2">
-                    <Button size="sm" disabled={busyId === listing.id} onClick={() => void sendCommission()}>
+                <div className="space-y-4 border-t border-border pt-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`commission-title-${listing.id}`}>{t("workspace.services.commissionTitle", "Commission title")}</Label>
+                    <Input id={`commission-title-${listing.id}`} value={commissionTitle} onChange={(e) => setCommissionTitle(e.target.value)} placeholder={t("workspace.services.commissionTitle", "Commission title")} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`commission-brief-${listing.id}`}>{t("workspace.services.commissionBrief", "Brief (at least 20 characters)")}</Label>
+                    <Textarea id={`commission-brief-${listing.id}`} value={commissionDescription} onChange={(e) => setCommissionDescription(e.target.value)} placeholder={t("workspace.services.commissionBrief", "Brief (at least 20 characters)")} rows={4} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`commission-budget-${listing.id}`}>{`${t("workspace.services.budget", "Budget")} (${listing.currency})`}</Label>
+                    <Input id={`commission-budget-${listing.id}`} value={commissionBudget} onChange={(e) => setCommissionBudget(e.target.value)} type="number" min="0" step="0.01" placeholder={`${t("workspace.services.budget", "Budget")} (${listing.currency})`} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`commission-deadline-${listing.id}`}>{t("workspace.services.deadline", "Deadline (optional)")}</Label>
+                    <Input id={`commission-deadline-${listing.id}`} value={commissionDeadline} onChange={(e) => setCommissionDeadline(e.target.value)} type="date" />
+                  </div>
+                  <div className="flex flex-col gap-3 sm:flex-row">
+                    <Button size="sm" className="w-full sm:w-auto" disabled={busyId === listing.id} onClick={() => void sendCommission()}>
                       {t("workspace.services.send", "Send request")}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => setCommissionFor(null)}>
+                    <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => setCommissionFor(null)}>
                       {t("common.cancel", "Cancel")}
                     </Button>
                   </div>
@@ -513,7 +545,7 @@ export function ServicesPanel() {
       )}
 
       {total > PAGE_SIZE && (
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-3">
           <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage(p => Math.max(1, p - 1))}>{t("common.previous", "Previous")}</Button>
           <span className="text-xs text-muted-foreground">{t("ui.page", "Page")} {page} {t("ui.of", "of")} {Math.ceil(total / PAGE_SIZE)} · {total} {t("ui.services", "services")}</span>
           <Button variant="outline" size="sm" disabled={page >= Math.ceil(total / PAGE_SIZE) || loading} onClick={() => setPage(p => p + 1)}>{t("common.next", "Next")}</Button>
@@ -521,11 +553,11 @@ export function ServicesPanel() {
       )}
 
       {user && myListings.length > 0 && (
-        <Card className="space-y-2 p-4">
+        <Card className="space-y-3 p-5 sm:p-6">
           <h3 className="text-sm font-semibold">{t("workspace.services.mine", "My listings")}</h3>
           {myListings.map((listing) => (
-            <div key={listing.id} className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="min-w-0 flex-1 truncate">{listing.title}</span>
+            <div key={listing.id} className="flex flex-wrap items-center gap-3 py-1 text-sm">
+              <span className="min-w-0 flex-1 basis-full truncate sm:basis-auto">{listing.title}</span>
               <Badge variant="outline" className="text-[10px]">
                 {listing.isActive === false ? t("workspace.services.inactive", "Inactive") : t("workspace.services.active", "Active")}
               </Badge>
@@ -544,11 +576,11 @@ export function ServicesPanel() {
       )}
 
       {user && (
-        <Card className="space-y-3 p-4">
+        <Card className="space-y-5 p-5 sm:p-6">
           <h3 className="flex items-center gap-2 text-sm font-semibold">
             <Wallet className="h-4 w-4" /> {t("workspace.services.balance", "Creator balance")}
           </h3>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs leading-relaxed text-muted-foreground">
             {t(
               "workspace.services.balanceNote",
               "Buyers pay QuillHive through the payment gateway. Your earnings are recorded as pending in QuillHive's ledger (not third-party escrow) and move to your available balance when the buyer completes the work. Withdrawals are then processed manually by the QuillHive team, there is no automatic payout yet.",
@@ -557,39 +589,51 @@ export function ServicesPanel() {
           {balances.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("workspace.services.noEarnings", "No earnings yet.")}</p>
           ) : balances.map((balance) => (
-            <div key={balance.currency} className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl bg-muted/40 p-3">
+            <div key={balance.currency} className="grid grid-cols-1 gap-3 text-center sm:grid-cols-3">
+              <div className="rounded-xl bg-muted/40 p-4">
                 <p className="text-[10px] uppercase text-muted-foreground">{t("workspace.services.pending", "Pending")}</p>
                 <p className="text-sm font-bold">{cents(balance.currency, balance.pendingCents)}</p>
               </div>
-              <div className="rounded-xl bg-muted/40 p-3">
+              <div className="rounded-xl bg-muted/40 p-4">
                 <p className="text-[10px] uppercase text-muted-foreground">{t("workspace.services.available", "Available")}</p>
                 <p className="text-sm font-bold">{cents(balance.currency, balance.availableCents)}</p>
               </div>
-              <div className="rounded-xl bg-muted/40 p-3">
+              <div className="rounded-xl bg-muted/40 p-4">
                 <p className="text-[10px] uppercase text-muted-foreground">{t("workspace.services.withdrawable", "Withdrawable")}</p>
                 <p className="text-sm font-bold">{cents(balance.currency, balance.withdrawableCents)}</p>
               </div>
             </div>
           ))}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Input aria-label={t("workspace.services.amount", "Amount")} value={withdrawAmount} onChange={(e) => setWithdrawAmount(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.amount", "Amount")} />
-            <Input value={withdrawCurrency} onChange={(e) => setWithdrawCurrency(e.target.value)} maxLength={3} aria-label={t("workspace.services.currency", "Currency")} />
-            <select value={withdrawMethod} onChange={(e) => setWithdrawMethod(e.target.value)} className="h-10 rounded-md border border-input bg-background px-2 text-sm" aria-label={t("workspace.services.method", "Payout method")}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="withdraw-amount">{t("workspace.services.amount", "Amount")}</Label>
+              <Input id="withdraw-amount" value={withdrawAmount} onChange={(e) => setWithdrawAmount(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.amount", "Amount")} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="withdraw-currency">{t("workspace.services.currency", "Currency")}</Label>
+              <Input id="withdraw-currency" value={withdrawCurrency} onChange={(e) => setWithdrawCurrency(e.target.value)} maxLength={3} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="withdraw-method">{t("workspace.services.method", "Payout method")}</Label>
+              <select id="withdraw-method" value={withdrawMethod} onChange={(e) => setWithdrawMethod(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
               <option value="bank_transfer">{t("workspace.services.bankTransfer", "Bank transfer")}</option>
               <option value="mobile_money">{t("workspace.services.mobileMoney", "Mobile money")}</option>
               <option value="paypal">{t("workspace.payPal", "PayPal")}</option>
-              <option value="other">{t("workspace.services.other", "Other")}</option>
-            </select>
-            <Input aria-label={t("workspace.services.payoutDetails", "Payout details")} value={payoutDetails} onChange={(e) => setPayoutDetails(e.target.value)} placeholder={t("workspace.services.payoutDetails", "Payout details")} />
+                <option value="other">{t("workspace.services.other", "Other")}</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="withdraw-payout-details">{t("workspace.services.payoutDetails", "Payout details")}</Label>
+              <Input id="withdraw-payout-details" value={payoutDetails} onChange={(e) => setPayoutDetails(e.target.value)} placeholder={t("workspace.services.payoutDetails", "Payout details")} />
+            </div>
           </div>
-          <Button size="sm" onClick={() => void requestWithdraw()}>
+          <Button size="sm" className="w-full sm:w-auto" onClick={() => void requestWithdraw()}>
             {t("workspace.services.requestWithdraw", "Request withdrawal")}
           </Button>
           {withdrawals.length > 0 && (
-            <ul className="space-y-1 text-xs text-muted-foreground">
+            <ul className="space-y-2 text-xs text-muted-foreground">
               {withdrawals.map((request) => (
-                <li key={request.id} className="flex justify-between gap-2">
+                <li key={request.id} className="flex flex-wrap justify-between gap-3">
                   <span>{money(request.currency, request.amount)} · {statusLabel(request.method)}</span>
                   <span className="font-medium">{statusLabel(request.status)}</span>
                 </li>
@@ -600,12 +644,12 @@ export function ServicesPanel() {
       )}
 
       {user && (
-        <Card className="space-y-2 p-4">
+        <Card className="space-y-3 p-5 sm:p-6">
           <h3 className="text-sm font-semibold">{t("workspace.services.availability", "Your availability & rate")}</h3>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             {t("workspace.services.availabilityInTalent", "Set your availability and rate in the Talent tab, where people looking to hire can find you.")}
           </p>
-          <Button asChild size="sm" variant="outline">
+          <Button asChild size="sm" variant="outline" className="w-full sm:w-auto">
             <Link href="/workspace?tab=talent">{t("workspace.tabFindTalent", "Find Talent")}</Link>
           </Button>
         </Card>

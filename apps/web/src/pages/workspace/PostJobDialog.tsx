@@ -39,6 +39,10 @@ const JOB_TYPES = [
   { value: 'syndicate_funding', get label() { return useI18n.getState().t("ui.funding", "Funding"); } },
 ];
 
+function SectionHeading({ children }: { children: React.ReactNode }) {
+  return <h3 className="text-sm font-semibold tracking-tight">{children}</h3>;
+}
+
 /**
  * Post / edit a Workspace opportunity. Lives inside Workspace, the
  * standalone Jobs/Opportunities pages were removed. Budget is structured
@@ -175,103 +179,115 @@ export function PostJobDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="max-h-[90vh] gap-5 overflow-y-auto p-5 sm:max-w-lg sm:p-6">
+        <DialogHeader className="space-y-2 pe-8 text-start">
           <DialogTitle>{job ? t("ui.editOpportunity", "Edit opportunity") : t("ui.postANeed", "Post a need")}</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="leading-relaxed">
             {t("ui.thisAppearsInWorkspaceWhereCreators", "This appears in Workspace, where creators can find and apply to it.")}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="job-title">{t("cv.entryTitle", "Title")}</Label>
-            <Input id="job-title" value={title} onChange={e => setTitle(e.target.value)} required maxLength={180} placeholder={t("ui.eGIllustratorForAChildren", "e.g. Illustrator for a children's book")} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="job-description">{t("series.description", "Description")}</Label>
-            <Textarea id="job-description" value={description} onChange={e => setDescription(e.target.value)} required rows={5} placeholder={t("ui.whatDoYouNeedWhatDoes", "What do you need, what does done look like, any deadlines?")} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="job-type">{t("write.typeLabel", "Type")}</Label>
-              <select id="job-type" value={type} onChange={e => setType(e.target.value)} className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:min-h-10 sm:text-sm">
-                {JOB_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-              </select>
+        <form onSubmit={submit} className="space-y-6">
+          <section className="space-y-4">
+            <SectionHeading>{t("ui.listingDetails", "Listing details")}</SectionHeading>
+            <div className="space-y-2">
+              <Label htmlFor="job-title">{t("cv.entryTitle", "Title")}</Label>
+              <Input id="job-title" value={title} onChange={e => setTitle(e.target.value)} required maxLength={180} placeholder={t("ui.eGIllustratorForAChildren", "e.g. Illustrator for a children's book")} />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="job-company">{t("ui.companyProjectOptional", "Company / project (optional)")}</Label>
-              <Input id="job-company" value={companyName} onChange={e => setCompanyName(e.target.value)} maxLength={200} />
+            <div className="space-y-2">
+              <Label htmlFor="job-description">{t("series.description", "Description")}</Label>
+              <Textarea id="job-description" value={description} onChange={e => setDescription(e.target.value)} required rows={5} placeholder={t("ui.whatDoYouNeedWhatDoes", "What do you need, what does done look like, any deadlines?")} />
             </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="job-skills">{t("ui.skillsCommaSeparated", "Skills (comma-separated)")}</Label>
-            <Input id="job-skills" value={skills} onChange={e => setSkills(e.target.value)} placeholder={t("ui.illustrationStorytelling", "illustration, storytelling")} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="job-category">{t("ui.categoryOptional", "Category (optional)")}</Label>
-              <Input id="job-category" value={category} onChange={e => setCategory(e.target.value)} maxLength={80} placeholder={t("ui.eGWritingDesignTech", "e.g. Writing, Design, Tech")} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="job-expires">{t("ui.applicationsClose", "Applications close")}</Label>
-              <Input id="job-expires" type="date" value={expiresAt} onChange={e => setExpiresAt(e.target.value)} required />
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-4 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={remote} onChange={e => setRemote(e.target.checked)} /> {t("ui.remote", "Remote")}
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={isPaid} onChange={e => setIsPaid(e.target.checked)} /> {t("ui.paid_e0010a", "Paid")}
-            </label>
-          </div>
-          {!remote && (
-            <div className="space-y-1.5">
-              <Label htmlFor="job-location">{t("cv.location", "Location")}</Label>
-              <Input id="job-location" value={location} onChange={e => setLocation(e.target.value)} maxLength={200} />
-            </div>
-          )}
-          {isPaid && (
-            <div className="grid grid-cols-4 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="job-budget-min">{t("ui.budgetMin", "Budget min")}</Label>
-                <Input id="job-budget-min" type="number" min="0" step="0.01" value={budgetMin} onChange={e => setBudgetMin(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="job-budget-max">{t("ui.budgetMax", "Budget max")}</Label>
-                <Input id="job-budget-max" type="number" min="0" step="0.01" value={budgetMax} onChange={e => setBudgetMax(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="job-budget-currency">{t("income.currency", "Currency")}</Label>
-                <Input id="job-budget-currency" value={budgetCurrency} onChange={e => setBudgetCurrency(e.target.value.toUpperCase())} maxLength={3} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="job-budget-period">{t("ui.per", "Per")}</Label>
-                <select id="job-budget-period" value={budgetPeriod} onChange={e => setBudgetPeriod(e.target.value as 'fixed' | 'hourly')} className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:min-h-10 sm:text-sm">
-                  <option value="fixed">{t("ui.project", "Project")}</option>
-                  <option value="hourly">{t("ui.hour", "Hour")}</option>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="job-type">{t("write.typeLabel", "Type")}</Label>
+                <select id="job-type" value={type} onChange={e => setType(e.target.value)} className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:min-h-10 sm:text-sm">
+                  {JOB_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                 </select>
               </div>
+              <div className="space-y-2">
+                <Label htmlFor="job-company">{t("ui.companyProjectOptional", "Company / project (optional)")}</Label>
+                <Input id="job-company" value={companyName} onChange={e => setCompanyName(e.target.value)} maxLength={200} />
+              </div>
             </div>
-          )}
-          <div className="space-y-1.5">
-            <Label htmlFor="job-fee-details">{t("ui.feePaymentTermsOptional", "Fee & payment terms (optional)")}</Label>
-            <Textarea id="job-fee-details" value={feeDetails} onChange={e => setFeeDetails(e.target.value)} rows={2} maxLength={2000}
-              placeholder={t("ui.howAndWhenYouPayE", "How and when you pay, e.g. half on start, half on delivery. Shown to you and to accepted applicants, never ask applicants to pay to apply.")} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="job-apply-email">{t("ui.applyEmailOptional", "Apply email (optional)")}</Label>
-              <Input id="job-apply-email" type="email" value={applyEmail} onChange={e => setApplyEmail(e.target.value)} />
+            <div className="space-y-2">
+              <Label htmlFor="job-skills">{t("ui.skillsCommaSeparated", "Skills (comma-separated)")}</Label>
+              <Input id="job-skills" value={skills} onChange={e => setSkills(e.target.value)} placeholder={t("ui.illustrationStorytelling", "illustration, storytelling")} />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="job-apply-url">{t("ui.applyURLOptional", "Apply URL (optional)")}</Label>
-              <Input id="job-apply-url" type="url" value={applyUrl} onChange={e => setApplyUrl(e.target.value)} placeholder="https://…" />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="job-category">{t("ui.categoryOptional", "Category (optional)")}</Label>
+                <Input id="job-category" value={category} onChange={e => setCategory(e.target.value)} maxLength={80} placeholder={t("ui.eGWritingDesignTech", "e.g. Writing, Design, Tech")} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="job-expires">{t("ui.applicationsClose", "Applications close")}</Label>
+                <Input id="job-expires" type="date" value={expiresAt} onChange={e => setExpiresAt(e.target.value)} required />
+              </div>
             </div>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t("common.cancel", "Cancel")}</Button>
-            <Button type="submit" disabled={saving || !title.trim() || !description.trim()}>
+          </section>
+
+          <section className="space-y-4 border-t border-border/60 pt-5">
+            <SectionHeading>{t("ui.compensation", "Compensation")}</SectionHeading>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-input px-3 text-sm">
+                <input type="checkbox" className="h-4 w-4 shrink-0" checked={remote} onChange={e => setRemote(e.target.checked)} /> {t("ui.remote", "Remote")}
+              </label>
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-input px-3 text-sm">
+                <input type="checkbox" className="h-4 w-4 shrink-0" checked={isPaid} onChange={e => setIsPaid(e.target.checked)} /> {t("ui.paid_e0010a", "Paid")}
+              </label>
+            </div>
+            {!remote && (
+              <div className="space-y-2">
+                <Label htmlFor="job-location">{t("cv.location", "Location")}</Label>
+                <Input id="job-location" value={location} onChange={e => setLocation(e.target.value)} maxLength={200} />
+              </div>
+            )}
+            {isPaid && (
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="job-budget-min">{t("ui.budgetMin", "Budget min")}</Label>
+                  <Input id="job-budget-min" type="number" min="0" step="0.01" value={budgetMin} onChange={e => setBudgetMin(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="job-budget-max">{t("ui.budgetMax", "Budget max")}</Label>
+                  <Input id="job-budget-max" type="number" min="0" step="0.01" value={budgetMax} onChange={e => setBudgetMax(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="job-budget-currency">{t("income.currency", "Currency")}</Label>
+                  <Input id="job-budget-currency" value={budgetCurrency} onChange={e => setBudgetCurrency(e.target.value.toUpperCase())} maxLength={3} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="job-budget-period">{t("ui.per", "Per")}</Label>
+                  <select id="job-budget-period" value={budgetPeriod} onChange={e => setBudgetPeriod(e.target.value as 'fixed' | 'hourly')} className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:min-h-10 sm:text-sm">
+                    <option value="fixed">{t("ui.project", "Project")}</option>
+                    <option value="hourly">{t("ui.hour", "Hour")}</option>
+                  </select>
+                </div>
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label htmlFor="job-fee-details">{t("ui.feePaymentTermsOptional", "Fee & payment terms (optional)")}</Label>
+              <Textarea id="job-fee-details" value={feeDetails} onChange={e => setFeeDetails(e.target.value)} rows={2} maxLength={2000}
+                placeholder={t("ui.howAndWhenYouPayE", "How and when you pay, e.g. half on start, half on delivery. Shown to you and to accepted applicants, never ask applicants to pay to apply.")} />
+            </div>
+          </section>
+
+          <section className="space-y-4 border-t border-border/60 pt-5">
+            <SectionHeading>{t("ui.apply", "Apply")}</SectionHeading>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="job-apply-email">{t("ui.applyEmailOptional", "Apply email (optional)")}</Label>
+                <Input id="job-apply-email" type="email" value={applyEmail} onChange={e => setApplyEmail(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="job-apply-url">{t("ui.applyURLOptional", "Apply URL (optional)")}</Label>
+                <Input id="job-apply-url" type="url" value={applyUrl} onChange={e => setApplyUrl(e.target.value)} placeholder="https://…" />
+              </div>
+            </div>
+          </section>
+
+          <DialogFooter className="gap-3 pt-1 sm:space-x-0">
+            <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => onOpenChange(false)}>{t("common.cancel", "Cancel")}</Button>
+            <Button type="submit" className="w-full sm:w-auto" disabled={saving || !title.trim() || !description.trim()}>
               {saving ? t("settings.trustSaving", "Saving…") : job ? t("settings.save", "Save changes") : t("ui.postToWorkspace", "Post to Workspace")}
             </Button>
           </DialogFooter>

@@ -179,21 +179,21 @@ function SendCollaborationForm({
   }
 
   return (
-    <Card className="space-y-3 p-4 sm:p-5">
+    <Card className="space-y-5 p-5 sm:p-6">
       <div>
         <h3 className="flex items-center gap-2 font-semibold">
           <Handshake className="h-4 w-4 text-primary" aria-hidden="true" />
           {t("workspace.collabSendTitle", "Send a collaboration request")}
         </h3>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           {t("workspace.collabSendHint", "Pick a person, say what you want to make together, and send. If they accept, a collaboration room opens for you both.")}
         </p>
       </div>
 
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <Label htmlFor="collab-recipient-search">{t("workspace.collabRecipient", "Who do you want to work with?")}</Label>
         {selected ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border p-2">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border p-3">
             <Avatar className="h-9 w-9">
               {selected.avatarUrl && <AvatarImage src={selected.avatarUrl} alt="" />}
               <AvatarFallback className="text-xs">{getInitials(selected.displayName || selected.username)}</AvatarFallback>
@@ -233,12 +233,12 @@ function SendCollaborationForm({
               </p>
             )}
             {results.length > 0 && (
-              <ul className="max-h-64 space-y-1 overflow-y-auto" aria-label={t("workspace.collabResults", "People you can invite")}>
+              <ul className="max-h-64 space-y-2 overflow-y-auto pe-1" aria-label={t("workspace.collabResults", "People you can invite")}>
                 {results.map((person) => (
                   <li key={person.id}>
                     <button
                       type="button"
-                      className="flex min-h-11 w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       onClick={() => { setSelected(person); setResults([]); setFormError(""); }}
                     >
                       <Avatar className="h-9 w-9 shrink-0">
@@ -268,7 +268,7 @@ function SendCollaborationForm({
         )}
       </div>
 
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <Label htmlFor="collab-message">{t("workspace.collabMessage", "Your message")}</Label>
         <Textarea
           id="collab-message"
@@ -326,10 +326,10 @@ function CollabCard({ req, mode, onAct }: {
   };
 
   return (
-    <Card className="p-4">
-      <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Avatar className="h-8 w-8">
+    <Card className="p-5 sm:p-6">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <Avatar className="h-9 w-9">
             {other?.avatarUrl && <img src={other.avatarUrl} alt="" className="rounded-full object-cover w-full h-full" />}
             <AvatarFallback className="text-xs">{getInitials(other?.displayName || other?.username || "?")}</AvatarFallback>
           </Avatar>
@@ -345,20 +345,20 @@ function CollabCard({ req, mode, onAct }: {
         <CollabStatusPill status={req.status} />
       </div>
 
-      {req.message && <p className="text-sm text-muted-foreground line-clamp-3 mb-3">{req.message}</p>}
+      {req.message && <p className="text-sm leading-relaxed text-muted-foreground line-clamp-3 mb-4">{req.message}</p>}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <p className="text-xs text-muted-foreground"><Timestamp value={req.createdAt} mode="date" /></p>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
           {req.status === "accepted" && (
             <>
-              <Link href="/workspace?tab=rooms">
-                <Button size="sm" className="min-h-11 text-xs gap-1">
+              <Link href="/workspace?tab=rooms" className="w-full sm:w-auto">
+                <Button size="sm" className="min-h-11 w-full text-xs gap-1 sm:w-auto">
                   <DoorOpen className="w-3.5 h-3.5" /> {t("workspace.collabOpenRoom", "Open room")}
                 </Button>
               </Link>
-              <Link href={`/messages?userId=${mode === "received" ? req.senderId : req.receiverId}`}>
-                <Button size="sm" variant="outline" className="min-h-11 text-xs gap-1">
+              <Link href={`/messages?userId=${mode === "received" ? req.senderId : req.receiverId}`} className="w-full sm:w-auto">
+                <Button size="sm" variant="outline" className="min-h-11 w-full text-xs gap-1 sm:w-auto">
                   <MessageSquare className="w-3.5 h-3.5" /> {t("profile.message", "Message")}
                 </Button>
               </Link>
@@ -366,10 +366,10 @@ function CollabCard({ req, mode, onAct }: {
           )}
           {mode === "received" && req.status === "pending" && onAct && (
             <>
-              <Button size="sm" variant="outline" className="min-h-11 text-xs gap-1 text-red-600 hover:text-red-600" onClick={() => handleAct("rejected")} disabled={acting}>
+              <Button size="sm" variant="outline" className="min-h-11 w-full text-xs gap-1 text-red-600 sm:w-auto hover:text-red-600" onClick={() => handleAct("rejected")} disabled={acting}>
                 {acting ? <Loader2 className="w-3 h-3 animate-spin" /> : <X className="w-3 h-3" />} {t("messages.decline", "Decline")}
               </Button>
-              <Button size="sm" className="min-h-11 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700" onClick={() => handleAct("accepted")} disabled={acting}>
+              <Button size="sm" className="min-h-11 w-full text-xs gap-1 bg-emerald-600 sm:w-auto hover:bg-emerald-700" onClick={() => handleAct("accepted")} disabled={acting}>
                 {acting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />} {t("messages.accept", "Accept")}
               </Button>
             </>
@@ -404,7 +404,7 @@ function CommissionCard({ commission, mode, onRespond, onAction }: {
 
   return (
     <Card className="overflow-hidden border-border">
-      <div className="p-4">
+      <div className="p-5 sm:p-6">
         <div className="flex items-start gap-3">
           <Avatar className="h-9 w-9 shrink-0">
             {counterpart?.avatarUrl && <img src={counterpart.avatarUrl} alt="" className="rounded-full object-cover w-full h-full" />}
@@ -423,7 +423,7 @@ function CommissionCard({ commission, mode, onRespond, onAction }: {
               </div>
               <CommissionStatusBadge status={commission.status} />
             </div>
-            <div className="flex items-center gap-3 mt-1.5 flex-wrap">
+            <div className="flex items-center gap-x-3 gap-y-2 mt-2 flex-wrap">
               {commission.budget && (
                 <span className="inline-flex items-center gap-0.5 text-xs text-muted-foreground">
                   <DollarSign className="w-3 h-3" />{commission.currency} {commission.budget.toLocaleString()}
@@ -440,7 +440,7 @@ function CommissionCard({ commission, mode, onRespond, onAction }: {
         </div>
 
         <button
-          className="mt-3 w-full text-left text-xs text-muted-foreground flex items-center gap-1 hover:text-foreground transition-colors"
+          className="mt-4 flex min-h-11 w-full items-center text-left text-xs text-muted-foreground flex items-center gap-1 hover:text-foreground transition-colors"
           onClick={() => setExpanded(v => !v)}
         >
           {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -449,48 +449,48 @@ function CommissionCard({ commission, mode, onRespond, onAction }: {
       </div>
 
       {expanded && (
-        <div className="px-4 pb-4 border-t border-border pt-3 space-y-3">
+        <div className="px-5 pb-5 border-t border-border pt-5 space-y-5 sm:px-6 sm:pb-6">
           <div>
-            <p className="text-xs font-medium text-muted-foreground mb-1">{t("ui.projectBrief", "Project Brief")}</p>
-            <div className="bg-muted/40 rounded-xl p-3 text-sm text-foreground whitespace-pre-wrap leading-relaxed">{commission.description}</div>
+            <p className="text-xs font-medium text-muted-foreground mb-2">{t("ui.projectBrief", "Project Brief")}</p>
+            <div className="bg-muted/40 rounded-xl p-4 text-sm text-foreground whitespace-pre-wrap leading-relaxed">{commission.description}</div>
           </div>
 
           {commission.creatorResponse && (
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
+              <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1">
                 <MessageSquare className="w-3 h-3" /> {t("ui.response", "Response")}
               </p>
-              <div className={`rounded-xl p-3 text-sm whitespace-pre-wrap border ${COMMISSION_STATUS[commission.status]?.cls ?? "bg-muted/40 border-border"}`}>
+              <div className={`rounded-xl p-4 text-sm leading-relaxed whitespace-pre-wrap border ${COMMISSION_STATUS[commission.status]?.cls ?? "bg-muted/40 border-border"}`}>
                 {commission.creatorResponse}
               </div>
             </div>
           )}
 
           {onAction && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               {mode === "sent" && commission.status === "counter_offered" && (
                 <>
-                  <Button size="sm" className="text-xs bg-emerald-600 hover:bg-emerald-700" onClick={() => void onAction(commission.id, "accepted")}>{t("ui.acceptCounterOffer", "Accept counter-offer")}</Button>
-                  <Button size="sm" variant="destructive" className="text-xs" onClick={() => void onAction(commission.id, "declined")}>{t("ui.declineCounterOffer", "Decline counter-offer")}</Button>
+                  <Button size="sm" className="min-h-11 w-full text-xs bg-emerald-600 hover:bg-emerald-700 sm:w-auto" onClick={() => void onAction(commission.id, "accepted")}>{t("ui.acceptCounterOffer", "Accept counter-offer")}</Button>
+                  <Button size="sm" variant="destructive" className="min-h-11 w-full text-xs sm:w-auto" onClick={() => void onAction(commission.id, "declined")}>{t("ui.declineCounterOffer", "Decline counter-offer")}</Button>
                 </>
               )}
               {mode === "received" && commission.status === "accepted" && (
-                <Button size="sm" className="text-xs" onClick={() => void onAction(commission.id, "delivered")}>{t("ui.markDelivered", "Mark delivered")}</Button>
+                <Button size="sm" className="min-h-11 w-full text-xs sm:w-auto" onClick={() => void onAction(commission.id, "delivered")}>{t("ui.markDelivered", "Mark delivered")}</Button>
               )}
               {mode === "sent" && commission.status === "delivered" && (
                 <>
-                  <Button size="sm" className="text-xs bg-emerald-600 hover:bg-emerald-700" onClick={() => void onAction(commission.id, "completed")}>{t("ui.markCompleteReleasePendingEarnings", "Mark complete & release pending earnings")}</Button>
+                  <Button size="sm" className="min-h-11 w-full text-xs bg-emerald-600 hover:bg-emerald-700 sm:w-auto" onClick={() => void onAction(commission.id, "completed")}>{t("ui.markCompleteReleasePendingEarnings", "Mark complete & release pending earnings")}</Button>
                   <span className="w-full text-xs text-muted-foreground">{t("ui.noThirdPartyEscrowIsHeld", "No third-party escrow is held. Completing moves the creator's earnings from pending to available in QuillHive's ledger; payout is then processed manually.")}</span>
-                  <Button size="sm" variant="outline" className="text-xs" onClick={() => void onAction(commission.id, "accepted")}>{t("ui.requestRevisions", "Request revisions")}</Button>
+                  <Button size="sm" variant="outline" className="min-h-11 w-full text-xs sm:w-auto" onClick={() => void onAction(commission.id, "accepted")}>{t("ui.requestRevisions", "Request revisions")}</Button>
                 </>
               )}
               {["pending", "counter_offered", "accepted"].includes(commission.status) && (
-                <Button size="sm" variant="outline" className="text-xs" onClick={() => void onAction(commission.id, "cancelled")}>{t("common.cancel", "Cancel")}</Button>
+                <Button size="sm" variant="outline" className="min-h-11 w-full text-xs sm:w-auto" onClick={() => void onAction(commission.id, "cancelled")}>{t("common.cancel", "Cancel")}</Button>
               )}
             </div>
           )}
           {canRespond && (
-            <div className="space-y-2">
+            <div className="space-y-3">
               {responding && (
                 <Textarea
                   value={respText}
@@ -500,18 +500,18 @@ function CommissionCard({ commission, mode, onRespond, onAction }: {
                   className="text-sm"
                 />
               )}
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" className="text-xs gap-1" onClick={() => setResponding(v => !v)}>
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                <Button size="sm" variant="outline" className="min-h-11 w-full text-xs gap-1 sm:w-auto" onClick={() => setResponding(v => !v)}>
                   {responding ? <ChevronUp className="w-3 h-3" /> : <MessageSquare className="w-3 h-3" />}
                   {responding ? t("common.cancel", "Cancel") : t("ui.addResponse_1a8e79", "Add response")}
                 </Button>
-                <Button size="sm" variant="destructive" className="text-xs gap-1" onClick={() => handleAct("declined")} disabled={acting}>
+                <Button size="sm" variant="destructive" className="min-h-11 w-full text-xs gap-1 sm:w-auto" onClick={() => handleAct("declined")} disabled={acting}>
                   {acting ? <Loader2 className="w-3 h-3 animate-spin" /> : <X className="w-3 h-3" />} {t("messages.decline", "Decline")}
                 </Button>
-                <Button size="sm" className="text-xs gap-1 bg-emerald-600 hover:bg-emerald-700" onClick={() => handleAct("accepted")} disabled={acting}>
+                <Button size="sm" className="min-h-11 w-full text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 sm:w-auto" onClick={() => handleAct("accepted")} disabled={acting}>
                   {acting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />} {t("messages.accept", "Accept")}
                 </Button>
-                <Button size="sm" variant="outline" className="text-xs gap-1" disabled={acting} onClick={() => {
+                <Button size="sm" variant="outline" className="min-h-11 w-full text-xs gap-1 sm:w-auto" disabled={acting} onClick={() => {
                   const amount = window.prompt("Counter-offer budget", commission.budget ? String(commission.budget) : "");
                   if (!amount) return;
                   void (async () => {
@@ -688,8 +688,8 @@ export function CollaboratePanel() {
   const totalPending = pendingCollab + (creatorIncomeEnabled ? pendingComm : 0);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3">
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-6">
         <p className="flex items-center gap-2 text-sm">
           <DoorOpen className="h-4 w-4 text-primary" aria-hidden="true" />
           <span>
@@ -697,47 +697,47 @@ export function CollaboratePanel() {
             <span className="text-muted-foreground">{t("ui.sharedBriefMembersTasksAndMessages", ", shared brief, members, tasks and messages for accepted collaborations.")}</span>
           </span>
         </p>
-        <Button asChild size="sm" variant="outline" className="min-h-11">
+        <Button asChild size="sm" variant="outline" className="min-h-11 w-full sm:w-auto">
           <Link href="/workspace?tab=rooms">{t("ui.openRooms", "Open rooms")}</Link>
         </Button>
       </div>
       <SendCollaborationForm pendingReceiverIds={pendingReceiverIds} onSent={handleCollabSent} />
       {totalPending > 0 && (
-        <div className="flex items-center gap-2 p-3 bg-primary/5 border border-primary/20 rounded-xl text-sm">
+        <div className="flex items-center gap-3 p-4 sm:p-5 bg-primary/5 border border-primary/20 rounded-xl text-sm">
           <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-xs font-bold">{totalPending}</span>
           <span className="text-foreground">{t("ui.pendingRequest", "pending request")}{totalPending !== 1 ? "s" : ""} {t("ui.awaitingYourResponse", "awaiting your response")}</span>
         </div>
       )}
 
       {loadError && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
+        <div className="flex flex-col gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-6" role="alert">
           <p className="text-sm text-destructive">{loadError}</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={loading}>{t("common.retry", "Retry")}</Button>
+          <Button type="button" variant="outline" size="sm" className="min-h-11 w-full sm:w-auto" onClick={() => void load()} disabled={loading}>{t("common.retry", "Retry")}</Button>
         </div>
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="h-auto flex-wrap gap-1 mb-4">
-          <TabsTrigger value="received-collab" className="gap-1.5 text-xs">
+        <TabsList className="h-auto flex-wrap gap-1.5 mb-5 p-1.5">
+          <TabsTrigger value="received-collab" className="min-h-11 gap-1.5 px-3 text-xs">
             <InboxIcon className="w-3.5 h-3.5" /> {t("ui.receivedCollaborations", "Received collaborations")}
             {pendingCollab > 0 && <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[10px] font-bold">{pendingCollab}</span>}
           </TabsTrigger>
-          <TabsTrigger value="sent-collab" className="gap-1.5 text-xs">
+          <TabsTrigger value="sent-collab" className="min-h-11 gap-1.5 px-3 text-xs">
             <Send className="w-3.5 h-3.5" /> {t("ui.sentCollaborations", "Sent collaborations")}
           </TabsTrigger>
-          {creatorIncomeEnabled && <TabsTrigger value="received-comm" className="gap-1.5 text-xs">
+          {creatorIncomeEnabled && <TabsTrigger value="received-comm" className="min-h-11 gap-1.5 px-3 text-xs">
             <Briefcase className="w-3.5 h-3.5" /> {t("ui.receivedCommissions", "Received commissions")}
             {pendingComm > 0 && <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[10px] font-bold">{pendingComm}</span>}
           </TabsTrigger>}
-          {creatorIncomeEnabled && <TabsTrigger value="sent-comm" className="gap-1.5 text-xs">
+          {creatorIncomeEnabled && <TabsTrigger value="sent-comm" className="min-h-11 gap-1.5 px-3 text-xs">
             <Send className="w-3.5 h-3.5" /> {t("ui.sentCommissions", "Sent Commissions")}
           </TabsTrigger>}
         </TabsList>
 
-        <TabsContent value="received-collab" className="space-y-3">
+        <TabsContent value="received-collab" className="space-y-4">
           {loading && <p className="text-sm text-muted-foreground py-4">{t("settings.loading", "Loading…")}</p>}
           {!loading && !loadError && collabReceived.length === 0 && (
-            <Card className="p-6 text-center">
+            <Card className="p-5 text-center sm:p-6">
               <Handshake className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
               <p className="text-sm text-muted-foreground">{t("ui.noCollaborationRequestsYetWhenSomeone", "No collaboration requests yet. When someone asks to work with you, it will appear here.")}</p>
             </Card>
@@ -745,10 +745,10 @@ export function CollaboratePanel() {
           {collabReceived.map(r => <CollabCard key={r.id} req={r} mode="received" onAct={handleCollabAct} />)}
         </TabsContent>
 
-        <TabsContent value="sent-collab" className="space-y-3">
+        <TabsContent value="sent-collab" className="space-y-4">
           {loading && <p className="text-sm text-muted-foreground py-4">{t("settings.loading", "Loading…")}</p>}
           {!loading && !loadError && collabSent.length === 0 && (
-            <Card className="p-6 text-center">
+            <Card className="p-5 text-center sm:p-6">
               <Send className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
               <p className="text-sm text-muted-foreground">{t("workspace.collabSentEmpty", "You have not sent any collaboration requests yet. Use the form above to invite someone to work with you.")}</p>
             </Card>
@@ -756,10 +756,10 @@ export function CollaboratePanel() {
           {collabSent.map(r => <CollabCard key={r.id} req={r} mode="sent" />)}
         </TabsContent>
 
-        {creatorIncomeEnabled && <TabsContent value="received-comm" className="space-y-3">
+        {creatorIncomeEnabled && <TabsContent value="received-comm" className="space-y-4">
           {loading && <p className="text-sm text-muted-foreground py-4">{t("settings.loading", "Loading…")}</p>}
           {!loading && !loadError && commReceived.length === 0 && (
-            <Card className="p-6 text-center">
+            <Card className="p-5 text-center sm:p-6">
               <Briefcase className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
               <p className="text-sm text-muted-foreground">{t("ui.noCommissionRequestsYetWhenSomeone", "No commission requests yet. When someone commissions your work, it will appear here.")}</p>
             </Card>
@@ -767,10 +767,10 @@ export function CollaboratePanel() {
           {commReceived.map(c => <CommissionCard key={c.id} commission={c} mode="received" onRespond={handleCommRespond} onAction={handleCommAction} />)}
         </TabsContent>}
 
-        {creatorIncomeEnabled && <TabsContent value="sent-comm" className="space-y-3">
+        {creatorIncomeEnabled && <TabsContent value="sent-comm" className="space-y-4">
           {loading && <p className="text-sm text-muted-foreground py-4">{t("settings.loading", "Loading…")}</p>}
           {!loading && !loadError && commSent.length === 0 && (
-            <Card className="p-6 text-center">
+            <Card className="p-5 text-center sm:p-6">
               <Send className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
               <p className="text-sm text-muted-foreground">{t("ui.youHaveNotSentAnyCommission", "You have not sent any commission requests yet. Browse Services to commission a creator.")}</p>
             </Card>

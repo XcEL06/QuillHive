@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Languages, Loader2 } from 'lucide-react';
 import { apiFetch, getApiErrorMessage } from '@/lib/api';
-import { useI18n, useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 import { shouldOfferTranslation } from '@/lib/languageDetect';
 
 // Shared across every post/comment: one cache + a small concurrency
 // queue so auto-translating a whole feed never stampedes the free
 // translation route (server also caches per entity+lang+hash).
-const sharedCache = new Map<string, string>();
+const sharedCache = new Map<string, { text: string; title: string | null }>();
 let activeRequests = 0;
 const waiters: Array<() => void> = [];
 async function withTranslationSlot<T>(fn: () => Promise<T>): Promise<T> {
@@ -25,6 +25,7 @@ export interface InlineTranslation {
   offer: boolean;
   detectedLang: string | null;
   translatedText: string | null;
+  translatedTitle: string | null;
   showTranslated: boolean;
   isTranslating: boolean;
   error: string | null;
@@ -43,20 +44,26 @@ export function useInlineTranslation(
   entityType: 'post' | 'comment',
   entityId: number,
   text: string,
+  title?: string | null,
 ): InlineTranslation {
-  const { lang } = useI18n();
+  const lang = useLang();
   const t = useT();
   const detected = useMemo(
-    () => shouldOfferTranslation(text ?? '', lang),
-    [text, lang],
+    // Title counts: a feed card whose body is short/ambiguous still
+    // translates when its title is clearly in another language.
+    () => shouldOfferTranslation(`${title ?? ''}\n${text ?? ''}`, lang),
+    [text, title, lang],
   );
   const [translatedText, setTranslatedText] = useState<string | null>(null);
+  const [translatedTitle, setTranslatedTitle] = useState<string | null>(null);
   const [showTranslated, setShowTranslated] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
-  const cacheRef = useRef<Map<string, string>>(sharedCache);
+  const cacheRef = useRef(sharedCache);
   const cacheKey = `${entityType}:${entityId}:${lang}`;
+  const currentKeyRef = useRef(cacheKey);
+  currentKeyRef.current = cacheKey;
 
   // New entity or new viewer language: start from the original again, but
   // keep previously fetched translations in the local cache.
@@ -64,29 +71,16 @@ export function useInlineTranslation(
     setShowTranslated(false);
     setError(null);
     setDismissed(false);
-    setTranslatedText(cacheRef.current.get(cacheKey) ?? null);
+    const cached = cacheRef.current.get(cacheKey);
+    setTranslatedText(cached?.text ?? null);
+    setTranslatedTitle(cached?.title ?? null);
   }, [cacheKey]);
 
-  // Auto-translate: content appears in the selected language without a
-  // tap. Show original remains one tap away. Re-runs on language change
-  // (cacheKey includes lang); unchanged content hits shared/server cache.
-  const autoTriedRef = useRef<string>('');
-  useEffect(() => {
-    if (!detected || dismissed) return;
-    if (autoTriedRef.current === cacheKey) return;
-    autoTriedRef.current = cacheKey;
-    void toggleRef.current();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cacheKey, detected, dismissed]);
-
-  const toggle = async () => {
-    if (showTranslated) {
-      setShowTranslated(false);
-      return;
-    }
+  const fetchTranslation = async () => {
     const cached = cacheRef.current.get(cacheKey);
     if (cached) {
-      setTranslatedText(cached);
+      setTranslatedText(cached.text);
+      setTranslatedTitle(cached.title);
       setShowTranslated(true);
       return;
     }
@@ -104,31 +98,61 @@ export function useInlineTranslation(
       }
       const data = await res.json() as {
         translatedText?: string;
+        translatedTitle?: string | null;
         skipped?: boolean;
       };
+      if (currentKeyRef.current !== cacheKey) return; // language changed mid-flight
       if (data.skipped || !data.translatedText) {
         // Server detection disagrees with the client (same language or
         // undetectable): withdraw the option instead of erroring.
         setDismissed(true);
         return;
       }
-      cacheRef.current.set(cacheKey, data.translatedText);
-      setTranslatedText(data.translatedText);
+      const entry = { text: data.translatedText, title: data.translatedTitle ?? null };
+      cacheRef.current.set(cacheKey, entry);
+      setTranslatedText(entry.text);
+      setTranslatedTitle(entry.title);
       setShowTranslated(true);
     } catch (err) {
+      if (currentKeyRef.current !== cacheKey) return;
       setError(err instanceof Error ? err.message : t('post.translationUnavailable', 'Translation unavailable'));
     } finally {
       setIsTranslating(false);
     }
   };
 
-  const toggleRef = useRef(toggle);
-  toggleRef.current = toggle;
+  // Auto-translate: content appears in the selected language without a
+  // tap. Show original remains one tap away. Re-runs on language change
+  // (cacheKey includes lang); unchanged content hits shared/server cache.
+  // This must call fetchTranslation directly, never toggle(): on a
+  // language switch showTranslated is still true from the previous
+  // language in this render, so toggle() would only hide the old
+  // translation and the feed would stay in the original language.
+  const autoTriedRef = useRef<string>('');
+  useEffect(() => {
+    if (!detected || dismissed) return;
+    if (autoTriedRef.current === cacheKey) return;
+    autoTriedRef.current = cacheKey;
+    void fetchRef.current();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey, detected, dismissed]);
+
+  const toggle = async () => {
+    if (showTranslated) {
+      setShowTranslated(false);
+      return;
+    }
+    await fetchTranslation();
+  };
+
+  const fetchRef = useRef(fetchTranslation);
+  fetchRef.current = fetchTranslation;
 
   return {
     offer: Boolean(detected) && !dismissed,
     detectedLang: detected?.lang ?? null,
     translatedText,
+    translatedTitle,
     showTranslated,
     isTranslating,
     error,

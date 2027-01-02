@@ -122,17 +122,17 @@ export default function Workspace() {
 
   return (
     <AppLayout>
-      <div className="w-full max-w-4xl mx-auto overflow-hidden py-4">
+      <div className="mx-auto w-full max-w-4xl overflow-hidden px-4 py-5 sm:px-6 sm:py-6">
         <BackButton />
-        <div className="mb-4">
+        <div className="mb-5 mt-3">
           <h1 className="text-2xl font-bold tracking-tight">{t("workspace.title", "Workspace")}</h1>
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
             {t("workspace.subtitle", "Find work, hire help, and manage collaborations, all in one place.")}
           </p>
         </div>
 
         {showSafetyNotice && (
-          <div className="relative rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 pr-12 text-sm mb-4">
+          <div className="relative mb-5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-5 pr-12 text-sm leading-relaxed sm:p-6 sm:pr-14">
             <strong>{t("workspace.safetyTitle", "Stay safe on Workspace:")}</strong>{" "}
             {creatorIncomeEnabled
               ? t("workspace.safetyBody", "Never pay a fee to apply for work. For paid service purchases in Workspace, you pay QuillHive through the payment gateway and the creator's earnings stay pending in QuillHive's ledger (not third-party escrow) until you complete the work; other payment arrangements are between you and the other party. Verify who you're working with, and report anything that feels wrong.")
@@ -155,12 +155,12 @@ export default function Workspace() {
               into unreadable abbreviations at 360px. */}
           <TabsList
             aria-label={t("workspace.sectionsLabel", "Workspace sections")}
-            className="mb-4 flex h-auto w-full justify-start gap-1 overflow-x-auto p-1"
+            className="mb-5 flex h-auto w-full justify-start gap-1.5 overflow-x-auto p-1.5"
           >
             {SECTIONS.filter((section) => creatorIncomeEnabled || section.value !== "services").map((section) => {
               const Icon = section.icon;
               return (
-                <TabsTrigger key={section.value} value={section.value} className="min-h-11 shrink-0 gap-1.5 px-3">
+                <TabsTrigger key={section.value} value={section.value} className="min-h-11 shrink-0 gap-2 px-3.5">
                   <Icon className="h-4 w-4" aria-hidden="true" />
                   {t(section.labelKey, section.label)}
                 </TabsTrigger>
@@ -173,9 +173,9 @@ export default function Workspace() {
           {(() => {
             const active = SECTIONS.find((section) => section.value === tab) ?? SECTIONS[0];
             return (
-              <div className="mb-4 rounded-xl border border-border bg-card p-4">
+              <div className="mb-5 rounded-xl border border-border bg-card p-5 sm:p-6">
                 <h2 className="text-base font-semibold">{t(active.labelKey, active.label)}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{t(active.descriptionKey, active.description)}</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t(active.descriptionKey, active.description)}</p>
               </div>
             );
           })()}

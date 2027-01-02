@@ -274,7 +274,7 @@ export default function Pricing() {
         </div>
 
         {/* Boost Tiers */}
-        <section className="mb-16">
+        <section className="mb-16" id="boost-plans">
           <h2 className="text-2xl font-bold mb-2">{t('pricing.boosts', 'Post Visibility Boosts')}</h2>
           <p className="text-muted-foreground mb-8">
             {t("ui.chooseABoostForYourBest", "Choose a boost for your best work and watch it reach the right audience.")}
@@ -364,52 +364,6 @@ export default function Pricing() {
                 </li>
               ))}
             </ul>
-          </div>
-        </section>
-
-        {/* Creator Spotlight */}
-        <section className="mb-16">
-          <h2 className="text-2xl font-bold mb-2">{t('pricing.spotlight', 'Creator Spotlight')}</h2>
-          <p className="text-muted-foreground mb-8">
-            {t("ui.amplifyYourEntireProfileGreatFor", "Amplify your entire profile - great for creators launching a new project or growing their audience.")}
-          </p>
-          <div className="grid md:grid-cols-2 gap-6">
-            {[
-              {
-                name: t("ui.profileBoost", "Profile Boost"),
-                duration: '7 days',
-                featured: false,
-                perks: ['Featured in Suggested Creators', 'Boosted in search results', 'Follower growth amplification'],
-              },
-              {
-                name: t("ui.creatorFeature", "Creator Feature"),
-                duration: '30 days',
-                featured: true,
-                perks: ['Profile boost included', 'Homepage creator spotlight', 'Interview in QuillHive newsletter', 'Social media shoutout'],
-              },
-            ].map((plan) => (
-              <Card key={plan.name} className={`relative overflow-visible ${plan.featured ? 'border-primary ring-2 ring-primary/20 shadow-xl shadow-primary/10' : 'border-border/60'}`}>
-                <PricingBadge featured={plan.featured} />
-                <CardContent className="pt-6 space-y-4">
-                  <div>
-                    <h3 className="text-lg font-bold">{plan.name}</h3>
-                    <p className="text-sm text-muted-foreground">{plan.duration}</p>
-                  </div>
-                  <ul className="space-y-2">
-                    {plan.perks.map((p) => (
-                      <li key={p} className="flex items-start gap-2 text-sm">
-                        <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />{p}
-                      </li>
-                    ))}
-                  </ul>
-                  <Button className="w-full rounded-xl" variant="outline" asChild>
-                    <a href={contactEmail() ? `mailto:${contactEmail()}?subject=Creator Spotlight Request` : "/contact"}>
-                      <ArrowRight className="w-4 h-4 me-2" /> {t("ui.requestSlot", "Request Slot")}
-                    </a>
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
           </div>
         </section>
 
@@ -537,7 +491,7 @@ export default function Pricing() {
                     const res = await apiFetch('/api/support/contact', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ name: requestForm.name, email: requestForm.email, message: requestForm.message, category: 'boost_request' }),
+                      body: JSON.stringify({ name: requestForm.name, email: requestForm.email, subject: 'Pricing enquiry', message: requestForm.message, category: 'billing' }),
                     });
                     if (!res.ok) throw new Error('Failed');
                     setSubmitted(true);

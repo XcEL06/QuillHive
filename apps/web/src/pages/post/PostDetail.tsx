@@ -538,7 +538,7 @@ export default function PostDetail() {
     setReactionCount(Number(post.likesCount ?? 0));
     setReactionCounts(raw.reactionCounts ?? null);
   }, [post?.id, post?.isLiked, post?.likesCount]); // eslint-disable-line react-hooks/exhaustive-deps
-  const translation = useInlineTranslation('post', postId, post?.content ?? '');
+  const translation = useInlineTranslation('post', postId, post?.content ?? '', post?.title);
   const translated = translation.showTranslated ? translation.translatedText : null;
   const interactionPost = post as (typeof post & {
     commentsEnabled?: boolean;
@@ -890,7 +890,7 @@ export default function PostDetail() {
               {postTypeLabel}
             </Badge>
           )}
-          {post.title && <h1 className="mb-4 font-serif text-[26px] font-bold leading-[1.15] tracking-tight text-foreground md:text-[34px]">{post.title}</h1>}
+          {post.title && <h1 className="mb-4 font-serif text-[26px] font-bold leading-[1.15] tracking-tight text-foreground md:text-[34px]">{translation.showTranslated && translation.translatedTitle ? translation.translatedTitle : post.title}</h1>}
 
           <div data-testid="post-author-row" className="flex min-w-0 items-center gap-3">
             <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="flex min-w-0 flex-1 items-center gap-3 group">

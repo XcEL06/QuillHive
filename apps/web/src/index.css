@@ -64,6 +64,7 @@ img, video {
 }
 
 :root {
+  color-scheme: light;
   /* Clean light mode */
   --background: 0 0% 98%;
   --foreground: 0 0% 9%;
@@ -104,6 +105,7 @@ img, video {
 }
 
 .dark {
+  color-scheme: dark;
   /* Dark charcoal #0F0F0F */
   --background: 0 0% 6%;
   --foreground: 0 0% 95%;
@@ -275,6 +277,40 @@ button:active, [role="button"]:active {
 [dir="rtl"] input[type="password"],
 [dir="rtl"] textarea { direction: rtl; }
 [dir="rtl"] .sidebar { right: 0; left: auto; }
+
+
+/* Typed text must stay visible in every search and form field, in
+   both themes. Explicit foreground/caret/placeholder colours stop a
+   field inheriting white text on a light surface (or the reverse),
+   and color-scheme above keeps native controls and autofill in step
+   with the app theme instead of the browser default. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+textarea,
+select {
+  color: hsl(var(--foreground));
+  caret-color: hsl(var(--primary));
+}
+input::placeholder,
+textarea::placeholder {
+  color: hsl(var(--muted-foreground));
+  opacity: 1;
+}
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: hsl(var(--foreground));
+  caret-color: hsl(var(--primary));
+  -webkit-box-shadow: 0 0 0 1000px hsl(var(--card)) inset;
+  box-shadow: 0 0 0 1000px hsl(var(--card)) inset;
+  transition: background-color 9999s ease-out 0s;
+}
+input::selection,
+textarea::selection {
+  background: hsl(var(--primary) / 0.28);
+  color: hsl(var(--foreground));
+}
 
 /* Safe-area utilities (notch / home indicator) */
 .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }

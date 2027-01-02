@@ -3,6 +3,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Link } from 'wouter';
@@ -46,7 +47,7 @@ function CreatorCard({ creator, onMessage, messaging, showRate, rating }: { crea
 
   return (
     <div data-card className="group rounded-xl border border-border bg-card transition-colors flex flex-col overflow-hidden">
-      <div className="p-4 md:p-5 flex items-start gap-3">
+      <div className="flex items-start gap-3 p-5 sm:p-6">
         <Link href={`/profile/${user.username}`}>
           <Avatar className="h-12 w-12 shrink-0 ring-2 ring-transparent group-hover:ring-primary/30 transition-all">
             {user.avatarUrl ? <AvatarImage src={user.avatarUrl} alt={user.displayName} /> : null}
@@ -102,13 +103,13 @@ function CreatorCard({ creator, onMessage, messaging, showRate, rating }: { crea
       </div>
 
       {(availability.publicNote || user.bio) && (
-        <div className="px-4 md:px-5 pb-2">
-          <p className="text-xs text-muted-foreground line-clamp-2">{availability.publicNote || user.bio}</p>
+        <div className="px-5 pb-3 sm:px-6">
+          <p className="text-xs leading-relaxed text-muted-foreground line-clamp-2">{availability.publicNote || user.bio}</p>
         </div>
       )}
 
       {topSkills.length > 0 && (
-        <div className="px-4 md:px-5 pb-3 flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1.5 px-5 pb-4 sm:px-6">
           {topSkills.map(({ skill, endorsements }) => (
             <span key={skill} className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-primary/8 text-primary border border-primary/20 font-medium">
               {skill}
@@ -119,20 +120,20 @@ function CreatorCard({ creator, onMessage, messaging, showRate, rating }: { crea
         </div>
       )}
 
-      <div className="mt-auto px-4 md:px-5 pb-4 md:pb-5 flex flex-wrap gap-2">
-        <Link href={`/profile/${user.username}`} className="min-w-0 flex-1 basis-32">
+      <div className="mt-auto flex flex-col gap-3 px-5 pb-5 sm:flex-row sm:flex-wrap sm:px-6 sm:pb-6">
+        <Link href={`/profile/${user.username}`} className="min-w-0 w-full sm:w-auto sm:flex-1">
           <Button variant="outline" size="sm" className="h-auto min-h-8 w-full whitespace-normal py-2 text-center text-xs leading-tight">
             {t("ui.viewProfile", "View Profile")} <ChevronRight className="w-3 h-3" />
           </Button>
         </Link>
-        <Button size="sm" variant="outline" className="h-auto min-h-8 min-w-0 flex-1 basis-32 gap-1 whitespace-normal py-2 text-xs leading-tight" onClick={onMessage} disabled={messaging}>
+        <Button size="sm" variant="outline" className="h-auto min-h-8 w-full min-w-0 gap-1 whitespace-normal py-2 text-xs leading-tight sm:w-auto sm:flex-1" onClick={onMessage} disabled={messaging}>
           <MessageCircle className="w-3 h-3" /> {messaging ? t("ui.opening", "Opening…") : t("profile.message", "Message")}
         </Button>
         <InviteCandidateToJobButton
           userId={user.id}
           username={user.username}
           displayName={user.displayName}
-          className="h-auto min-h-11 min-w-0 flex-1 basis-32 gap-1 whitespace-normal py-2 text-xs leading-tight"
+          className="h-auto min-h-11 w-full min-w-0 gap-1 whitespace-normal py-2 text-xs leading-tight sm:w-auto sm:flex-1"
         />
       </div>
     </div>
@@ -141,7 +142,7 @@ function CreatorCard({ creator, onMessage, messaging, showRate, rating }: { crea
 
 function CreatorCardSkeleton() {
   return (
-    <div className="rounded-xl border border-border bg-card p-4 flex flex-col gap-3">
+    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 sm:p-6">
       <div className="flex items-start gap-3">
         <Skeleton className="h-12 w-12 rounded-full shrink-0" />
         <div className="flex-1">
@@ -325,62 +326,87 @@ export function TalentPanel() {
   }, [creatorIdsKey]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-44 flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-          <Input
-            placeholder={t("ui.searchBySkill", "Search by skill…")}
-            value={skillFilter}
-            onChange={e => setSkillFilter(e.target.value)}
-            className="pl-9 h-9 text-sm"
-          />
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <Label htmlFor="talent-skill-filter">{t("ui.searchBySkill", "Search by skill…")}</Label>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id="talent-skill-filter"
+              placeholder={t("ui.searchBySkill", "Search by skill…")}
+              value={skillFilter}
+              onChange={e => setSkillFilter(e.target.value)}
+              className="h-10 pl-9 text-sm"
+            />
+          </div>
         </div>
-        {creatorIncomeEnabled && <Input
-          value={maxRate}
-          onChange={e => setMaxRate(e.target.value)}
-          type="number" min="0" placeholder={t("ui.maxHr", "Max $/hr")}
-          className="h-9 w-28 text-sm"
-        />}
-        <Select value={availableForFilter} onValueChange={setAvailableForFilter}>
-          <SelectTrigger className="w-36 h-9 text-xs">
-            <SelectValue placeholder={t("opportunities.availableFor", "Available for…")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t("saved.allTypes", "All types")}</SelectItem>
-            <SelectItem value="freelance">{t("ui.freelance", "Freelance")}</SelectItem>
-            <SelectItem value="commission">{t("ui.commission", "Commission")}</SelectItem>
-            <SelectItem value="collaboration">{t("ui.collaboration", "Collaboration")}</SelectItem>
-            <SelectItem value="full-time">{t("ui.fullTime_c00a28", "Full-time")}</SelectItem>
-          </SelectContent>
-        </Select>
+        {creatorIncomeEnabled && (
+          <div className="space-y-1.5">
+            <Label htmlFor="talent-max-rate">{t("ui.maxHr", "Max $/hr")}</Label>
+            <Input
+              id="talent-max-rate"
+              value={maxRate}
+              onChange={e => setMaxRate(e.target.value)}
+              type="number" min="0" placeholder={t("ui.maxHr", "Max $/hr")}
+              className="h-10 w-full text-sm sm:w-32"
+            />
+          </div>
+        )}
+        <div className="space-y-1.5">
+          <Label htmlFor="talent-available-for">{t("opportunities.availableFor", "Available for…")}</Label>
+          <Select value={availableForFilter} onValueChange={setAvailableForFilter}>
+            <SelectTrigger id="talent-available-for" className="h-10 w-full text-xs sm:w-44">
+              <SelectValue placeholder={t("opportunities.availableFor", "Available for…")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t("saved.allTypes", "All types")}</SelectItem>
+              <SelectItem value="freelance">{t("ui.freelance", "Freelance")}</SelectItem>
+              <SelectItem value="commission">{t("ui.commission", "Commission")}</SelectItem>
+              <SelectItem value="collaboration">{t("ui.collaboration", "Collaboration")}</SelectItem>
+              <SelectItem value="full-time">{t("ui.fullTime_c00a28", "Full-time")}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {user && (
-        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+        <div className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
           <h3 className="text-sm font-semibold">{t("ui.yourAvailability", "Your availability")}</h3>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs leading-relaxed text-muted-foreground">
             {t("ui.letPeopleFindYouForOpportunities", "Let people find you for opportunities.")} {creatorIncomeEnabled ? '' : t("ui.ratesAndPaidServicesStayOff", "Rates and paid services stay off until creator earnings are enabled, your status, hours and skills still show.")}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <select value={availStatus} onChange={e => setAvailStatus(e.target.value)} className="min-h-11 rounded-md border border-input bg-background px-2 text-base sm:min-h-9 sm:text-sm" aria-label={t("ui.availabilityStatus", "Availability status")}>
-              <option value="available">{t("workspace.services.available", "Available")}</option>
-              <option value="open_to_opportunities">{t("settings.hireMeButton", "Open to opportunities")}</option>
-              <option value="busy">{t("ui.busy", "Busy")}</option>
-              <option value="unavailable">{t("ui.unavailable", "Unavailable")}</option>
-            </select>
-            <Input value={availHours} onChange={e => setAvailHours(e.target.value)} type="number" min="1" max="80" placeholder={t("workspace.services.hoursPerWeek", "Hours / week")} className="h-9 w-32 text-sm" />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="talent-availability-status">{t("ui.availabilityStatus", "Availability status")}</Label>
+              <select id="talent-availability-status" value={availStatus} onChange={e => setAvailStatus(e.target.value)} className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:min-h-10 sm:text-sm">
+                <option value="available">{t("workspace.services.available", "Available")}</option>
+                <option value="open_to_opportunities">{t("settings.hireMeButton", "Open to opportunities")}</option>
+                <option value="busy">{t("ui.busy", "Busy")}</option>
+                <option value="unavailable">{t("ui.unavailable", "Unavailable")}</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="talent-availability-hours">{t("workspace.services.hoursPerWeek", "Hours / week")}</Label>
+              <Input id="talent-availability-hours" value={availHours} onChange={e => setAvailHours(e.target.value)} type="number" min="1" max="80" placeholder={t("workspace.services.hoursPerWeek", "Hours / week")} className="h-10 w-full text-sm" />
+            </div>
             {creatorIncomeEnabled && (
               <>
-                <Input value={availRate} onChange={e => setAvailRate(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.ratePerHour", "Rate / hour")} className="h-9 w-32 text-sm" />
-                <Input value={availCurrency} onChange={e => setAvailCurrency(e.target.value.toUpperCase())} maxLength={3} aria-label={t("ui.rateCurrency", "Rate currency")} className="h-9 w-20 text-sm" />
+                <div className="space-y-1.5">
+                  <Label htmlFor="talent-availability-rate">{t("workspace.services.ratePerHour", "Rate / hour")}</Label>
+                  <Input id="talent-availability-rate" value={availRate} onChange={e => setAvailRate(e.target.value)} type="number" min="0" step="0.01" placeholder={t("workspace.services.ratePerHour", "Rate / hour")} className="h-10 w-full text-sm" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="talent-availability-currency">{t("ui.rateCurrency", "Rate currency")}</Label>
+                  <Input id="talent-availability-currency" value={availCurrency} onChange={e => setAvailCurrency(e.target.value.toUpperCase())} maxLength={3} className="h-10 w-full text-sm" />
+                </div>
               </>
             )}
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex min-h-11 items-center gap-2.5 text-sm">
               <input type="checkbox" checked={availPublic} onChange={e => setAvailPublic(e.target.checked)} />
               {t("workspace.services.publicAvailability", "Show publicly")}
             </label>
-            <Button size="sm" variant="outline" disabled={availSaving} onClick={() => void saveAvailability()}>
+            <Button size="sm" variant="outline" className="w-full self-center sm:w-auto sm:justify-self-end" disabled={availSaving} onClick={() => void saveAvailability()}>
               {availSaving ? t("settings.trustSaving", "Saving…") : t("workspace.services.saveAvailability", "Save availability")}
             </Button>
           </div>
@@ -391,14 +417,14 @@ export function TalentPanel() {
         <p className="text-xs text-muted-foreground">{total.toLocaleString()} {t("ui.creatorsOpenToOpportunities", "creators open to opportunities")}</p>
       )}
 
-      {loadError && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
-        <p className="text-sm text-destructive">{loadError}</p>
+      {loadError && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-5 sm:p-6" role="alert">
+        <p className="text-sm leading-relaxed text-destructive">{loadError}</p>
         <Button type="button" variant="outline" size="sm" onClick={() => void fetchCreators(true)} disabled={loading}>
           <RefreshCw className={`mr-2 h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />{t("common.retry", "Retry")}
         </Button>
       </div>}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {loading && creators.length === 0
           ? Array.from({ length: 4 }).map((_, i) => <CreatorCardSkeleton key={i} />)
           : creators.map(c => <CreatorCard key={c.user.id} creator={c} onMessage={() => handleMessage(c.user.id)} messaging={messagingUserId === c.user.id} showRate={creatorIncomeEnabled} rating={ratings[c.user.id]} />)
@@ -406,7 +432,7 @@ export function TalentPanel() {
       </div>
 
       {!loading && !loadError && creators.length === 0 && (
-        <div className="text-center py-12">
+        <div className="px-4 py-12 text-center">
           <Users2 className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
           <p className="text-sm text-muted-foreground">
             {(skillFilter.trim() || availableForFilter !== 'all' || maxRate)
@@ -414,7 +440,7 @@ export function TalentPanel() {
               : t("ui.noCreatorsAreOpenToOpportunities", "No creators are open to opportunities yet. Set your availability above to be the first.")}
           </p>
           {(skillFilter.trim() || availableForFilter !== 'all' || maxRate) && (
-            <Button variant="outline" size="sm" className="mt-3" onClick={() => { setSkillFilter(''); setAvailableForFilter('all'); setMaxRate(''); }}>
+            <Button variant="outline" size="sm" className="mt-4 w-full sm:w-auto" onClick={() => { setSkillFilter(''); setAvailableForFilter('all'); setMaxRate(''); }}>
               {t("search.clearFilters", "Clear filters")}
             </Button>
           )}
@@ -423,7 +449,7 @@ export function TalentPanel() {
 
       {hasMore && !loadError && (
         <div className="text-center pt-2">
-          <Button variant="outline" size="sm" onClick={() => fetchCreators(false)} disabled={loading}>
+          <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => fetchCreators(false)} disabled={loading}>
             {loading ? t("settings.loading", "Loading…") : t("common.loadMore", "Load more")}
           </Button>
         </div>

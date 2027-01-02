@@ -429,13 +429,13 @@ function RoomDetail({
   const members = roomMembers(detail);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <Button type="button" variant="ghost" size="sm" className="min-h-11 gap-1.5" onClick={onBack}>
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         {t("workspace.roomsBack", "All rooms")}
       </Button>
 
-      <Card className="space-y-4 p-4 sm:p-5">
+      <Card className="space-y-5 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h3 className="flex items-center gap-2 text-lg font-bold">
             <DoorOpen className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -452,12 +452,12 @@ function RoomDetail({
         )}
 
         <div>
-          <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+          <p className="mb-3 flex items-center gap-1.5 text-sm font-medium">
             <Users className="h-4 w-4" aria-hidden="true" />
             {t("workspace.roomMembers", "Members")}
           </p>
           {members.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2.5">
               {members.map((member, i) => <MemberChip key={String(member.id ?? member.username ?? i)} member={member} />)}
             </div>
           ) : (
@@ -466,20 +466,20 @@ function RoomDetail({
             </p>
           )}
           {!closed && (
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Label htmlFor="room-invite-username" className="sr-only">
                 {t("workspace.roomInviteLabel", "Invite by username")}
               </Label>
               <Input
                 id="room-invite-username"
-                className="min-h-11 max-w-56"
+                className="min-h-11 w-full sm:max-w-56"
                 placeholder={t("workspace.roomInvitePlaceholder", "@username")}
                 value={inviteUsername}
                 onChange={(e) => setInviteUsername(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void inviteMember(); } }}
               />
               <Button
-                type="button" variant="outline" size="sm" className="min-h-11 gap-1.5"
+                type="button" variant="outline" size="sm" className="min-h-11 w-full gap-1.5 sm:w-auto"
                 disabled={acting === "invite" || !inviteUsername.trim()}
                 onClick={() => void inviteMember()}
               >
@@ -489,15 +489,15 @@ function RoomDetail({
             </div>
           )}
           {!closed && inviteResults.length > 0 && (
-            <ul className="mt-2 max-w-md space-y-1" aria-label={t("workspace.roomInviteResults", "People you can invite")}>
+            <ul className="mt-3 space-y-2 sm:max-w-md" aria-label={t("workspace.roomInviteResults", "People you can invite")}>
               {inviteResults.map((person) => (
                 <li key={String(person.id ?? person.username)}>
                   <button
                     type="button"
-                    className="flex min-h-11 w-full items-center gap-2 rounded-xl p-2 text-start hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => { setInviteUsername(person.username ?? ""); setInviteResults([]); }}
                   >
-                    <Avatar className="h-7 w-7 shrink-0">
+                    <Avatar className="h-9 w-9 shrink-0">
                       {person.avatarUrl && <AvatarImage src={person.avatarUrl} alt="" />}
                       <AvatarFallback className="text-[10px]">{getInitials(person.displayName || person.username || "?")}</AvatarFallback>
                     </Avatar>
@@ -512,28 +512,28 @@ function RoomDetail({
           )}
         </div>
 
-        <div className="space-y-3">
-          <div className="space-y-1.5">
+        <div className="space-y-5">
+          <div className="space-y-2">
             <Label htmlFor="room-title">{t("workspace.roomTitle", "Room title")}</Label>
-            <Input id="room-title" maxLength={200} value={title} disabled={closed} onChange={(e) => setTitle(e.target.value)} />
+            <Input id="room-title" className="min-h-11" maxLength={200} value={title} disabled={closed} onChange={(e) => setTitle(e.target.value)} />
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <Label htmlFor="room-brief">{t("workspace.roomBrief", "Project brief")}</Label>
             <Textarea id="room-brief" rows={5} maxLength={20000} value={brief} disabled={closed} onChange={(e) => setBrief(e.target.value)} />
           </div>
           {!closed && (
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" className="min-h-11" disabled={saving || !title.trim()} onClick={() => void saveRoom()}>
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <Button type="button" size="sm" className="min-h-11 w-full sm:w-auto" disabled={saving || !title.trim()} onClick={() => void saveRoom()}>
                 {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
                 {t("common.save", "Save")}
               </Button>
-              <Button type="button" variant="outline" size="sm" className="min-h-11 gap-1.5" disabled={saving} onClick={() => void saveRoom("completed")}>
+              <Button type="button" variant="outline" size="sm" className="min-h-11 w-full gap-1.5 sm:w-auto" disabled={saving} onClick={() => void saveRoom("completed")}>
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 {t("workspace.roomComplete", "Mark completed")}
               </Button>
               <Button
                 type="button" variant="ghost" size="sm"
-                className="min-h-11 gap-1.5 text-destructive hover:text-destructive"
+                className="min-h-11 w-full gap-1.5 text-destructive hover:text-destructive sm:w-auto"
                 disabled={saving}
                 onClick={() => {
                   if (window.confirm(t("workspace.roomCancelConfirm", "Cancel this room? It becomes read-only."))) {
@@ -549,7 +549,7 @@ function RoomDetail({
         </div>
       </Card>
 
-      <Card className="space-y-3 p-4 sm:p-5">
+      <Card className="space-y-5 p-5 sm:p-6">
         <h4 className="flex items-center gap-2 font-semibold">
           <ListChecks className="h-4 w-4 text-primary" aria-hidden="true" />
           {t("workspace.roomTasks", "Tasks")}
@@ -565,11 +565,11 @@ function RoomDetail({
           <p className="text-sm text-muted-foreground">{t("workspace.roomTasksEmpty", "No tasks yet. Add the first one below.")}</p>
         )}
         {tasks.kind === "ready" && tasks.rows.length > 0 && (
-          <ul className="space-y-2">
+          <ul className="space-y-3">
             {tasks.rows.map((task) => {
               const done = task.done || task.status === "done" || task.status === "completed";
               return (
-                <li key={task.id} className="flex items-center gap-2">
+                <li key={task.id} className="flex items-center gap-3">
                   <input
                     type="checkbox"
                     id={`room-task-${task.id}`}
@@ -595,10 +595,10 @@ function RoomDetail({
           </ul>
         )}
         {!closed && tasks.kind !== "unavailable" && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <Label htmlFor="room-new-task" className="sr-only">{t("workspace.roomNewTask", "New task")}</Label>
             <Input
-              id="room-new-task" className="min-h-11 flex-1 basis-48" maxLength={200}
+              id="room-new-task" className="min-h-11 w-full sm:w-auto sm:flex-1 sm:basis-48" maxLength={200}
               placeholder={t("workspace.roomNewTask", "New task")}
               value={taskDraft} onChange={(e) => setTaskDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addTask(); } }}
@@ -608,7 +608,7 @@ function RoomDetail({
               id="room-task-assignee"
               value={taskAssigneeId}
               onChange={(e) => setTaskAssigneeId(e.target.value)}
-              className="flex min-h-11 rounded-md border border-input bg-background px-2 py-2 text-sm"
+              className="flex min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm sm:w-auto"
             >
               <option value="">{t("workspace.roomTaskUnassigned", "Unassigned")}</option>
               {members.filter((m) => Number.isInteger(m.id ?? m.userId)).map((m) => (
@@ -617,7 +617,7 @@ function RoomDetail({
                 </option>
               ))}
             </select>
-            <Button type="button" size="sm" className="min-h-11 gap-1.5" disabled={acting === "task" || !taskDraft.trim()} onClick={() => void addTask()}>
+            <Button type="button" size="sm" className="min-h-11 w-full gap-1.5 sm:w-auto" disabled={acting === "task" || !taskDraft.trim()} onClick={() => void addTask()}>
               {acting === "task" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
               {t("workspace.roomAddTask", "Add task")}
             </Button>
@@ -625,7 +625,7 @@ function RoomDetail({
         )}
       </Card>
 
-      <Card className="space-y-3 p-4 sm:p-5">
+      <Card className="space-y-5 p-5 sm:p-6">
         <h4 className="flex items-center gap-2 font-semibold">
           <MessageSquare className="h-4 w-4 text-primary" aria-hidden="true" />
           {t("workspace.roomMessages", "Room messages")}
@@ -643,17 +643,17 @@ function RoomDetail({
           <p className="text-sm text-muted-foreground">{t("workspace.roomMessagesEmpty", "No messages in this room yet.")}</p>
         )}
         {messages.kind === "ready" && messageCursor !== null && (
-          <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={loadingOlder} onClick={() => void loadOlderMessages()}>
+          <Button type="button" variant="outline" size="sm" className="min-h-11 w-full sm:w-auto" disabled={loadingOlder} onClick={() => void loadOlderMessages()}>
             {loadingOlder && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
             {t("workspace.roomOlderMessages", "Load older messages")}
           </Button>
         )}
         {messages.kind === "ready" && messages.rows.length > 0 && (
-          <ul className="max-h-80 space-y-3 overflow-y-auto pe-1">
+          <ul className="max-h-80 space-y-4 overflow-y-auto pe-1">
             {messages.rows.map((message) => {
               const author = message.author ?? message.sender;
               return (
-                <li key={message.id} className="rounded-xl bg-muted/40 p-3">
+                <li key={message.id} className="rounded-xl bg-muted/40 p-4">
                   <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
                     {author?.displayName || author?.username || t("workspace.roomMember", "Member")}
                     <AiBadge isAi={resolveIsAi(author)} />
@@ -663,22 +663,22 @@ function RoomDetail({
                       </span>
                     )}
                   </p>
-                  <p className="mt-1 whitespace-pre-wrap text-sm">{message.content ?? message.body ?? ""}</p>
+                  <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{message.content ?? message.body ?? ""}</p>
                 </li>
               );
             })}
           </ul>
         )}
         {!closed && messages.kind !== "unavailable" && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <Label htmlFor="room-new-message" className="sr-only">{t("workspace.roomNewMessage", "Message the room")}</Label>
             <Input
-              id="room-new-message" className="min-h-11 flex-1 basis-48" maxLength={2000}
+              id="room-new-message" className="min-h-11 w-full sm:w-auto sm:flex-1 sm:basis-48" maxLength={2000}
               placeholder={t("workspace.roomNewMessage", "Message the room…")}
               value={messageDraft} onChange={(e) => setMessageDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void postMessage(); } }}
             />
-            <Button type="button" size="sm" className="min-h-11 gap-1.5" disabled={acting === "message" || !messageDraft.trim()} onClick={() => void postMessage()}>
+            <Button type="button" size="sm" className="min-h-11 w-full gap-1.5 sm:w-auto" disabled={acting === "message" || !messageDraft.trim()} onClick={() => void postMessage()}>
               {acting === "message" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Send className="h-3.5 w-3.5" aria-hidden="true" />}
               {t("workspace.roomSend", "Send")}
             </Button>
@@ -777,7 +777,7 @@ export function RoomsPanel() {
 
   if (!isAuthenticated) {
     return (
-      <Card className="p-10 text-center">
+      <Card className="p-5 text-center sm:p-6">
         <DoorOpen className="mx-auto mb-3 h-8 w-8 text-muted-foreground" aria-hidden="true" />
         <p className="text-sm text-muted-foreground">
           {t("workspace.roomsSignIn", "Sign in to see your collaboration rooms.")}
@@ -808,25 +808,25 @@ export function RoomsPanel() {
     : [];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <p className="text-sm leading-relaxed text-muted-foreground">
           {t("workspace.roomsSubtitle", "Shared spaces for work you are doing together: brief, members, tasks and messages.")}
         </p>
-        <Button type="button" size="sm" className="min-h-11 gap-1.5" onClick={() => setCreateOpen(true)}>
+        <Button type="button" size="sm" className="min-h-11 w-full gap-1.5 sm:w-auto" onClick={() => setCreateOpen(true)}>
           <Plus className="h-4 w-4" aria-hidden="true" />
           {t("workspace.roomCreate", "New room")}
         </Button>
       </div>
 
       {state.kind === "loading" && (
-        <div className="space-y-3" aria-busy="true" aria-label={t("common.loading", "Loading…")}>
+        <div className="space-y-4" aria-busy="true" aria-label={t("common.loading", "Loading…")}>
           {[1, 2, 3].map((i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}
         </div>
       )}
 
       {state.kind === "error" && (
-        <Card role="alert" className="p-10 text-center">
+        <Card role="alert" className="p-5 text-center sm:p-6">
           <DoorOpen className="mx-auto mb-3 h-8 w-8 text-muted-foreground" aria-hidden="true" />
           <p className="text-sm text-muted-foreground">{state.message}</p>
           <Button type="button" variant="outline" size="sm" className="mt-4 min-h-11 gap-1.5" onClick={() => void load()}>
@@ -837,20 +837,20 @@ export function RoomsPanel() {
       )}
 
       {state.kind === "ready" && rooms.length === 0 && (
-        <Card className="p-10 text-center">
+        <Card className="p-5 text-center sm:p-6">
           <Handshake className="mx-auto mb-3 h-8 w-8 text-muted-foreground" aria-hidden="true" />
           <p className="text-sm font-medium">{t("workspace.roomsEmptyTitle", "No rooms yet")}</p>
-          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
             {availableRequests.length > 0
               ? t("workspace.roomsEmptyWithRequests", "You have accepted collaborations without a room. Create one to share a brief, tasks and messages.")
               : t("workspace.roomsEmpty", "Rooms open automatically when a collaboration request is accepted. Send or accept one in Collaborate to get started.")}
           </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <Button type="button" size="sm" className="min-h-11 gap-1.5" onClick={() => setCreateOpen(true)}>
+          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-center">
+            <Button type="button" size="sm" className="min-h-11 w-full gap-1.5 sm:w-auto" onClick={() => setCreateOpen(true)}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t("workspace.roomCreate", "New room")}
             </Button>
-            <Button asChild variant="outline" size="sm" className="min-h-11">
+            <Button asChild variant="outline" size="sm" className="min-h-11 w-full sm:w-auto">
               <Link href="/workspace?tab=collaborate">{t("workspace.tabCollaborate", "Collaborate")}</Link>
             </Button>
           </div>
@@ -858,13 +858,13 @@ export function RoomsPanel() {
       )}
 
       {state.kind === "ready" && rooms.length > 0 && (
-        <ul className="space-y-3">
+        <ul className="space-y-4">
           {rooms.map((room) => {
             const members = roomMembers(room);
             return (
               <li key={room.id}>
-                <Card className="p-4 transition-colors hover:border-primary/40">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+                <Card className="p-5 transition-colors hover:border-primary/40 sm:p-6">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
                     <button
                       type="button"
                       className="min-h-11 min-w-0 flex-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
@@ -876,9 +876,9 @@ export function RoomsPanel() {
                         <span className="truncate">{room.title}</span>
                       </span>
                       {room.brief && (
-                        <span className="mt-1 line-clamp-2 block text-sm text-muted-foreground">{room.brief}</span>
+                        <span className="mt-2 line-clamp-2 block text-sm leading-relaxed text-muted-foreground">{room.brief}</span>
                       )}
-                      <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
                         {members.length > 0 && (
                           <span className="inline-flex items-center gap-1">
                             <Users className="h-3 w-3" aria-hidden="true" />
@@ -901,15 +901,15 @@ export function RoomsPanel() {
       )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="rounded-2xl sm:max-w-md">
+        <DialogContent className="gap-5 rounded-2xl p-5 sm:max-w-md sm:p-6">
           <DialogHeader>
             <DialogTitle>{t("workspace.roomCreateTitle", "Create a collaboration room")}</DialogTitle>
             <DialogDescription>
               {t("workspace.roomCreateHint", "Pick an accepted collaboration to build the room around, then add a title and brief.")}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-1.5">
+          <div className="space-y-5">
+            <div className="space-y-2">
               <Label htmlFor="room-create-request">{t("workspace.roomCreateRequest", "Accepted collaboration")}</Label>
               <select
                 id="room-create-request"
@@ -934,15 +934,15 @@ export function RoomsPanel() {
                 </p>
               )}
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="room-create-title">{t("workspace.roomTitle", "Room title")}</Label>
               <Input
-                id="room-create-title" maxLength={200}
+                id="room-create-title" className="min-h-11" maxLength={200}
                 value={createTitle} onChange={(e) => setCreateTitle(e.target.value)}
                 placeholder={t("workspace.roomTitlePlaceholder", "e.g. Launch article series")}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="room-create-brief">{t("workspace.roomBrief", "Project brief")}</Label>
               <Textarea
                 id="room-create-brief" rows={4} maxLength={20000}
@@ -951,11 +951,11 @@ export function RoomsPanel() {
               />
             </div>
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" className="min-h-11" onClick={() => setCreateOpen(false)}>
+          <DialogFooter className="gap-3 sm:gap-0">
+            <Button type="button" variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => setCreateOpen(false)}>
               {t("common.cancel", "Cancel")}
             </Button>
-            <Button type="button" className="min-h-11" disabled={creating || !createTitle.trim()} onClick={() => void createRoom()}>
+            <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={creating || !createTitle.trim()} onClick={() => void createRoom()}>
               {creating && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {t("workspace.roomCreate", "New room")}
             </Button>

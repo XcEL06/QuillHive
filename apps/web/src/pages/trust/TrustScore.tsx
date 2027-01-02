@@ -50,13 +50,13 @@ const HURTS = [
 export default function TrustScore() {
   const t = useT();
   return (
-    <AppLayout><div className="mx-auto w-full max-w-2xl px-4 py-6">
+    <AppLayout><div className="mx-auto w-full min-w-0 max-w-2xl py-6 text-start [overflow-wrap:anywhere]">
       <BackButton fallback="/profile" />
       <h1 className="flex items-center gap-2 text-xl font-semibold">
         <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
         {t("nav.trustScore", "Trust Score")}
       </h1>
-      <p className="mt-1 text-sm text-muted-foreground">
+      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
         {t(
           "settings.trustVisibilityDesc",
           "Your Trust Score is your track record on QuillHive. Choose who can see it and how it appears. You always see your full score, and hiding it never changes your score or reach.",
@@ -69,28 +69,28 @@ export default function TrustScore() {
 
       <section
         aria-label={t("trust.howTitle", "How your Trust Score is calculated")}
-        className="mt-4 space-y-4 rounded-2xl border border-border/60 bg-card p-5"
+        className="mt-4 min-w-0 space-y-4 rounded-2xl border border-border/60 bg-card p-4 sm:p-5"
         data-testid="trust-how-calculated"
       >
         <div>
           <h2 className="text-sm font-semibold">
             {t("trust.howTitle", "How your Trust Score is calculated")}
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             {t("trust.howIntro", "Your score is out of 100 and is the sum of five parts. It is earned from real activity over time, so a new account starts near zero.")}
           </p>
         </div>
 
         <ul className="space-y-3">
           {PILLARS.map((pillar) => (
-            <li key={pillar.key} className="rounded-xl bg-muted/30 p-3">
+            <li key={pillar.key} className="min-w-0 rounded-xl bg-muted/30 p-3">
               <p className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="text-sm font-semibold">{t(pillar.labelKey, pillar.label)}</span>
                 <span className="text-xs font-medium tabular-nums text-muted-foreground">
                   {t("trust.pointsOf", "{{points}} of {{max}} points", { points: pillar.points, max: 100 })}
                 </span>
               </p>
-              <p className="mt-1 text-sm text-muted-foreground">{t(pillar.descKey, pillar.desc)}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t(pillar.descKey, pillar.desc)}</p>
             </li>
           ))}
         </ul>
@@ -99,7 +99,7 @@ export default function TrustScore() {
           <h3 className="text-sm font-semibold">
             {t("trust.howLevelsTitle", "Levels need more than points")}
           </h3>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             {t("trust.howLevelsIntro", "Each level needs its score and proof over time. Points alone do not promote you.")}
           </p>
           <ul className="mt-2 space-y-1.5 text-sm text-muted-foreground">
@@ -120,7 +120,7 @@ export default function TrustScore() {
           <h3 className="text-sm font-semibold">
             {t("trust.howDecayTitle", "Staying active matters")}
           </h3>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             {t("trust.howDecayDesc", "After 30 days without posting or commenting, your score falls slowly, about 1 point a week, until you return. The fall has a floor, and posting or commenting stops it.")}
           </p>
         </div>
@@ -129,12 +129,12 @@ export default function TrustScore() {
           <h3 className="text-sm font-semibold">
             {t("trust.howAntiFarmTitle", "What does not count")}
           </h3>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             {t("trust.howAntiFarmDesc", "Your own engagement and engagement from AI accounts earn no credit. Repeated actions from the same person count only up to a small cap, and one post or interaction cannot look like a track record. Your score can also rise only a little each day and each week, however much happens at once.")}
           </p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
           <div>
             <h3 className="text-sm font-semibold">{t("trust.howHelpsTitle", "What helps")}</h3>
             <ul className="mt-1 list-disc space-y-1 ps-5 text-sm text-muted-foreground">
@@ -156,7 +156,7 @@ export default function TrustScore() {
 
       <section
         aria-label={t("settings.trustVisibilityTitle", "Trust Score visibility")}
-        className="mt-4 space-y-3 rounded-2xl border border-border/60 bg-card p-5"
+        className="mt-4 min-w-0 space-y-3 rounded-2xl border border-border/60 bg-card p-4 sm:p-5"
       >
         <h2 className="text-sm font-semibold">
           {t("settings.trustVisibilityTitle", "Trust Score visibility")}

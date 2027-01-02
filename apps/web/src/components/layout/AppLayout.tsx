@@ -444,7 +444,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
         </aside>
 
         {/* Main Content */}
-        <main id="main-content" tabIndex={-1} className="flex-1 md:ms-56 pb-16 md:pb-6 min-h-[calc(100vh-4rem)] w-full max-w-full">
+        <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 md:ms-56 pb-16 md:pb-6 min-h-[calc(100vh-4rem)] max-w-full">
           {user && <StrikesBanner />}
           <PageContainer>
             {children}

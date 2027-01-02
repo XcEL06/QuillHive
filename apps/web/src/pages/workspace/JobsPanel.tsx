@@ -94,7 +94,7 @@ function BestMatchesSection({ onMatches }: { onMatches: (ids: number[]) => void 
   if (loading) return (
     <div className="mb-6">
       <Skeleton className="h-5 w-48 mb-3" />
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {[0,1].map(i => <Skeleton key={i} className="h-24 rounded-xl" />)}
       </div>
     </div>
@@ -114,10 +114,10 @@ function BestMatchesSection({ onMatches }: { onMatches: (ids: number[]) => void 
       <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
         <Sparkles className="w-4 h-4 text-primary" /> {t("ui.bestMatchesForYou", "Best matches for you")}
       </h3>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {matches.map(job => {
           return (
-            <div key={job.id} data-card className="bg-card border border-primary/20 rounded-xl p-3.5 sm:p-4 hover:border-primary/50 transition-all shadow-sm group flex flex-col gap-3">
+            <div key={job.id} data-card className="bg-card border border-primary/20 rounded-xl p-4 sm:p-5 hover:border-primary/50 transition-all shadow-sm group flex flex-col gap-3.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -135,8 +135,8 @@ function BestMatchesSection({ onMatches }: { onMatches: (ids: number[]) => void 
                   <AvatarFallback className="rounded-lg text-[10px]">{job.author.displayName.slice(0,2)}</AvatarFallback>
                 </Avatar>
               </div>
-              <p className="text-xs text-muted-foreground line-clamp-2">{job.description}</p>
-              <div className="flex items-center justify-between mt-auto">
+              <p className="text-xs leading-relaxed text-muted-foreground line-clamp-2">{job.description}</p>
+              <div className="flex flex-wrap items-center justify-between gap-3 mt-auto">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   {job.compensation && <span className="text-accent font-medium flex items-center gap-0.5"><DollarSign className="w-3 h-3" />{job.compensation}</span>}
                   <span className="flex items-center gap-0.5"><MapPin className="w-3 h-3" />{job.remote ? t("ui.remote", "Remote") : job.location || t("ui.onsite", "Onsite")}</span>
@@ -201,28 +201,28 @@ export function JobsPanel() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div className="space-y-5">
+      <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <Tabs value={typeFilter} onValueChange={v => { setTypeFilter(v as JobType); setPage(1); }} className="min-w-0">
-          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 text-xs sm:w-auto">
-            <TabsTrigger value="all" className="text-xs px-2">{t("motion.all", "All")}</TabsTrigger>
-            <TabsTrigger value="freelance" className="text-xs px-2">{t("ui.freelance", "Freelance")}</TabsTrigger>
-            <TabsTrigger value="micro_contract" className="text-xs px-2">{t("ui.contracts", "Contracts")}</TabsTrigger>
-            <TabsTrigger value="full_time" className="text-xs px-2">{t("ui.fullTime", "Full-Time")}</TabsTrigger>
-            <TabsTrigger value="collaboration" className="text-xs px-2">{t("ui.collaboration", "Collaboration")}</TabsTrigger>
-            <TabsTrigger value="syndicate_funding" className="text-xs px-2">{t("ui.funding", "Funding")}</TabsTrigger>
+          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1.5 p-1.5 text-xs sm:w-auto">
+            <TabsTrigger value="all" className="min-h-9 px-2.5 text-xs">{t("motion.all", "All")}</TabsTrigger>
+            <TabsTrigger value="freelance" className="min-h-9 px-2.5 text-xs">{t("ui.freelance", "Freelance")}</TabsTrigger>
+            <TabsTrigger value="micro_contract" className="min-h-9 px-2.5 text-xs">{t("ui.contracts", "Contracts")}</TabsTrigger>
+            <TabsTrigger value="full_time" className="min-h-9 px-2.5 text-xs">{t("ui.fullTime", "Full-Time")}</TabsTrigger>
+            <TabsTrigger value="collaboration" className="min-h-9 px-2.5 text-xs">{t("ui.collaboration", "Collaboration")}</TabsTrigger>
+            <TabsTrigger value="syndicate_funding" className="min-h-9 px-2.5 text-xs">{t("ui.funding", "Funding")}</TabsTrigger>
           </TabsList>
         </Tabs>
         {user && (
-          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-            <Button type="button" aria-label={t("ui.postAnOpportunity", "Post an opportunity")} title={t("ui.postAnOpportunity", "Post an opportunity")} className="min-h-10 shrink-0 gap-1.5 px-3 text-sm" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+            <Button type="button" aria-label={t("ui.postAnOpportunity", "Post an opportunity")} title={t("ui.postAnOpportunity", "Post an opportunity")} className="min-h-11 w-full shrink-0 gap-1.5 px-3 text-sm sm:min-h-10 sm:w-auto" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
               <Plus className="w-4 h-4" />
               <span>{t("ui.postAnOpportunity", "Post an opportunity")}</span>
             </Button>
             <Button
               type="button"
               variant={showMine ? 'default' : 'outline'}
-              className="min-h-10 shrink-0 text-sm"
+              className="min-h-11 w-full shrink-0 text-sm sm:min-h-10 sm:w-auto"
               aria-pressed={showMine}
               onClick={() => { setShowMine(value => !value); setPage(1); }}
             >
@@ -232,31 +232,33 @@ export function JobsPanel() {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_9rem_auto] sm:items-center">
         <Input
           value={search}
           onChange={e => setSearch(e.target.value)}
           placeholder={t("ui.searchOpportunities", "Search opportunities…")}
-          className="h-9 min-w-48 flex-1 text-sm"
+          aria-label={t("ui.searchOpportunities", "Search opportunities…")}
+          className="min-w-0"
         />
         <Input
           value={budgetMax}
           onChange={e => { setBudgetMax(e.target.value); setPage(1); }}
           type="number" min="0" placeholder={t("ui.maxBudgetUSD", "Max budget (USD)")}
-          className="h-9 w-36 text-sm"
+          aria-label={t("ui.maxBudgetUSD", "Max budget (USD)")}
+          className="w-full sm:w-36"
         />
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={remoteOnly} onChange={e => { setRemoteOnly(e.target.checked); setPage(1); }} />
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-input px-3 text-sm sm:min-h-10">
+          <input type="checkbox" className="h-4 w-4 shrink-0" checked={remoteOnly} onChange={e => { setRemoteOnly(e.target.checked); setPage(1); }} />
           {t("ui.remoteOnly", "Remote only")}
         </label>
-        {totalJobs > 0 && <span className="text-xs text-muted-foreground">{totalJobs} {t("ui.opportunities", "opportunities")}</span>}
+        {totalJobs > 0 && <span className="text-xs text-muted-foreground sm:col-span-3">{totalJobs} {t("ui.opportunities", "opportunities")}</span>}
       </div>
 
       <BestMatchesSection onMatches={(ids) => setMatchedIds(new Set(ids))} />
 
-      <div className="space-y-3">
+      <div className="space-y-4">
         {isLoading && Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="bg-card border border-border/50 rounded-xl p-3.5 sm:p-4 flex gap-3">
+            <div key={i} className="bg-card border border-border/50 rounded-xl p-4 sm:p-5 flex gap-4">
             <Skeleton className="w-10 h-10 rounded-xl shrink-0" />
             <div className="space-y-2 w-full">
               <Skeleton className="h-4 w-1/3" />
@@ -326,7 +328,7 @@ export function JobsPanel() {
           return (
             <div
               key={job.id}
-              className={`bg-card border rounded-xl p-3.5 sm:p-4 transition-all group flex gap-4 ${
+              className={`bg-card border rounded-xl p-4 sm:p-5 transition-all group flex gap-4 ${
                 isFeatured
                   ? 'border-amber-500/40 ring-1 ring-amber-500/20'
                   : 'border-border/60 hover:border-primary/40'
@@ -340,7 +342,7 @@ export function JobsPanel() {
               </Link>
 
               <div className="flex-1 min-w-0">
-                <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
                   <Badge variant="outline" className={`text-[10px] ${j.isActive ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300' : 'border-muted-foreground/30 text-muted-foreground'}`}>
                     {j.isActive ? t("settings.activeStatus", "Active") : t("ui.closed", "Closed")}
                   </Badge>
@@ -359,16 +361,16 @@ export function JobsPanel() {
                   }`}>{jobTypeLabel(job.type)}</Badge>
                 </div>
 
-                <h4 className="font-semibold text-sm mb-0.5 line-clamp-1"><Link href={`/opportunities/${job.id}`}>{job.title}</Link></h4>
+                <h4 className="font-semibold text-sm mb-1 line-clamp-1"><Link href={`/opportunities/${job.id}`}>{job.title}</Link></h4>
                 {j.companyName && <p className="text-xs text-muted-foreground">{t("ui.at", "at")} {j.companyName}</p>}
 
                 <p className="text-xs text-muted-foreground mt-1">
                   {t("ui.postedBy", "Posted by")} {job.author.displayName} <AiBadge isAi={resolveIsAi(job.author)} />
                 </p>
-                <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{job.description}</p>
-                {j.feeDetails && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">{t("ui.feeTerms", "Fee terms:")}</span> {j.feeDetails}</p>}
+                <p className="text-xs leading-relaxed text-muted-foreground line-clamp-2 mt-2">{job.description}</p>
+                {j.feeDetails && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground"><span className="font-medium text-foreground">{t("ui.feeTerms", "Fee terms:")}</span> {j.feeDetails}</p>}
 
-                <div className="flex items-center gap-3 text-xs text-muted-foreground mt-2 flex-wrap">
+                <div className="flex items-center gap-x-4 gap-y-2 text-xs text-muted-foreground mt-3 flex-wrap">
                   {j.compensation && <span className="text-foreground font-medium flex items-center gap-0.5"><DollarSign className="w-3 h-3" />{j.compensation}</span>}
                   <span className="flex items-center gap-0.5"><MapPin className="w-3 h-3" />{j.remote ? t("ui.remote", "Remote") : j.location || t("ui.onsite", "Onsite")}</span>
                   <span className="flex items-center gap-0.5"><Clock className="w-3 h-3" /><Timestamp value={job.createdAt} /></span>
@@ -379,9 +381,9 @@ export function JobsPanel() {
                   )}
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
                   {isOwner ? (
-                    <span className="flex items-center gap-2">
+                    <span className="flex flex-wrap items-center gap-3">
                       <span className="text-xs font-medium text-muted-foreground">{t("ui.yourOpportunity", "Your opportunity")}</span>
                       <Button asChild size="sm" variant="outline" className="min-h-11">
                         <Link href={`/workspace?tab=applications&jobId=${job.id}`}>{t("workspace.tabApplications", "Applications")}</Link>
@@ -445,10 +447,10 @@ export function JobsPanel() {
         })}
 
         {totalJobs > 20 && (
-          <div className="flex items-center justify-center gap-2 pt-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>{t("common.previous", "Previous")}</Button>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <Button variant="outline" size="sm" className="min-h-10" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>{t("common.previous", "Previous")}</Button>
             <span className="text-xs text-muted-foreground">{t("ui.page", "Page")} {page} {t("ui.of", "of")} {Math.ceil(totalJobs / 20)}</span>
-            <Button variant="outline" size="sm" disabled={page >= Math.ceil(totalJobs / 20)} onClick={() => setPage(p => p + 1)}>{t("common.next", "Next")}</Button>
+            <Button variant="outline" size="sm" className="min-h-10" disabled={page >= Math.ceil(totalJobs / 20)} onClick={() => setPage(p => p + 1)}>{t("common.next", "Next")}</Button>
           </div>
         )}
 
@@ -463,11 +465,11 @@ export function JobsPanel() {
                   : t("ui.noOpportunitiesPostedYetBeThe", "No opportunities posted yet. Be the first, post what you need done.")}
             </p>
             {hasFilters ? (
-              <Button type="button" variant="outline" size="sm" className="mt-3" onClick={clearFilters}>
+              <Button type="button" variant="outline" size="sm" className="mt-4 min-h-10" onClick={clearFilters}>
                 {t("search.clearFilters", "Clear filters")}
               </Button>
             ) : user ? (
-              <Button type="button" variant="outline" size="sm" className="mt-3 gap-1.5" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
+              <Button type="button" variant="outline" size="sm" className="mt-4 min-h-10 gap-1.5" onClick={() => { setEditJob(null); setPostJobOpen(true); }}>
                 <Plus className="w-3.5 h-3.5" /> {t("ui.postAnOpportunity", "Post an opportunity")}
               </Button>
             ) : (

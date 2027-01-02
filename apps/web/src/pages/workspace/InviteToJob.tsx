@@ -162,7 +162,7 @@ export function InviteCandidateToJobButton({
         {t("workspace.inviteToJob", "Invite to job")}
       </Button>
       <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) { setJobs(null); setJobsError(""); } }}>
-        <DialogContent className="rounded-2xl sm:max-w-md">
+        <DialogContent className="gap-5 rounded-2xl p-5 sm:max-w-md sm:p-6">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Briefcase className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -172,7 +172,7 @@ export function InviteCandidateToJobButton({
               {t("workspace.inviteToJobHint", "Choose one of your opportunities. They get a notification and can apply from there.")}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="space-y-5">
             {jobs === null ? (
               <Skeleton className="h-11 rounded-xl" aria-label={t("common.loading", "Loading…")} />
             ) : jobsError ? (
@@ -182,7 +182,7 @@ export function InviteCandidateToJobButton({
                 {t("workspace.inviteNoJobs", "You have no active opportunities to invite them to. Post one from Workspace → Opportunities first.")}
               </p>
             ) : (
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <Label htmlFor="invite-job-select">{t("workspace.inviteJobLabel", "Opportunity")}</Label>
                 <select
                   id="invite-job-select"
@@ -196,7 +196,7 @@ export function InviteCandidateToJobButton({
                 </select>
               </div>
             )}
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="invite-job-message">{t("workspace.inviteMessageLabel", "Message (optional)")}</Label>
               <Textarea
                 id="invite-job-message" rows={3} maxLength={500}
@@ -205,12 +205,12 @@ export function InviteCandidateToJobButton({
               />
             </div>
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" className="min-h-11" onClick={() => setOpen(false)}>
+          <DialogFooter className="gap-3 sm:gap-0">
+            <Button type="button" variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => setOpen(false)}>
               {t("common.cancel", "Cancel")}
             </Button>
             <Button
-              type="button" className="min-h-11 gap-1.5"
+              type="button" className="min-h-11 w-full gap-1.5 sm:w-auto"
               disabled={sending || !jobId || !jobs?.length}
               onClick={() => void send()}
             >
@@ -273,7 +273,7 @@ export function InviteToThisJobButton({ jobId, jobTitle }: { jobId: number; jobT
         {t("workspace.inviteCandidate", "Invite candidate")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="rounded-2xl sm:max-w-md">
+        <DialogContent className="gap-5 rounded-2xl p-5 sm:max-w-md sm:p-6">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Briefcase className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -285,8 +285,8 @@ export function InviteToThisJobButton({ jobId, jobTitle }: { jobId: number; jobT
               {t("workspace.inviteByUsernameHint", "Enter their QuillHive username. They get a notification and can apply from there.")}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-1.5">
+          <div className="space-y-5">
+            <div className="space-y-2">
               <Label htmlFor="invite-username">{t("workspace.inviteUsernameLabel", "Username")}</Label>
               <Input
                 id="invite-username" className="min-h-11" maxLength={60}
@@ -295,7 +295,7 @@ export function InviteToThisJobButton({ jobId, jobTitle }: { jobId: number; jobT
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void send(); } }}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="invite-this-job-message">{t("workspace.inviteMessageLabel", "Message (optional)")}</Label>
               <Textarea
                 id="invite-this-job-message" rows={3} maxLength={500}
@@ -303,12 +303,12 @@ export function InviteToThisJobButton({ jobId, jobTitle }: { jobId: number; jobT
               />
             </div>
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" className="min-h-11" onClick={() => setOpen(false)}>
+          <DialogFooter className="gap-3 sm:gap-0">
+            <Button type="button" variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => setOpen(false)}>
               {t("common.cancel", "Cancel")}
             </Button>
             <Button
-              type="button" className="min-h-11 gap-1.5"
+              type="button" className="min-h-11 w-full gap-1.5 sm:w-auto"
               disabled={sending || !username.trim()}
               onClick={() => void send()}
             >

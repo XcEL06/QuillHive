@@ -84,11 +84,11 @@ export function TrustProfilePanel() {
   return (
     <section
       aria-label={t('trust.yourTrustScore', 'Your Trust Score')}
-      className="mb-8 space-y-3"
+      className="mb-8 min-w-0 space-y-3 text-start [overflow-wrap:anywhere]"
       data-testid="trust-profile-panel"
     >
       <CreatorLevelProgressPanel level={trust.creatorLevel} uti={trust.uti} />
-      <div className="rounded-2xl border border-border/60 bg-card p-5 space-y-4">
+      <div className="min-w-0 rounded-2xl border border-border/60 bg-card p-4 space-y-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -96,9 +96,9 @@ export function TrustProfilePanel() {
           </h2>
           <TrustBadge level={trust.creatorLevel} score={trust.uti} isAi={trust.isAi} size="sm" showNewVoice />
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3 sm:grid-cols-5">
           {components.map((c) => (
-            <div key={c.key} className="rounded-xl bg-muted/30 p-3">
+            <div key={c.key} className="min-w-0 rounded-xl bg-muted/30 p-3">
               <p className="text-xs font-medium text-foreground">{c.label}</p>
               <p className="text-lg font-bold tabular-nums">{Math.round(c.value)}</p>
               <p className="text-[11px] text-muted-foreground">
@@ -108,9 +108,9 @@ export function TrustProfilePanel() {
           ))}
         </div>
         {trust.nextActions && trust.nextActions.length > 0 && (
-          <div className="rounded-xl bg-muted/30 p-3">
+          <div className="min-w-0 rounded-xl bg-muted/30 p-3">
             <p className="text-xs font-semibold">{t('trust.nextActionsTitle', 'What to do next')}</p>
-            <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+            <ul className="mt-1 list-disc space-y-1 ps-4 text-xs text-muted-foreground">
               {trust.nextActions.map((action) => (
                 <li key={action}>{action}</li>
               ))}

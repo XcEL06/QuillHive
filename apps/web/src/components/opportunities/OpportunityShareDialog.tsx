@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Share2, Send, Users, Zap, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { apiFetch, copyTextToClipboard } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { useToast } from '@/hooks/use-toast';
@@ -136,22 +136,25 @@ export function OpportunityShareDialog({
         <Share2 className="h-4 w-4" /> {t("common.share", "Share")}
       </Button>}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <DialogContent className="max-w-md gap-5 p-5 sm:p-6">
+          <DialogHeader className="space-y-2 pe-8 text-start">
             <DialogTitle>{t("ui.shareOpportunity", "Share opportunity")}</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground line-clamp-2">{title}</p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label={t("ui.shareDestination", "Share destination")}>
+          <p className="-mt-2 text-sm leading-relaxed text-muted-foreground line-clamp-2">{title}</p>
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold tracking-tight">{t("ui.shareDestination", "Share destination")}</h3>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="group" aria-label={t("ui.shareDestination", "Share destination")}>
             {([
               ['group', Users, 'Group'],
               ['dm', Send, 'DM'],
               ['spark', Zap, 'Spark'],
               ['link', Link2, 'Link'],
             ] as const).map(([value, Icon, label]) => (
-              <Button key={value} type="button" variant={destination === value ? 'default' : 'outline'} onClick={() => setDestination(value)} className="gap-1.5">
+              <Button key={value} type="button" variant={destination === value ? 'default' : 'outline'} onClick={() => setDestination(value)} className="min-h-11 w-full gap-1.5">
                 <Icon className="h-4 w-4" />{label}
               </Button>
             ))}
+            </div>
           </div>
           {destination === 'group' && (
             <select aria-label={t("ui.chooseAGroup", "Choose a group")} value={selectedGroup ?? ''} onChange={event => setSelectedGroup(Number(event.target.value) || null)} className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:min-h-10 sm:text-sm">
@@ -160,19 +163,22 @@ export function OpportunityShareDialog({
             </select>
           )}
           {destination === 'dm' && (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <Input value={contactSearch} onChange={event => { setContactSearch(event.target.value); setSelectedUser(null); }} placeholder={t("ui.findSomeoneByNameOrUsername", "Find someone by name or username")} />
               {selectedUser && <p className="text-sm">{t("ui.sendingTo", "Sending to")} <strong>{selectedUser.displayName || selectedUser.username}</strong></p>}
               {!selectedUser && contacts.length > 0 && <div className="max-h-40 overflow-y-auto rounded-md border border-border divide-y divide-border">
-                {contacts.map(contact => <button type="button" key={contact.id} onClick={() => setSelectedUser(contact)} className="w-full px-3 py-2 text-start text-sm hover:bg-muted">{contact.displayName || contact.username} <span className="text-muted-foreground">@{contact.username}</span></button>)}
+                {contacts.map(contact => <button type="button" key={contact.id} onClick={() => setSelectedUser(contact)} className="min-h-11 w-full px-3 py-2.5 text-start text-sm hover:bg-muted">{contact.displayName || contact.username} <span className="text-muted-foreground">@{contact.username}</span></button>)}
               </div>}
             </div>
           )}
           {destination === 'spark' && <Input value={caption} maxLength={120} onChange={event => setCaption(event.target.value)} placeholder={t("ui.addANoteOptional", "Add a note (optional)")} />}
-          {destination === 'group' && groups.length === 0 && <p className="text-sm text-muted-foreground">{t("ui.joinAGroupBeforeResharingAn", "Join a group before resharing an opportunity there.")}</p>}
-          <Button type="button" onClick={() => void share()} disabled={isSharing || (destination === 'group' && !selectedGroup) || (destination === 'dm' && !selectedUser)} className="w-full">
-            {isSharing ? t("ui.sharing", "Sharing...") : destination === 'dm' ? t("ui.sendMessage", "Send message") : destination === 'spark' ? t("ui.postSpark", "Post Spark") : destination === 'link' ? t("post.copyLink", "Copy link") : t("ui.shareToGroup", "Share to group")}
-          </Button>
+          {destination === 'group' && groups.length === 0 && <p className="text-sm leading-relaxed text-muted-foreground">{t("ui.joinAGroupBeforeResharingAn", "Join a group before resharing an opportunity there.")}</p>}
+          <DialogFooter className="gap-3 pt-1 sm:space-x-0">
+            <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => setOpen(false)}>{t("common.cancel", "Cancel")}</Button>
+            <Button type="button" onClick={() => void share()} disabled={isSharing || (destination === 'group' && !selectedGroup) || (destination === 'dm' && !selectedUser)} className="w-full sm:w-auto">
+              {isSharing ? t("ui.sharing", "Sharing...") : destination === 'dm' ? t("ui.sendMessage", "Send message") : destination === 'spark' ? t("ui.postSpark", "Post Spark") : destination === 'link' ? t("post.copyLink", "Copy link") : t("ui.shareToGroup", "Share to group")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>
