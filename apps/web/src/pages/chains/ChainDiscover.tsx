@@ -129,7 +129,7 @@ export default function ChainDiscover() {
 
         {/* Tab selector */}
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="bg-muted/50 rounded-xl">
+          <TabsList className="w-auto">
             <TabsTrigger value="recent" className="rounded-lg text-xs">{t("groups.recent", "Recent")}</TabsTrigger>
             <TabsTrigger value="active" className="rounded-lg text-xs">{t("settings.activeStatus", "Active")}</TabsTrigger>
             <TabsTrigger value="complete" className="rounded-lg text-xs">{t("ui.complete", "Complete")}</TabsTrigger>

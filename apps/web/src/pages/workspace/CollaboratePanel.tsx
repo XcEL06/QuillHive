@@ -717,7 +717,7 @@ export function CollaboratePanel() {
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="h-auto flex-wrap gap-1.5 mb-5 p-1.5">
+        <TabsList className="mb-5">
           <TabsTrigger value="received-collab" className="min-h-11 gap-1.5 px-3 text-xs">
             <InboxIcon className="w-3.5 h-3.5" /> {t("ui.receivedCollaborations", "Received collaborations")}
             {pendingCollab > 0 && <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[10px] font-bold">{pendingCollab}</span>}

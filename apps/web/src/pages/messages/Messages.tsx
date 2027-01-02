@@ -780,7 +780,7 @@ export default function Messages() {
               <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input placeholder={t('messages.searchPlaceholder')} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="ps-9 bg-background rounded-xl border-border/60" />
             </div>
-            <div className="mt-3 flex gap-1" role="tablist" aria-label={t('messages.folder', 'Message folder')}>
+            <div className="hide-scrollbar mt-3 flex flex-nowrap gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={t('messages.folder', 'Message folder')}>
               {(['inbox', 'requests'] as const).map((folder) => (
                 <button
                   key={folder}
@@ -788,14 +788,14 @@ export default function Messages() {
                   role="tab"
                   aria-selected={conversationFolder === folder}
                   onClick={() => setConversationFolder(folder)}
-                  className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${conversationFolder === folder ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
+                  className={`min-h-8 flex-1 shrink-0 whitespace-nowrap rounded-full border border-border/70 px-3 py-1.5 text-xs font-medium transition-colors ${conversationFolder === folder ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                 >
                   {folder === 'inbox' ? t('messages.inbox', 'Inbox') : <>{t('messages.requests', 'Requests')}{messageRequests.length > 0 && <span className="ms-1.5">{messageRequests.length}</span>}</>}
                 </button>
               ))}
             </div>
             {conversationFolder === 'inbox' && (
-              <div className="mt-2 flex gap-1" role="tablist" aria-label={t('messages.conversationFilter', 'Conversation filter')}>
+              <div className="hide-scrollbar mt-2 flex flex-nowrap gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={t('messages.conversationFilter', 'Conversation filter')}>
                 {(['all', 'unread'] as const).map((filter) => (
                   <button
                     key={filter}
@@ -803,7 +803,7 @@ export default function Messages() {
                     role="tab"
                     aria-selected={conversationFilter === filter}
                     onClick={() => setConversationFilter(filter)}
-                    className={`flex-1 rounded-lg px-3 py-1 text-xs font-medium transition-colors ${conversationFilter === filter ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
+                    className={`min-h-8 flex-1 shrink-0 whitespace-nowrap rounded-full border border-border/70 px-3 py-1 text-xs font-medium transition-colors ${conversationFilter === filter ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                   >
                     {filter === 'all' ? t('messages.all', 'All') : t('messages.unread', 'Unread')}
                   </button>

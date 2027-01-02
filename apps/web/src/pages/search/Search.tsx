@@ -342,7 +342,7 @@ export default function Search() {
         )}
 
         <Tabs value={tab} onValueChange={(value) => setTab(value as SearchTab)}>
-          <TabsList className="w-full grid grid-cols-4 sm:grid-cols-7 mb-6 bg-muted/50 rounded-xl p-1 h-auto">
+          <TabsList className="mb-6">
             <TabsTrigger value="posts" className="rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
               <FileText className="w-4 h-4" /> {t('search.tabPosts')}
             </TabsTrigger>

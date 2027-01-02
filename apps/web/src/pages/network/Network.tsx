@@ -266,7 +266,7 @@ export default function Network() {
           <p className="mt-1 text-sm text-muted-foreground">{t("network.subtitle", "Keep up with the people and ideas shaping your hive.")}</p>
         </div>
 
-        <div className="flex max-w-full gap-1 overflow-x-auto overscroll-x-contain rounded-xl bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={t("network.title", "My Circle")}>
+        <div className="hide-scrollbar flex max-w-full flex-nowrap gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={t("network.title", "My Circle")}>
           {tabs.map(({ id, label }) => {
             const count = countFor(id);
             return (
@@ -276,7 +276,7 @@ export default function Network() {
                 role="tab"
                 aria-selected={tab === id}
                 onClick={() => { setTab(id); setQuery(""); }}
-                className={`inline-flex min-h-9 min-w-max flex-none snap-start items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors ${tab === id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                className={`inline-flex min-h-9 min-w-max flex-none snap-start items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition-colors ${tab === id ? "border-primary bg-primary text-primary-foreground" : "border-border/70 bg-card text-muted-foreground hover:text-foreground"}`}
               >
                 <span>{label}</span>
                 {count !== null && (

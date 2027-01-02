@@ -34,8 +34,10 @@ describe("Workspace clarity (Emmanuel 2027-01-01)", () => {
 
   it("tab bar uses full labels and scrolls on phones instead of squeezing", () => {
     const page = read("src/pages/workspace/Workspace.tsx");
-    expect(page).toContain("overflow-x-auto");
-    expect(page).toContain("shrink-0");
+    const tabs = read("src/components/ui/tabs.tsx");
+    expect(tabs).toContain("overflow-x-auto");
+    expect(tabs).toContain("flex-nowrap");
+    expect(tabs).toContain("shrink-0");
     expect(page).not.toContain("grid-cols-6");
     expect(page).not.toContain("grid-cols-7");
     // No abbreviated mobile-only labels.

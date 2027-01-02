@@ -229,7 +229,7 @@ export default function Notifications() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 mb-4" role="tablist" aria-label={t("ui.notificationFilters", "Notification filters")}>
+        <div className="hide-scrollbar mb-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={t("ui.notificationFilters", "Notification filters")}>
           {FILTER_TABS.map(tab => (
             <Button
               key={tab.key}

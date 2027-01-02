@@ -755,7 +755,7 @@ function AuthenticatedHome() {
               <StreakChip />
             </h1>
             <Tabs value={feedSource} onValueChange={(v) => handleSourceChange(v as FeedSource)}>
-              <TabsList className="flex gap-0.5 bg-muted/50 p-1 rounded-lg">
+              <TabsList className="w-auto">
                 <TabsTrigger value="explore" className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm text-xs shrink-0 px-2.5" data-testid="tab-explore">{t('home.tabs.explore')}</TabsTrigger>
                 <TabsTrigger value="following" className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm text-xs shrink-0 px-2.5" data-testid="tab-following">{t('home.tabs.following')}</TabsTrigger>
               </TabsList>

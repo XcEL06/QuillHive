@@ -909,7 +909,7 @@ export default function Profile() {
           if (tab === 'posts') params.delete('tab'); else params.set('tab', tab);
           window.history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}`);
         }} className="w-full">
-          <TabsList className="hide-scrollbar sticky top-16 z-20 mb-2 flex h-auto w-full justify-start gap-1 overflow-x-auto border-b border-border/60 bg-background/95 px-0 py-2 backdrop-blur">
+          <TabsList className="sticky top-16 z-20 mb-2 border-b border-border/60 bg-background/95 py-2 backdrop-blur">
             {[
               { value: 'posts', label: t('profile.recentPosts', 'Recent Posts') },
               { value: 'sparks', label: t("nav.sparks", "Sparks") },

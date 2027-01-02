@@ -40,11 +40,11 @@ function makePost(overrides: Record<string, unknown> = {}) {
   } as never;
 }
 
-function renderCard(post: never, feedStyle: boolean | 'row' | 'card' = true) {
+function renderCard(post: never, feedStyle: boolean | 'row' | 'card' = true, showGroupPinnedBadge = false) {
   const queryClient = new QueryClient();
   return renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
-      <PostCard post={post} feedStyle={feedStyle} />
+      <PostCard post={post} feedStyle={feedStyle} showGroupPinnedBadge={showGroupPinnedBadge} />
     </QueryClientProvider>,
   );
 }
@@ -117,11 +117,29 @@ describe("PostCard redesigned layout", () => {
     expect(html).toContain('data-testid="group-context-42"');
     expect(html).toContain('href="/g/night-writers"');
     expect(html).toContain("Night Writers");
-    expect(html).toContain("Pinned");
+    // Group pin must not be labelled Pinned outside the group (feed/profile/search).
+    expect(html).not.toContain("Pinned");
     expect(html).toContain("Question");
     expect(html).toContain("Group Admin");
     expect(html).toContain("h-[18px] w-[18px]");
     expect(html).toContain("mb-2 flex");
+  });
+
+  it("shows Pinned only when explicitly rendered inside its group", () => {
+    const post = makePost({
+      groupId: 5,
+      group: { id: 5, name: "Night Writers", slug: "night-writers", avatarUrl: null, privacy: "public" },
+      groupPost: { type: "post", pinned: true, isAnnouncement: false, authorRole: "member" },
+    });
+    expect(renderCard(post, "row")).not.toContain("Pinned");
+    // The group page passes showGroupPinnedBadge; route mock is outside group,
+    // so the badge remains suppressed unless inOwnGroupFeed also matches.
+    const src = readFileSync(join(process.cwd(), "src/components/post/PostCard.tsx"), "utf8");
+    expect(src).toContain("showPinnedBadge={showGroupPinnedBadge && inOwnGroupFeed}");
+    expect(readFileSync(join(process.cwd(), "src/pages/groups/Groups.tsx"), "utf8")).toContain("showGroupPinnedBadge");
+    for (const file of ["src/pages/home/Home.tsx", "src/pages/profile/Profile.tsx", "src/pages/search/Search.tsx", "src/pages/explore/Explore.tsx"]) {
+      expect(readFileSync(join(process.cwd(), file), "utf8"), file).not.toContain("showGroupPinnedBadge");
+    }
   });
 
   it("maps group roles correctly: owner/member/unknown get no badge, never Moderator", () => {

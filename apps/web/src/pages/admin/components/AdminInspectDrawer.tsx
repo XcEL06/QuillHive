@@ -429,7 +429,7 @@ function TabBar<T extends string>({ tabs, active, onChange, label }: {
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="flex gap-0.5 rounded-lg border border-border/70 bg-card p-0.5 shadow-sm">
+    <div role="tablist" aria-label={label} className="hide-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {tabs.map((tab) => (
         <button
           key={tab.key}
@@ -437,7 +437,7 @@ function TabBar<T extends string>({ tabs, active, onChange, label }: {
           role="tab"
           aria-selected={active === tab.key}
           onClick={() => onChange(tab.key)}
-          className={`flex h-7 min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-1 text-xs font-medium transition-colors ${
+          className={`flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-border/70 px-3 text-xs font-medium transition-colors ${
             active === tab.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
           }`}
         >

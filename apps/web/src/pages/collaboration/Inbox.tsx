@@ -436,7 +436,7 @@ export default function Inbox() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="mb-5 h-auto flex-wrap gap-1">
+          <TabsList className="mb-5">
             <TabsTrigger value="received-collab" className="gap-1.5 text-xs">
               <InboxIcon className="w-3.5 h-3.5" /> {t("ui.collaborations", "Collaborations")}
               {pendingCollab > 0 && (

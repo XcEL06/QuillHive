@@ -528,7 +528,7 @@ export default function Explore() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="mb-8">
-          <TabsList className="grid w-full max-w-md mx-auto grid-cols-3 bg-muted/50 p-1 rounded-xl mb-8">
+          <TabsList className="mb-8 justify-center">
             <TabsTrigger value="content" className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm gap-2">
               <Flame className="w-4 h-4" /> {t('explore.tabContent')}
             </TabsTrigger>

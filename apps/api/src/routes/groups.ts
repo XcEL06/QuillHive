@@ -147,10 +147,10 @@ export function canViewGroupPosts(privacy: string, isMember: boolean, isSuperAdm
 }
 
 export function getGroupJoinAction(privacy: string): "join" | "request" | "invite" {
-  // Private groups are previewable (about/rules/member count) and
-  // joinable by request; posts stay members-only. Legacy secret
-  // groups remain invite-only (handled by type check at join time).
-  if (privacy === "private" || privacy === "public") return "request";
+  // Original privacy types: open joins immediately, public requests
+  // approval, private is invite-only.
+  if (privacy === "private") return "invite";
+  if (privacy === "public") return "request";
   return "join";
 }
 

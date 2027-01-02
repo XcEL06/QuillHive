@@ -205,7 +205,7 @@ export function JobsPanel() {
     <div className="space-y-5">
       <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <Tabs value={typeFilter} onValueChange={v => { setTypeFilter(v as JobType); setPage(1); }} className="min-w-0">
-          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1.5 p-1.5 text-xs sm:w-auto">
+          <TabsList className="text-xs">
             <TabsTrigger value="all" className="min-h-9 px-2.5 text-xs">{t("motion.all", "All")}</TabsTrigger>
             <TabsTrigger value="freelance" className="min-h-9 px-2.5 text-xs">{t("ui.freelance", "Freelance")}</TabsTrigger>
             <TabsTrigger value="micro_contract" className="min-h-9 px-2.5 text-xs">{t("ui.contracts", "Contracts")}</TabsTrigger>

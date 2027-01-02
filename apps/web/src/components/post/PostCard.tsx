@@ -63,6 +63,7 @@ type EnrichedPost = Post & {
   /** Feed payload group context (no per-card fetch). */
   group?: { id: number; name: string; slug?: string | null; avatarUrl?: string | null; privacy?: string | null } | null;
   groupPost?: { type?: string | null; pinned?: boolean; isAnnouncement?: boolean; authorRole?: string | null } | null;
+  groupDetails?: { isPinned?: boolean | null } | null;
   /** Inline poll payload when the feed provides it. */
   poll?: PollData | null;
   /** Stored link unfurl when the payload provides it (never fetched per row). */
@@ -139,21 +140,25 @@ function OfficialBadge({ isOfficial }: { isOfficial?: boolean }) {
   );
 }
 
-function GroupContextLine({ post }: { post: EnrichedPost }) {
+function GroupContextLine({ post, showPinnedBadge = false, pinnedOnly = false }: { post: EnrichedPost; showPinnedBadge?: boolean; pinnedOnly?: boolean }) {
   const t = useT();
   const group = post.group ?? null;
   const groupPost = post.groupPost ?? null;
-  if (!group && post.groupId == null && !groupPost) return null;
+  const isGroupPinned = Boolean(groupPost?.pinned || post.groupDetails?.isPinned);
+  if (pinnedOnly && !isGroupPinned) return null;
+  if (!pinnedOnly && !group && post.groupId == null && !groupPost) return null;
   const href = group?.slug ? `/g/${encodeURIComponent(group.slug)}` : `/g/${group?.id ?? post.groupId}`;
   const isPrivate = group?.privacy === 'private' || group?.privacy === 'secret';
   const chips: Array<{ key: string; label: string; icon: React.ReactNode }> = [];
-  if (groupPost?.pinned) chips.push({ key: 'pinned', label: t('post.pinned', 'Pinned'), icon: <Pin className="h-3 w-3" aria-hidden="true" /> });
-  if (groupPost?.isAnnouncement || groupPost?.type === 'announcement') chips.push({ key: 'announcement', label: t('post.categoryAnnouncement', 'Announcement'), icon: <Megaphone className="h-3 w-3" aria-hidden="true" /> });
-  if (groupPost?.type === 'question') chips.push({ key: 'question', label: t('post.question', 'Question'), icon: <HelpCircle className="h-3 w-3" aria-hidden="true" /> });
-  if (groupPost?.type === 'poll') chips.push({ key: 'poll', label: t('post.poll', 'Poll'), icon: <BarChart3 className="h-3 w-3" aria-hidden="true" /> });
+  // Emmanuel: a group pin is group-only context. Never label it Pinned on
+  // Home/feed, profile, search, Explore or anywhere outside that group.
+  if (showPinnedBadge && isGroupPinned) chips.push({ key: 'pinned', label: t('post.pinned', 'Pinned'), icon: <Pin className="h-3 w-3" aria-hidden="true" /> });
+  if (!pinnedOnly && (groupPost?.isAnnouncement || groupPost?.type === 'announcement')) chips.push({ key: 'announcement', label: t('post.categoryAnnouncement', 'Announcement'), icon: <Megaphone className="h-3 w-3" aria-hidden="true" /> });
+  if (!pinnedOnly && groupPost?.type === 'question') chips.push({ key: 'question', label: t('post.question', 'Question'), icon: <HelpCircle className="h-3 w-3" aria-hidden="true" /> });
+  if (!pinnedOnly && groupPost?.type === 'poll') chips.push({ key: 'poll', label: t('post.poll', 'Poll'), icon: <BarChart3 className="h-3 w-3" aria-hidden="true" /> });
   return (
     <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground" data-testid={`group-context-${post.id}`}>
-      <Link href={href} className="flex min-w-0 items-center gap-1.5 rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      {!pinnedOnly && <Link href={href} className="flex min-w-0 items-center gap-1.5 rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <Avatar className="h-[18px] w-[18px] shrink-0">
           <AvatarImage src={group?.avatarUrl ? mediaUrl(group.avatarUrl) : undefined} alt="" />
           <AvatarFallback className="text-[9px]">{(group?.name ?? 'G').slice(0, 1)}</AvatarFallback>
@@ -165,7 +170,7 @@ function GroupContextLine({ post }: { post: EnrichedPost }) {
             <span className="sr-only">{t('collections.private', 'Private')}</span>
           </>
         )}
-      </Link>
+      </Link>}
       {chips.map((chip) => (
         <span key={chip.key} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-1.5 py-px text-[11px] font-medium text-muted-foreground">
           {chip.icon}{chip.label}
@@ -412,7 +417,7 @@ function TrustBadge({ tier, isAdmin }: { tier?: string; isAdmin?: boolean }) {
   return null;
 }
 
-export function PostCard({ post: initialPost, compact = false, feedStyle = false, hideBoost = false, hideGroupContext = false, extraActions = [] }: { post: EnrichedPost; compact?: boolean; feedStyle?: boolean | 'row' | 'card'; hideAnalytics?: boolean; hideBoost?: boolean; hideReputation?: boolean; hideGroupContext?: boolean; extraActions?: PostOptionsMenuProps['extraActions'] }) {
+export function PostCard({ post: initialPost, compact = false, feedStyle = false, hideBoost = false, hideGroupContext = false, showGroupPinnedBadge = false, extraActions = [] }: { post: EnrichedPost; compact?: boolean; feedStyle?: boolean | 'row' | 'card'; hideAnalytics?: boolean; hideBoost?: boolean; hideReputation?: boolean; hideGroupContext?: boolean; showGroupPinnedBadge?: boolean; extraActions?: PostOptionsMenuProps['extraActions'] }) {
   const [location, setLocation] = useLocation();
   // Real variant switch: 'row' (or legacy true) = borderless feed row,
   // 'card' (or false) = boxed card (Explore, pinned, detail rails).
@@ -904,7 +909,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   const inOwnGroupFeed = Boolean(groupRouteKey && (
     groupRouteKey === post.group?.slug || groupRouteKey === String(post.group?.id ?? post.groupId ?? '')
   ));
-  const showGroupContext = !hideGroupContext && !inOwnGroupFeed && (post.group != null || post.groupId != null || post.groupPost != null);
+  const showGroupContext = !hideGroupContext && (!inOwnGroupFeed || showGroupPinnedBadge) && (post.group != null || post.groupId != null || post.groupPost != null || post.groupDetails != null);
   const boxedInRow = isRow && Boolean(post.isSponsored || post.isOfficialPost);
   const linkPreview = (() => {
     const preview = post.linkPreview;
@@ -975,7 +980,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         {post.isOfficialPost && <OfficialPostBanner category={post.postCategory} boxedRow={boxedInRow} />}
 
         {/* Context lines: group, then who reshared this into the feed */}
-        {showGroupContext && <GroupContextLine post={post} />}
+        {showGroupContext && <GroupContextLine post={post} showPinnedBadge={showGroupPinnedBadge && inOwnGroupFeed} pinnedOnly={inOwnGroupFeed} />}
 
         {post.repostedBy && (
           <div className="mb-2 flex items-center gap-1.5 text-[13px] text-muted-foreground">

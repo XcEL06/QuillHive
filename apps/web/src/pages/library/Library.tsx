@@ -228,7 +228,7 @@ export default function Library() {
         </div>
 
         {/* Section tabs: browse / my saves / my entries / admin review queue */}
-        <div className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label={t("library.sections", "Library sections")}>
+        <div className="hide-scrollbar mb-6 flex flex-nowrap gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={t("library.sections", "Library sections")}>
           {([
             { key: "browse", label: t("library.tabBrowse", "Browse") },
             ...(isAuthenticated
@@ -247,10 +247,10 @@ export default function Library() {
               role="tab"
               aria-selected={tab === item.key}
               onClick={() => selectTab(item.key)}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/70 px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 tab === item.key
                   ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground hover:text-foreground"
+                  : "bg-card text-muted-foreground hover:text-foreground"
               }`}
             >
               {item.label}
@@ -286,7 +286,7 @@ export default function Library() {
               className={`shrink-0 px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
                 category === cat.key
                   ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground hover:text-foreground"
+                  : "bg-card text-muted-foreground hover:text-foreground"
               }`}
             >
               {cat.label}

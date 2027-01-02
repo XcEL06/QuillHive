@@ -20,9 +20,11 @@ describe("group web UI (slice C)", () => {
     expect(groups).not.toContain("Group permanently deleted");
   });
 
-  it("privacy tiers are plain words in create and edit", () => {
-    expect(groups).toContain("Public, anyone can read, joining needs approval");
-    expect(groups).toContain("Private, members only, request to join");
+  it("privacy types are the original Open, Public and Private", () => {
+    expect(groups).toContain('t("groups.open", "Open")');
+    expect(groups).toContain("Anyone can find and join immediately.");
+    expect(groups).toContain("Only people with a valid invite can join.");
+    expect(groups).not.toContain("Private, members only, request to join");
     expect(groups.match(/GROUP_PRIVACY_COPY/g)?.length).toBeGreaterThanOrEqual(3);
   });
 
@@ -72,7 +74,7 @@ describe("group preview before joining", () => {
 
   it("private preview shows about/rules/count and request, no feed", () => {
     expect(groups).toContain("groupView.isPreview");
-    expect(groups).toContain("Posts are private to members. Request to join");
+    expect(groups).toContain("Posts are private to members. Only people with a valid invite can join.");
     expect(groups).toContain("Community rules");
   });
 

@@ -50,7 +50,7 @@ describe('Group create validation', () => {
   it('selects instant, approval, or invite-only group join behavior', () => {
     expect(getGroupJoinAction('open')).toBe('join');
     expect(getGroupJoinAction('public')).toBe('request');
-    expect(getGroupJoinAction('private')).toBe('request');
+    expect(getGroupJoinAction('private')).toBe('invite');
   });
 
   it('allows creating a private group without a category', () => {

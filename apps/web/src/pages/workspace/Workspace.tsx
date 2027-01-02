@@ -153,12 +153,12 @@ export default function Workspace() {
               into unreadable abbreviations at 360px. */}
           <TabsList
             aria-label={t("workspace.sectionsLabel", "Workspace sections")}
-            className="mb-5 flex h-auto w-full justify-start gap-1.5 overflow-x-auto p-1.5"
+            className="mb-5"
           >
             {SECTIONS.filter((section) => creatorIncomeEnabled || section.value !== "services").map((section) => {
               const Icon = section.icon;
               return (
-                <TabsTrigger key={section.value} value={section.value} className="min-h-11 shrink-0 gap-2 px-3.5">
+                <TabsTrigger key={section.value} value={section.value} className="gap-2">
                   <Icon className="h-4 w-4" aria-hidden="true" />
                   {t(section.labelKey, section.label)}
                 </TabsTrigger>

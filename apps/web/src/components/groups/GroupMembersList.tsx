@@ -241,7 +241,7 @@ export function GroupMembersList({ groupId }: GroupMembersListProps) {
     </div>
     {canManage && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={deletePosts} onChange={event => setDeletePosts(event.target.checked)} />{t("ui.deleteAllGroupPostsWhenRemoving", "Delete all group posts when removing or banning a member")}</label>}
     <Tabs defaultValue="all">
-      <TabsList className="w-full justify-start overflow-x-auto">{tabs.map(tab => <TabsTrigger key={tab} value={tab} className="capitalize">{tab}{tab === "pending" && requests.length > 0 ? ` (${requests.length})` : ""}</TabsTrigger>)}</TabsList>
+      <TabsList >{tabs.map(tab => <TabsTrigger key={tab} value={tab} className="capitalize">{tab}{tab === "pending" && requests.length > 0 ? ` (${requests.length})` : ""}</TabsTrigger>)}</TabsList>
       <TabsContent value="all">{memberRows(members)}</TabsContent>
       <TabsContent value="admins">{memberRows(members.filter(member => member.role !== "member"))}</TabsContent>
       <TabsContent value="pending" className="space-y-5">
