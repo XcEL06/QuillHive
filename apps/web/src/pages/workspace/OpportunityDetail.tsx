@@ -101,7 +101,7 @@ export default function OpportunityDetail() {
               <Badge variant="outline" className="text-[10px] capitalize">{jobTypeLabel(job.type)}</Badge>
               {job.category && <Badge variant="secondary" className="text-[10px]">{job.category}</Badge>}
               {isOwner && job.moderationStatus === "under_review" && (
-                <Badge className="border border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300">{t("ui.underReviewNotVisibleToOthers", "Under review — not visible to others yet")}</Badge>
+                <Badge className="border border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300">{t("ui.underReviewNotVisibleToOthers", "Under review, not visible to others yet")}</Badge>
               )}
             </div>
             <h1 className="text-2xl font-bold tracking-tight">{job.title}</h1>

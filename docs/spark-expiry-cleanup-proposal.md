@@ -1,4 +1,4 @@
-# Expired Sparks cleanup — proposal only (nothing enabled)
+# Expired Sparks cleanup, proposal only (nothing enabled)
 
 Status: **proposal**. No deletion is enabled by this document or by the
 accompanying code. The hourly `expireOldSparks` job now only counts
@@ -10,7 +10,7 @@ expired Sparks and logs the number (`dryRun: true`).
 - Expired Sparks are already invisible on every read path via
   `visiblePostExpiryCondition` / `activeSparkCondition`, and the Spark
   viewer endpoint returns 404 for them. Retention is therefore purely a
-  storage/cost decision, not a correctness or privacy one — except that
+  storage/cost decision, not a correctness or privacy one, except that
   the media files behind expired Sparks remain in object storage and
   stay fetchable by anyone holding the URL.
 - Previously the hourly job soft-deleted expired rows (`isDeleted=true`).

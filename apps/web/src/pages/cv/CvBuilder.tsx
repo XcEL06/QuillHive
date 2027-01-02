@@ -66,7 +66,7 @@ export default function CvBuilder() {
       <header><h1 className="text-2xl font-bold">{t("cv.title", "CV Builder")}</h1>
         <p className="text-sm text-muted-foreground">{t("cv.intro", "Auto-filled from your profile, settings and Workspace. Edits here are CV-only and never change your profile.")}{premiumOnly ? ` ${t("cv.premium", "Premium members only.")}` : ""}</p>
         <div className="mt-3 h-2 rounded bg-muted"><div className="h-2 rounded bg-primary" style={{ width: `${meter.score}%` }} /></div>
-        <p className="mt-1 text-sm">{t("cv.completeness", "Completeness")}: {meter.score}%{meter.tips.length ? ` — ${meter.tips.join("; ")}` : ""}</p></header>
+        <p className="mt-1 text-sm">{t("cv.completeness", "Completeness")}: {meter.score}%{meter.tips.length ? `, ${meter.tips.join("; ")}` : ""}</p></header>
       <section className="space-y-2">
         <Input aria-label={t("cv.fullName", "Full name")} value={cv.fullName} onChange={e => set({ fullName: e.target.value })} placeholder={t("cv.fullName", "Full name")} />
         <Input aria-label={t("cv.targetTitle", "Target job title")} value={cv.targetTitle} onChange={e => set({ targetTitle: e.target.value })} placeholder={t("cv.targetTitle", "Target job title")} />
@@ -90,8 +90,8 @@ export default function CvBuilder() {
         <Textarea aria-label={t("ui.jobDescription", "Job description")} value={jobText} onChange={e => setJobText(e.target.value)} placeholder={t("cv.pasteJob", "Paste a job description to check keyword coverage")} />
         {match && keywords.length > 0 && <div className="space-y-2 text-sm">
           <p>{t("cv.coverage", "Coverage")}: {match.coverage}%</p>
-          <p>{t("cv.matched", "Already in your CV")}: {match.matched.join(", ") || "—"}</p>
-          <p>{t("cv.missing", "Missing — add only if true for you")}:</p>
+          <p>{t("cv.matched", "Already in your CV")}: {match.matched.join(", ") || "-"}</p>
+          <p>{t("cv.missing", "Missing, add only if true for you")}:</p>
           <div className="flex flex-wrap gap-2">{match.missing.map(k => <label key={k} className="flex items-center gap-1 rounded border px-2 py-1"><input type="checkbox" onChange={e => { if (e.target.checked) set({ skills: [...cv.skills, k] }); }} />{k}</label>)}</div>
         </div>}</section>
       <div className="flex flex-wrap gap-2">

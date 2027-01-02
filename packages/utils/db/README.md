@@ -16,7 +16,7 @@ Drizzle schema (`src/schema/`) + hand-maintained SQL migrations (`drizzle/`).
   created by some migration).
 - Run them with `pnpm --filter @workspace/db db:migrate`
   (`scripts/migrate.mjs`; baselines a push-built database through 0053,
-  then applies newer migrations). Deploys run this — never push.
+  then applies newer migrations). Deploys run this, never push.
 - `drizzle-kit push` is local-dev only and guarded by
   `scripts/guard-push.mjs` (non-local hosts refused without
   `DB_PUSH_CONFIRM=remote-push-i-understand`; production always refused).

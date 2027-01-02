@@ -52,7 +52,7 @@ const SECTIONS = [
     labelKey: "workspace.tabFindTalent",
     label: "Find Talent",
     descriptionKey: "workspace.sectionTalent",
-    description: "People open to work. Search by skill and message someone — or set your own availability so others can find you.",
+    description: "People open to work. Search by skill and message someone, or set your own availability so others can find you.",
   },
   {
     value: "services",
@@ -127,14 +127,14 @@ export default function Workspace() {
         <div className="mb-4">
           <h1 className="text-2xl font-bold tracking-tight">{t("workspace.title", "Workspace")}</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {t("workspace.subtitle", "Find work, hire help, and manage collaborations — all in one place.")}
+            {t("workspace.subtitle", "Find work, hire help, and manage collaborations, all in one place.")}
           </p>
         </div>
 
         {showSafetyNotice && (
           <div className="relative rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 pr-12 text-sm mb-4">
             <strong>{t("workspace.safetyTitle", "Stay safe on Workspace:")}</strong>{" "}
-            {t("workspace.safetyBody", "Never pay a fee to apply for work. Paid service purchases in Workspace are held pending and released to the creator when you complete the work; other payment arrangements are between you and the other party. Verify who you're working with, and report anything that feels wrong.")}
+            {t("workspace.safetyBody", "Never pay a fee to apply for work. For paid service purchases in Workspace, you pay QuillHive through the payment gateway and the creator's earnings stay pending in QuillHive's ledger (not third-party escrow) until you complete the work; other payment arrangements are between you and the other party. Verify who you're working with, and report anything that feels wrong.")}
             <Link href="/safety" className="ml-1 underline">{t("common.learnMore", "Learn more")} →</Link>
             <button
               type="button"
@@ -149,7 +149,7 @@ export default function Workspace() {
         )}
 
         <Tabs value={tab} onValueChange={handleTabChange}>
-          {/* Full labels, horizontally scrollable on phones — never squeezed
+          {/* Full labels, horizontally scrollable on phones, never squeezed
               into unreadable abbreviations at 360px. */}
           <TabsList
             aria-label={t("workspace.sectionsLabel", "Workspace sections")}

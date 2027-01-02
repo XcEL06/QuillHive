@@ -360,7 +360,7 @@ export function TalentPanel() {
         <div className="rounded-xl border border-border bg-card p-4 space-y-3">
           <h3 className="text-sm font-semibold">{t("ui.yourAvailability", "Your availability")}</h3>
           <p className="text-xs text-muted-foreground">
-            {t("ui.letPeopleFindYouForOpportunities", "Let people find you for opportunities.")} {creatorIncomeEnabled ? '' : t("ui.ratesAndPaidServicesStayOff", "Rates and paid services stay off until creator earnings are enabled — your status, hours and skills still show.")}
+            {t("ui.letPeopleFindYouForOpportunities", "Let people find you for opportunities.")} {creatorIncomeEnabled ? '' : t("ui.ratesAndPaidServicesStayOff", "Rates and paid services stay off until creator earnings are enabled, your status, hours and skills still show.")}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <select value={availStatus} onChange={e => setAvailStatus(e.target.value)} className="min-h-11 rounded-md border border-input bg-background px-2 text-base sm:min-h-9 sm:text-sm" aria-label={t("ui.availabilityStatus", "Availability status")}>

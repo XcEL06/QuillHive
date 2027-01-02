@@ -373,7 +373,7 @@ export default function Motion() {
           setPosts([]);
           setLoadError(err instanceof Error ? err.message : 'Could not load Motion.');
         } else if (!cancelled) {
-          toast({ title: t("ui.couldNotLoadMoreMotion", "Could not load more Motion"), description: t("ui.yourPlaceIsKeptTryAgain", "Your place is kept — try again."), variant: 'destructive' });
+          toast({ title: t("ui.couldNotLoadMoreMotion", "Could not load more Motion"), description: t("ui.yourPlaceIsKeptTryAgain", "Your place is kept, try again."), variant: 'destructive' });
         }
       })
       .finally(() => { if (!cancelled) { setLoading(false); setLoadingMore(false); } });
@@ -438,7 +438,7 @@ export default function Motion() {
       });
       if (!res.ok) throw new Error('like failed');
     } catch {
-      // Roll the optimistic like back and say so — never fake it.
+      // Roll the optimistic like back and say so, never fake it.
       setPosts((prev) => prev.map((p) => p.id === postId
         ? { ...p, isLiked: !p.isLiked, likeCount: p.likeCount + (p.isLiked ? -1 : 1) }
         : p));

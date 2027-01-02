@@ -14,7 +14,7 @@ export const uploadedFilesTable = pgTable("uploaded_files", {
   // Direct signed Cloudinary uploads (migration 0085). Legacy rows have
   // NULL public_id and status 'ready'; new rows are created only by the
   // finalise step after Admin-API verification, so status starts 'ready'
-  // there too — 'pending_review' quarantine lives in moderation_status
+  // there too, 'pending_review' quarantine lives in moderation_status
   // plus authenticated delivery until approved.
   publicId: text("public_id"),
   resourceType: text("resource_type"),

@@ -2,7 +2,7 @@
 
 Run the real logged-in app locally, like a Replit preview: API on
 `:9000`, web on `:5173` (Vite proxies `/api` to the API). Free, local
-only — nothing here touches production.
+only, nothing here touches production.
 
 ## 1. Install (once)
 
@@ -50,10 +50,10 @@ production and non-local databases. Local logins:
 ## 5. Run (two terminals)
 
 ```bash
-# Terminal 1 — API (migrates, builds, starts on :9000)
+# Terminal 1, API (migrates, builds, starts on :9000)
 cd apps/api && set -a && . ./.env && set +a && pnpm dev
 
-# Terminal 2 — Web (http://localhost:5173)
+# Terminal 2, Web (http://localhost:5173)
 pnpm --filter @workspace/quillhive dev
 ```
 
@@ -65,7 +65,7 @@ after API changes.
 ## Notes
 
 - Production is separate: deploys run migrations automatically
-  (0047 onward, once) — see `DEPLOY.md`. Never run the demo seed
+  (0047 onward, once), see `DEPLOY.md`. Never run the demo seed
   against production; it will refuse.
 - Country analytics come from the edge geo header in production
   (`cf-ipcountry`); locally, demo seed countries fill the chart.

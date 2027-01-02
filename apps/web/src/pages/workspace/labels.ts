@@ -2,7 +2,7 @@ import { useI18n } from "@/lib/i18n";
 /**
  * Human-readable labels for Workspace enum values.
  * Raw API values (micro_contract, counter_offered, bank_transfer…)
- * must never reach the screen — users should not need to decode them.
+ * must never reach the screen, users should not need to decode them.
  */
 
 const JOB_TYPE_LABELS: Record<string, string> = {

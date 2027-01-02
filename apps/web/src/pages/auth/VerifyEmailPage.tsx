@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, CheckCircle2, AlertCircle, MailCheck } from "lucide-react";
-import { setStoredRefreshToken, setStoredToken, apiFetch } from "@/lib/api";
+import { markSessionPresent, setStoredToken, apiFetch } from "@/lib/api";
 import { useAuthStore } from "@/store/auth";
 import { useT } from "@/lib/i18n";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -56,7 +56,8 @@ export default function VerifyEmailPage() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || t("auth.verifyFailed", "Verification failed"));
         setStoredToken(data.token);
-        if (data.refreshToken) setStoredRefreshToken(data.refreshToken);
+        // Refresh token is in the httpOnly cookie set by the API.
+        markSessionPresent();
         setAuth(data.user, data.token);
         setStatus("success");
         setMessage(t("auth.verifySuccess", "Your email is verified. Redirecting..."));

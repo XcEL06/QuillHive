@@ -371,7 +371,7 @@ export default function Onboarding() {
               <div>
                 <h1 className="mb-2 text-3xl font-bold leading-tight text-foreground sm:text-4xl">{t('onboarding.welcome', 'Welcome to QuillHive')}</h1>
                   <p className="text-foreground/80 text-lg font-medium leading-snug">
-                  {t("ui.welcomeToQuillHiveYourTrustScore", "Welcome to QuillHive. Your Trust Score starts at zero — build it with real work, not followers.")}
+                  {t("ui.welcomeToQuillHiveYourTrustScore", "Welcome to QuillHive. Your Trust Score starts at zero, build it with real work, not followers.")}
                 </p>
               </div>
               <div className="grid grid-cols-3 gap-3 text-start">

@@ -292,7 +292,7 @@ export default function LibraryEntry() {
               <p className="text-sm text-muted-foreground truncate">{entry.authorHeadline}</p>
             )}
           </div>
-          <Button asChild variant="outline" size="sm">
+          <Button asChild variant="outline" size="sm" className="min-h-11 shrink-0">
             <Link href={`/profile/${entry.authorUsername}`}>{t("ui.viewProfile", "View Profile")}</Link>
           </Button>
         </div>

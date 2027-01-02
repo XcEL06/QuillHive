@@ -390,7 +390,7 @@ export default function Search() {
                   onClick={() => setPostsOffset(o => o + PAGE)}>
                   {serverPostsLoading ? t("settings.loading", "Loading…") : t("ui.loadMorePosts", "Load more posts")}
                 </Button>
-                {postsError && <p className="mt-2 text-xs text-destructive">{t("ui.thatPageFailedTryAgain", "That page failed — try again.")}</p>}
+                {postsError && <p className="mt-2 text-xs text-destructive">{t("ui.thatPageFailedTryAgain", "That page failed, try again.")}</p>}
               </div>
             )}
           </TabsContent>

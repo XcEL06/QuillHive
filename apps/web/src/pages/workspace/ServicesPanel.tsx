@@ -256,7 +256,7 @@ export function ServicesPanel() {
         }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.link) throw new Error(typeof data?.message === "string" ? data.message : "Checkout could not be started. You have not been charged — please try again.");
+      if (!res.ok || !data?.link) throw new Error(typeof data?.message === "string" ? data.message : "Checkout could not be started. You have not been charged, please try again.");
       window.location.href = data.link;
     } catch (err) { fail(err); setBusyId(null); }
   };
@@ -343,7 +343,7 @@ export function ServicesPanel() {
         <Card className="space-y-3 p-4">
           <div>
             <h3 className="text-sm font-semibold">{editing ? t("workspace.services.editTitle", "Edit your service") : t("workspace.services.createTitle", "Offer a service")}</h3>
-            <p className="mt-1 text-xs text-muted-foreground">{t("workspace.services.createHint", "Say what you deliver, set one fixed price, and publish. Buyers pay through QuillHive; earnings are released when the work is completed.")}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{t("workspace.services.createHint", "Say what you deliver, set one fixed price, and publish. Buyers pay QuillHive through the payment gateway; your earnings stay pending in QuillHive's ledger (not third-party escrow) and become available when the work is completed, then payout is manual.")}</p>
           </div>
           <Input aria-label={t("workspace.services.titlePlaceholder", "Service title")} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("workspace.services.titlePlaceholder", "Service title")} />
           <Textarea aria-label={t("workspace.services.descriptionPlaceholder", "Describe what you deliver (at least 20 characters)")} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("workspace.services.descriptionPlaceholder", "Describe what you deliver (at least 20 characters)")} rows={3} />
@@ -471,7 +471,7 @@ export function ServicesPanel() {
                         {!currencyOk && (
                           <span className="text-[11px] text-muted-foreground">
                             {provider === "stripe"
-                              ? t("workspace.services.stripeCurrencyNote", "Stripe is for USD/GBP/EUR services — choose Flutterwave for this currency.")
+                              ? t("workspace.services.stripeCurrencyNote", "Stripe is for USD/GBP/EUR services, choose Flutterwave for this currency.")
                               : t("workspace.services.providerCurrencyNote", "This provider does not take this currency.")}
                           </span>
                         )}
@@ -551,7 +551,7 @@ export function ServicesPanel() {
           <p className="text-xs text-muted-foreground">
             {t(
               "workspace.services.balanceNote",
-              "Earnings from paid services are held pending while work is in progress and released to your balance when the buyer completes it. Withdrawals are processed manually by the QuillHive team — there is no automatic payout yet.",
+              "Buyers pay QuillHive through the payment gateway. Your earnings are recorded as pending in QuillHive's ledger (not third-party escrow) and move to your available balance when the buyer completes the work. Withdrawals are then processed manually by the QuillHive team, there is no automatic payout yet.",
             )}
           </p>
           {balances.length === 0 ? (

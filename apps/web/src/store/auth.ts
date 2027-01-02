@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { User } from "@workspace/api-client-react";
-import { apiFetch, refreshSession, getStoredRefreshToken, getStoredToken, clearStoredToken, setStoredToken } from "@/lib/api";
+import { apiFetch, refreshSession, getLegacyRefreshToken, hasStoredSession, getStoredToken, clearStoredToken, setStoredToken } from "@/lib/api";
 
 export type AuthUser = User & {
   role?: string;
@@ -39,7 +39,7 @@ interface AuthState {
 }
 
 // Bumped whenever auth state is set outside bootstrap (login, logout,
-// setUser) so a slow in-flight bootstrap cannot overwrite the newer state —
+// setUser) so a slow in-flight bootstrap cannot overwrite the newer state,
 // e.g. an OAuth completion landing while the initial /api/auth/me is pending
 // must not be clobbered (or have its fresh tokens cleared) by that request.
 let authGeneration = 0;
@@ -113,8 +113,18 @@ export const useAuthStore = create<AuthState>((set, get) => {
       authGeneration += 1;
       // Unsubscribe push while the session token is still valid so the
       // server-side delete is authenticated; local unsubscribe always runs.
+      // Then destroy the server session: the refresh token lives in an
+      // httpOnly cookie JS cannot delete, so only the API can revoke it
+      // and clear the cookie. Local state clears regardless of the result.
       void import("@/hooks/usePushNotifications")
         .then((m) => m.unsubscribePushNotifications())
+        .catch(() => undefined)
+        .then(() => apiFetch("/api/auth/logout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+          skipAuthRefresh: true,
+        }))
         .catch(() => undefined)
         .finally(() => applyUnauthenticated());
     },
@@ -125,8 +135,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
       const isCurrent = () => generation === authGeneration;
 
       const flight = (async () => {
-        const hasStoredSession = Boolean(getStoredToken() || getStoredRefreshToken());
-        if (!hasStoredSession) {
+        const storedSession = Boolean(getStoredToken() || hasStoredSession());
+        if (!storedSession) {
           if (isCurrent()) {
             set({ user: null, isAuthenticated: false, token: null, isInitializing: false, status: "unauthenticated" });
           }
@@ -144,11 +154,26 @@ export const useAuthStore = create<AuthState>((set, get) => {
           // failure. The refresh itself is the shared single flight in
           // lib/api, so concurrent apiFetch/customFetch 401s join it
           // instead of racing a second rotation.
+          // One-time migration: a pre-cookie session still holds its
+          // refresh token in localStorage. Rotate it into the httpOnly
+          // cookie now instead of leaving it JS-readable until expiry.
+          if (getLegacyRefreshToken()) {
+            const migration = await refreshSession();
+            if (!isCurrent()) return;
+            if (migration.status === "invalid" || migration.status === "no-session") {
+              if (isCurrent()) applyUnauthenticated();
+              return;
+            }
+            if (migration.status === "transient") {
+              if (isCurrent()) applyUnavailable();
+              return;
+            }
+          }
           let res = await apiFetch("/api/auth/me", { skipAuthRefresh: true });
           if (!isCurrent()) return;
 
           if (res.status === 401 || res.status === 403) {
-            if (!getStoredRefreshToken()) {
+            if (!hasStoredSession()) {
               // Access token rejected and nothing to refresh with: the
               // session is genuinely over.
               if (isCurrent()) applyUnauthenticated();

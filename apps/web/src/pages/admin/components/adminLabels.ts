@@ -96,7 +96,7 @@ const KNOWN_LABELS: Record<string, string> = {
   get member() { return useI18n.getState().t("profile.member", "Member"); },
 };
 
-export function adminLabel(value: unknown, fallback = "—"): string {
+export function adminLabel(value: unknown, fallback = "-"): string {
   if (value === null || value === undefined || value === "") return fallback;
   const raw = String(value).trim();
   if (!raw) return fallback;

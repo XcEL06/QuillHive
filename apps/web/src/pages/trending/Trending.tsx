@@ -39,7 +39,7 @@ export default function Trending() {
       // Viewer state (isLiked / viewerReaction / isSaved) rides on each
       // post into PostCard untouched, so hearts/bookmarks reflect the
       // signed-in viewer. (API contract: trending must enrich with the
-      // viewer, not anonymously — see Part A note.)
+      // viewer, not anonymously, see Part A note.)
       const rows = data.posts as any[];
       if (isFirstPage) setPosts(rows);
       else setPosts(current => appendPage(current, rows).rows);
@@ -136,7 +136,7 @@ export default function Trending() {
             </Button>
             {loadMoreError && (
               <p className="mt-2 text-xs text-destructive" role="alert">
-                {loadMoreError} {t("ui.yourPlaceIsKeptTryAgain", "Your place is kept — try again.")}
+                {loadMoreError} {t("ui.yourPlaceIsKeptTryAgain", "Your place is kept, try again.")}
               </p>
             )}
           </div>

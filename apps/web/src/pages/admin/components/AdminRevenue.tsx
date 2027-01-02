@@ -78,17 +78,17 @@ export default function AdminRevenue({ token, toast, currentUser }: AdminProps) 
     } catch (err) { toast({ title: "Could not reject ad", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
   };
   const markBoostRefundPaid = async (boost: any) => {
-    if (!window.confirm(`Mark the $${(boost.refundCreditCents / 100).toFixed(2)} refund credit for boost #${boost.id} as paid out? Only do this after the money has actually been sent — this closes the credit and notifies the buyer.`)) return;
+    if (!window.confirm(`Mark the $${(boost.refundCreditCents / 100).toFixed(2)} refund credit for boost #${boost.id} as paid out? Only do this after the money has actually been sent, this closes the credit and notifies the buyer.`)) return;
     try { await fetchAdmin(`/api/boost/${boost.id}/refund`, { method: "PATCH", body: JSON.stringify({}) }); toast({ title: "Boost refund marked paid" }); await load(); }
     catch (err) { toast({ title: "Could not mark refund paid", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
   };
   const markAdRefundPaid = async (ad: any) => {
-    if (!window.confirm(`Mark the $${(ad.refundCreditCents / 100).toFixed(2)} refund credit for ad #${ad.id} as paid out? Only do this after the money has actually been sent — this closes the credit and notifies the advertiser.`)) return;
+    if (!window.confirm(`Mark the $${(ad.refundCreditCents / 100).toFixed(2)} refund credit for ad #${ad.id} as paid out? Only do this after the money has actually been sent, this closes the credit and notifies the advertiser.`)) return;
     try { await fetchAdmin(`/api/ads/${ad.id}/refund`, { method: "PATCH", body: JSON.stringify({}) }); await load(); }
     catch (err) { toast({ title: "Could not mark refund paid", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
   };
   const markServiceRefundPaid = async (refund: any) => {
-    if (!window.confirm(`Mark the ${refund.currency} ${Number(refund.amount).toFixed(2)} service refund (${adminLabel(refund.provider)}) as paid out? Only do this after refunding in the ${refund.provider === "stripe" ? "Stripe" : "Flutterwave"} dashboard — this closes the credit and notifies the buyer.`)) return;
+    if (!window.confirm(`Mark the ${refund.currency} ${Number(refund.amount).toFixed(2)} service refund (${adminLabel(refund.provider)}) as paid out? Only do this after refunding in the ${refund.provider === "stripe" ? "Stripe" : "Flutterwave"} dashboard, this closes the credit and notifies the buyer.`)) return;
     try { await fetchAdmin(`/api/payments/earnings/refunds/${refund.kind}/${refund.id}`, { method: "PATCH", body: JSON.stringify({}) }); toast({ title: "Service refund marked paid" }); await load(); }
     catch (err) { toast({ title: "Could not mark refund paid", description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
   };
@@ -151,7 +151,7 @@ export default function AdminRevenue({ token, toast, currentUser }: AdminProps) 
               {" "}· {adminLabel(ad.targeting?.audience, "Everyone")}
               {" "}· Advertiser destination (external site, opens in a new tab): <a href={ad.destinationUrl} target="_blank" rel="noopener noreferrer" className="underline">{ad.destinationUrl}</a>
             </p>
-            {ad.refundCreditCents > 0 && <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{t("ui.refundCredit", "Refund credit $")}{(ad.refundCreditCents / 100).toFixed(2)} — {ad.refundStatus === "refunded" ? "paid" : "owed"}</p>}
+            {ad.refundCreditCents > 0 && <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{t("ui.refundCredit", "Refund credit $")}{(ad.refundCreditCents / 100).toFixed(2)}, {ad.refundStatus === "refunded" ? "paid" : "owed"}</p>}
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
             {["pending_payment", "active", "paused", "suspended"].includes(ad.status) && <button onClick={() => void rejectAd(ad)} className="text-xs text-destructive hover:underline">Reject / revoke</button>}
@@ -161,7 +161,7 @@ export default function AdminRevenue({ token, toast, currentUser }: AdminProps) 
       </div>)}</div>}
     </section>
     <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
-      <div className="border-b border-border/70 px-4 py-3 sm:px-5"><h2 className="text-sm font-semibold">Workspace service refunds owed</h2><p className="text-xs text-muted-foreground">Cancelled paid commissions and duplicate payments, Flutterwave and Stripe. Refund in the provider dashboard first, then mark paid — there is no automated gateway refund.</p></div>
+      <div className="border-b border-border/70 px-4 py-3 sm:px-5"><h2 className="text-sm font-semibold">Workspace service refunds owed</h2><p className="text-xs text-muted-foreground">Cancelled paid commissions and duplicate payments, Flutterwave and Stripe. Refund in the provider dashboard first, then mark paid, there is no automated gateway refund.</p></div>
       {serviceRefundsError ? <p className="p-8 text-center text-sm text-destructive">Could not load service refunds: {serviceRefundsError}</p> : serviceRefunds.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No service refunds owed.</p> : <div className="divide-y divide-border/60">{serviceRefunds.map((r) => <div key={`${r.kind}-${r.id}`} className="flex flex-wrap items-center gap-3 px-5 py-4 text-sm">
         <div className="min-w-0 flex-1">
           <p className="font-medium">{r.currency} {Number(r.amount).toFixed(2)} · {adminLabel(r.provider)} · {r.reason === "duplicate_payment" ? "Duplicate payment" : "Cancelled paid commission"}</p>

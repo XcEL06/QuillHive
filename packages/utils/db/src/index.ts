@@ -1,12 +1,17 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema";
+import { resolveDatabaseConnection } from "./databaseSsl.mjs";
 
 const { Pool } = pg;
 
 const dbUrl = process.env.DATABASE_URL ?? "";
-const isNeon = dbUrl.includes("neon.tech");
-const isPgBouncer = dbUrl.includes("pgbouncer=true");
+// Verified TLS: sslmode is stripped from the URL and the ssl config is
+// passed explicitly (see databaseSsl.mjs, pg would otherwise let the
+// connection string override it, and the old rejectUnauthorized:false
+// left bare Neon URLs unauthenticated). Neon verifies against the
+// system CA bundle; DATABASE_SSL_CA covers private-CA databases.
+const resolvedDb = resolveDatabaseConnection(dbUrl);
 
 // Pool sized for a single API instance on a free Neon project: enough
 // concurrency for request bursts, small enough not to exhaust Neon's
@@ -16,14 +21,14 @@ const isPgBouncer = dbUrl.includes("pgbouncer=true");
 // connection (and Neon compute) forever; 30s is far above normal queries.
 const poolMax = Number(process.env.DB_POOL_MAX ?? 5);
 export const pool = new Pool({
-  ...(dbUrl ? { connectionString: dbUrl } : {}),
+  ...(dbUrl ? { connectionString: resolvedDb.connectionString } : {}),
+  ...(resolvedDb.ssl !== undefined ? { ssl: resolvedDb.ssl } : {}),
   max: Number.isFinite(poolMax) && poolMax > 0 ? Math.min(poolMax, 20) : 5,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 10_000,
   query_timeout: 30_000,
   statement_timeout: 30_000,
   idle_in_transaction_session_timeout: 60_000,
-  ...(isNeon || isPgBouncer ? { ssl: { rejectUnauthorized: false } } : {}),
 });
 
 export const db = drizzle(pool, { schema });
@@ -59,3 +64,4 @@ export async function testConnectionWithRetry(
 }
 
 export * from "./schema";
+export { resolveDatabaseConnection } from "./databaseSsl.mjs";

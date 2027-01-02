@@ -478,7 +478,7 @@ export function MyLibraryEntries() {
               </div>
               {status === "pending" && (
                 <p className="mt-2 text-xs text-muted-foreground">
-                  {t("library.pendingHint", "Waiting for review. It is not public yet — we will notify you when a decision is made.")}
+                  {t("library.pendingHint", "Waiting for review. It is not public yet, we will notify you when a decision is made.")}
                 </p>
               )}
               {(status === "rejected" || status === "hidden") && note && (
@@ -806,7 +806,7 @@ export function ReportLibraryEntryButton({ entryId, entryTitle }: { entryId: num
     if (result.ok) {
       setOpen(false);
       setDetails("");
-      toast({ title: t("library.reportSent", "Report submitted. Thanks — our team will review it.") });
+      toast({ title: t("library.reportSent", "Report submitted. Thanks, our team will review it.") });
     } else {
       toast({
         title: errorText(result, t("library.reportFailed", "Could not submit your report.")),
@@ -890,7 +890,7 @@ interface LibraryReportRow {
 /**
  * Pending reports against Library entries (GET /api/library/admin/reports).
  * Dismiss keeps the entry public; Hide soft-hides it (evidence kept)
- * and notifies the author — both via PATCH .../admin/reports/:id.
+ * and notifies the author, both via PATCH .../admin/reports/:id.
  */
 export function LibraryAdminReports() {
   const t = useT();

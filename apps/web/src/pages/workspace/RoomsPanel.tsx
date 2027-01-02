@@ -160,7 +160,7 @@ async function fetchJson(path: string, init?: RequestInit): Promise<{ ok: boolea
 
 function errorText(result: { status: number; data: any }, fallback: string): string {
   const message = result.data?.error ?? result.data?.message;
-  // Human message only — never a raw HTTP status code for the user.
+  // Human message only, never a raw HTTP status code for the user.
   return typeof message === "string" && message.trim() ? message : fallback;
 }
 
@@ -216,6 +216,10 @@ function RoomDetail({
   const [taskDraft, setTaskDraft] = useState("");
   const [inviteUsername, setInviteUsername] = useState("");
   const [acting, setActing] = useState<string | null>(null);
+  const [messageCursor, setMessageCursor] = useState<number | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [taskAssigneeId, setTaskAssigneeId] = useState<string>("");
+  const [inviteResults, setInviteResults] = useState<RoomMember[]>([]);
 
   const closed = detail.status === "completed" || detail.status === "cancelled";
 
@@ -231,6 +235,16 @@ function RoomDetail({
     else set({ kind: "error", message: errorText(result, t("workspace.roomsSectionFailed", "Could not load this section.")) });
   }, [t]);
 
+  const loadMessages = useCallback(async () => {
+    setMessages({ kind: "loading" });
+    const result = await fetchJson(`/api/collaboration/rooms/${room.id}/messages`);
+    if (result.ok) {
+      setMessages({ kind: "ready", rows: asList<RoomMessage>(result.data, ["messages", "items"]) });
+      setMessageCursor(result.data?.hasMore && Number.isInteger(result.data?.nextCursor) ? result.data.nextCursor : null);
+    } else if (ABSENT.includes(result.status)) setMessages({ kind: "unavailable" });
+    else setMessages({ kind: "error", message: errorText(result, t("workspace.roomsSectionFailed", "Could not load this section.")) });
+  }, [room.id, t]);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -243,10 +257,45 @@ function RoomDetail({
         setBrief(fresh.brief ?? room.brief ?? "");
       }
     })();
-    void loadSection<RoomMessage>(`/api/collaboration/rooms/${room.id}/messages`, ["messages", "items"], setMessages);
+    void loadMessages();
     void loadSection<RoomTask>(`/api/collaboration/rooms/${room.id}/tasks`, ["tasks", "items"], setTasks);
     return () => { cancelled = true; };
-  }, [room.id, room.title, room.brief, loadSection]);
+  }, [room.id, room.title, room.brief, loadSection, loadMessages]);
+
+
+  async function loadOlderMessages() {
+    if (messageCursor === null || loadingOlder) return;
+    setLoadingOlder(true);
+    const result = await fetchJson(`/api/collaboration/rooms/${room.id}/messages?before=${messageCursor}`);
+    setLoadingOlder(false);
+    if (result.ok) {
+      const older = asList<RoomMessage>(result.data, ["messages", "items"]);
+      setMessages((prev) => prev.kind === "ready"
+        ? { kind: "ready", rows: [...older.filter((m) => !prev.rows.some((r) => r.id === m.id)), ...prev.rows] }
+        : prev);
+      setMessageCursor(result.data?.hasMore && Number.isInteger(result.data?.nextCursor) ? result.data.nextCursor : null);
+    } else {
+      toast({ title: errorText(result, t("workspace.roomOlderFailed", "Could not load older messages.")), variant: "destructive" });
+    }
+  }
+
+  // Invite search reuses people search (excludes you and blocked accounts);
+  // picking a result fills the username the members endpoint expects.
+  useEffect(() => {
+    const q = inviteUsername.trim().replace(/^@/, "");
+    if (q.length < 2) { setInviteResults([]); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const result = await fetchJson(`/api/users/search?q=${encodeURIComponent(q)}&limit=6`);
+      if (cancelled) return;
+      setInviteResults(result.ok && Array.isArray(result.data)
+        ? result.data.filter((u: any) => u?.username && !(roomMembers(detail).some((m) => m.username === u.username)))
+        : []);
+    }, 350);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+    // detail members only filter results; re-searching on member change is wasteful.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inviteUsername]);
 
   async function saveRoom(status?: "completed" | "cancelled") {
     setSaving(true);
@@ -282,7 +331,7 @@ function RoomDetail({
     setActing(null);
     if (result.ok) {
       setMessageDraft("");
-      void loadSection<RoomMessage>(`/api/collaboration/rooms/${room.id}/messages`, ["messages", "items"], setMessages);
+      void loadMessages();
     } else {
       toast({
         title: ABSENT.includes(result.status)
@@ -300,11 +349,15 @@ function RoomDetail({
     const result = await fetchJson(`/api/collaboration/rooms/${room.id}/tasks`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: titleText }),
+      body: JSON.stringify({
+        title: titleText,
+        ...(taskAssigneeId ? { assigneeId: Number(taskAssigneeId) } : {}),
+      }),
     });
     setActing(null);
     if (result.ok) {
       setTaskDraft("");
+      setTaskAssigneeId("");
       void loadSection<RoomTask>(`/api/collaboration/rooms/${room.id}/tasks`, ["tasks", "items"], setTasks);
     } else {
       toast({
@@ -346,6 +399,7 @@ function RoomDetail({
     setActing(null);
     if (result.ok) {
       setInviteUsername("");
+      setInviteResults([]);
       // Adding is immediate (no pending invite): refresh members so the
       // new person shows in the room straight away.
       if (Array.isArray(result.data?.members)) {
@@ -434,6 +488,28 @@ function RoomDetail({
               </Button>
             </div>
           )}
+          {!closed && inviteResults.length > 0 && (
+            <ul className="mt-2 max-w-md space-y-1" aria-label={t("workspace.roomInviteResults", "People you can invite")}>
+              {inviteResults.map((person) => (
+                <li key={String(person.id ?? person.username)}>
+                  <button
+                    type="button"
+                    className="flex min-h-11 w-full items-center gap-2 rounded-xl p-2 text-start hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => { setInviteUsername(person.username ?? ""); setInviteResults([]); }}
+                  >
+                    <Avatar className="h-7 w-7 shrink-0">
+                      {person.avatarUrl && <AvatarImage src={person.avatarUrl} alt="" />}
+                      <AvatarFallback className="text-[10px]">{getInitials(person.displayName || person.username || "?")}</AvatarFallback>
+                    </Avatar>
+                    <span className="min-w-0 flex-1 truncate text-sm">
+                      {person.displayName || person.username}{" "}
+                      <span className="text-xs text-muted-foreground">@{person.username}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <div className="space-y-3">
@@ -507,6 +583,11 @@ function RoomDetail({
                     className={`min-h-11 flex-1 py-2 text-sm ${done ? "text-muted-foreground line-through" : ""}`}
                   >
                     {task.title}
+                    {task.assignee && (
+                      <span className="block text-xs text-muted-foreground">
+                        {t("workspace.roomTaskAssignee", "Assigned to {{name}}", { name: task.assignee.displayName || task.assignee.username || "" })}
+                      </span>
+                    )}
                   </label>
                 </li>
               );
@@ -517,11 +598,25 @@ function RoomDetail({
           <div className="flex flex-wrap gap-2">
             <Label htmlFor="room-new-task" className="sr-only">{t("workspace.roomNewTask", "New task")}</Label>
             <Input
-              id="room-new-task" className="min-h-11 flex-1 basis-48" maxLength={300}
+              id="room-new-task" className="min-h-11 flex-1 basis-48" maxLength={200}
               placeholder={t("workspace.roomNewTask", "New task")}
               value={taskDraft} onChange={(e) => setTaskDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addTask(); } }}
             />
+            <Label htmlFor="room-task-assignee" className="sr-only">{t("workspace.roomTaskAssignTo", "Assign to")}</Label>
+            <select
+              id="room-task-assignee"
+              value={taskAssigneeId}
+              onChange={(e) => setTaskAssigneeId(e.target.value)}
+              className="flex min-h-11 rounded-md border border-input bg-background px-2 py-2 text-sm"
+            >
+              <option value="">{t("workspace.roomTaskUnassigned", "Unassigned")}</option>
+              {members.filter((m) => Number.isInteger(m.id ?? m.userId)).map((m) => (
+                <option key={String(m.id ?? m.userId)} value={m.id ?? m.userId}>
+                  {m.displayName || m.username}
+                </option>
+              ))}
+            </select>
             <Button type="button" size="sm" className="min-h-11 gap-1.5" disabled={acting === "task" || !taskDraft.trim()} onClick={() => void addTask()}>
               {acting === "task" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
               {t("workspace.roomAddTask", "Add task")}
@@ -546,6 +641,12 @@ function RoomDetail({
         )}
         {messages.kind === "ready" && messages.rows.length === 0 && (
           <p className="text-sm text-muted-foreground">{t("workspace.roomMessagesEmpty", "No messages in this room yet.")}</p>
+        )}
+        {messages.kind === "ready" && messageCursor !== null && (
+          <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={loadingOlder} onClick={() => void loadOlderMessages()}>
+            {loadingOlder && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+            {t("workspace.roomOlderMessages", "Load older messages")}
+          </Button>
         )}
         {messages.kind === "ready" && messages.rows.length > 0 && (
           <ul className="max-h-80 space-y-3 overflow-y-auto pe-1">
@@ -572,7 +673,7 @@ function RoomDetail({
           <div className="flex flex-wrap gap-2">
             <Label htmlFor="room-new-message" className="sr-only">{t("workspace.roomNewMessage", "Message the room")}</Label>
             <Input
-              id="room-new-message" className="min-h-11 flex-1 basis-48" maxLength={4000}
+              id="room-new-message" className="min-h-11 flex-1 basis-48" maxLength={2000}
               placeholder={t("workspace.roomNewMessage", "Message the room…")}
               value={messageDraft} onChange={(e) => setMessageDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void postMessage(); } }}
@@ -742,7 +843,7 @@ export function RoomsPanel() {
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
             {availableRequests.length > 0
               ? t("workspace.roomsEmptyWithRequests", "You have accepted collaborations without a room. Create one to share a brief, tasks and messages.")
-              : t("workspace.roomsEmpty", "Rooms grow out of accepted collaborations. Accept a collaboration request, then create a room for the work.")}
+              : t("workspace.roomsEmpty", "Rooms open automatically when a collaboration request is accepted. Send or accept one in Collaborate to get started.")}
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             <Button type="button" size="sm" className="min-h-11 gap-1.5" onClick={() => setCreateOpen(true)}>

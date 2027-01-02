@@ -120,7 +120,7 @@ export function ApplicationsPanel() {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error ?? "Could not update completion.");
-      toast({ title: data?.completed ? "Work marked complete" : "Completion requested — waiting for the other person to confirm" });
+      toast({ title: data?.completed ? "Work marked complete" : "Completion requested, waiting for the other person to confirm" });
       await load();
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "Could not update completion.", variant: "destructive" });
@@ -222,7 +222,7 @@ export function ApplicationsPanel() {
                     {application.message && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{application.message}</p>}
                     {application.status === "accepted" && application.completionRequestedById != null && (
                       <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">
-                        {completionAwaitingMe ? t("ui.theOtherPersonAskedToMark", "The other person asked to mark this complete — confirm when the work is done.") : t("ui.completionRequestedWaitingForTheOther", "Completion requested — waiting for the other person to confirm.")}
+                        {completionAwaitingMe ? t("ui.theOtherPersonAskedToMark", "The other person asked to mark this complete, confirm when the work is done.") : t("ui.completionRequestedWaitingForTheOther", "Completion requested, waiting for the other person to confirm.")}
                       </p>
                     )}
                   </div>

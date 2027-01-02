@@ -1,5 +1,5 @@
 /**
- * LOCAL PREVIEW demo seed — clearly labelled sample data so the real
+ * LOCAL PREVIEW demo seed, clearly labelled sample data so the real
  * logged-in interface can be previewed with posts/groups/signups.
  *
  * Safety: refuses production and any non-local DATABASE_URL unless

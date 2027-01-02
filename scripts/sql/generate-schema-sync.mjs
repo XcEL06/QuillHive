@@ -499,7 +499,7 @@ const routeOverview = [...routeGroups]
       entries
         .map(
           ({ method, path: routePath, relativePath, unmounted }) =>
-            `- ${unmounted ? "**UNMOUNTED** " : ""}\`${method} ${routePath}\` — ${routePurpose(method, routePath)} ([source](${relativePath})).`,
+            `- ${unmounted ? "**UNMOUNTED** " : ""}\`${method} ${routePath}\`, ${routePurpose(method, routePath)} ([source](${relativePath})).`,
         )
         .join("\n"),
   )

@@ -296,7 +296,7 @@ export default function Messages() {
     const latestId = localMessages.length ? localMessages[localMessages.length - 1].id : 0;
     const markSeen = async () => {
       // Only mark seen when the user can actually see the thread, and
-      // only once per (conversation, latest message) — previously every
+      // only once per (conversation, latest message), previously every
       // conversation-list refetch re-posted /seen, even in a hidden tab.
       if (document.visibilityState !== 'visible') return;
       const key = `${activeConvId}:${latestId}`;

@@ -234,7 +234,7 @@ export default function PromotionsPage() {
         modes: data.modes,
         anyConfigured: data.anyConfigured,
       }))
-      // A failed check is not "not configured" — say so plainly.
+      // A failed check is not "not configured", say so plainly.
       .catch(() => setPaymentStatusFailed(true));
   }, []);
 

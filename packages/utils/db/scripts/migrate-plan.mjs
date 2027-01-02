@@ -13,7 +13,7 @@
  *
  * His instruction (2026-12-27): automatic migration SQL must start from
  * 0047. So whenever schema probes prove the database already has the
- * 0046-era schema — regardless of how few migration records exist — the
+ * 0046-era schema, regardless of how few migration records exist, the
  * missing records through 0046 are baseline-recorded (not executed; push
  * already created that schema) and 0047 onward actually executes. Every
  * migration from 0047 on is idempotent (enforced by
@@ -24,8 +24,8 @@
  * A genuinely partial database (records at 0001 and no later schema) has
  * none of the markers, so nothing is skipped: the migrator replays from
  * 0002 normally. A database with some markers but not enough to prove the
- * 0046-era schema is inconsistent — replaying would crash on the first
- * already-applied column and baselining could skip needed migrations —
+ * 0046-era schema is inconsistent, replaying would crash on the first
+ * already-applied column and baselining could skip needed migrations,
  * so planning fails safe with a clear error instead of guessing.
  */
 export const BASELINE_THROUGH = "0046_referral_coin_rewards";

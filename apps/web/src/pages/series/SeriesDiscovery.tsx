@@ -151,7 +151,7 @@ export function SeriesDiscovery() {
         : prev);
       toast({
         title: following
-          ? t("series.followingToast", "Following — we will notify you when a new part is published.")
+          ? t("series.followingToast", "Following, we will notify you when a new part is published.")
           : t("series.unfollowedToast", "Unfollowed. You will no longer get new-part notifications for this series."),
       });
     } catch (error) {

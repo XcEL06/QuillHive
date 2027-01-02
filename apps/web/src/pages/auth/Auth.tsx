@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useAuthStore } from "@/store/auth";
-import { apiUrl, setStoredRefreshToken, setStoredToken, apiFetch } from "@/lib/api";
+import { apiUrl, adoptLegacyRefreshToken, markSessionPresent, setStoredToken, getStoredToken, apiFetch } from "@/lib/api";
 import { postLoginPath } from "@/lib/auth-redirect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -150,9 +150,11 @@ export default function Auth() {
     if (url.pathname === "/auth/oauth-complete") {
       if (oauthHandled.current) return;
       oauthHandled.current = true;
-      // Preferred flow: one-time code exchanged server-side (assumed contract:
-      // POST /api/auth/oauth/exchange { code } -> { user, token, refreshToken }
-      // or a 2FA challenge). Legacy token-in-URL flow kept working below.
+      // Preferred flow: one-time code exchanged server-side:
+      // POST /api/auth/oauth/exchange { code } -> { user, token } plus the
+      // refresh token in an httpOnly cookie (or a 2FA challenge). Legacy
+      // token-in-URL flow kept working below, migrating its refresh token
+      // into the cookie without persisting it.
       const code = url.searchParams.get("code");
       const tok = url.searchParams.get("token");
       const ref = url.searchParams.get("refreshToken");
@@ -179,11 +181,16 @@ export default function Auth() {
       }
       if (tok) {
         setStoredToken(tok);
-        if (ref) setStoredRefreshToken(ref);
-        apiFetch("/api/auth/me", { headers: { Authorization: `Bearer ${tok}` } })
+        // Rotate the legacy URL refresh token into the httpOnly cookie;
+        // it is never written to storage. Adoption also stores the fresh
+        // access token, so read it back for setAuth.
+        const adopted = ref ? adoptLegacyRefreshToken(ref) : Promise.resolve(false);
+        adopted
+          .then(() => apiFetch("/api/auth/me"))
           .then((r) => r.ok ? r.json() : null)
           .then((u) => {
-            if (u) { setAuth(u, tok); setLocation(postLoginPath(window.location.search)); }
+            const current = getStoredToken() || tok;
+            if (u) { setAuth(u, current); setLocation(postLoginPath(window.location.search)); }
             else { toast.error(t("auth.signInFailed", "Sign-in failed. Please try again.")); }
           })
           .catch(() => toast.error(t("auth.signInFailed", "Sign-in failed. Please try again.")));
@@ -274,7 +281,8 @@ export default function Auth() {
 
   const storeAuth = (data: any) => {
     setStoredToken(data.token);
-    if (data.refreshToken) setStoredRefreshToken(data.refreshToken);
+    // Refresh token arrives only as an httpOnly cookie; record the hint.
+    markSessionPresent();
     setAuth(data.user, data.token);
   };
 

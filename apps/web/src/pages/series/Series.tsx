@@ -102,7 +102,7 @@ export default function Series() {
       } : current);
       toast({
         title: result.following
-          ? t('series.followingToast', 'Following — we will notify you when a new part is published.')
+          ? t('series.followingToast', 'Following, we will notify you when a new part is published.')
           : t('series.unfollowedToast', 'Unfollowed. You will no longer get new-part notifications for this series.'),
       });
     } catch (error) {
@@ -297,7 +297,7 @@ export default function Series() {
       if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
       setReportOpen(false);
       setReportDetails('');
-      toast({ title: t("ui.reportSubmittedThanksOurTeamWill", "Report submitted. Thanks — our team will review this series.") });
+      toast({ title: t("ui.reportSubmittedThanksOurTeamWill", "Report submitted. Thanks, our team will review this series.") });
     } catch (error) {
       toast({ title: t("ui.couldNotSubmitReport", "Could not submit report"), description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
     } finally {

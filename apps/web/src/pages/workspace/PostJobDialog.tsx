@@ -40,7 +40,7 @@ const JOB_TYPES = [
 ];
 
 /**
- * Post / edit a Workspace opportunity. Lives inside Workspace — the
+ * Post / edit a Workspace opportunity. Lives inside Workspace, the
  * standalone Jobs/Opportunities pages were removed. Budget is structured
  * (min/max/currency/period); the compensation text is derived server-side
  * and never parsed back.
@@ -257,7 +257,7 @@ export function PostJobDialog({
           <div className="space-y-1.5">
             <Label htmlFor="job-fee-details">{t("ui.feePaymentTermsOptional", "Fee & payment terms (optional)")}</Label>
             <Textarea id="job-fee-details" value={feeDetails} onChange={e => setFeeDetails(e.target.value)} rows={2} maxLength={2000}
-              placeholder={t("ui.howAndWhenYouPayE", "How and when you pay, e.g. half on start, half on delivery. Shown to you and to accepted applicants — never ask applicants to pay to apply.")} />
+              placeholder={t("ui.howAndWhenYouPayE", "How and when you pay, e.g. half on start, half on delivery. Shown to you and to accepted applicants, never ask applicants to pay to apply.")} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">

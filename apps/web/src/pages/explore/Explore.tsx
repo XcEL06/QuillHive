@@ -585,7 +585,7 @@ export default function Explore() {
                 <Button variant="outline" className="rounded-lg" disabled={isFetching} onClick={() => (isError ? void refetch() : setPage(p => p + 1))}>
                   {isFetching ? t("settings.loading", "Loading…") : t("common.loadMore", "Load more")}
                 </Button>
-                {isError && <p className="mt-2 text-xs text-destructive">{t("ui.thatPageFailedToLoadYour", "That page failed to load — your place is kept. Try again.")}</p>}
+                {isError && <p className="mt-2 text-xs text-destructive">{t("ui.thatPageFailedToLoadYour", "That page failed to load, your place is kept. Try again.")}</p>}
               </div>
             )}
           </TabsContent>

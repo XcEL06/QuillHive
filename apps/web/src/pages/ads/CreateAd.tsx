@@ -92,7 +92,7 @@ export default function CreateAd() {
   const [budgetUsd, setBudgetUsd] = useState(25);
   const [durationDays, setDurationDays] = useState(7);
   const [gateway, setGateway] = useState<Gateway>("flutterwave");
-  // Unknown until the server answers — never offer an unconfigured provider.
+  // Unknown until the server answers, never offer an unconfigured provider.
   const [gateways, setGateways] = useState({ flutterwave: false, stripe: false });
   const [gatewayModes, setGatewayModes] = useState<{ flutterwave?: string; stripe?: string }>({});
   const [gatewaysKnown, setGatewaysKnown] = useState(false);
@@ -161,7 +161,7 @@ export default function CreateAd() {
       customerEmail: string; customerName: string; headline: string; error?: string;
     };
     if (!initRes.ok || !init.publicKey || !init.txRef) {
-      throw new Error(init.error ?? "Flutterwave checkout could not be started. You have not been charged — please try again.");
+      throw new Error(init.error ?? "Flutterwave checkout could not be started. You have not been charged, please try again.");
     }
     const checkout = (window as Window & { FlutterwaveCheckout?: (c: FlwConfig) => void }).FlutterwaveCheckout;
     if (!checkout) throw new Error("Payment SDK not loaded. Please refresh and try again.");
@@ -201,7 +201,7 @@ export default function CreateAd() {
       const initRes = await apiRequest("POST", `/api/ads/${campaignId}/stripe/init-payment`);
       const init = await initRes.json() as { checkoutUrl?: string; alreadyPaid?: boolean; campaign?: AdCampaign; error?: string };
       if (init.alreadyPaid) return init.campaign;
-      if (!init.checkoutUrl) throw new Error(init.error ?? "Stripe checkout could not be created. You have not been charged — please try again.");
+      if (!init.checkoutUrl) throw new Error(init.error ?? "Stripe checkout could not be created. You have not been charged, please try again.");
       window.location.assign(init.checkoutUrl);
       return "redirect";
     }
@@ -419,7 +419,7 @@ export default function CreateAd() {
 
           {gatewayCheckFailed ? (
             <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm" role="status">
-              We could not check payment status — the server did not answer. This does not mean payments are unconfigured. Refresh to try again; you have not been charged.
+              We could not check payment status, the server did not answer. This does not mean payments are unconfigured. Refresh to try again; you have not been charged.
             </p>
           ) : gatewaysKnown && !gateways.flutterwave && !gateways.stripe ? (
             <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm" role="status">
@@ -458,12 +458,12 @@ export default function CreateAd() {
                       {(campaign.refundCreditCents ?? 0) > 0 && (
                         <p className="text-xs text-amber-600 dark:text-amber-400">
                           {t("ui.refundCredit", "Refund credit $")}{(campaign.refundCreditCents! / 100).toFixed(2)}
-                          {campaign.refundStatus === "refunded" ? t("ui.paid", "(paid)") : t("ui.owedContactSupportToClaim", "owed — contact support to claim")}
+                          {campaign.refundStatus === "refunded" ? t("ui.paid", "(paid)") : t("ui.owedContactSupportToClaim", "owed, contact support to claim")}
                         </p>
                       )}
                     </div>
                     <Badge variant={campaign.status === "active" ? "default" : "secondary"} className="capitalize">
-                      {campaign.status === "suspended" ? t("ui.suspendedAdsPaused", "Suspended — ads paused") : campaign.status.replace("_", " ")}
+                      {campaign.status === "suspended" ? t("ui.suspendedAdsPaused", "Suspended, ads paused") : campaign.status.replace("_", " ")}
                     </Badge>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">

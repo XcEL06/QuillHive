@@ -9,11 +9,11 @@
  * 0000_baseline (CREATE TABLE users ...) and fail.
  *
  * Emmanuel's rule (2026-12-27): automatic migration SQL starts from 0047.
- * So a database whose schema probes prove the 0046-era schema exists —
+ * So a database whose schema probes prove the 0046-era schema exists,
  * even when migration records exist but lag behind it (production stops
  * at 0001; the 2027-01-01 deploy replayed 0002 and crashed on the
- * already-existing messages.delivered_at) — has its missing records
- * through 0046 baselined (recorded as applied, not executed — push
+ * already-existing messages.delivered_at), has its missing records
+ * through 0046 baselined (recorded as applied, not executed, push
  * already created that schema) and then 0047 onward actually executes.
  * Every migration
  * from 0047 on is idempotent (enforced statically by
@@ -37,6 +37,7 @@ import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { SCHEMA_MARKERS, planMigrations } from "./migrate-plan.mjs";
+import { resolveDatabaseConnection } from "../src/databaseSsl.mjs";
 
 const dbDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const migrationsDir = path.join(dbDir, "drizzle");
@@ -47,12 +48,13 @@ if (!url) {
   process.exit(1);
 }
 
+// Same verified-TLS resolution as the app pool (databaseSsl.mjs):
+// migrations carry DDL, so an unauthenticated connection is not OK.
+const resolvedDb = resolveDatabaseConnection(url);
 const pool = new pg.Pool({
-  connectionString: url,
+  connectionString: resolvedDb.connectionString,
   max: 1,
-  ...(url.includes("neon.tech") || url.includes("pgbouncer=true")
-    ? { ssl: { rejectUnauthorized: false } }
-    : {}),
+  ...(resolvedDb.ssl !== undefined ? { ssl: resolvedDb.ssl } : {}),
 });
 
 const client = await pool.connect();

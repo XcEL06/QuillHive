@@ -35,7 +35,7 @@ import { useT } from '@/lib/i18n';
 import { BackButton } from '@/components/ui/BackButton';
 import { ReportDialog } from '@/components/report/ReportDialog';
 import { TrustBadge, type TrustBadgeData } from '@/components/trust/TrustBadge';
-import { TrustProfilePanel } from '@/components/trust/TrustProfilePanel';
+import { ReferralCard } from '@/components/profile/ReferralCard';
 import { useFeature } from '@/lib/features';
 import { AiBadge, resolveIsAi } from '@/components/trust/AiBadge';
 import { ProfileAchievements } from '@/components/profile/ProfileAchievements';
@@ -510,11 +510,30 @@ export default function Profile() {
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ receiverId: data.user.id, message: collaborateMsg }),
       });
-      if (!res.ok) throw new Error('Failed');
-      toast({ title: t('profile.collaborationRequestSent', 'Collaboration request sent!') });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(
+          typeof payload?.error === 'string' && payload.error !== 'Forbidden' && payload.error !== 'Unauthorized'
+            ? payload.error
+            : res.status === 403
+              ? 'You cannot send a collaboration request to this person.'
+              : 'Could not send your collaboration request. Please try again.',
+        );
+      }
+      toast({
+        title: payload?.duplicate
+          ? t('workspace.collabAlreadyPendingToast', 'Request already pending')
+          : t('profile.collaborationRequestSent', 'Collaboration request sent!'),
+      });
       setIsCollaborateOpen(false);
       setCollaborateMsg('');
-    } catch { toast({ title: t('profile.collaborationRequestFailed', 'Failed to send request'), variant: 'destructive' }); }
+    } catch (error) {
+      toast({
+        title: t('profile.collaborationRequestFailed', 'Failed to send request'),
+        description: error instanceof Error ? error.message : undefined,
+        variant: 'destructive',
+      });
+    }
     finally { setIsSendingCollab(false); }
   };
 
@@ -654,6 +673,11 @@ export default function Profile() {
           <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-2xl font-serif font-bold text-foreground">{user.displayName}</h1>
             <TrustBadge badge={user.trustBadge} isAi={resolveIsAi(user)} size="md" showNewVoice />
+            {isMe && (
+              <Link href="/trust" className="text-xs font-medium text-primary hover:underline">
+                {t('trust.openTrustScore', 'Open Trust Score')}
+              </Link>
+            )}
             {creatorProfile.isAvailableForHire && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-xs font-semibold border border-amber-300 dark:border-amber-700">
                 <Zap className="w-3.5 h-3.5" />
@@ -861,7 +885,7 @@ export default function Profile() {
           </Dialog>
         </div>
 
-        {isMe && <TrustProfilePanel showOpenLink />}
+        {isMe && <div className="mb-6"><ReferralCard /></div>}
         {!isMe && isBlocked && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm" role="status">
             <span>You blocked @{user.username}. Their posts are hidden from your feeds.</span>
@@ -991,7 +1015,7 @@ export default function Profile() {
               if (profileContentLoading && profileContentPosts.length === 0) return <Skeleton className="h-48 rounded-2xl" />;
               if (mediaPosts.length === 0) return (
                 <p className="rounded-2xl border border-dashed border-border bg-muted/20 px-5 py-10 text-center text-sm text-muted-foreground">
-                  {profileContentHasMore ? 'No media on this page yet — load more to keep looking.' : 'No media shared yet.'}
+                  {profileContentHasMore ? 'No media on this page yet, load more to keep looking.' : 'No media shared yet.'}
                 </p>
               );
               return (
@@ -1038,7 +1062,7 @@ export default function Profile() {
                     <dd><a className="text-primary hover:underline" href={user.website} target="_blank" rel="noreferrer">{user.website.replace(/^https?:\/\//, '')}</a></dd></div>
                 )}
                 <div><dt className="font-medium text-foreground">Joined</dt>
-                  <dd>{user.createdAt ? format(new Date(user.createdAt), 'MMMM yyyy') : '—'}</dd></div>
+                  <dd>{user.createdAt ? format(new Date(user.createdAt), 'MMMM yyyy') : '-'}</dd></div>
                 <div><dt className="font-medium text-foreground">Posts</dt><dd>{user.postsCount ?? profileContentPosts.length}</dd></div>
               </dl>
               {creatorProfile.skills.length > 0 && (

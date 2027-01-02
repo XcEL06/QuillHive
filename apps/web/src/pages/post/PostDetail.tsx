@@ -806,7 +806,7 @@ export default function PostDetail() {
             <p className="min-w-0 text-sm">
               <span className="font-semibold">{t("ui.thisPostIsIn", "This post is in")} {groupContext.name}.</span>{' '}
               <span className="text-muted-foreground">{groupContext.privacy === 'private' || groupContext.type === 'secret'
-                ? t("ui.thisGroupIsPrivateMembersOnly", "This group is private — members only. You need an invite to join.")
+                ? t("ui.thisGroupIsPrivateMembersOnly", "This group is private, members only. You need an invite to join.")
                 : groupContext.privacy === 'public'
                   ? t("ui.anyoneCanReadButJoiningNeeds", "Anyone can read, but joining needs approval before you can comment.")
                   : t("ui.joinTheGroupToCommentAnd", "Join the group to comment and take part.")}</span>
@@ -830,15 +830,15 @@ export default function PostDetail() {
           )}
           {post.title && <h1 className="text-[28px] md:text-4xl font-serif font-bold text-foreground mb-5 leading-tight">{post.title}</h1>}
 
-          <div className="flex items-center justify-between gap-3">
-            <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="flex items-center gap-4 group">
-              <Avatar className="h-12 w-12 border-2 border-transparent group-hover:border-primary transition-colors">
+          <div data-testid="post-author-row" className="flex min-w-0 items-center gap-3">
+            <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="flex min-w-0 flex-1 items-center gap-3 group">
+              <Avatar className="h-12 w-12 shrink-0 border-2 border-transparent group-hover:border-primary transition-colors">
                 <AvatarImage src={post.author.avatarUrl || ''} />
                 <AvatarFallback>{post.author.displayName.substring(0, 2)}</AvatarFallback>
               </Avatar>
-              <div>
-                <h3 className="font-semibold text-base text-foreground group-hover:text-primary transition-colors flex items-center gap-1">
-                  {post.author.displayName}
+              <div className="min-w-0">
+                <h3 className="font-semibold text-base text-foreground group-hover:text-primary transition-colors flex flex-wrap items-center gap-1">
+                  <span className="min-w-0 break-words">{post.author.displayName}</span>
                   <AiBadge isAi={resolveIsAi(post, post.author)} />
                   {isGroupPost && (groupPost?.authorRole ?? (post as any).authorGroupRole) && (
                     <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
@@ -880,11 +880,86 @@ export default function PostDetail() {
                 </p>
               </div>
             </Link>
-            {user && !isOwner && (
-              <Button asChild size="sm" variant="outline" className="shrink-0"><Link href={`/messages?userId=${post.author.id}&contextType=post&contextId=${post.id}`}>{t("ui.messageAboutThisPost", "Message about this post")}</Link></Button>
-            )}
+          </div>
+          {user && !isOwner && (
+            <Button asChild size="sm" variant="outline" className="mt-4 min-h-11 w-full sm:w-auto"><Link href={`/messages?userId=${post.author.id}&contextType=post&contextId=${post.id}`}>{t("ui.messageAboutThisPost", "Message about this post")}</Link></Button>
+          )}
 
-            <div className="flex gap-2 items-center flex-wrap justify-end">
+          <div data-testid="post-action-row" className="mt-4 flex flex-wrap items-center gap-1 border-y border-border/60 py-1.5">
+              {likesEnabled && (
+                <div className="relative">
+                  {pickerOpen && (
+                    <ReactionPicker
+                      current={viewerReaction}
+                      onPick={(type) => { setPickerOpen(false); void handleReact(type); }}
+                      onClose={() => setPickerOpen(false)}
+                    />
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={isReacting}
+                    aria-pressed={viewerReaction !== null}
+                    aria-haspopup="true"
+                    aria-expanded={pickerOpen}
+                    aria-label={viewerReaction ? t("ui.changeYourReaction", "Change your reaction") : t("ui.reactToThisPost", "React to this post")}
+                    title={t("ui.reactRightClickOrLongPress", "React, right-click or long-press for more reactions")}
+                    onClick={() => void handleReact()}
+                    onContextMenu={(event) => { event.preventDefault(); setPickerOpen(true); }}
+                    className={`min-h-11 min-w-11 [&_svg]:size-[17px] ${viewerReaction ? 'text-rose-500 hover:text-rose-600' : 'text-muted-foreground'}`}
+                  >
+                    {viewerReaction && viewerReaction !== 'like'
+                      ? <span aria-hidden="true" className="text-base leading-none">{reactionEmoji(viewerReaction)}</span>
+                      : <Heart className={`h-[17px] w-[17px] ${viewerReaction ? 'fill-current' : ''}`} strokeWidth={1.75} />}
+                    {reactionCount > 0 && (
+                      <span className="ms-1.5 text-[13px] tabular-nums">
+                        {topReactionEmojis(reactionCounts).join('')} {reactionCount}
+                      </span>
+                    )}
+                  </Button>
+                </div>
+              )}
+              <a
+                href="#comments"
+                data-testid="button-jump-to-comments"
+                aria-label={t("post.comments", "Comments")}
+                title={t("post.comments", "Comments")}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md px-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&_svg]:size-[17px]"
+              >
+                <MessageCircle className="h-[17px] w-[17px]" strokeWidth={1.75} />
+                {post.commentsCount > 0 && <span className="text-[13px] tabular-nums">{post.commentsCount}</span>}
+              </a>
+              {sharingEnabled && <ShareSheet
+                postId={post.id}
+                title={post.title || undefined}
+                trigger={
+                  <Button size="icon" variant="ghost" className="min-h-11 min-w-11 text-muted-foreground hover:text-foreground [&_svg]:size-[17px]" data-testid="button-open-share-sheet">
+                    <Share2 className="h-[17px] w-[17px]" strokeWidth={1.75} />
+                  </Button>
+                }
+              />}
+              <Button
+                size="icon"
+                variant="ghost"
+                disabled={savingPost}
+                aria-pressed={postIsSaved}
+                aria-label={postIsSaved ? t('post.removeBookmark', 'Remove bookmark') : t('post.bookmark', 'Bookmark this post')}
+                title={postIsSaved ? t('post.removeBookmark', 'Remove bookmark') : t('post.bookmark', 'Bookmark this post')}
+                data-testid="button-bookmark-post"
+                onClick={() => {
+                  if (!user) { toast({ title: t('post.signInToSave', 'Sign in to save posts'), variant: 'destructive' }); return; }
+                  void toggleSavePost();
+                }}
+                className={`min-h-11 min-w-11 [&_svg]:size-[17px] ${postIsSaved ? 'text-primary hover:text-primary/80' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                <Bookmark className={`h-[17px] w-[17px] ${postIsSaved ? 'fill-current' : ''}`} strokeWidth={1.75} />
+              </Button>
+              {user && !isOwner && (
+                <Button size="icon" variant="ghost" className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive [&_svg]:size-[17px]"
+                  aria-label={t("ui.reportThisPost", "Report this post")} title={t("ui.reportThisPost", "Report this post")} onClick={() => setReportPostOpen(true)}>
+                  <Flag className="h-[17px] w-[17px]" strokeWidth={1.75} />
+                </Button>
+              )}
               <ReaderModeToggle active={readerMode} onToggle={() => setReaderMode((v) => !v)} />
               <InlineTranslateButton translation={translation} />
               {isOwner && (
@@ -915,70 +990,6 @@ export default function PostDetail() {
                   </Button>
                 </>
               )}
-              {likesEnabled && (
-                <div className="relative">
-                  {pickerOpen && (
-                    <ReactionPicker
-                      current={viewerReaction}
-                      onPick={(type) => { setPickerOpen(false); void handleReact(type); }}
-                      onClose={() => setPickerOpen(false)}
-                    />
-                  )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={isReacting}
-                    aria-pressed={viewerReaction !== null}
-                    aria-haspopup="true"
-                    aria-expanded={pickerOpen}
-                    aria-label={viewerReaction ? t("ui.changeYourReaction", "Change your reaction") : t("ui.reactToThisPost", "React to this post")}
-                    title={t("ui.reactRightClickOrLongPress", "React — right-click or long-press for more reactions")}
-                    onClick={() => void handleReact()}
-                    onContextMenu={(event) => { event.preventDefault(); setPickerOpen(true); }}
-                    className={`min-h-11 min-w-11 [&_svg]:size-[17px] ${viewerReaction ? 'text-rose-500 hover:text-rose-600' : 'text-muted-foreground'}`}
-                  >
-                    {viewerReaction && viewerReaction !== 'like'
-                      ? <span aria-hidden="true" className="text-base leading-none">{reactionEmoji(viewerReaction)}</span>
-                      : <Heart className={`h-[17px] w-[17px] ${viewerReaction ? 'fill-current' : ''}`} strokeWidth={1.75} />}
-                    {reactionCount > 0 && (
-                      <span className="ms-1.5 text-[13px] tabular-nums">
-                        {topReactionEmojis(reactionCounts).join('')} {reactionCount}
-                      </span>
-                    )}
-                  </Button>
-                </div>
-              )}
-              {user && !isOwner && (
-                <Button size="icon" variant="ghost" className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive [&_svg]:size-[17px]"
-                  aria-label={t("ui.reportThisPost", "Report this post")} title={t("ui.reportThisPost", "Report this post")} onClick={() => setReportPostOpen(true)}>
-                  <Flag className="h-[17px] w-[17px]" strokeWidth={1.75} />
-                </Button>
-              )}
-              <Button
-                size="icon"
-                variant="ghost"
-                disabled={savingPost}
-                aria-pressed={postIsSaved}
-                aria-label={postIsSaved ? t('post.removeBookmark', 'Remove bookmark') : t('post.bookmark', 'Bookmark this post')}
-                title={postIsSaved ? t('post.removeBookmark', 'Remove bookmark') : t('post.bookmark', 'Bookmark this post')}
-                data-testid="button-bookmark-post"
-                onClick={() => {
-                  if (!user) { toast({ title: t('post.signInToSave', 'Sign in to save posts'), variant: 'destructive' }); return; }
-                  void toggleSavePost();
-                }}
-                className={`min-h-11 min-w-11 [&_svg]:size-[17px] ${postIsSaved ? 'text-primary hover:text-primary/80' : 'text-muted-foreground hover:text-foreground'}`}
-              >
-                <Bookmark className={`h-[17px] w-[17px] ${postIsSaved ? 'fill-current' : ''}`} strokeWidth={1.75} />
-              </Button>
-              {sharingEnabled && <ShareSheet
-                postId={post.id}
-                title={post.title || undefined}
-                trigger={
-                  <Button size="icon" variant="ghost" className="min-h-11 min-w-11 text-muted-foreground hover:text-foreground [&_svg]:size-[17px]" data-testid="button-open-share-sheet">
-                    <Share2 className="h-[17px] w-[17px]" strokeWidth={1.75} />
-                  </Button>
-                }
-              />}
               {user && isOwner && post.isPublished && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -995,7 +1006,6 @@ export default function PostDetail() {
                   <TooltipContent>{t("library.contribute", "Add to Library")}</TooltipContent>
                 </Tooltip>
               )}
-            </div>
           </div>
         </div>
 
@@ -1153,7 +1163,7 @@ export default function PostDetail() {
                 {loadingMoreComments ? t("settings.loading", "Loading…") : t("ui.loadMoreComments", "Load more comments")}
               </Button>
               {loadMoreCommentsError && (
-                <p className="mt-2 text-xs text-destructive" role="alert">{t("ui.thatPageFailedToLoadTry", "That page failed to load — try again.")}</p>
+                <p className="mt-2 text-xs text-destructive" role="alert">{t("ui.thatPageFailedToLoadTry", "That page failed to load, try again.")}</p>
               )}
             </div>
           )}

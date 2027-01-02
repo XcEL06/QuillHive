@@ -82,7 +82,7 @@ export async function sendJobInvite(input: {
 
 function errorText(result: { status: number; data: any }, fallback: string): string {
   const message = result.data?.error ?? result.data?.message;
-  // Human message only — never a raw HTTP status code for the user.
+  // Human message only, never a raw HTTP status code for the user.
   return typeof message === "string" && message.trim() ? message : fallback;
 }
 

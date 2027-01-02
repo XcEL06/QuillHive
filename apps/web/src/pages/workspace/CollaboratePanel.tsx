@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Timestamp } from '@/lib/postTimestamp';
 import { Link } from "wouter";
 import { apiFetch } from "@/lib/api";
@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
@@ -13,7 +15,7 @@ import { useFeature } from "@/lib/features";
 import {
   Handshake, Check, X, Inbox as InboxIcon, Send, Briefcase,
   DollarSign, Calendar, MessageSquare, ChevronDown, ChevronUp, Loader2,
-  Clock, CheckCircle2, XCircle, AlertCircle, RefreshCw, DoorOpen,
+  Clock, CheckCircle2, XCircle, AlertCircle, RefreshCw, DoorOpen, Search,
 } from "lucide-react";
 import { getInitials } from "@/lib/utils";
 import { statusLabel } from "./labels";
@@ -44,6 +46,254 @@ const COMMISSION_STATUS: Record<string, { label: string; icon: typeof Clock; cls
   expired:        { get label() { return useI18n.getState().t("ui.expired", "Expired"); },        icon: Clock,         cls: "bg-muted text-muted-foreground border-border" },
   payment_pending:{ get label() { return useI18n.getState().t("ui.paymentPending", "Payment pending"); }, icon: Clock,         cls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800" },
 };
+
+
+export const COLLABORATION_MESSAGE_MAX = 2_000;
+
+/** Pure draft validation so the send form rules are unit testable. */
+export function validateCollaborationDraft(
+  receiverId: number | null,
+  message: string,
+): string | null {
+  if (!receiverId || !Number.isInteger(receiverId) || receiverId <= 0) {
+    return "Choose who you want to collaborate with first.";
+  }
+  const trimmed = message.trim();
+  if (!trimmed) return "Write a short message about what you want to make together.";
+  if (trimmed.length > COLLABORATION_MESSAGE_MAX) {
+    return `Message must be ${COLLABORATION_MESSAGE_MAX.toLocaleString()} characters or fewer.`;
+  }
+  return null;
+}
+
+/** Human send errors only: server wording when present, never a status code. */
+export function collaborationSendError(status: number, payload: unknown): string {
+  const serverError = (payload as { error?: unknown } | null)?.error;
+  if (typeof serverError === "string" && serverError.trim() && serverError !== "Unauthorized" && serverError !== "Forbidden") {
+    return serverError;
+  }
+  if (status === 401) return "Your session has expired. Sign in again, then resend your request.";
+  if (status === 403) return "You cannot send a collaboration request to this person.";
+  if (status === 404) return "That person could not be found. Search again and pick someone else.";
+  if (status === 429) return "You have sent several requests recently. Wait a minute, then try again.";
+  return "Could not send your collaboration request. Check your connection and try again.";
+}
+
+interface RecipientOption extends UserSnippet { bio?: string | null; isAi?: boolean }
+
+function SendCollaborationForm({
+  pendingReceiverIds, onSent,
+}: {
+  pendingReceiverIds: Set<number>;
+  onSent: (result: { duplicate: boolean; request: CollabRequest | null }) => Promise<void>;
+}) {
+  const t = useT();
+  const { toast } = useToast();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<RecipientOption[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [selected, setSelected] = useState<RecipientOption | null>(null);
+  const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
+  const [formError, setFormError] = useState("");
+  const searchSeq = useRef(0);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (selected || q.length < 2) {
+      setResults([]);
+      setSearched(false);
+      setSearching(false);
+      setSearchError("");
+      return;
+    }
+    const seq = ++searchSeq.current;
+    setSearching(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        // Existing people search: excludes you, blocked accounts and
+        // people who opted out of discovery.
+        const res = await apiFetch(`/api/users/search?q=${encodeURIComponent(q)}&limit=8`);
+        const data = await res.json().catch(() => null);
+        if (seq !== searchSeq.current) return;
+        if (!res.ok || !Array.isArray(data)) {
+          setResults([]);
+          setSearchError(t("workspace.collabSearchFailed", "Could not search people right now. Check your connection and try again."));
+        } else {
+          setResults(data.filter((u: any) => Number.isInteger(u?.id) && u?.username));
+          setSearchError("");
+        }
+        setSearched(true);
+      } catch {
+        if (seq !== searchSeq.current) return;
+        setResults([]);
+        setSearched(true);
+        setSearchError(t("workspace.collabSearchFailed", "Could not search people right now. Check your connection and try again."));
+      } finally {
+        if (seq === searchSeq.current) setSearching(false);
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [query, selected, t]);
+
+  const alreadyPending = selected !== null && pendingReceiverIds.has(selected.id);
+
+  async function submit() {
+    const problem = validateCollaborationDraft(selected?.id ?? null, message);
+    if (problem) { setFormError(problem); return; }
+    if (alreadyPending) {
+      setFormError(t("workspace.collabAlreadyPending", "You already have a pending request to this person. It is in Sent collaborations below."));
+      return;
+    }
+    setSending(true);
+    setFormError("");
+    try {
+      const res = await apiFetch("/api/collaboration/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ receiverId: selected!.id, message: message.trim() }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(collaborationSendError(res.status, payload));
+      const duplicate = payload?.duplicate === true;
+      toast({
+        title: duplicate
+          ? t("workspace.collabAlreadyPendingToast", "Request already pending")
+          : t("profile.collaborationRequestSent", "Collaboration request sent!"),
+        description: duplicate
+          ? t("workspace.collabAlreadyPendingDesc", "You already asked this person. Your first request is still waiting for their reply.")
+          : t("workspace.collabSentDesc", "They will be notified. Track it under Sent collaborations."),
+      });
+      setSelected(null);
+      setQuery("");
+      setMessage("");
+      setResults([]);
+      await onSent({ duplicate, request: payload?.request ?? null });
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : collaborationSendError(0, null));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <Card className="space-y-3 p-4 sm:p-5">
+      <div>
+        <h3 className="flex items-center gap-2 font-semibold">
+          <Handshake className="h-4 w-4 text-primary" aria-hidden="true" />
+          {t("workspace.collabSendTitle", "Send a collaboration request")}
+        </h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {t("workspace.collabSendHint", "Pick a person, say what you want to make together, and send. If they accept, a collaboration room opens for you both.")}
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="collab-recipient-search">{t("workspace.collabRecipient", "Who do you want to work with?")}</Label>
+        {selected ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border p-2">
+            <Avatar className="h-9 w-9">
+              {selected.avatarUrl && <AvatarImage src={selected.avatarUrl} alt="" />}
+              <AvatarFallback className="text-xs">{getInitials(selected.displayName || selected.username)}</AvatarFallback>
+            </Avatar>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{selected.displayName || selected.username}</span>
+              <span className="block truncate text-xs text-muted-foreground">@{selected.username}</span>
+            </span>
+            <Button
+              type="button" variant="outline" size="sm" className="min-h-11"
+              onClick={() => { setSelected(null); setQuery(""); setFormError(""); }}
+            >
+              {t("workspace.collabChangeRecipient", "Change")}
+            </Button>
+          </div>
+        ) : (
+          <>
+            <div className="relative">
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              {searching && <Loader2 className="absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden="true" />}
+              <Input
+                id="collab-recipient-search"
+                className="min-h-11 ps-9 pe-9"
+                placeholder={t("workspace.collabSearchPlaceholder", "Search by name or @username")}
+                value={query}
+                autoComplete="off"
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            {query.trim().length === 1 && (
+              <p className="text-xs text-muted-foreground">{t("workspace.collabSearchMore", "Type at least 2 characters to search.")}</p>
+            )}
+            {searchError && <p role="alert" className="text-sm text-destructive">{searchError}</p>}
+            {!searching && searched && !searchError && results.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                {t("workspace.collabNoResults", "No one found for that search. Try their exact @username, or find people in Find Talent.")}
+              </p>
+            )}
+            {results.length > 0 && (
+              <ul className="max-h-64 space-y-1 overflow-y-auto" aria-label={t("workspace.collabResults", "People you can invite")}>
+                {results.map((person) => (
+                  <li key={person.id}>
+                    <button
+                      type="button"
+                      className="flex min-h-11 w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={() => { setSelected(person); setResults([]); setFormError(""); }}
+                    >
+                      <Avatar className="h-9 w-9 shrink-0">
+                        {person.avatarUrl && <AvatarImage src={person.avatarUrl} alt="" />}
+                        <AvatarFallback className="text-xs">{getInitials(person.displayName || person.username)}</AvatarFallback>
+                      </Avatar>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{person.displayName || person.username}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          @{person.username}{person.bio ? ` · ${person.bio}` : ""}
+                        </span>
+                      </span>
+                      {pendingReceiverIds.has(person.id) && (
+                        <Badge variant="secondary" className="shrink-0 text-[10px]">{t("groups.pending", "Pending")}</Badge>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+        {alreadyPending && (
+          <p className="text-sm text-muted-foreground">
+            {t("workspace.collabAlreadyPending", "You already have a pending request to this person. It is in Sent collaborations below.")}
+          </p>
+        )}
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="collab-message">{t("workspace.collabMessage", "Your message")}</Label>
+        <Textarea
+          id="collab-message"
+          rows={4}
+          maxLength={COLLABORATION_MESSAGE_MAX}
+          placeholder={t("workspace.collabMessagePlaceholder", "Hi, I would love to work with you on...")}
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+        />
+        <p className="text-end text-xs text-muted-foreground">{message.trim().length.toLocaleString()} / {COLLABORATION_MESSAGE_MAX.toLocaleString()}</p>
+      </div>
+
+      {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+
+      <Button
+        type="button" className="min-h-11 w-full gap-1.5 sm:w-auto"
+        disabled={sending || alreadyPending}
+        onClick={() => void submit()}
+      >
+        {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
+        {t("workspace.collabSend", "Send collaboration request")}
+      </Button>
+    </Card>
+  );
+}
 
 function CommissionStatusBadge({ status }: { status: string }) {
   const s = COMMISSION_STATUS[status] ?? { label: statusLabel(status), icon: AlertCircle, cls: "bg-muted text-muted-foreground" };
@@ -101,18 +351,25 @@ function CollabCard({ req, mode, onAct }: {
         <p className="text-xs text-muted-foreground"><Timestamp value={req.createdAt} mode="date" /></p>
         <div className="flex flex-wrap items-center gap-2">
           {req.status === "accepted" && (
-            <Link href={`/messages?userId=${mode === "received" ? req.senderId : req.receiverId}`}>
-              <Button size="sm" variant="outline" className="h-7 text-xs gap-1">
-                <MessageSquare className="w-3 h-3" /> {t("profile.message", "Message")}
-              </Button>
-            </Link>
+            <>
+              <Link href="/workspace?tab=rooms">
+                <Button size="sm" className="min-h-11 text-xs gap-1">
+                  <DoorOpen className="w-3.5 h-3.5" /> {t("workspace.collabOpenRoom", "Open room")}
+                </Button>
+              </Link>
+              <Link href={`/messages?userId=${mode === "received" ? req.senderId : req.receiverId}`}>
+                <Button size="sm" variant="outline" className="min-h-11 text-xs gap-1">
+                  <MessageSquare className="w-3.5 h-3.5" /> {t("profile.message", "Message")}
+                </Button>
+              </Link>
+            </>
           )}
           {mode === "received" && req.status === "pending" && onAct && (
             <>
-              <Button size="sm" variant="outline" className="h-7 text-xs gap-1 text-red-600 hover:text-red-600" onClick={() => handleAct("rejected")} disabled={acting}>
+              <Button size="sm" variant="outline" className="min-h-11 text-xs gap-1 text-red-600 hover:text-red-600" onClick={() => handleAct("rejected")} disabled={acting}>
                 {acting ? <Loader2 className="w-3 h-3 animate-spin" /> : <X className="w-3 h-3" />} {t("messages.decline", "Decline")}
               </Button>
-              <Button size="sm" className="h-7 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700" onClick={() => handleAct("accepted")} disabled={acting}>
+              <Button size="sm" className="min-h-11 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700" onClick={() => handleAct("accepted")} disabled={acting}>
                 {acting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />} {t("messages.accept", "Accept")}
               </Button>
             </>
@@ -291,6 +548,7 @@ export function CollaboratePanel() {
   const [commSent, setCommSent] = useState<CommissionRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [activeTab, setActiveTab] = useState("received-collab");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -345,6 +603,16 @@ export function CollaboratePanel() {
       const payload = await res.json().catch(() => null);
       if (!res.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "Something went wrong. Please try again.");
       setCollabReceived(prev => prev.map(r => r.id === id ? { ...r, status } : r));
+      toast({
+        title: status === "accepted"
+          ? t("workspace.collabAcceptedToast", "Collaboration accepted")
+          : t("workspace.collabDeclinedToast", "Collaboration declined"),
+        description: status === "accepted"
+          ? (payload?.room
+              ? t("workspace.collabAcceptedDesc", "Your collaboration room is ready under Workspace, Rooms.")
+              : t("workspace.collabAcceptedNoRoomDesc", "Open Workspace, Rooms to create your shared room."))
+          : undefined,
+      });
     } catch (error) {
       toast({
         title: t("ui.couldNotUpdateCollaborationRequest", "Could not update collaboration request"),
@@ -396,6 +664,25 @@ export function CollaboratePanel() {
     }
   };
 
+  const handleCollabSent = async ({ request }: { duplicate: boolean; request: CollabRequest | null }) => {
+    // Refresh the sent list from the server; fall back to the returned
+    // request so a refresh failure never hides a successful send.
+    try {
+      const res = await apiFetch("/api/collaboration/requests/sent");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(data)) throw new Error("refresh failed");
+      setCollabSent(data);
+    } catch {
+      if (request) {
+        setCollabSent(prev => [request, ...prev.filter(r => r.id !== request.id)]);
+      }
+    }
+    setActiveTab("sent-collab");
+  };
+
+  const pendingReceiverIds = new Set(
+    collabSent.filter(r => r.status === "pending").map(r => r.receiverId),
+  );
   const pendingCollab = collabReceived.filter(r => r.status === "pending").length;
   const pendingComm = commReceived.filter(r => r.status === "pending").length;
   const totalPending = pendingCollab + (creatorIncomeEnabled ? pendingComm : 0);
@@ -407,13 +694,14 @@ export function CollaboratePanel() {
           <DoorOpen className="h-4 w-4 text-primary" aria-hidden="true" />
           <span>
             <span className="font-medium">{t("ui.collaborationRooms", "Collaboration rooms")}</span>{" "}
-            <span className="text-muted-foreground">{t("ui.sharedBriefMembersTasksAndMessages", "— shared brief, members, tasks and messages for accepted collaborations.")}</span>
+            <span className="text-muted-foreground">{t("ui.sharedBriefMembersTasksAndMessages", ", shared brief, members, tasks and messages for accepted collaborations.")}</span>
           </span>
         </p>
         <Button asChild size="sm" variant="outline" className="min-h-11">
           <Link href="/workspace?tab=rooms">{t("ui.openRooms", "Open rooms")}</Link>
         </Button>
       </div>
+      <SendCollaborationForm pendingReceiverIds={pendingReceiverIds} onSent={handleCollabSent} />
       {totalPending > 0 && (
         <div className="flex items-center gap-2 p-3 bg-primary/5 border border-primary/20 rounded-xl text-sm">
           <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-xs font-bold">{totalPending}</span>
@@ -428,7 +716,7 @@ export function CollaboratePanel() {
         </div>
       )}
 
-      <Tabs defaultValue="received-collab">
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="h-auto flex-wrap gap-1 mb-4">
           <TabsTrigger value="received-collab" className="gap-1.5 text-xs">
             <InboxIcon className="w-3.5 h-3.5" /> {t("ui.receivedCollaborations", "Received collaborations")}
@@ -462,7 +750,7 @@ export function CollaboratePanel() {
           {!loading && !loadError && collabSent.length === 0 && (
             <Card className="p-6 text-center">
               <Send className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
-              <p className="text-sm text-muted-foreground">{t("ui.youHaveNotSentAnyCollaboration", "You have not sent any collaboration requests yet. Find someone in Find Talent and invite them to work with you.")}</p>
+              <p className="text-sm text-muted-foreground">{t("workspace.collabSentEmpty", "You have not sent any collaboration requests yet. Use the form above to invite someone to work with you.")}</p>
             </Card>
           )}
           {collabSent.map(r => <CollabCard key={r.id} req={r} mode="sent" />)}

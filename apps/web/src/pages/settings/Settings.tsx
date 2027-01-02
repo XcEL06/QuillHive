@@ -17,7 +17,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { apiFetch, apiUrl, getApiErrorMessage, getStoredToken, mediaUrl } from '@/lib/api';
+import { apiFetch, apiUrl, clearStoredToken, copyTextToClipboard, getApiErrorMessage, getStoredToken, mediaUrl } from '@/lib/api';
 import { uploadFile } from '@/lib/uploadFile';
 import { useI18n, useT, SUPPORTED_LANGS } from '@/lib/i18n';
 import { IDENTITY_VALUES, identityLabel } from '@/lib/identity';
@@ -40,7 +40,7 @@ import {
   MessageCircle, GraduationCap, Briefcase, Plus, Pencil, X, Upload, Camera, Facebook, Linkedin,
   Twitter, Instagram, KeyRound, Smartphone, Download, AlertTriangle, CreditCard, Rocket, Coins, Copy,
   CheckCircle2, Clock, XCircle, MonitorSmartphone, VolumeX, RotateCcw, BellRing, Search, ArrowLeft, Database,
-  LifeBuoy,
+  LifeBuoy, Share2,
 } from 'lucide-react';
 
 const SECTION_IDS: Section[] = ['profile', 'account', 'security', 'privacy', 'experience', 'education', 'notifications', 'appearance', 'connectedApps', 'language', 'invites', 'support', 'warnings', 'blocked', 'billing', 'apiKeys', 'sessions', 'creatorTools', 'danger', 'muted'];
@@ -162,7 +162,11 @@ export default function Settings() {
   // Mobile is list -> detail (Facebook/LinkedIn pattern); a hash deep-link
   // (#profile, #privacy, ...) opens straight into that section's detail.
   const [mobileDetailOpen, setMobileDetailOpen] = useState(
-    () => typeof window !== 'undefined' && window.location.hash.length > 1,
+    // Only a recognised section hash opens straight into the detail; an
+    // unknown hash lands on the settings list instead of a wrong section.
+    () => typeof window !== 'undefined' && window.location.hash.length > 1
+      && (SECTION_IDS as string[]).includes(window.location.hash.replace(/^#/, ''))
+      || (typeof window !== 'undefined' && ['invite', 'invite-friends', 'connected-apps', 'creator-tools', 'api-keys'].includes(window.location.hash.replace(/^#/, ''))),
   );
   const [settingsQuery, setSettingsQuery] = useState('');
   const setActiveSection = (section: Section) => {
@@ -448,8 +452,14 @@ export default function Settings() {
     }
     setPasskeyAdding(true);
     try {
-      const optsRes = await apiFetch('/api/auth/passkey/registration-options', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-      if (!optsRes.ok) throw new Error('Could not start passkey registration');
+      // Adding a passkey requires re-authentication (the "Confirm it's
+      // you" fields above): a stolen session alone cannot enrol one.
+      const optsRes = await apiFetch('/api/auth/passkey/registration-options', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(reauthBody()),
+      });
+      if (!optsRes.ok) throw new Error(await getApiErrorMessage(optsRes, 'Could not start passkey registration'));
       const { challengeId, publicKeyOptions } = await optsRes.json();
       const b64uToBuf = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
       const opts: any = {
@@ -476,7 +486,7 @@ export default function Settings() {
       const reg = await apiFetch('/api/auth/passkey/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ challengeId, credentialId, attestationObject, clientDataJSON, transports, deviceName }),
+        body: JSON.stringify({ challengeId, credentialId, attestationObject, clientDataJSON, transports, deviceName, ...reauthBody() }),
       });
       if (!reg.ok) {
         const err = await reg.json().catch(() => ({}));
@@ -685,8 +695,13 @@ export default function Settings() {
   const handleExportData = async () => {
     setIsExporting(true);
     try {
-      const res = await apiFetch('/api/auth/me/export', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-      if (!res.ok) throw new Error('Failed to export');
+      // Export requires re-authentication; proof goes in the POST body.
+      const res = await apiFetch('/api/auth/me/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(reauthBody()),
+      });
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Failed to export'));
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -715,8 +730,7 @@ export default function Settings() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not delete your account. Please try again.');
       toast({ title: deleteMode === 'grace' ? 'Deletion scheduled' : 'Account deleted', description: data.message });
-      localStorage.removeItem('qh_token');
-      localStorage.removeItem('qh_refresh_token');
+      clearStoredToken();
       window.location.href = '/login';
     } catch (e: any) {
       toast({ title: e?.message || t('settings.failedToDeleteAccount'), variant: 'destructive' });
@@ -736,8 +750,7 @@ export default function Settings() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not deactivate your account.');
       toast({ title: 'Account deactivated', description: data.message });
-      localStorage.removeItem('qh_token');
-      localStorage.removeItem('qh_refresh_token');
+      clearStoredToken();
       window.location.href = '/login';
     } catch (error: any) {
       toast({ title: error?.message || 'Could not deactivate your account.', variant: 'destructive' });
@@ -984,6 +997,10 @@ export default function Settings() {
   };
 
   const saveQuietHours = async () => {
+    if (quietHours.enabled && quietHours.start === quietHours.end) {
+      toast({ title: 'Quiet hours start and end cannot be the same time. Pick a window, or switch quiet hours off.', variant: 'destructive' });
+      return;
+    }
     setIsSavingQuietHours(true);
     try {
       const res = await apiFetch('/api/notifications/quiet-hours', {
@@ -1014,6 +1031,8 @@ export default function Settings() {
       else if (result === 'unsupported') toast({ title: 'Push notifications are not supported in this browser.', variant: 'destructive' });
       else if (result === 'not-configured') toast({ title: 'Push notifications are not configured on the server yet.', variant: 'destructive' });
       else toast({ title: 'Could not enable push notifications.', variant: 'destructive' });
+    } catch {
+      toast({ title: 'Could not enable push notifications. Please try again.', variant: 'destructive' });
     } finally { setIsEnablingPush(false); }
   };
 
@@ -1108,7 +1127,7 @@ export default function Settings() {
     if (!workForm.title.trim() || !workForm.organization.trim() || !workForm.startYear) { toast({ title: t('settings.titleOrgYearRequired'), variant: 'destructive' }); return; }
     if (workForm.startYear > new Date().getFullYear()) { toast({ title: 'Start year cannot be in the future', variant: 'destructive' }); return; }
     if (workForm.endYear && Number(workForm.endYear) < workForm.startYear) { toast({ title: 'End year cannot be before start year', variant: 'destructive' }); return; }
-    if (workForm.endYear && Number(workForm.endYear) > new Date().getFullYear()) { toast({ title: 'End year cannot be in the future — leave it blank if you still work here', variant: 'destructive' }); return; }
+    if (workForm.endYear && Number(workForm.endYear) > new Date().getFullYear()) { toast({ title: 'End year cannot be in the future, leave it blank if you still work here', variant: 'destructive' }); return; }
     setIsSavingWork(true);
     try {
       const body = { title: workForm.title, organization: workForm.organization, startYear: Number(workForm.startYear), endYear: workForm.endYear ? Number(workForm.endYear) : null, description: workForm.description || null };
@@ -1166,7 +1185,7 @@ export default function Settings() {
   // Settings shell (restored original grouped-nav feel, upgraded to the
   // Facebook/LinkedIn pattern): categories on the left, clean rows with a
   // description, current value and chevron, search across every section.
-  // Every row opens the existing section below — no new/fake controls.
+  // Every row opens the existing section below, no new/fake controls.
   const languageName = SUPPORTED_LANGS.find((l) => l.code === language)?.name;
   const sections: Array<{
     id: Section; icon: typeof User; label: string; description: string;
@@ -1404,7 +1423,7 @@ export default function Settings() {
                           {IDENTITY_VALUES.map((identity) => <SelectItem key={identity} value={identity}>{identityLabel(identity, t)}</SelectItem>)}
                         </SelectContent>
                       </Select>
-                      <p className="mt-1 text-xs text-muted-foreground">{t('settings.identityHint', 'QuillHive is for everyone — creators, students, professionals, hobbyists and anyone with something to share. This appears on your profile.')}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{t('settings.identityHint', 'QuillHive is for everyone, creators, students, professionals, hobbyists and anyone with something to share. This appears on your profile.')}</p>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div><div className="flex items-center justify-between gap-2"><Label htmlFor="profile-location">{t('settings.locationLabel')}</Label><CharCounter value={profileForm.location} max={120} /></div><Input id="profile-location" maxLength={120} value={profileForm.location} onChange={e => setProfileForm(f => ({ ...f, location: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.locationPlaceholder')} /></div>
@@ -1574,7 +1593,7 @@ export default function Settings() {
                   <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
                     <div>
                       <h3 className="font-medium">Confirm it’s you</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">Sensitive changes below ask for proof again. Enter your current password, or an authenticator/recovery code if two-factor authentication is on. If your account has neither a password nor 2FA, your signed-in session is the only proof available — set a password or enable 2FA to strengthen it.</p>
+                      <p className="mt-1 text-sm text-muted-foreground">Sensitive changes below ask for proof again. Enter your current password, or an authenticator/recovery code if two-factor authentication is on. If your account has neither a password nor 2FA, your signed-in session is the only proof available, set a password or enable 2FA to strengthen it.</p>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div><Label htmlFor="security-reauth-password">Current password</Label><Input id="security-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
@@ -1686,7 +1705,7 @@ export default function Settings() {
                     {twofaStatus?.enabled && (
                       <div className="space-y-4 border-t border-border/40 pt-4">
                         <p className="text-sm text-muted-foreground">
-                          Recovery codes remaining: <strong className="text-foreground">{recoveryCodesRemaining ?? '—'}</strong>. Each code works once if you lose your authenticator. Enabling, disabling, or regenerating codes signs out your other sessions.
+                          Recovery codes remaining: <strong className="text-foreground">{recoveryCodesRemaining ?? '-'}</strong>. Each code works once if you lose your authenticator. Enabling, disabling, or regenerating codes signs out your other sessions.
                         </p>
                         <Button variant="outline" onClick={() => void regenerateRecoveryCodes()} disabled={twofaBusy} className="rounded-xl">
                           {twofaBusy ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <RotateCcw className="w-4 h-4 me-2" />}
@@ -1835,10 +1854,10 @@ export default function Settings() {
                           >
                             <SelectTrigger className="mt-1.5 min-h-11 rounded-xl" data-testid="select-trust-visibility"><SelectValue /></SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="public">{t('settings.trustVisibilityPublic', 'Everyone — including people who are not signed in')}</SelectItem>
-                              <SelectItem value="followers">{t('settings.trustVisibilityFollowers', 'Followers — people who follow you')}</SelectItem>
-                              <SelectItem value="mutuals">{t('settings.trustVisibilityMutuals', 'Mutuals — people you follow each other with')}</SelectItem>
-                              <SelectItem value="private">{t('settings.trustVisibilityPrivate', 'Only me — nobody else')}</SelectItem>
+                              <SelectItem value="public">{t('settings.trustVisibilityPublic', 'Everyone, including people who are not signed in')}</SelectItem>
+                              <SelectItem value="followers">{t('settings.trustVisibilityFollowers', 'Followers, people who follow you')}</SelectItem>
+                              <SelectItem value="mutuals">{t('settings.trustVisibilityMutuals', 'Mutuals, people you follow each other with')}</SelectItem>
+                              <SelectItem value="private">{t('settings.trustVisibilityPrivate', 'Only me, nobody else')}</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
@@ -1850,14 +1869,14 @@ export default function Settings() {
                           >
                             <SelectTrigger className="mt-1.5 min-h-11 rounded-xl" data-testid="select-trust-display"><SelectValue /></SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="score_level">{t('settings.trustDisplayScoreLevel', 'Score and level — e.g. Established Creator 62')}</SelectItem>
-                              <SelectItem value="level_only">{t('settings.trustDisplayLevelOnly', 'Level only — e.g. Established Creator')}</SelectItem>
-                              <SelectItem value="hidden">{t('settings.trustDisplayHidden', 'Hidden — no badge anywhere')}</SelectItem>
+                              <SelectItem value="score_level">{t('settings.trustDisplayScoreLevel', 'Score and level, e.g. Established Creator 62')}</SelectItem>
+                              <SelectItem value="level_only">{t('settings.trustDisplayLevelOnly', 'Level only, e.g. Established Creator')}</SelectItem>
+                              <SelectItem value="hidden">{t('settings.trustDisplayHidden', 'Hidden, no badge anywhere')}</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
                         <div className="rounded-lg bg-muted/30 px-3 py-2.5" data-testid="trust-visibility-preview">
-                          <p className="mb-2 text-xs font-medium">{t('settings.trustPreviewTitle', 'Preview — what others see')}</p>
+                          <p className="mb-2 text-xs font-medium">{t('settings.trustPreviewTitle', 'Preview, what others see')}</p>
                           <div className="space-y-1.5">
                             {([
                               { audience: 'public' as TrustAudience, label: t('settings.trustPreviewPublic', 'Everyone else') },
@@ -1921,17 +1940,23 @@ export default function Settings() {
                   <div>
                     <h3 className="text-base font-semibold mb-1">{t('settings.yourData')}</h3>
                     <p className="text-sm text-muted-foreground mb-4">
-                      Download a JSON copy of your profile, posts, comments, follows, likes, saved posts, work and education history, notifications, muted users, sessions, earnings and withdrawal requests, boosts, applications, opportunities, listings, commissions, and messages you sent. Messages other people sent you are listed without their content, because that content belongs to them. Very large sections are capped and the file names anything that was truncated.
+                      Download a JSON copy of your profile, posts, comments, follows, likes, saved posts, work and education history, notifications, muted users, sessions, earnings and withdrawal requests, boosts, applications, opportunities, listings, commissions, and messages you sent. Messages other people sent you are listed without their content, because that content belongs to them. Very large sections are capped and the file names anything that was truncated. Confirm it's you first: enter your current password, or an authenticator/recovery code if two-factor authentication is on.
                     </p>
+                    <div className="grid gap-3 sm:grid-cols-2 mb-4">
+                      <div><Label htmlFor="export-reauth-password">Current password</Label><Input id="export-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="export-reauth-code">Authenticator or recovery code</Label><Input id="export-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                    </div>
                     <Button
                       variant="outline"
                       className="rounded-xl gap-2"
                       onClick={async () => {
                         try {
                           const res = await apiFetch('/api/auth/me/export', {
-                            headers: token ? { Authorization: `Bearer ${token}` } : {},
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+                            body: JSON.stringify(reauthBody()),
                           });
-                          if (!res.ok) throw new Error(`Export failed (${res.status})`);
+                          if (!res.ok) throw new Error(await getApiErrorMessage(res, `Export failed (${res.status})`));
                           const blob = await res.blob();
                           const url = URL.createObjectURL(blob);
                           const a = document.createElement('a');
@@ -2124,7 +2149,10 @@ export default function Settings() {
                         </div>
 
                         {visibleRegistry.length === 0 ? (
-                          <p role="alert" className="text-sm text-destructive">Notification choices are unavailable right now. Nothing has been changed.</p>
+                          <div>
+                            <p role="alert" className="text-sm text-destructive">Notification choices are unavailable right now. Nothing has been changed.</p>
+                            <Button variant="outline" className="mt-3 min-h-11 rounded-xl" onClick={() => { setNotifPrefs(null); void loadNotifPrefs(); }}>Try again</Button>
+                          </div>
                         ) : groupNames.map((groupName) => {
                           const entries = visibleRegistry.filter((entry) => entry.group === groupName);
                           return (
@@ -2343,6 +2371,12 @@ export default function Settings() {
                     </div>
                   ) : (
                     <div className="space-y-3">
+                      {(connectedProviders ?? []).length === 0 && (
+                        <div>
+                          <p className="text-sm text-muted-foreground">No connected-account providers are available right now.</p>
+                          <Button variant="outline" className="mt-3 min-h-11 rounded-xl" onClick={() => void fetchConnectedAccounts()}>Try again</Button>
+                        </div>
+                      )}
                       {(connectedProviders ?? []).map((provider) => {
                         const label = provider.provider === 'google' ? 'Google' : provider.provider === 'github' ? 'GitHub' : provider.provider;
                         const isLastLoginMethod = provider.connected && (connectedMeta?.loginMethodCount ?? 0) <= 1;
@@ -2458,6 +2492,13 @@ export default function Settings() {
 
               {/* API KEYS */}
               {activeSection === 'apiKeys' && user?.role === 'super_admin' && <ApiKeysSection />}
+              {activeSection === 'apiKeys' && user?.role !== 'super_admin' && (
+                <div className="space-y-3">
+                  <h2 className="text-xl font-semibold">{t('settings.apiKeys')}</h2>
+                  <p className="text-sm text-muted-foreground">API keys are currently super-admin only, so there is nothing to manage here for your account. For your own integrations, use Webhooks under Creator tools.</p>
+                  <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => openSection('creatorTools')}>Open Creator tools</Button>
+                </div>
+              )}
 
               {/* DANGER ZONE */}
               {activeSection === 'danger' && (
@@ -2831,8 +2872,8 @@ function WarningsSection() {
       const res = await apiFetch(`/api/strikes/${id}/acknowledge`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, t('settings.failedToAcknowledge')));
       setStrikes(prev => prev.map(s => s.id === id ? { ...s, acknowledgedAt: new Date().toISOString() } : s));
-    } catch {
-      toast({ title: t('settings.failedToAcknowledge'), variant: 'destructive' });
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : t('settings.failedToAcknowledge'), variant: 'destructive' });
     }
   };
 
@@ -2890,14 +2931,28 @@ function WarningsSection() {
 
 interface RewardsSummary {
   enabled: boolean;
+  rewardsEnabled: boolean;
   coinsEnabled: boolean;
   referral: { code: string; shareUrl: string } | null;
-  referrals: Array<{ id: number; username: string; displayName: string; joinedAt: string; trustScore: number | null; activityCount: number }>;
+  referrals: Array<{ id: number; username: string; displayName: string; joinedAt: string; status: string; rewardBonus: number }>;
+  referralsShown: number;
+  counts: { total: number; credited: number; creditedToday: number; capped: number; rewardsDisabled: number; flagged: number };
+  caps: { rewardedPerDay: number; rewardedLifetime: number };
+  nextMilestone: number | null;
   totalCoins: number;
   trustCoins: number;
   referralCoins: number;
   activityCoins: number;
 }
+
+const REFERRAL_STATUS_LABELS: Record<string, string> = {
+  credited: 'Reward credited',
+  rewards_disabled: 'Counted · rewards were off',
+  daily_cap: 'Counted · daily reward cap reached',
+  lifetime_cap: 'Counted · reward cap reached',
+  attributed: 'Counted',
+};
+
 function InvitesSection() {
   const { toast } = useToast();
   const t = useT();
@@ -2913,18 +2968,28 @@ function InvitesSection() {
     setLoadError(null);
     try {
       const rewardsRes = await apiFetch('/api/rewards/mine', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-      if (!rewardsRes.ok) throw new Error(`Could not load referral rewards (${rewardsRes.status}).`);
+      if (!rewardsRes.ok) throw new Error(await getApiErrorMessage(rewardsRes, 'Could not load your referral link and rewards. Please try again.'));
       const rewards = await rewardsRes.json() as RewardsSummary;
       setSummary(rewards);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Could not load referral rewards.');
+      setLoadError(error instanceof Error ? error.message : 'Could not load your referral link and rewards. Please try again.');
     } finally { setLoading(false); }
   };
   useEffect(() => { void load(); /* eslint-disable-next-line */ }, []);
 
-  const copyLink = async (url: string) => {
-    try { await navigator.clipboard.writeText(url); toast({ title: t('settings.inviteLinkCopied') }); }
-    catch { toast({ title: t('settings.copyFailed'), variant: 'destructive' }); }
+  const copyText = async (value: string, successTitle: string) => {
+    try { await copyTextToClipboard(value); toast({ title: successTitle }); }
+    catch { toast({ title: t('settings.copyFailed'), description: 'Copy it from the field instead.', variant: 'destructive' }); }
+  };
+
+  const shareLink = async (url: string) => {
+    if (typeof navigator !== 'undefined' && 'share' in navigator) {
+      try {
+        await navigator.share({ title: 'Join me on QuillHive', text: 'Join me on QuillHive, your quill is your voice, your hive is where it grows.', url });
+        return;
+      } catch { /* dismissed or unavailable: fall back to copying */ }
+    }
+    await copyText(url, t('settings.inviteLinkCopied'));
   };
 
   return (
@@ -2935,38 +3000,88 @@ function InvitesSection() {
       </div>
       <Separator />
 
-      {referralProgramEnabled && summary?.referral && (
+      {loading && <div className="py-6 text-center text-muted-foreground"><Loader2 className="mx-auto h-5 w-5 animate-spin" /></div>}
+      {loadError && !loading && <div className="py-3 text-center"><p role="alert" className="text-sm text-destructive">{loadError}</p><Button variant="outline" className="mt-3 min-h-11 rounded-xl" onClick={() => void load()}>Try again</Button></div>}
+
+      {!loading && !loadError && referralProgramEnabled && summary?.referral && (
         <section className="rounded-xl border border-border/70 bg-background p-4">
           <h3 className="font-semibold">Your personal referral link</h3>
-          <p className="mt-1 text-sm text-muted-foreground">You have one reusable referral code. Share your link to invite creators.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            You have one reusable referral code, unique to you. Share your link and anyone who signs up
+            through it is attributed to you automatically.
+            {summary.rewardsEnabled
+              ? ` Rewards are on: up to ${summary.caps.rewardedPerDay} rewarded referrals a day and ${summary.caps.rewardedLifetime} in total. Referrals past a cap still count, they just earn no further bonus.`
+              : ' Rewards are currently switched off, but referrals through your link still count.'}
+          </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <code className="min-w-0 flex-1 break-all rounded-lg bg-muted px-3 py-2 text-sm">{summary.referral.code}</code>
-            <Button variant="outline" onClick={() => void copyLink(summary.referral!.shareUrl)}><Copy className="me-2 h-4 w-4" />Copy link</Button>
+            <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void copyText(summary.referral!.code, 'Referral code copied')}><Copy className="me-2 h-4 w-4" />Copy code</Button>
+            <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void copyText(summary.referral!.shareUrl, t('settings.inviteLinkCopied'))}><Copy className="me-2 h-4 w-4" />Copy link</Button>
+            <Button className="min-h-11 rounded-xl" onClick={() => void shareLink(summary.referral!.shareUrl)}><Share2 className="me-2 h-4 w-4" />Share</Button>
           </div>
           <p className="mt-2 break-all text-xs text-muted-foreground">{summary.referral.shareUrl}</p>
         </section>
       )}
-      {!referralProgramEnabled && <p className="rounded-xl border border-muted p-4 text-sm text-muted-foreground">The referral program is currently unavailable.</p>}
+      {!loading && !loadError && !referralProgramEnabled && (
+        <p className="rounded-xl border border-muted p-4 text-sm text-muted-foreground">
+          The referral program is currently unavailable, so new signups cannot be attributed to you right now.
+          {summary && summary.counts.total > 0 ? ' Your past referrals below are unchanged.' : ''}
+        </p>
+      )}
+
+      {!loading && summary && (
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-xl border border-border/60 bg-card px-3 py-3 text-center">
+            <dt className="text-xs text-muted-foreground">Joined via you</dt>
+            <dd className="text-xl font-semibold tabular-nums">{summary.counts.total}</dd>
+          </div>
+          <div className="rounded-xl border border-border/60 bg-card px-3 py-3 text-center">
+            <dt className="text-xs text-muted-foreground">Rewarded</dt>
+            <dd className="text-xl font-semibold tabular-nums">{summary.counts.credited}</dd>
+          </div>
+          <div className="rounded-xl border border-border/60 bg-card px-3 py-3 text-center">
+            <dt className="text-xs text-muted-foreground">Rewarded today</dt>
+            <dd className="text-xl font-semibold tabular-nums">{summary.counts.creditedToday} / {summary.caps.rewardedPerDay}</dd>
+          </div>
+          <div className="rounded-xl border border-border/60 bg-card px-3 py-3 text-center">
+            <dt className="text-xs text-muted-foreground">Next milestone</dt>
+            <dd className="text-xl font-semibold tabular-nums">{summary.nextMilestone ?? 'Reached'}</dd>
+          </div>
+        </dl>
+      )}
+      {!loading && summary && summary.counts.flagged > 0 && (
+        <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+          {summary.counts.flagged} signup{summary.counts.flagged === 1 ? '' : 's'} through your link could not be
+          counted, for example, an account created from your own network, or using your own link. Those are
+          flagged for admin review and earn no reward.
+        </p>
+      )}
+
       {coinsEnabled && !loading && summary && (
         <section className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4">
           <div className="flex items-center gap-3"><Coins className="h-6 w-6 text-amber-500" /><div><p className="text-sm text-muted-foreground">Your QuillHive Coin balance</p><p className="text-2xl font-semibold tabular-nums">{summary?.totalCoins ?? 0} QHC</p></div></div>
           <p className="mt-2 text-xs text-muted-foreground">Calculated from trust score ({summary.trustCoins}), referrals ({summary.referralCoins}), and original posts/comments ({summary.activityCoins}). QuillHive Coins are platform points, not cash.</p>
         </section>
       )}
-      {referralProgramEnabled && !loading && summary && (
+      {!loading && summary && (
         <section className="space-y-3">
-          <div><h3 className="font-semibold">People you invited</h3><p className="text-sm text-muted-foreground">{summary?.referrals.length ?? 0} accounts joined using your referral code.</p></div>
-          {!summary?.referrals.length ? <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No referred accounts yet. Share your link to invite creators.</p> : (
+          <div>
+            <h3 className="font-semibold">People you invited</h3>
+            <p className="text-sm text-muted-foreground">
+              {summary.counts.total} account{summary.counts.total === 1 ? '' : 's'} joined using your referral code
+              {summary.referralsShown < summary.counts.total ? `, showing the most recent ${summary.referralsShown}` : ''}.
+            </p>
+          </div>
+          {!summary.referrals.length ? <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No referred accounts yet. Share your link to invite creators.</p> : (
             <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70">
               {summary.referrals.map(referral => <div key={referral.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0"><p className="font-medium">{referral.displayName || referral.username}</p><p className="text-xs text-muted-foreground">@{referral.username} · Joined <Timestamp value={referral.joinedAt} mode="date" /></p></div>
+                <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{REFERRAL_STATUS_LABELS[referral.status] ?? 'Counted'}</span>
               </div>)}
             </div>
           )}
         </section>
       )}
-      {loading && <div className="py-6 text-center text-muted-foreground"><Loader2 className="mx-auto h-5 w-5 animate-spin" /></div>}
-      {loadError && <div className="py-3 text-center"><p role="alert" className="text-sm text-destructive">{loadError}</p><Button variant="outline" className="mt-3" onClick={() => void load()}>Try again</Button></div>}
     </div>
   );
 }
@@ -3107,8 +3222,8 @@ function BillingSection() {
     setLoading(true);
     setLoadError(null);
     apiFetch('/api/boost/my', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-      .then(r => {
-        if (!r.ok) throw new Error(`Could not load boost history (${r.status}).`);
+      .then(async r => {
+        if (!r.ok) throw new Error(await getApiErrorMessage(r, 'Could not load your boost history. Please try again.'));
         return r.json();
       })
       .then(d => setBoosts(Array.isArray(d) ? d : []))
@@ -3192,7 +3307,7 @@ function BillingSection() {
                     <SelectTrigger id="withdraw-currency" className="mt-1.5 rounded-lg"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {balances.filter((b) => b.withdrawableCents > 0).map((b) => (
-                        <SelectItem key={b.currency} value={b.currency}>{b.currency} — {formatMoney(b.withdrawableCents, b.currency)} withdrawable</SelectItem>
+                        <SelectItem key={b.currency} value={b.currency}>{b.currency}, {formatMoney(b.withdrawableCents, b.currency)} withdrawable</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -3215,7 +3330,7 @@ function BillingSection() {
                   <Label htmlFor="withdraw-details">Payout details</Label>
                   <CharCounter value={withdrawForm.payoutDetails} max={500} />
                 </div>
-                <Textarea id="withdraw-details" maxLength={500} value={withdrawForm.payoutDetails} onChange={(e) => setWithdrawForm((f) => ({ ...f, payoutDetails: e.target.value }))} className="mt-1.5 rounded-lg" rows={3} placeholder="Account name, bank and account number — or the mobile-money/PayPal details an admin should pay." />
+                <Textarea id="withdraw-details" maxLength={500} value={withdrawForm.payoutDetails} onChange={(e) => setWithdrawForm((f) => ({ ...f, payoutDetails: e.target.value }))} className="mt-1.5 rounded-lg" rows={3} placeholder="Account name, bank and account number, or the mobile-money/PayPal details an admin should pay." />
                 <p className="mt-1 text-xs text-muted-foreground">Only used to process this payout manually. Double-check the details before submitting.</p>
               </div>
               <Button className="rounded-xl" disabled={withdrawing || !withdrawForm.amount || !withdrawForm.currency || withdrawForm.payoutDetails.trim().length < 3} onClick={() => void submitWithdrawal()}>
@@ -3326,7 +3441,7 @@ function ApiKeysSection() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         credentials: 'include',
       });
-      if (!res.ok) throw new Error(`Could not load API keys (${res.status}).`);
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not load API keys. Please try again.'));
       const data = await res.json();
       const list: ApiKeyRow[] = Array.isArray(data?.data) ? data.data : Array.isArray(data?.apiKeys) ? data.apiKeys : Array.isArray(data) ? data : [];
       setKeys(list);
@@ -3353,15 +3468,15 @@ function ApiKeysSection() {
         credentials: 'include',
         body: JSON.stringify({ name: newKeyName.trim() }),
       });
-      if (!res.ok) throw new Error('Failed');
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, t('settings.failedToCreateKey')));
       const data = await res.json();
       const raw = data?.data?.key || data?.key || data?.apiKey?.key || data?.rawKey;
       if (raw) setRevealedKey(raw);
       setNewKeyName('');
       await load();
       toast({ title: t('settings.apiKeyCreated') });
-    } catch {
-      toast({ title: t('settings.failedToCreateKey'), variant: 'destructive' });
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : t('settings.failedToCreateKey'), variant: 'destructive' });
     } finally {
       setCreating(false);
     }
@@ -3375,19 +3490,19 @@ function ApiKeysSection() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         credentials: 'include',
       });
-      if (!res.ok) throw new Error('Failed');
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, t('settings.failedToRevokeKey')));
       await load();
       toast({ title: t('settings.apiKeyRevoked') });
-    } catch {
-      toast({ title: t('settings.failedToRevokeKey'), variant: 'destructive' });
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : t('settings.failedToRevokeKey'), variant: 'destructive' });
     }
   };
 
   const copyKey = async () => {
     if (!revealedKey) return;
     try {
-      await navigator.clipboard.writeText(revealedKey);
-      toast({ title: t('settings.inviteLinkCopied') });
+      await copyTextToClipboard(revealedKey);
+      toast({ title: 'API key copied' });
     } catch {
       toast({ title: t('settings.couldNotCopy'), variant: 'destructive' });
     }
@@ -3401,7 +3516,7 @@ function ApiKeysSection() {
           {t('settings.apiKeysDesc')}
         </p>
         <p className="text-sm text-muted-foreground">
-          API keys are currently super-admin only — they are not per-user keys and
+          API keys are currently super-admin only, they are not per-user keys and
           regular members cannot create them. For your own integrations, use
           Webhooks under Creator tools instead.
         </p>

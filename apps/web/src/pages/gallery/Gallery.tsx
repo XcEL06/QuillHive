@@ -194,7 +194,7 @@ export default function Gallery() {
             <Button variant="outline" className="rounded-xl" disabled={isFetching} onClick={() => setPage((p) => p + 1)}>
               {isFetching ? t("settings.loading", "Loading…") : t("common.loadMore", "Load more")}
             </Button>
-            {isError && <p className="mt-2 text-xs text-destructive" role="alert">{t("ui.couldnTLoadMoreYourPlace", "Couldn't load more. Your place is kept — try again.")}</p>}
+            {isError && <p className="mt-2 text-xs text-destructive" role="alert">{t("ui.couldnTLoadMoreYourPlace", "Couldn't load more. Your place is kept, try again.")}</p>}
           </div>
         )}
       </div>

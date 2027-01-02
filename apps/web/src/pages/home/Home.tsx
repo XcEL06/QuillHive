@@ -676,7 +676,7 @@ function AuthenticatedHome() {
   const adPlacementPostIds = showFeedAds
     ? getFeedAdPlacementPostIds(displayPosts)
     : new Set<number>();
-  // Sponsored cards only ever sit between/after real posts — never above
+  // Sponsored cards only ever sit between/after real posts, never above
   // an empty Following (or empty Explore) state.
   const sponsoredPlacements = displayPosts.length > 0
     ? getSponsoredAdPlacements(displayPosts.length, sponsoredAds.length)
@@ -787,8 +787,8 @@ function AuthenticatedHome() {
               className={`sticky z-10 mx-auto my-3 block rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-lg ${!quickPostsEnabled ? 'top-16' : sparksRailHidden ? 'top-[calc(4rem+3.25rem)]' : 'top-[calc(4rem+5.75rem)]'}`}
             >
               {newPostsAvailable === 1
-                ? t('home.newPostPillOne', '1 new post — tap to view')
-                : t('home.newPostPillMany', '{{count}} new posts — tap to view', { count: newPostsAvailable })}
+                ? t('home.newPostPillOne', '1 new post, tap to view')
+                : t('home.newPostPillMany', '{{count}} new posts, tap to view', { count: newPostsAvailable })}
             </button>
           )}
 

@@ -191,7 +191,7 @@ export function JobsPanel() {
   const totalJobs = Number((data as any)?.total ?? 0);
   const jobs = Array.isArray(data?.jobs) ? data.jobs : [];
   // The API list is public-only by default (scope=mine for the owner's
-  // management view), so counts/pages already match what is rendered —
+  // management view), so counts/pages already match what is rendered,
   // no client-side hiding of closed rows.
   const visibleJobs = showMine ? jobs : jobs.filter(job => !matchedIds.has(job.id));
   const hasFilters = typeFilter !== 'all' || debouncedSearch !== '' || remoteOnly || budgetMax !== '';
@@ -460,7 +460,7 @@ export function JobsPanel() {
                 ? t("ui.noOpportunitiesMatchYourFilters", "No opportunities match your filters.")
                 : showMine
                   ? t("ui.youHaveNotPostedAnyOpportunities", "You have not posted any opportunities yet.")
-                  : t("ui.noOpportunitiesPostedYetBeThe", "No opportunities posted yet. Be the first — post what you need done.")}
+                  : t("ui.noOpportunitiesPostedYetBeThe", "No opportunities posted yet. Be the first, post what you need done.")}
             </p>
             {hasFilters ? (
               <Button type="button" variant="outline" size="sm" className="mt-3" onClick={clearFilters}>

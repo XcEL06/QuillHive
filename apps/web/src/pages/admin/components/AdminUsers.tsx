@@ -256,7 +256,7 @@ export default function AdminUsers({ token, toast, currentUser }: AdminProps) {
     <section className="space-y-3">
       <div>
         <h2 className="text-base font-semibold sm:text-lg">Account directory</h2>
-        <p className="text-xs text-muted-foreground">Search any account and inspect it inline — profile, posts, activity, trust and actions, without leaving Admin.</p>
+        <p className="text-xs text-muted-foreground">Search any account and inspect it inline, profile, posts, activity, trust and actions, without leaving Admin.</p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full max-w-sm"><Search className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search username or email across accounts" className="ps-9" /></div>
@@ -304,9 +304,9 @@ export default function AdminUsers({ token, toast, currentUser }: AdminProps) {
         <label className="space-y-2 text-sm font-medium">
           New role
           <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={nextRole} onChange={(event) => setNextRole(event.target.value as typeof nextRole)}>
-            <option value="user">User — no staff access</option>
-            <option value="moderator">Moderator — reports, warn/strike, reach limits</option>
-            <option value="admin">Admin — bans, content, money, support, settings</option>
+            <option value="user">User, no staff access</option>
+            <option value="moderator">Moderator, reports, warn/strike, reach limits</option>
+            <option value="admin">Admin, bans, content, money, support, settings</option>
           </select>
         </label>
         <DialogFooter>
@@ -333,7 +333,7 @@ export default function AdminUsers({ token, toast, currentUser }: AdminProps) {
           <label className="space-y-2 text-sm font-medium">
             Severity (1–10)
             <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={strikeSeverity} onChange={(event) => setStrikeSeverity(Number(event.target.value))}>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => <option key={value} value={value}>{value}{value === 1 ? " — minor" : value === 10 ? " — most serious" : ""}</option>)}
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => <option key={value} value={value}>{value}{value === 1 ? ", minor" : value === 10 ? ", most serious" : ""}</option>)}
             </select>
           </label>
         )}

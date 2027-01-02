@@ -22,7 +22,7 @@ export default function PaymentComplete() {
     const txRef = params.get('tx_ref');
     if (params.get('payment_cancelled')) {
       setState('error');
-      setMessage(t("ui.paymentCancelledYouWereNotCharged", "Payment cancelled — you were not charged. You can buy the service again from Workspace whenever you are ready."));
+      setMessage(t("ui.paymentCancelledYouWereNotCharged", "Payment cancelled, you were not charged. You can buy the service again from Workspace whenever you are ready."));
       return;
     }
     if (!txRef || (!transactionId && !stripeSessionId)) {
@@ -43,7 +43,7 @@ export default function PaymentComplete() {
         setState('success');
         setMessage(data.status === 'refund_owed'
           ? 'This purchase was already paid, so this duplicate payment is recorded as a refund owed to you. Contact support if it is not settled.'
-          : 'Payment confirmed. The creator can begin your service. Their earnings are held pending and released when you complete the work in Workspace.');
+          : "Payment confirmed. The creator can begin your service. You paid QuillHive through the payment gateway. The creator's earnings stay pending in QuillHive's ledger (not third-party escrow) and become available when you complete the work in Workspace.");
       })
       .catch(error => {
         setState('error');

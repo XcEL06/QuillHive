@@ -1215,7 +1215,7 @@ export default function Write() {
                       : t("ui.timesAreInYourTimezone", "Times are in your timezone ({{v1}}). {{v2}}", { v1: Intl.DateTimeFormat().resolvedOptions().timeZone, v2: t('write.scheduleHint') })}
                   </p>
                   {scheduledAt && parseScheduledLocal(scheduledAt) && parseScheduledLocal(scheduledAt)!.getTime() <= Date.now() && (
-                    <p className="text-xs text-destructive mt-1" role="alert">{t("ui.thatTimeIsInThePast", "That time is in the past — choose a future time.")}</p>
+                    <p className="text-xs text-destructive mt-1" role="alert">{t("ui.thatTimeIsInThePast", "That time is in the past, choose a future time.")}</p>
                   )}
                 </div>
               )}
@@ -1321,7 +1321,7 @@ export default function Write() {
                   </button>
                 ))}
                 {mentionQuery.trim() && mentionResults.length === 0 && (
-                  <p className="px-2 py-1 text-xs text-muted-foreground">{t("ui.noMatchesYetKeepTyping", "No matches yet — keep typing.")}</p>
+                  <p className="px-2 py-1 text-xs text-muted-foreground">{t("ui.noMatchesYetKeepTyping", "No matches yet, keep typing.")}</p>
                 )}
               </div>
             )}
