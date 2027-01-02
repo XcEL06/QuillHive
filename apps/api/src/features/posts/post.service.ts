@@ -25,7 +25,7 @@ import {
 import { eq, and, desc, inArray, sql, notInArray, gt, gte, lte, isNull, or, ne } from "drizzle-orm";
 import { getUserWithCounts, getUsersWithCounts, enrichPost, enrichPosts } from "../profiles/profile.service";
 import { resolveTrustBadges } from "../trust/trustVisibility";
-import { sanitizeRichText, sanitizePlain } from "../../lib/sanitize";
+import { sanitizeRichText, sanitizePlain, sanitizedPostFields } from "../../lib/sanitize";
 import { notify } from "../notifications/notification.service";
 import { calculateRankingScore } from "./ranking.service";
 import { fetchActiveBoostMap, fetchBoostedPostIds } from "../boost/activeBoosts";
@@ -133,7 +133,7 @@ function mergeTags(explicitTags: string[] | undefined, content: string): string[
   return [...new Set([...explicit, ...extractHashtags(content)])].slice(0, 12);
 }
 
-/** Exact topic postCount from post_topics links — never increment/decrement drift. */
+/** Exact topic postCount from post_topics links, never increment/decrement drift. */
 export async function recomputeTopicCounts(slugs: string[]) {
   await Promise.all([...new Set(slugs.map(normalizeTag).filter(Boolean))].map(async (slug) => {
     const [{ count }] = await db
@@ -188,16 +188,16 @@ function getFeedReason(post: typeof postsTable.$inferSelect, followingIds: numbe
 
 function getFeedReasonDetails(post: typeof postsTable.$inferSelect, followingIds: number[]): string | undefined {
   const raw = getFeedReason(post, followingIds);
-  if (raw === "trending_now") return "Trending now — lots of people are engaging with this post.";
+  if (raw === "trending_now") return "Trending now, lots of people are engaging with this post.";
   if (raw.startsWith("trending_in_topic_")) {
     const topic = raw.replace("trending_in_topic_", "");
-    return `Trending in #${topic} — lots of people are engaging with this post.`;
+    return `Trending in #${topic}, lots of people are engaging with this post.`;
   }
   if (raw.startsWith("popular_in_topic_")) {
     const topic = raw.replace("popular_in_topic_", "");
     return `Popular among readers interested in #${topic}`;
   }
-  if (raw === "rising_fast") return "Rising fast — engagement is picking up quickly.";
+  if (raw === "rising_fast") return "Rising fast, engagement is picking up quickly.";
   return undefined;
 }
 
@@ -700,7 +700,13 @@ export async function updatePost(id: number, authorId: number, data: Record<stri
 
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   if (data.title !== undefined) updates.title = data.title ? sanitizePlain(String(data.title)).slice(0, 180) : null;
-  if (data.content !== undefined) updates.content = sanitizeRichText(String(data.content));
+  if (data.titleA !== undefined) updates.titleA = data.titleA ? sanitizePlain(String(data.titleA)).slice(0, 180) : null;
+  if (data.titleB !== undefined) updates.titleB = data.titleB ? sanitizePlain(String(data.titleB)).slice(0, 180) : null;
+  if (data.content !== undefined) {
+    updates.content = post.type === "spark"
+      ? sanitizePlain(String(data.content)).slice(0, 280)
+      : sanitizeRichText(String(data.content));
+  }
   if (data.excerpt !== undefined) updates.excerpt = data.excerpt ? sanitizePlain(String(data.excerpt)).slice(0, 500) : null;
   if (data.imageUrl !== undefined) updates.imageUrl = data.imageUrl;
   if (data.externalUrl !== undefined) updates.externalUrl = data.externalUrl;
@@ -722,6 +728,20 @@ export async function updatePost(id: number, authorId: number, data: Record<stri
   }
   if (data.isPublished !== undefined) updates.isPublished = data.isPublished;
   if (post.moderationHiddenAt) updates.isPublished = false;
+  if (updates.isPublished === true && !post.isPublished) {
+    // Publishing a draft/scheduled row: re-sanitise the stored fields in
+    // the same update, so markup saved before the sanitiser (or through
+    // a bypass) cannot go live untouched.
+    const clean = sanitizedPostFields({
+      type: post.type,
+      title: (updates.title as string | null | undefined) ?? post.title,
+      content: (updates.content as string | undefined) ?? post.content,
+      excerpt: (updates.excerpt as string | null | undefined) ?? post.excerpt,
+    });
+    updates.title = clean.title;
+    updates.content = clean.content;
+    updates.excerpt = clean.excerpt;
+  }
   if (data.visibility !== undefined) updates.visibility = data.visibility;
   if (data.sparkBackground !== undefined && post.type === "spark") updates.sparkBackground = data.sparkBackground;
 
@@ -841,7 +861,7 @@ export async function toggleLike(postId: number, userId: number, requestedReacti
   const { action, reactionType } = nextReactionAction(existingType, requestedReaction);
 
   let liked: boolean;
-  // True only when a brand-new like row was created — the only case that
+  // True only when a brand-new like row was created, the only case that
   // notifies / awards reputation. Switching reaction type never re-notifies.
   let created = false;
   if (action === "remove") {
@@ -977,7 +997,8 @@ export async function getComments(postId: number, viewerId: number | null) {
   });
 }
 
-export async function createComment(postId: number, authorId: number, content: string) {
+export async function createComment(postId: number, authorId: number, rawContent: string) {
+  const content = sanitizePlain(rawContent);
   const [comment] = await db
     .insert(commentsTable)
     .values({ postId, authorId, content })

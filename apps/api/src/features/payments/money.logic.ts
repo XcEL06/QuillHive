@@ -366,7 +366,7 @@ export type PaymentProvider = "flutterwave" | "stripe";
  * USD/GBP/EUR); Stripe is the international-card route and is only
  * offered for USD/GBP/EUR service prices. A listing priced in e.g. NGN
  * therefore honestly has no Stripe option instead of a checkout that
- * would fail or silently convert currency — amounts are never converted
+ * would fail or silently convert currency, amounts are never converted
  * between currencies anywhere in the payment paths.
  */
 export const FLUTTERWAVE_SERVICE_CURRENCIES = [
@@ -440,7 +440,7 @@ export function servicePaymentProvider(
 
 /**
  * Stripe minor units: amount_total / unit_amount are in the currency's
- * smallest unit — cents for USD/GBP/EUR, but whole units for zero-decimal
+ * smallest unit, cents for USD/GBP/EUR, but whole units for zero-decimal
  * currencies (UGX, RWF, JPY, …). Flutterwave amounts are always major
  * units. Internal storage is major units (float) with cent-rounding via
  * toCents(); these helpers are the only Stripe conversion point so a

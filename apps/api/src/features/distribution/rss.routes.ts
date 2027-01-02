@@ -5,6 +5,7 @@ import { postsTable, usersTable } from "@workspace/db/schema";
 import { and, desc, eq } from "drizzle-orm";
 import { publicPostCondition } from "../posts/postVisibility";
 import { safeHttpUrl } from "../../lib/htmlEscape";
+import { sanitizePlain, sanitizeRichText } from "../../lib/sanitize";
 
 const RSS_LIMIT = 50;
 
@@ -36,12 +37,16 @@ interface RssItem {
   createdAt: Date;
 }
 
-function renderRss(channelTitle: string, channelLink: string, channelDescription: string, items: RssItem[]): string {
+export function renderRss(channelTitle: string, channelLink: string, channelDescription: string, items: RssItem[]): string {
   const itemsXml = items
     .map((item) => {
       const url = `${channelLink.replace(/\/$/, "")}/post/${item.id}`;
-      const title = item.title || "Untitled post";
-      const desc = item.excerpt || item.content.replace(/<[^>]+>/g, "").slice(0, 280);
+      // Stored rows may predate the sanitiser (or its bypass fixes):
+      // never emit raw stored HTML into a feed readers render.
+      const title = sanitizePlain(item.title || "") || "Untitled post";
+      const desc = sanitizePlain(item.excerpt || item.content).slice(0, 280);
+      const safeContent = sanitizeRichText(item.content);
+      const safeAuthor = sanitizePlain(item.authorName);
       const pub = item.createdAt.toUTCString();
       return [
         "<item>",
@@ -49,9 +54,9 @@ function renderRss(channelTitle: string, channelLink: string, channelDescription
         `<link>${escapeXml(url)}</link>`,
         `<guid isPermaLink="true">${escapeXml(url)}</guid>`,
         `<pubDate>${pub}</pubDate>`,
-        `<dc:creator>${cdata(item.authorName)}</dc:creator>`,
+        `<dc:creator>${cdata(safeAuthor)}</dc:creator>`,
         `<description>${cdata(desc)}</description>`,
-        `<content:encoded>${cdata(item.content)}</content:encoded>`,
+        `<content:encoded>${cdata(safeContent)}</content:encoded>`,
         safeHttpUrl(item.imageUrl) ? `<enclosure url="${escapeXml(safeHttpUrl(item.imageUrl))}" type="image/jpeg"/>` : "",
         "</item>",
       ].filter(Boolean).join("");
@@ -96,6 +101,8 @@ rssRouter.get("/rss/posts", async (req: Request, res: Response) => {
 
     const xml = renderRss("QuillHive - Latest Posts", origin, "Latest posts from creators on QuillHive.", rows);
     res.set("Content-Type", "application/rss+xml; charset=utf-8");
+    res.set("X-Content-Type-Options", "nosniff");
+    res.set("Content-Security-Policy", "default-src 'none'; sandbox");
     res.set("Cache-Control", "public, max-age=600");
     res.send(xml);
   } catch {
@@ -142,6 +149,8 @@ rssRouter.get("/rss/users/:username", async (req: Request, res: Response) => {
       rows,
     );
     res.set("Content-Type", "application/rss+xml; charset=utf-8");
+    res.set("X-Content-Type-Options", "nosniff");
+    res.set("Content-Security-Policy", "default-src 'none'; sandbox");
     res.set("Cache-Control", "public, max-age=600");
     res.send(xml);
   } catch {

@@ -16,7 +16,7 @@ import {
  *
  * One cached aggregate payload: KPI cards, signups over time, signups
  * per country, active sign-ins, queues, revenue, recent admin actions,
- * feature-flag summary, system health. Aggregate only — no per-user
+ * feature-flag summary, system health. Aggregate only, no per-user
  * rows, no emails, country is a count never a person. AI persona
  * accounts and deleted accounts are excluded from people metrics and
  * labelled where included. Cached 60s per range so an open dashboard

@@ -17,6 +17,7 @@ import { disconnectUserSockets } from "../../lib/socket";
 import { permanentlyDeleteAccountData, DELETION_GRACE_DAYS } from "./accountDeletion.service";
 import { verifyReauth } from "./reauth";
 import { invalidateUserCache } from "./profile.service";
+import { exposeDevTokens } from "../../lib/devTokens";
 
 function getUserIdFromAuth(req: Request): number | null {
   const auth = req.headers.authorization;
@@ -71,8 +72,8 @@ export const forgotPassword = async (req: Request, res: Response) => {
       // Fall through with the same response as for unknown emails.
     }
 
-    if (process.env.NODE_ENV !== "production") {
-      logger.warn({ email, resetUrl }, "[DEV] Password reset link (email not sent in dev mode)");
+    if (exposeDevTokens()) {
+      // Development only (exact NODE_ENV match); never log the link.
       return res.json({ success: true, devResetUrl: resetUrl });
     }
   }
@@ -338,7 +339,7 @@ export const resendVerification = async (req: Request, res: Response) => {
       // accounts would enumerate them.
       logger.warn({ userId: user.id, reason: result.error }, "Verification email unavailable");
     }
-    if (process.env.NODE_ENV !== "production") {
+    if (exposeDevTokens()) {
       return res.json({ success: true, emailSent: result.ok, devVerificationToken: verificationToken, devVerificationUrl: verificationUrl, message: result.ok ? "Verification email sent." : result.error });
     }
   }
@@ -351,6 +352,18 @@ export const exportMyData = async (req: Request, res: Response) => {
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
   if (!user) return res.status(404).json({ error: "Not found" });
+
+  // The export is the whole account in one file (profile, posts,
+  // messages sent, earnings, sessions): a stolen session alone must
+  // not be able to download it. Same re-authentication proof as
+  // deleting/deactivating the account.
+  const reauth = verifyReauth(user, req.body ?? {});
+  if (!reauth.ok) return res.status(403).json({ error: reauth.error, code: reauth.code });
+  if (reauth.remainingRecoveryCodeHashes) {
+    await db.update(usersTable)
+      .set({ twoFactorRecoveryCodeHashes: reauth.remainingRecoveryCodeHashes })
+      .where(eq(usersTable.id, userId));
+  }
 
   // Bounded per section (resource burn): the export notes truncation
   // instead of silently returning a partial history as if complete.

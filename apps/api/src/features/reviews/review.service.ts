@@ -45,7 +45,7 @@ async function userFlags(userId: number) {
 /**
  * Resolve a reviewable transaction to its two parties. Returns null
  * when the transaction does not exist (or, for rooms, when it is an
- * application room — that work is reviewed via the application itself,
+ * application room, that work is reviewed via the application itself,
  * so the same job can never collect two reviews per party).
  */
 export async function resolveTransaction(
@@ -485,7 +485,7 @@ export async function listReportedReviews(page: number, limit: number) {
 /**
  * Batch aggregates for list surfaces (Talent cards): one query for up
  * to 50 users instead of one request per card. Same visibility rules
- * as the single-user list — AI accounts, deleted and private-profile
+ * as the single-user list, AI accounts, deleted and private-profile
  * users (unless the viewer is that user) report no reviews rather
  * than leaking an aggregate the profile page would refuse to show.
  */

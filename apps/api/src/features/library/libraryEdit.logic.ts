@@ -5,7 +5,7 @@
  * reviewed. So an edit that changes content on an APPROVED entry sends
  * it back to the pending queue (invisible until re-approved) and the
  * admin queue is notified. Edits to pending/rejected/hidden entries
- * also land in pending — that is how a rejected author fixes and
+ * also land in pending, that is how a rejected author fixes and
  * resubmits. A no-op edit (same content) changes nothing and keeps the
  * current moderation state, so authors are not punished for opening
  * the editor and saving without changes.

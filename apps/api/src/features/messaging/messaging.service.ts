@@ -128,7 +128,7 @@ function participantFields() {
 
 /**
  * Conversation list in a constant number of queries (was: ~5 queries per
- * conversation — participations, conversation, participants, a user lookup
+ * conversation, participations, conversation, participants, a user lookup
  * per participant, last message, sender). Ordering is by conversation
  * updatedAt desc, matching the previous sort.
  */

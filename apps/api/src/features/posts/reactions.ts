@@ -1,6 +1,6 @@
 // Post reactions: a reaction is a like with a type. Every reaction counts
 // exactly like a plain like everywhere likes are counted (ranking, trust,
-// milestones) — only the stored type and the button's face differ.
+// milestones), only the stored type and the button's face differ.
 
 export const REACTION_TYPES = [
   "like",
@@ -39,7 +39,7 @@ export type ReactionAction = "create" | "switch" | "remove";
 
 /**
  * Decide what a like request does given the viewer's existing reaction.
- * - No type sent (quick tap): toggle — remove if present, else create 'like'.
+ * - No type sent (quick tap): toggle, remove if present, else create 'like'.
  * - Type sent: create if none, switch if different, remove if the same
  *   (picking your current reaction again untoggles it).
  */

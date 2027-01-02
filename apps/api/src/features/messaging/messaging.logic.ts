@@ -124,7 +124,7 @@ export function directPairKey(a: number, b: number): string {
 
 /**
  * Partial safety-preference updates must preserve fields the caller did
- * not send — previously omitting blockedUserIds wiped the block list.
+ * not send, previously omitting blockedUserIds wiped the block list.
  */
 export function mergeSafetyPreferences(
   existing: { mutedWords: string[]; blockedUserIds: number[]; contentFilter: string } | null,

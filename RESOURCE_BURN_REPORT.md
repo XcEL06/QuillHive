@@ -2,13 +2,13 @@
 
 Ready to push: 35 files, local commits 8b699e3 + round-2 (see git log) in ~/workspace/quillhive-resource-fix
 (baseline = admin-fix tree ≈ main f8d5b55 + ci.yml; the 39 dead files deleted in
-cf353e3 are still present in this tree but untouched — push only the 23 changed
+cf353e3 are still present in this tree but untouched, push only the 23 changed
 files). NOT pushed: awaiting Emmanuel present to approve the GitHub card.
 
 ## Root causes of the 5 GB burn, ranked
 0. AI-network state blob: whole store (160 agents, unbounded published[]
    full texts + approvals[]) rewritten to the DB on nearly every action,
-   several hundred times/day, growing ~0.4KB/item forever — est.
+   several hundred times/day, growing ~0.4KB/item forever, est.
    500MB-2.5GB/day Render->DB egress as it grows. Prime suspect.
    Plus retry storm (failed sessions re-ran every minute, LLM draft
    generated before cap check), ~3,748 Google News RSS fetches/day
@@ -58,7 +58,7 @@ sampling (short posts unchanged); upload caps by type/category
 video 50MB); messages latest-200 + sender dedupe, comments cap 500 +
 author dedupe, conversations cap 200; migration 0062 additive indexes
 (post_views, messages, participants, translation_cache, uploaded_files,
-profile_views, polls, notifications.post_id, sessions) — coverage check
+profile_views, polls, notifications.post_id, sessions), coverage check
 OK (108 tables, 63 migrations). Runs via db:migrate on deploy.
 
 ## Fixes round 1 (no behaviour/toggle changes)
@@ -90,11 +90,11 @@ API build OK; web build OK (Profile 36 KB, docx lazy chunk).
 
 ## Dashboard actions for Emmanuel (free tier)
 1. Set CLOUDINARY_CLOUD_NAME / CLOUDINARY_API_KEY / CLOUDINARY_API_SECRET on
-   the API host (Render/Railway env) — without these, uploads are local and
+   the API host (Render/Railway env), without these, uploads are local and
    every media byte burns host bandwidth; also local disk is ephemeral.
    Verify GET /api/health/cdn as admin after deploy.
 2. Confirm API_URL env: only set it if keep-alive ping is wanted (it prevents
-   free-host sleep; on Railway it would burn credit — leave unset there).
+   free-host sleep; on Railway it would burn credit, leave unset there).
 3. Optional: MYMEMORY_EMAIL to raise free translation quota.
 4. DB provider: enable automated backups if free tier offers; no settings
    change required by this fix. No new env vars required.
@@ -113,6 +113,6 @@ API build OK; web build OK (Profile 36 KB, docx lazy chunk).
 - If Cloudinary remains unset, media still transits the API host (now with
   Range + variants + immutable caching, but still counted).
 - Bots/scrapers: public endpoints are rate-limited + cached; a distributed
-  scrape can still burn egress — Cloudflare in front of API would fix, but
+  scrape can still burn egress, Cloudflare in front of API would fix, but
   that's a host/DNS decision for Emmanuel.
 - In-process cache is single-instance (fine at current scale).

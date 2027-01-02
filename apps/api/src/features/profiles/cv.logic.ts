@@ -31,7 +31,7 @@ export function assembleCv(auto: any, saved: any): CvData {
     includeEmail: saved.includeEmail === true, includePhone: saved.includePhone === true,
     includeTrust: saved.includeTrust === true };
 }
-/** Fields actually exported — privacy gate in one place. */
+/** Fields actually exported, privacy gate in one place. */
 export function exportableCv(cv: CvData): CvData {
   return { ...cv,
     email: cv.includeEmail ? cv.email : "",

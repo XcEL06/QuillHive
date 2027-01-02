@@ -3,7 +3,7 @@
  *
  * Paid Boost may occupy at most 15% of a page (at least one slot) and
  * that cap is hard: overflow boosted posts are dropped from the page,
- * never refilled into it when organic candidates run short — otherwise
+ * never refilled into it when organic candidates run short, otherwise
  * a page of mostly-boosted posts defeats the cap exactly when organic
  * supply is thin. Same-author (max 2) and official-post (max 1 per 15)
  * caps are soft: they order the page, but overflow fills remaining

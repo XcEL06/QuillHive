@@ -229,7 +229,7 @@ const NO_BOOST: BoostInfo = {
 /**
  * Enrich a page of posts with grouped queries only: ~12 queries for
  * the whole page regardless of size (previously ~15 per post). Every
- * payload carries the feed flags the card renders — sponsored fields,
+ * payload carries the feed flags the card renders, sponsored fields,
  * viewsCount, author.isFollowing, and AI disclosure at top level
  * (isAi/authorIsAi) as well as on the author object, independent of
  * trust-badge visibility.

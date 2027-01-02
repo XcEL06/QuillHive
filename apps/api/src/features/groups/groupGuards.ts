@@ -32,7 +32,7 @@ export function isGroupVisibilityLoosening(
 /**
  * The member-status endpoint only mutes/unmutes people who are already
  * in. It must never activate a pending join request, an invited
- * (not-yet-consented) member, or a banned member — those transitions
+ * (not-yet-consented) member, or a banned member, those transitions
  * have their own consent/review paths.
  */
 export function canTransitionMemberStatus(currentStatus: string, nextStatus: string): boolean {

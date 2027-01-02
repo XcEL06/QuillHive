@@ -16,6 +16,7 @@ import { requireAuth, requireAdmin, requireSuperAdmin } from "../../middleware/a
 import { z } from "zod";
 import { assertOfficialSystemAccount, OFFICIAL_SYSTEM_ACCOUNT } from "../../lib/officialSystemAccount";
 import * as PostService from "../posts/post.service";
+import { sanitizedPostFields } from "../../lib/sanitize";
 
 export const officialPostsRouter: Router = Router();
 export const officialPublicRouter: Router = Router();
@@ -300,13 +301,16 @@ officialPostsRouter.post("/official-posts", requireSuperAdmin, async (req: Authe
 
   const qhAccountId = await ensureQuillHiveAccount();
 
+  const cleanOfficial = sanitizedPostFields({
+    type: "post", title: data.title ?? null, content: data.content, excerpt: data.excerpt ?? null,
+  });
   const [post] = await db
     .insert(postsTable)
     .values({
       authorId: qhAccountId,
-      title: data.title ?? null,
-      content: data.content,
-      excerpt: data.excerpt ?? null,
+      title: cleanOfficial.title,
+      content: cleanOfficial.content,
+      excerpt: cleanOfficial.excerpt,
       type: "post",
       imageUrl: data.imageUrl ?? null,
       attachments: JSON.stringify(data.attachments ?? []),
@@ -395,6 +399,20 @@ officialPostsRouter.patch("/official-posts/:id", requireSuperAdmin, async (req: 
   if (Object.keys(patch).length === 0) {
     return res.status(400).json({ error: "No valid fields to update" });
   }
+  if ("title" in patch || "content" in patch || "excerpt" in patch) {
+    const [stored] = await db.select({
+      title: postsTable.title, content: postsTable.content, excerpt: postsTable.excerpt,
+    }).from(postsTable).where(eq(postsTable.id, id));
+    const cleanPatch = sanitizedPostFields({
+      type: "post",
+      title: ("title" in patch ? patch["title"] : stored?.title) as string | null,
+      content: ("content" in patch ? patch["content"] : stored?.content) as string,
+      excerpt: ("excerpt" in patch ? patch["excerpt"] : stored?.excerpt) as string | null,
+    });
+    if ("title" in patch) patch["title"] = cleanPatch.title;
+    if ("content" in patch) patch["content"] = cleanPatch.content;
+    if ("excerpt" in patch) patch["excerpt"] = cleanPatch.excerpt;
+  }
 
   patch["updatedAt"] = new Date();
 
@@ -435,6 +453,10 @@ officialPostsRouter.post("/official-posts/:id/publish", requireSuperAdmin, async
 
   const [existing] = await db.select({
     id: postsTable.id,
+    type: postsTable.type,
+    title: postsTable.title,
+    content: postsTable.content,
+    excerpt: postsTable.excerpt,
     moderationHiddenAt: postsTable.moderationHiddenAt,
   }).from(postsTable).where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true), eq(postsTable.isDeleted, false)));
   if (!existing) return res.status(404).json({ error: "Official post not found" });
@@ -444,7 +466,7 @@ officialPostsRouter.post("/official-posts/:id/publish", requireSuperAdmin, async
 
   await db
     .update(postsTable)
-    .set({ isPublished: true, scheduledAt: null, updatedAt: new Date() })
+    .set({ ...sanitizedPostFields(existing), isPublished: true, scheduledAt: null, updatedAt: new Date() })
     .where(and(eq(postsTable.id, id), eq(postsTable.isOfficialPost, true), eq(postsTable.isDeleted, false)));
 
   await auditLog(req.currentUser.id, "official_post_published", id);

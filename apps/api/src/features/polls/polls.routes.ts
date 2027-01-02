@@ -9,6 +9,7 @@ import { attachmentsSchema } from "../uploads/upload.logic";
 import { assertOwnedMediaUrls } from "../uploads/upload.ownership";
 import { accessiblePostCondition, interactablePostCondition } from "../posts/postVisibility";
 import { hasDuplicateOptionIds, hasDuplicateOptionLabels, pollResultsVisible } from "./pollLogic";
+import { sanitizePlain } from "../../lib/sanitize";
 export { hasDuplicateOptionIds, hasDuplicateOptionLabels, pollResultsVisible } from "./pollLogic";
 
 export const pollsRouter: Router = Router();
@@ -31,6 +32,22 @@ const updatePollSchema = z.object({
   options: z.array(z.string().trim().min(1).max(120)).min(2).max(8),
   allowMultiple: z.boolean(),
 });
+
+/**
+ * Poll question/options are plain text, but the question is also stored
+ * as the backing post's title/content/excerpt (rendered as HTML), so it
+ * is stripped to plain text before it is stored anywhere.
+ */
+function cleanPollText(question: string, options: string[]) {
+  return {
+    question: sanitizePlain(question).slice(0, 280),
+    options: options.map((option) => sanitizePlain(option).slice(0, 120)),
+  };
+}
+
+function pollTextValid(question: string, options: string[]): boolean {
+  return question.length >= 3 && options.every((option) => option.length >= 1);
+}
 
 /**
  * A poll is only readable/votable through its backing post: the post
@@ -128,7 +145,11 @@ pollsRouter.post("/standalone", async (req, res) => {
     return res.status(400).json({ error: "Invalid poll data", issues: parsed.error.issues });
   }
 
-  const { question, options, durationHours, multipleChoice, showResultsBeforeVoting, attachments } = parsed.data;
+  const { durationHours, multipleChoice, showResultsBeforeVoting, attachments } = parsed.data;
+  const { question, options } = cleanPollText(parsed.data.question, parsed.data.options);
+  if (!pollTextValid(question, options)) {
+    return res.status(400).json({ error: "Invalid poll data" });
+  }
   if (hasDuplicateOptionLabels(options)) {
     return res.status(400).json({ error: "Poll options must be unique" });
   }
@@ -179,7 +200,11 @@ pollsRouter.post("/", async (req, res) => {
     return res.status(400).json({ error: "Invalid poll", issues: parsed.error.issues });
   }
 
-  if (hasDuplicateOptionLabels(parsed.data.options)) {
+  const cleanCreate = cleanPollText(parsed.data.question, parsed.data.options);
+  if (!pollTextValid(cleanCreate.question, cleanCreate.options)) {
+    return res.status(400).json({ error: "Invalid poll" });
+  }
+  if (hasDuplicateOptionLabels(cleanCreate.options)) {
     return res.status(400).json({ error: "Poll options must be unique" });
   }
   const [post] = await db.select().from(postsTable).where(eq(postsTable.id, parsed.data.postId));
@@ -195,14 +220,14 @@ pollsRouter.post("/", async (req, res) => {
       .values({
         postId: parsed.data.postId,
         authorId: userId,
-        question: parsed.data.question,
+        question: cleanCreate.question,
         allowMultiple: parsed.data.allowMultiple ?? false,
         showResultsBeforeVoting: parsed.data.showResultsBeforeVoting ?? true,
         closesAt: parsed.data.closesAt ? new Date(parsed.data.closesAt) : null,
       })
       .returning();
     await tx.insert(pollOptionsTable).values(
-      parsed.data.options.map((label, idx) => ({ pollId: created.id, label, position: idx })),
+      cleanCreate.options.map((label, idx) => ({ pollId: created.id, label, position: idx })),
     );
     return created;
   });
@@ -224,7 +249,12 @@ pollsRouter.patch("/:id", async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid poll", issues: parsed.error.issues });
   }
-  const options = parsed.data.options.map((label) => label.trim());
+  const cleanUpdate = cleanPollText(parsed.data.question, parsed.data.options);
+  if (!pollTextValid(cleanUpdate.question, cleanUpdate.options)) {
+    return res.status(400).json({ error: "Invalid poll" });
+  }
+  const question = cleanUpdate.question;
+  const options = cleanUpdate.options;
   if (new Set(options.map((label) => label.toLocaleLowerCase())).size !== options.length) {
     return res.status(400).json({ error: "Poll options must be unique" });
   }
@@ -251,13 +281,13 @@ pollsRouter.patch("/:id", async (req, res) => {
 
   await db.transaction(async (tx) => {
     await tx.update(pollsTable).set({
-      question: parsed.data.question,
+      question,
       allowMultiple: parsed.data.allowMultiple,
     }).where(eq(pollsTable.id, pollId));
     await tx.update(postsTable).set({
-      title: parsed.data.question.slice(0, 180),
-      content: parsed.data.question,
-      excerpt: parsed.data.question,
+      title: question.slice(0, 180),
+      content: question,
+      excerpt: question,
       updatedAt: new Date(),
     }).where(eq(postsTable.id, poll.postId));
     if (optionsChanged) {
@@ -455,7 +485,7 @@ pollsRouter.post("/:id/close", async (req, res) => {
   await db.update(pollsTable).set({ closesAt: new Date() }).where(eq(pollsTable.id, pollId));
   // Poll-ended notification to voters (not the author who closed it).
   // Capped and deduped per poll forever, so a retried close cannot
-  // re-notify. Natural expiry has no scheduler hook yet — voters of a
+  // re-notify. Natural expiry has no scheduler hook yet, voters of a
   // poll that simply runs out its clock are not notified (reported).
   try {
     const voters = await db.selectDistinct({ userId: pollVotesTable.userId })

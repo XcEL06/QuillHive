@@ -49,7 +49,7 @@ export type RoomAccessDecision = "ok" | "missing" | "forbidden";
  * underlying relationship is in an accessible state; explicit members
  * added later keep access regardless. A pair member whose underlying
  * relationship no longer grants access gets "missing" (the room does
- * not confirm itself), everyone else "forbidden" — matching the
+ * not confirm itself), everyone else "forbidden", matching the
  * pre-existing getRoom/updateRoom behaviour.
  */
 export function decideRoomAccess(input: {
@@ -79,4 +79,17 @@ export function clampRoomMessageLimit(value: unknown): number {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed <= 0) return ROOM_MESSAGE_PAGE_DEFAULT;
   return Math.min(parsed, ROOM_MESSAGE_PAGE_MAX);
+}
+
+/** Positive integer id from a route/body value; NaN and floats are invalid. */
+export function isPositiveIntegerId(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
+/** Title for the room auto-created when a collaboration is accepted. */
+export function collaborationRoomTitle(nameA: string, nameB: string): string {
+  const clean = (name: string) => name.trim().replace(/\s+/g, " ").slice(0, 80);
+  const a = clean(nameA) || "Collaborator";
+  const b = clean(nameB) || "Collaborator";
+  return `Collaboration: ${a} & ${b}`.slice(0, 200);
 }

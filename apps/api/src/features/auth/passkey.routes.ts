@@ -17,18 +17,24 @@ import {
 } from "./webauthn";
 import { twoFactorChallengeBody, twoFactorRequired } from "../twofa/loginChallenge";
 import { verifyReauth } from "../profiles/reauth";
+import { exposeDevTokens } from "../../lib/devTokens";
 
 // Passkey registration/authentication with real WebAuthn verification
 // (see ./webauthn.ts). The previous implementation issued full auth
 // tokens for anyone who knew a credentialId.
 //
 // API contract (web integration):
-//   GET  /api/auth/passkey/registration-options        (auth)
+//   POST /api/auth/passkey/registration-options        (auth + reauth)
+//        { currentPassword? | totpCode? | recoveryCode? }
 //        -> { challengeId, publicKeyOptions }  (challenge is base64url;
 //           convert to ArrayBuffer, user.id likewise)
-//   POST /api/auth/passkey/register                    (auth)
+//   POST /api/auth/passkey/register                    (auth + reauth)
 //        { challengeId, credentialId, attestationObject, clientDataJSON,
-//          transports?, deviceName? }   -- all binary fields base64url
+//          transports?, deviceName?, currentPassword? | totpCode? |
+//          recoveryCode? }   -- all binary fields base64url
+//        Adding a passkey adds a permanent sign-in method, so a stolen
+//        session alone must not be enough: both steps require the same
+//        re-authentication proof as removing a passkey.
 //        -> 201 { ok, passkey }
 //   GET  /api/auth/passkey/authentication-options
 //        -> { challengeId, publicKeyOptions }
@@ -92,7 +98,9 @@ function allowedOrigins(): string[] {
 }
 
 function allowLocalhostOrigin(): boolean {
-  return process.env.NODE_ENV !== "production";
+  // Exact development only: a staging/unset NODE_ENV must not accept
+  // localhost WebAuthn origins.
+  return exposeDevTokens();
 }
 
 function requireUserVerification(): boolean {
@@ -110,7 +118,16 @@ function safeParseTransports(value: string): string[] | undefined {
 
 const base64UrlField = z.string().min(1).max(16_384).regex(/^[A-Za-z0-9_-]+={0,2}$/);
 
+const reauthFields = {
+  currentPassword: z.string().max(128).optional(),
+  totpCode: z.string().max(32).optional(),
+  recoveryCode: z.string().max(32).optional(),
+};
+
+const registrationOptionsSchema = z.object({ ...reauthFields });
+
 const registerSchema = z.object({
+  ...reauthFields,
   challengeId: z.string().min(1).max(128),
   credentialId: base64UrlField.optional(),
   attestationObject: base64UrlField,
@@ -128,11 +145,17 @@ const authenticateSchema = z.object({
   userHandle: base64UrlField.nullable().optional(),
 });
 
-passkeyRouter.get("/registration-options", passkeyRegisterLimit, async (req, res: Response) => {
+passkeyRouter.post("/registration-options", passkeyRegisterLimit, validateBody(registrationOptionsSchema), async (req, res: Response) => {
   const userId = getViewerId(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
-  const [user] = await db.select({ username: usersTable.username, displayName: usersTable.displayName })
-    .from(usersTable).where(eq(usersTable.id, userId));
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+  if (!user) return res.status(404).json({ error: "User not found" });
+  // Re-authentication before a challenge is even issued, so a stolen
+  // session cannot enrol its own passkey. A recovery code is only
+  // consumed at /register (below), not here, so the same proof can be
+  // presented to both steps.
+  const reauth = verifyReauth(user, req.body ?? {});
+  if (!reauth.ok) return res.status(403).json({ error: reauth.error, code: reauth.code });
   const existing = await db.select({ credentialId: passkeysTable.credentialId, transports: passkeysTable.transports })
     .from(passkeysTable).where(eq(passkeysTable.userId, userId));
   const { id, challenge } = newChallenge(userId, "register");
@@ -167,6 +190,10 @@ passkeyRouter.post("/register", passkeyRegisterLimit, validateBody(registerSchem
   const userId = getViewerId(req);
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
   const { challengeId, credentialId, attestationObject, clientDataJSON, transports, deviceName } = req.body;
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+  if (!user) return res.status(404).json({ error: "User not found" });
+  const reauth = verifyReauth(user, req.body ?? {});
+  if (!reauth.ok) return res.status(403).json({ error: reauth.error, code: reauth.code });
   const c = challenges.get(challengeId);
   if (!c || c.type !== "register" || c.userId !== userId || c.expiresAt < Date.now()) {
     return res.status(400).json({ error: "Invalid or expired challenge" });
@@ -207,6 +234,11 @@ passkeyRouter.post("/register", passkeyRegisterLimit, validateBody(registerSchem
     transports: transports ? JSON.stringify(transports) : null,
     deviceName: deviceName ? String(deviceName).slice(0, 80) : null,
   }).returning();
+  if (reauth.remainingRecoveryCodeHashes) {
+    await db.update(usersTable)
+      .set({ twoFactorRecoveryCodeHashes: reauth.remainingRecoveryCodeHashes })
+      .where(eq(usersTable.id, userId));
+  }
   return res.status(201).json({ ok: true, passkey: { id: created.id, deviceName: created.deviceName, createdAt: created.createdAt } });
 });
 

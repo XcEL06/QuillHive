@@ -34,7 +34,7 @@ masterAdminRouter.use(requireSuperAdmin);
  * Every such read is logged BEFORE the data is returned; if the log
  * write fails the request fails instead of disclosing unaudited.
  * Details never contain the sensitive values themselves (no emails,
- * no search terms that could be an email) — only the surface and id.
+ * no search terms that could be an email), only the surface and id.
  */
 async function auditSensitiveRead(req: any, surface: string, targetType: string, targetId?: number) {
   await db.insert(adminLogsTable).values({

@@ -44,7 +44,7 @@ const listQuerySchema = z.object({
 });
 
 /**
- * GET /api/opportunities — creators open to opportunities (talent list).
+ * GET /api/opportunities, creators open to opportunities (talent list).
  * Filtering, ordering, counting and pagination happen in SQL; only the
  * returned page is enriched (endorsements, profile skills, listings,
  * affinity). Previously every available creator was loaded and filtered

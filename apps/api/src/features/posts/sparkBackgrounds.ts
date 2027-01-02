@@ -1,6 +1,6 @@
 // Allowed Spark background keys. The palette itself (original QuillHive
 // hex/gradient values) lives in the web app:
-// apps/web/src/components/sparks/sparkBackgrounds.ts — keep keys in sync.
+// apps/web/src/components/sparks/sparkBackgrounds.ts, keep keys in sync.
 // Only keys are stored/accepted; arbitrary CSS/URLs from clients are
 // rejected so a stored value can never inject styles.
 export const SPARK_BACKGROUND_KEYS = [

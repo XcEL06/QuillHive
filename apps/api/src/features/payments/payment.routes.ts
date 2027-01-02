@@ -95,7 +95,7 @@ const serviceCheckoutSchema = z.object({
   redirectUrl: z.string().url(),
   // Buyer-chosen provider. Optional for older clients: with no choice,
   // Flutterwave is used when it can take the payment (the historical
-  // behaviour), otherwise Stripe — never a dead checkout.
+  // behaviour), otherwise Stripe, never a dead checkout.
   provider: z.enum(["flutterwave", "stripe"]).optional(),
 });
 const SUPPORTED_SERVICE_CURRENCIES = FLUTTERWAVE_SERVICE_CURRENCIES;
@@ -231,7 +231,7 @@ paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled, requireAuth
     // Only this attempt failed; the commission stays payable via a retry.
     await db.update(creatorPaymentTransactionsTable).set({ status: "failed" }).where(eq(creatorPaymentTransactionsTable.txRef, txRef));
     logger.error({ err, buyerId, serviceListingId, provider }, "service_payment_initiate_failed");
-    return res.status(502).json({ error: "payment_initiate_failed", message: "Checkout could not be started. You have not been charged — please try again." });
+    return res.status(502).json({ error: "payment_initiate_failed", message: "Checkout could not be started. You have not been charged, please try again." });
   }
 });
 
@@ -266,7 +266,7 @@ paymentRouter.get(
     try {
       if (provider === "stripe") {
         if (!isStripeConfigured("workspace")) {
-          return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again — contact support." });
+          return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again, contact support." });
         }
         const intent = await retrievePaymentIntent(transactionId);
         return res.json({
@@ -278,7 +278,7 @@ paymentRouter.get(
           provider,
         });
       }
-      if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again — contact support." });
+      if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again, contact support." });
       const result = await verifyTransaction(transactionId);
       return res.json({
         success: result.success,
@@ -331,7 +331,7 @@ paymentRouter.get("/service/verify", requireAuth, async (req: Request, res: Resp
         return res.status(400).json({ error: "stripeSessionId is required for Stripe payments" });
       }
       if (!isStripeConfigured("workspace")) {
-        return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again — contact support." });
+        return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again, contact support." });
       }
       const session = await retrieveCheckoutSession(parsed.data.stripeSessionId);
       // The session must name exactly this purchase and buyer; a paid
@@ -359,7 +359,7 @@ paymentRouter.get("/service/verify", requireAuth, async (req: Request, res: Resp
       if (!parsed.data.transactionId) {
         return res.status(400).json({ error: "transactionId is required for Flutterwave payments" });
       }
-      if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again — contact support." });
+      if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again, contact support." });
       const result = await verifyTransaction(parsed.data.transactionId);
       if (!result.success || result.txRef !== payment.txRef) {
         return res.status(400).json({ error: "payment_verification_failed" });
@@ -413,20 +413,25 @@ paymentRouter.post("/webhook", async (req: Request, res: Response) => {
   if (target === "ads") return handleAdsFlutterwaveWebhook(req, res);
   if (target !== "service") return res.json({ received: true, ignored: true });
 
+  // The verif-hash only proves the sender knew the dashboard hash; the
+  // payload amounts are never trusted. Without gateway credentials the
+  // charge cannot be re-verified, so reject (503, so Flutterwave
+  // retries once configured) instead of fulfilling from the payload.
+  if (!isConfigured()) {
+    return res.status(503).json({ error: "payment_gateway_not_configured" });
+  }
+  if (!event.data.id) {
+    return res.status(400).json({ error: "payment_verification_failed" });
+  }
   try {
-    // Re-verify with the gateway rather than trusting the payload amounts.
-    let amount = event.data.amount;
-    let currency = event.data.currency;
-    let transactionId = event.data.id ? String(event.data.id) : "";
-    if (event.data.id && isConfigured()) {
-      const verified = await verifyTransaction(transactionId);
-      if (!verified.success || verified.txRef !== event.data.tx_ref) {
-        return res.status(400).json({ error: "payment_verification_failed" });
-      }
-      amount = verified.amount;
-      currency = verified.currency;
+    const transactionId = String(event.data.id);
+    const verified = await verifyTransaction(transactionId);
+    if (!verified.success || verified.txRef !== event.data.tx_ref) {
+      return res.status(400).json({ error: "payment_verification_failed" });
     }
-    if (amount == null || !currency || !transactionId) {
+    const amount = verified.amount;
+    const currency = verified.currency;
+    if (amount == null || !currency) {
       return res.status(400).json({ error: "payment_verification_failed" });
     }
     const fulfilled = await fulfilServicePayment({
@@ -450,7 +455,7 @@ paymentRouter.post("/webhook", async (req: Request, res: Response) => {
 /**
  * Stripe webhook for Workspace service purchases: its OWN endpoint with
  * its OWN signing secret (STRIPE_WORKSPACE_WEBHOOK_SECRET), separate
- * from the Boost and Ads endpoints — Stripe secrets are per endpoint.
+ * from the Boost and Ads endpoints, Stripe secrets are per endpoint.
  * Signature is verified over the raw body; metadata must name a
  * service_purchase tx_ref, and amount/currency are re-checked against
  * the transaction row inside fulfilServicePayment before anything
@@ -529,7 +534,7 @@ paymentRouter.post("/stripe/webhook", async (req: Request, res: Response) => {
 // No automated payout provider is configured yet. Released earnings sit in
 // the creator's QuillHive balance; a withdrawal request reserves funds and
 // an admin pays out-of-band, then marks it paid. The UI must say exactly
-// that — earnings are never "credited"/"paid" before release + payout.
+// that, earnings are never "credited"/"paid" before release + payout.
 
 // Reading your own balance/requests is deliberately NOT gated by
 // creator_income_enabled: switching earnings off must not hide money
@@ -711,7 +716,7 @@ paymentRouter.patch(
 // There is NO automated gateway refund call (same honest state as Boost/
 // Ad refund credits): admin refunds in the Flutterwave/Stripe dashboard,
 // then marks it paid here, which notifies the buyer and closes the row.
-// Deliberately NOT gated by creator_income_enabled — turning earnings
+// Deliberately NOT gated by creator_income_enabled, turning earnings
 // off must not strand refunds already owed.
 paymentRouter.get("/earnings/refunds/admin", requirePermission("manage_payments"), async (_req: Request, res: Response) => {
   const [earningRows, transactionRows] = await Promise.all([
@@ -768,7 +773,7 @@ paymentRouter.get("/earnings/refunds/admin", requirePermission("manage_payments"
       createdAt: row.createdAt,
     })),
   ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  // Totals per currency — never summed across currencies.
+  // Totals per currency, never summed across currencies.
   const totalsByCurrency: Record<string, number> = {};
   for (const refund of refunds) {
     const cur = refund.currency.toUpperCase();

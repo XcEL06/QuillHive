@@ -592,7 +592,7 @@ libraryRouter.post("/:id/save", requireAuth, async (req: Request, res: Response)
 
 // ── EDIT own entry ────────────────────────────────────────────────────────────
 // Owner-only. Content changes re-enter the admin review queue (approved
-// entries come down until re-approved — pre-moderation is the contract);
+// entries come down until re-approved, pre-moderation is the contract);
 // a no-op save keeps the current state. The slug never changes, so
 // existing links keep working.
 const ownEditSchema = z.object({

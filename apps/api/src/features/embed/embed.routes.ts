@@ -8,7 +8,7 @@ import { validateParams } from "../../middleware/validate";
 import { requireAuth } from "../../middleware/admin";
 import { publicPostCondition } from "../posts/postVisibility";
 import { escapeHtmlAttr, escapeHtmlText, safeHttpUrl } from "../../lib/htmlEscape";
-import { assertPublicHttpUrl } from "../../lib/ssrf";
+import { fetchPublicHttpUrl, readResponseTextCapped } from "../../lib/ssrf";
 import { rateLimit } from "../../middleware/rateLimit";
 
 export const embedRouter = Router();
@@ -34,33 +34,44 @@ function readMeta(html: string, property: string): string | null {
   return null;
 }
 
-async function fetchLinkPreview(rawUrl: string) {
-  let url = await assertPublicHttpUrl(rawUrl);
-  let response: Response | null = null;
-  for (let redirect = 0; redirect <= 3; redirect += 1) {
-    response = await fetch(url, {
-      redirect: 'manual',
+export async function fetchLinkPreview(rawUrl: string) {
+  // Every hop (initial URL + each redirect) is SSRF-validated, including
+  // IPv6-mapped/translation encodings of private addresses; the body is
+  // read with a hard cap so a hostile page cannot exhaust memory.
+  const { response, url } = await fetchPublicHttpUrl(
+    rawUrl,
+    {
       headers: { Accept: 'text/html,application/xhtml+xml', 'User-Agent': 'QuillHiveLinkPreview/1.0' },
       signal: AbortSignal.timeout(5000),
-    });
-    if (response.status < 300 || response.status >= 400) break;
-    const location = response.headers.get('location');
-    if (!location) break;
-    url = await assertPublicHttpUrl(new URL(location, url).toString());
+    },
+    { maxRedirects: 3 },
+  );
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!response.ok || !/(?:text\/html|application\/xhtml\+xml)/i.test(contentType)) {
+    throw new Error('Unsupported page');
   }
-  if (!response?.ok || !response.headers.get('content-type')?.includes('text/html')) throw new Error('Unsupported page');
   const contentLength = Number(response.headers.get('content-length') || 0);
   if (contentLength > MAX_HTML_BYTES) throw new Error('Page too large');
-  const bytes = await response.arrayBuffer();
-  if (bytes.byteLength > MAX_HTML_BYTES) throw new Error('Page too large');
-  const html = new TextDecoder().decode(bytes);
+  const { text: html, truncated } = await readResponseTextCapped(response, MAX_HTML_BYTES);
+  if (truncated) throw new Error('Page too large');
   const title = readMeta(html, 'og:title') || decodeHtml(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 200);
   const image = readMeta(html, 'og:image');
   const description = readMeta(html, 'og:description') || readMeta(html, 'description');
+  // Only http(s) preview images may reach the client; a page must not be
+  // able to smuggle javascript:/data: URLs into an <img>/link sink.
+  let safeImage: string | null = null;
+  if (image) {
+    try {
+      const resolved = new URL(image, url);
+      if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
+        safeImage = resolved.toString();
+      }
+    } catch { /* unusable og:image */ }
+  }
   return {
     url: url.toString(),
     title: title || url.hostname,
-    image: image ? new URL(image, url).toString() : null,
+    image: safeImage,
     description: description || null,
   };
 }

@@ -12,7 +12,7 @@ import { requirePermission } from "../../middleware/admin";
  * signed-in post views. No new tracking, no third-party analytics, no
  * per-user rows leave this endpoint. AI persona accounts are excluded
  * from both numerator and denominator; deleted/banned accounts are
- * excluded too (documented survivorship bias — with pre-launch numbers
+ * excluded too (documented survivorship bias, with pre-launch numbers
  * the trend matters more than the absolute rate).
  *
  * Known limitation: login_events only record logins, so a returning

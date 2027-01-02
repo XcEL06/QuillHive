@@ -32,6 +32,7 @@ import { mergeBoostedCandidates } from "../boost/boost.logic";
 import { applyFeedDiversity } from "./feedDiversity";
 import { listSavedPosts } from "./savedPosts";
 import { parseReactionType } from "./reactions";
+import { sanitizedPostFields, sanitizePlain } from "../../lib/sanitize";
 
 function refreshTrustForUsers(...userIds: Array<number | null | undefined>) {
   for (const userId of [...new Set(userIds.filter(Boolean) as number[])]) {
@@ -130,6 +131,11 @@ export const saveDraft = async (req: Request, res: Response) => {
 
   const VALID_TYPES = ["post", "article", "story", "poem", "novel", "artwork", "spark"];
   const resolvedType = type === "blog" || type === "note" ? "post" : type && VALID_TYPES.includes(type) ? type : "post";
+  // Drafts are stored in the same posts table and later published by
+  // flipping isPublished, so they are sanitised on save exactly like a
+  // published post, never raw.
+  const clean = sanitizedPostFields({ type: resolvedType, title: title ?? null, content });
+  const cleanTags = (tags ?? []).map((tag) => sanitizePlain(tag).slice(0, 40)).filter(Boolean);
 
   if (draftId) {
     const [existing] = await db
@@ -140,11 +146,11 @@ export const saveDraft = async (req: Request, res: Response) => {
       return res.status(404).json({ error: "Draft not found" });
     }
     await db.update(postsTable).set({
-      title: title ?? null,
-      content,
+      title: clean.title,
+      content: clean.content,
       type: resolvedType,
       visibility: resolvedType === "spark" ? visibility ?? "public" : "public",
-      tags: JSON.stringify(tags ?? []),
+      tags: JSON.stringify(cleanTags),
       imageUrl: imageUrl ?? null,
       attachments: JSON.stringify(attachments ?? []),
       updatedAt: new Date(),
@@ -154,11 +160,11 @@ export const saveDraft = async (req: Request, res: Response) => {
 
   const [created] = await db.insert(postsTable).values({
     authorId: viewerId,
-    title: title ?? null,
-    content,
+    title: clean.title,
+    content: clean.content,
     type: resolvedType,
     visibility: resolvedType === "spark" ? visibility ?? "public" : "public",
-    tags: JSON.stringify(tags ?? []),
+    tags: JSON.stringify(cleanTags),
     imageUrl: imageUrl ?? null,
     attachments: JSON.stringify(attachments ?? []),
     isPublished: false,
@@ -717,7 +723,7 @@ export const createComment = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   const id = parseInt(req.params.id);
-  const { content } = req.body;
+  const content = typeof req.body?.content === "string" ? sanitizePlain(req.body.content) : "";
   if (!content) return res.status(400).json({ error: "Content is required" });
   const [post] = await db.select({ authorId: postsTable.authorId, commentsEnabled: postsTable.commentsEnabled })
     .from(postsTable).where(and(eq(postsTable.id, id), interactablePostCondition(viewerId)));
@@ -751,7 +757,7 @@ export const likePost = async (req: Request, res: Response) => {
   refreshTrustForUsers(viewerId, post?.authorId);
   void deleteCachePattern(`feed:${viewerId}:*`);
   void deleteCachePattern(`trending:*`); memDeletePattern("trending:");
-  // Reputation/curation only on a brand-new like — switching reaction type
+  // Reputation/curation only on a brand-new like, switching reaction type
   // must not re-award (and reactions count exactly like likes for trust).
   if (result.created && post?.authorId && post.authorId !== viewerId) {
     void addReputationEvent(post.authorId, "post_like", "Someone liked your post", undefined, `like:${viewerId}:${id}`);
@@ -1305,7 +1311,7 @@ export const replyToComment = async (req: Request, res: Response) => {
   const newDepth = (parent.depth ?? 0) + 1;
   if (newDepth > 3) return res.status(400).json({ error: "Max thread depth (3) reached" });
 
-  const { content } = req.body;
+  const content = typeof req.body?.content === "string" ? sanitizePlain(req.body.content) : "";
   if (!content) return res.status(400).json({ error: "Content is required" });
 
   const [reply] = await db.insert(commentsTable).values({

@@ -1,4 +1,4 @@
-> **SUPERSEDED (2026-12-21):** this August 2026 audit predates the December 2026 audit and fix pass; most findings were fixed or changed since. Kept for history only — do not act on it without re-verifying against current code.
+> **SUPERSEDED (2026-12-21):** this August 2026 audit predates the December 2026 audit and fix pass; most findings were fixed or changed since. Kept for history only, do not act on it without re-verifying against current code.
 
 # QuillHive Audit - Quick Reference Guide
 

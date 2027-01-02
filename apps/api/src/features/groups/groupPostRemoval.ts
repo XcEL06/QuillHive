@@ -8,7 +8,7 @@ type Executor = Pick<typeof db, "update">;
  * Soft-remove group posts (moderation removal, member removal with
  * posts, group deletion). Rows are retained with isDeleted set so
  * moderation history, reports and appeals keep their evidence;
- * permanent purge is a separate, explicitly approved retention job —
+ * permanent purge is a separate, explicitly approved retention job,
  * never a side effect of a group action.
  */
 export async function softRemoveGroupPosts(

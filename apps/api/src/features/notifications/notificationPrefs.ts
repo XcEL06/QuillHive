@@ -50,7 +50,7 @@ export const NOTIFICATION_REGISTRY: readonly NotificationTypeDef[] = [
   { key: "share", label: "Shares of your posts", group: "Social", defaults: on(false, false) },
   { key: "topic_post", label: "New posts in topics you follow", group: "Social", defaults: on(false, false) },
   // Content & discovery ("trending_notif" was a duplicate of "trending";
-  // it is merged into this one row — see canonicalNotificationType).
+  // it is merged into this one row, see canonicalNotificationType).
   { key: "highlight", label: "Post highlighted", group: "Content & Discovery", defaults: on(true, false) },
   { key: "poll_vote", label: "Poll votes", group: "Content & Discovery", defaults: on(false, false) },
   { key: "trending", label: "Your post is trending", group: "Content & Discovery", defaults: on(true, false) },
@@ -62,7 +62,7 @@ export const NOTIFICATION_REGISTRY: readonly NotificationTypeDef[] = [
     label: "Direct messages",
     group: "Messages",
     defaults: on(true, false),
-    description: "In-app controls the pop-up alert only — messages always arrive in your inbox. Direct messages never send email.",
+    description: "In-app controls the pop-up alert only, messages always arrive in your inbox. Direct messages never send email.",
     unavailableChannels: ["email"],
   },
   // Community
@@ -123,7 +123,7 @@ export const NOTIFICATION_REGISTRY: readonly NotificationTypeDef[] = [
     label: "Email digest",
     group: "System",
     defaults: { inApp: false, push: false, email: true },
-    description: "Email only — there is no in-app or push version of the digest.",
+    description: "Email only, there is no in-app or push version of the digest.",
     unavailableChannels: ["inApp", "push"],
   },
 ];

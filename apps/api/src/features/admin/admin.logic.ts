@@ -89,3 +89,29 @@ export function parsePageParams(query: Record<string, unknown>, defaultLimit = 5
   const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(maxLimit, rawLimit) : defaultLimit;
   return { page, limit, offset: (page - 1) * limit };
 }
+
+export interface StaffReadablePost {
+  isPublished: boolean;
+  isDeleted?: boolean | null;
+  visibility?: string | null;
+  groupPrivacy?: string | null;
+  groupType?: string | null;
+}
+
+/**
+ * Whether a staff role may read a post's content through Admin.
+ * Admins/super admins keep full inspection. Moderators are a
+ * moderation role, not junior admins: they may read published,
+ * non-private posts only, never drafts/scheduled/moderation-hidden
+ * (unpublished), visibility="private" posts, posts in private/secret
+ * groups, or deleted posts. Private/draft content escalates to an
+ * admin instead of being browsable/searchable by every moderator.
+ */
+export function canStaffReadPost(role: string, post: StaffReadablePost): boolean {
+  if (role === "admin" || role === "super_admin") return true;
+  if (role !== "moderator") return false;
+  if (!post.isPublished || post.isDeleted) return false;
+  if (post.visibility === "private") return false;
+  if (post.groupPrivacy === "private" || post.groupType === "secret") return false;
+  return true;
+}

@@ -5,7 +5,7 @@
 
 /**
  * Turnstile is enforced whenever it is configured in production.
- * Omitting the token must not bypass the check — that made the whole
+ * Omitting the token must not bypass the check, that made the whole
  * bot gate opt-in for scripted signups.
  */
 export function turnstileRequired(env: NodeJS.ProcessEnv = process.env): boolean {

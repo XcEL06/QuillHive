@@ -4,13 +4,13 @@
 
 | Piece | Canonical host | Config |
 |---|---|---|
-| Web (React SPA) | Cloudflare Pages — https://quillhive.pages.dev | build `pnpm --filter @workspace/quillhive build`, output `apps/web/dist` |
-| API (Express + Socket.io) | Render — blueprint at repo-root `render.yaml` | build API, start = migrate, then `node apps/api/dist/index.mjs` |
+| Web (React SPA) | Cloudflare Pages, https://quillhive.pages.dev | build `pnpm --filter @workspace/quillhive build`, output `apps/web/dist` |
+| API (Express + Socket.io) | Render, blueprint at repo-root `render.yaml` | build API, start = migrate, then `node apps/api/dist/index.mjs` |
 | Database | PostgreSQL (Neon/Render/Railway) | migrations only, see below |
 | Public web (SEO/OG + landing) | any Node host, `node apps/public-web/server.mjs` | env in `apps/public-web/.env.example` |
 
 Alternatives kept in-repo but NOT canonical: Railway (`apps/api/railway.toml`,
-`apps/web/railway.toml` — web start is `node serve-dist.mjs`, which honors
+`apps/web/railway.toml`, web start is `node serve-dist.mjs`, which honors
 `$PORT`), Vercel rewrite (`apps/web/vercel.json`). Pick one host per piece;
 do not run two web/API stories at once. `APP_URL` must be the canonical
 frontend origin (`https://quillhive.pages.dev`); legacy aliases
@@ -29,7 +29,7 @@ pnpm --filter @workspace/db db:migrate
 - Existing push-built / hand-applied database (schema present, no migration
   records): automatic migration SQL starts from `0047` (Emmanuel,
   2026-12-27). The migrate script baselines `0000`–`0046` as applied
-  (recorded, not executed — push already created that schema), then
+  (recorded, not executed, push already created that schema), then
   executes `0047` onward in journal order and records each exactly once.
   Every migration from `0047` on is idempotent (statically enforced by
   `db:check-migrations`), so ones already applied by hand re-run as safe
@@ -40,7 +40,7 @@ pnpm --filter @workspace/db db:migrate
 - `drizzle-kit push` is a local-dev convenience only and is guarded:
   non-local `DATABASE_URL` is refused unless
   `DB_PUSH_CONFIRM=remote-push-i-understand`, and production always refuses.
-  Never put push in a build/start command — it diffs and can drop live
+  Never put push in a build/start command, it diffs and can drop live
   objects with no review and no migration record.
 - `database/schema_sync.sql` (regenerate: `pnpm project:snapshot`) is an
   emergency additive sync for manual use in a SQL editor. It is not the
@@ -50,24 +50,24 @@ pnpm --filter @workspace/db db:migrate
 
 Run in this order (the migrate script does it for you):
 
-1. `0049_ad_campaigns` — ad campaigns/events tables.
-2. `0050_notification_system_actor` — nullable notification actor.
-3. `0051_notification_prefs_column` — notification prefs column.
-4. `0052_like_reaction_type` — reaction types. **Required before/with the
+1. `0049_ad_campaigns`, ad campaigns/events tables.
+2. `0050_notification_system_actor`, nullable notification actor.
+3. `0051_notification_prefs_column`, notification prefs column.
+4. `0052_like_reaction_type`, reaction types. **Required before/with the
    API deploy that reads it.**
-5. `0053_spark_background` — Spark backgrounds. Same requirement.
-6. `0054_schema_repair_baseline` — idempotent completion of the whole
+5. `0053_spark_background`, Spark backgrounds. Same requirement.
+6. `0054_schema_repair_baseline`, idempotent completion of the whole
    schema (37 tables + columns previously created only by push), incl.
    `ai_network_state`. No-op where objects already exist; never drops data.
-7. `0055_money_columns_numeric` — money columns `real` → `numeric(14,2)`
+7. `0055_money_columns_numeric`, money columns `real` → `numeric(14,2)`
    (exact cents; idempotent, rounds stored floats to the nearest cent).
-8. `0056_users_is_ai` — `users.is_ai` + backfill from the reserved
+8. `0056_users_is_ai`, `users.is_ai` + backfill from the reserved
    `@ai-agents.invalid` AI email domain.
-9. `0057_drop_challenges_collections` — **non-destructive no-op**.
+9. `0057_drop_challenges_collections`, **non-destructive no-op**.
    Challenges/Collections were removed as code/routes/nav only; their
    tables and existing data are deliberately left untouched in the
    database. No migration in this set drops tables or deletes data.
-10. `0058_money_workspace_payments` — commission/earnings/withdrawal/
+10. `0058_money_workspace_payments`, commission/earnings/withdrawal/
     project-draft columns and tables (additive, idempotent).
 
 Also journaled in this pass (previously missing from the journal, so the
@@ -82,8 +82,8 @@ profiles, `0067` support-ticket assignment, `0068` messaging,
 indexes), `0070` surfaces, `0071` workspace list indexes, `0072`
 settings, `0073` admin boost flag + audit indexes, `0078` post
 full-text search vector + GIN index (generated column; search reads it,
-so this migration must land with or before the API build that uses it —
-the start command's migrate-then-start order guarantees that) — all
+so this migration must land with or before the API build that uses it,
+the start command's migrate-then-start order guarantees that), all
 idempotent, all executed automatically from `0047` onward on the next
 deploy, in journal order. A second deploy runs nothing again.
 
@@ -95,7 +95,7 @@ pnpm --filter @workspace/db db:check-migrations
 
 ## First deploy
 
-1. Provision PostgreSQL; set env vars (see `apps/api/.env.example` —
+1. Provision PostgreSQL; set env vars (see `apps/api/.env.example`,
    required: `DATABASE_URL`, `JWT_SECRET` ≥32 chars, `PORT`, `APP_URL`).
    There is no `REFRESH_SECRET`/`SESSION_SECRET`; tokens derive from
    `JWT_SECRET`.
@@ -147,7 +147,7 @@ Point each provider at the API origin (`API_URL`); secrets must match env:
   event with HTTP 400 in the Stripe dashboard delivery log.
 - Ad/boost/service payment verification also runs on buyer return;
   webhooks are the backstop for buyers who never return, so configure
-  them — do not rely on the return page alone. Every fulfilment path is
+  them, do not rely on the return page alone. Every fulfilment path is
   idempotent: duplicate webhook deliveries and return-page verification
   racing each other fulfil exactly once, and a second distinct payment
   for an already-paid item becomes a recorded refund credit owed, never
@@ -169,7 +169,7 @@ the API host. Nothing here needs a card or real money in test mode.
    Redeploy/restart the API.
 5. As admin, open `GET ${API_URL}/api/health/payments`: expect
    `flutterwave.configured: true`, `mode: "test"`,
-   `webhook_hash_set: true`. (Booleans/mode only — never paste key
+   `webhook_hash_set: true`. (Booleans/mode only, never paste key
    values into chat.)
 6. Test purchase: Boost one of your own posts, pay with Flutterwave's
    test card (dashboard → Developers/Test cards lists current numbers),
@@ -177,14 +177,14 @@ the API host. Nothing here needs a card or real money in test mode.
    delivery, and paying again for the same boost does not double-extend
    it. Repeat once for a Create Ad campaign (needs `ads_enabled` on).
    Workspace service checkout additionally needs
-   `creator_income_enabled` ON — leave it OFF until earnings launch;
+   `creator_income_enabled` ON, leave it OFF until earnings launch;
    with it off, service checkout is refused server-side while Boost/Ads
    (platform revenue) keep working. Buyers choose the provider at
    checkout: Flutterwave for Nigeria/Africa currencies (NGN, GHS, KES,
    ZAR, UGX, TZS, RWF) and USD/GBP/EUR; Stripe for international cards
    on USD/GBP/EUR-priced services only. Amounts are never converted
    between currencies. A provider whose keys/webhook are not configured
-   is disabled in the UI and refused by the API — no dead buttons.
+   is disabled in the UI and refused by the API, no dead buttons.
 7. Go live: repeat steps 2–5 with **live** keys (no `_TEST` in them).
    The webhook URL and secret hash stay the same. Re-check
    `/api/health/payments` shows `mode: "live"` before announcing.
@@ -196,12 +196,12 @@ the API host. Nothing here needs a card or real money in test mode.
    `${API_URL}/api/boost/stripe/webhook`, event
    `checkout.session.completed`; reveal its signing secret.
    Add a second endpoint `${API_URL}/api/ads/stripe/webhook`, same
-   event; reveal ITS secret (different value — that is expected).
+   event; reveal ITS secret (different value, that is expected).
    Add a third endpoint `${API_URL}/api/payments/stripe/webhook`
    (Workspace services), events `checkout.session.completed`,
    `checkout.session.async_payment_succeeded` and
    `payment_intent.succeeded`; reveal ITS secret.
-4. API host env (names only here — values go in the host dashboard,
+4. API host env (names only here, values go in the host dashboard,
    never in chat): `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`,
    `STRIPE_BOOST_WEBHOOK_SECRET`, `STRIPE_ADS_WEBHOOK_SECRET`,
    `STRIPE_WORKSPACE_WEBHOOK_SECRET`. Redeploy/restart.
@@ -214,7 +214,7 @@ the API host. Nothing here needs a card or real money in test mode.
    campaign, and once for a USD/GBP/EUR Workspace service (needs
    `creator_income_enabled` ON; buy a service from a second account,
    choose Stripe, confirm the commission becomes accepted and the
-   creator's earnings show as pending — not paid out). Confirm ALL
+   creator's earnings show as pending, not paid out). Confirm ALL
    THREE webhook endpoints show successful deliveries for their own
    events (a 400 "Invalid Stripe webhook signature" means secrets are
    swapped or one generic secret was reused). Re-deliver one Workspace
@@ -245,7 +245,7 @@ Do not promise creators automatic bank payouts.
 
 One send path for all mail (auth, notifications, digests, support):
 `RESEND_API_KEY` if set, otherwise SMTP (`SMTP_HOST`/`SMTP_USER`/
-`SMTP_PASS`, all three), otherwise sends report "not configured" —
+`SMTP_PASS`, all three), otherwise sends report "not configured",
 they never silently succeed. Set one provider, not both.
 
 - Resend: verify the sending domain in Resend (SPF/DKIM records)
@@ -263,7 +263,7 @@ they never silently succeed. Set one provider, not both.
 - Free tiers cap daily sends: notification email defaults are
   deliberately conservative, official broadcasts email only users who
   explicitly enabled it, and AI persona addresses are never emailed.
-- Deliverability (needs a domain you own — impossible on pages.dev):
+- Deliverability (needs a domain you own, impossible on pages.dev):
   publish SPF (`v=spf1 include:<provider> -all`), the provider's DKIM
   CNAME/TXT records, and DMARC at `_dmarc` starting
   `v=DMARC1; p=none; rua=mailto:<monitored mailbox>`; move to
@@ -322,7 +322,7 @@ LibreTranslate (only if `LIBRETRANSLATE_URL` set) → Anthropic (only if
 
 API: `SENTRY_DSN`, `SENTRY_ENVIRONMENT=production`,
 `SENTRY_TRACES_SAMPLE_RATE=0.05` on the API host. Web: `VITE_SENTRY_*` in
-the Cloudflare Pages build env (embedded at build time — rebuild after
+the Cloudflare Pages build env (embedded at build time, rebuild after
 setting). Without a DSN, Sentry is disabled and behavior is unchanged.
 
 ## Services / ports (local)
@@ -350,7 +350,7 @@ debugging on the live host.
    uploads Cloudinary trio or `UPLOADS_DIR`; payments per the go-live
    checklist above; email Resend or SMTP trio; optional Sentry/Upstash/
    VAPID/AI-network per `apps/api/.env.example`. Pages build env:
-   `VITE_API_URL` = API origin (rebuild Pages after any change — Vite
+   `VITE_API_URL` = API origin (rebuild Pages after any change, Vite
    embeds it at build time).
 3. **Migrations**: start command runs `db:migrate` before the API
    listens; deploy logs must show the plan (baseline `0000`–`0046`
@@ -368,13 +368,13 @@ debugging on the live host.
    `creator_income_enabled` OFF (earnings stay off until launch) and
    Boost/Ads flags in their intended states; Boost modal opens and
    shows only configured gateways. Do not complete a real-money purchase
-   as a smoke test — test mode covers that path.
+   as a smoke test, test mode covers that path.
 6. **Webhooks**: provider dashboards show the last delivery as 200
    (Flutterwave: the single `/api/payments/webhook`; Stripe: both
    endpoints). A 400 signature failure means swapped/wrong-mode secrets.
 7. **Rollback**: redeploy the previous commit on the host (Render/Railway
    deploy history, or Pages → previous deployment → rollback).
-   Migrations are additive/idempotent and are NOT rolled back — old code
+   Migrations are additive/idempotent and are NOT rolled back, old code
    ignores new columns/indexes (e.g. `posts.search_vector`); never
    hand-edit production schema or drop columns to roll back. If env vars
    changed, restore the previous values in the same step. Re-run steps
@@ -384,12 +384,12 @@ debugging on the live host.
 ## Resilience runbook (free tier)
 
 ### Health endpoints
-- `GET /api/healthz` — shallow probe for uptime monitors and host health
+- `GET /api/healthz`, shallow probe for uptime monitors and host health
   checks. Touches no database/Redis, so monitoring cannot burn Neon
   compute hours or Upstash commands. Returns 503 `draining` during
   graceful shutdown (SIGTERM). The process only listens after migrations
   and DB verification, so "up" implies a healthy deploy.
-- `GET /api/health` — deep check, admin-only, cached 30s: DB ping
+- `GET /api/health`, deep check, admin-only, cached 30s: DB ping
   (2s bound), cache status, media storage kind, version, uptime.
   Detail endpoints: `/api/health/db|cache|email|ai|cdn|payments` (admin).
 
@@ -429,7 +429,7 @@ debugging on the live host.
 2. API host env: `SENTRY_DSN`, `SENTRY_ENVIRONMENT=production`,
    `SENTRY_TRACES_SAMPLE_RATE=0.05`.
 3. Cloudflare Pages build env: `VITE_SENTRY_DSN`,
-   `VITE_SENTRY_ENVIRONMENT=production` — then rebuild Pages (VITE_*
+   `VITE_SENTRY_ENVIRONMENT=production`, then rebuild Pages (VITE_*
    vars are embedded at build time).
 Without DSNs Sentry is a no-op; no PII/cookies/headers are sent.
 
@@ -456,7 +456,7 @@ so an API-host outage is a redeploy, not a rebuild:
    start `pnpm --filter @workspace/db db:migrate && node apps/api/dist/index.mjs`;
    health check path `/api/healthz`.
 2. Copy env vars by NAME from `apps/api/.env.example` (values from the old
-   host's dashboard — `DATABASE_URL` and `JWT_SECRET` must be identical).
+   host's dashboard, `DATABASE_URL` and `JWT_SECRET` must be identical).
    Never paste values into chat/tickets. Leave `PORT` to the host;
    leave `API_URL` unset until the new public URL exists, then set it.
 3. Point Cloudflare Pages `VITE_API_URL` at the new API URL and redeploy

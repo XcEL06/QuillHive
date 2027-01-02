@@ -132,7 +132,7 @@ export async function verifyTransaction(transactionId: string): Promise<VerifyRe
 
 /**
  * Flutterwave's `verif-hash` header is the secret hash configured in the
- * Flutterwave dashboard, sent verbatim — it is not an HMAC of the body.
+ * Flutterwave dashboard, sent verbatim, it is not an HMAC of the body.
  * (The previous HMAC check could never pass, so webhooks never fulfilled.)
  * Set FLUTTERWAVE_WEBHOOK_HASH (or FLW_WEBHOOK_SECRET) to that hash.
  */

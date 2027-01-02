@@ -113,7 +113,11 @@ authRouter.post("/confirm-email-change", authStrictLimit, validateBody(z.object(
 authRouter.post("/me/deactivate", requireAuth, authStrictLimit, validateBody(z.object({
   ...reauthFields,
 })), Recovery.deactivateAccount);
-authRouter.get("/me/export", Recovery.exportMyData);
+// POST (not GET) so the re-authentication proof travels in the body,
+// never in a URL that would land in logs/history.
+authRouter.post("/me/export", requireAuth, authStrictLimit, validateBody(z.object({
+  ...reauthFields,
+})), Recovery.exportMyData);
 authRouter.delete("/me", validateBody(z.object({
   confirm: z.string(),
   mode: z.enum(["grace", "immediate"]).optional(),
@@ -135,7 +139,7 @@ const workHistorySchema = workHistoryBaseSchema
   }).refine((value) => value.endYear == null || value.endYear >= value.startYear, {
     message: "End year cannot be before start year",
   }).refine((value) => value.endYear == null || value.endYear <= currentYear(), {
-    message: "End year cannot be in the future — leave it blank if you still work here",
+    message: "End year cannot be in the future, leave it blank if you still work here",
   });
 
 const educationBaseSchema = z.object({

@@ -12,8 +12,8 @@ import { paymentHealth } from "../lib/paymentHealth";
 /**
  * Stripe parity: Workspace services were Flutterwave-only. These tests
  * pin provider/currency routing, minor-unit conversion (incl.
- * zero-decimal), honest unconfigured reporting, and — with the Stripe
- * SDK mocked — that Boost/Ad/Workspace checkout sessions all carry the
+ * zero-decimal), honest unconfigured reporting, and, with the Stripe
+ * SDK mocked, that Boost/Ad/Workspace checkout sessions all carry the
  * metadata + idempotency their webhooks need. No live payments.
  */
 const stripeState = vi.hoisted(() => ({

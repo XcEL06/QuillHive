@@ -3,7 +3,7 @@ import { db } from "@workspace/db";
 import { webhooksTable, webhookDeliveriesTable } from "@workspace/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { logger } from "../../lib/logger";
-import { assertPublicHttpUrl } from "../../lib/ssrf";
+import { fetchPublicHttpUrl, readResponseTextCapped } from "../../lib/ssrf";
 
 export type WebhookEvent =
   | "post.published"
@@ -59,20 +59,22 @@ export async function dispatchWebhook({ userId, event, data }: DispatchOptions):
           // before validation existed, or DNS may now resolve privately).
           // Redirects are not followed, so a public URL cannot bounce
           // the request into a private address.
-          const target = await assertPublicHttpUrl(hook.url);
-          const r = await fetch(target, {
-            method: "POST",
-            redirect: "manual",
-            headers: {
-              "Content-Type": "application/json",
-              "X-QuillHive-Event": event,
-              "X-QuillHive-Signature": signature,
+          const { response: r } = await fetchPublicHttpUrl(
+            hook.url,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-QuillHive-Event": event,
+                "X-QuillHive-Signature": signature,
+              },
+              body: payload,
+              signal: AbortSignal.timeout(5000),
             },
-            body: payload,
-            signal: AbortSignal.timeout(5000),
-          });
+            { maxRedirects: 0 },
+          );
           status = r.status;
-          body = (await r.text()).slice(0, 500);
+          body = (await readResponseTextCapped(r, 500)).text;
           succeeded = r.ok;
         } catch (err) {
           body = err instanceof Error ? err.message.slice(0, 500) : "delivery_error";

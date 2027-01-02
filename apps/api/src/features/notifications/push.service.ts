@@ -4,6 +4,7 @@ import { pushSubscriptionsTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import { logger } from "../../lib/logger";
 import { emitEvent } from "../../lib/events";
+import { isAllowedPushEndpoint } from "./pushEndpoint";
 
 const VAPID_PUBLIC = process.env["VAPID_PUBLIC_KEY"];
 const VAPID_PRIVATE = process.env["VAPID_PRIVATE_KEY"];
@@ -50,6 +51,16 @@ export async function sendPushToUser(userId: number, payload: PushPayload): Prom
     const json = JSON.stringify(payload);
     await Promise.all(
       subs.map(async (sub) => {
+        if (!isAllowedPushEndpoint(sub.endpoint)) {
+          // Stored before endpoint validation existed (or allowlist
+          // changed): never POST to it, and prune the row.
+          await db
+            .delete(pushSubscriptionsTable)
+            .where(eq(pushSubscriptionsTable.id, sub.id))
+            .catch(() => {});
+          logger.warn({ userId, subscriptionId: sub.id }, "Pruned push subscription with disallowed endpoint");
+          return;
+        }
         try {
           await webpush.sendNotification(
             { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
@@ -65,7 +76,7 @@ export async function sendPushToUser(userId: number, payload: PushPayload): Prom
             await db
               .delete(pushSubscriptionsTable)
               .where(eq(pushSubscriptionsTable.id, sub.id));
-            logger.info({ userId, endpoint: sub.endpoint }, "Pruned stale push subscription");
+            logger.info({ userId, subscriptionId: sub.id }, "Pruned stale push subscription");
           } else {
             logger.warn({ err, userId }, "push_send_failed");
             emitEvent({

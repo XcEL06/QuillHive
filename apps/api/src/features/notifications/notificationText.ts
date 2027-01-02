@@ -3,7 +3,7 @@
  * prepends the actor's name. Callers historically stored "Jane liked
  * your post", which rendered as "Jane Jane liked your post". Strip a
  * leading actor name (display name, username, or @username) centrally
- * so every caller — and legacy rows at render time — is fixed at once.
+ * so every caller, and legacy rows at render time, is fixed at once.
  */
 export function stripActorPrefix(
   message: string,

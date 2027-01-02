@@ -145,7 +145,7 @@ export interface ActivateBoostResult {
  * payments stack instead of overlapping. A repeat callback carrying the
  * same gateway reference is a no-op; a distinct payment always delivers
  * its paid window (stacked after any live/queued boost) or, when the row
- * or post can no longer deliver, a recorded refund credit — never
+ * or post can no longer deliver, a recorded refund credit, never
  * silently kept money.
  */
 async function activateBoost(
@@ -286,7 +286,7 @@ async function activateBoost(
 boostRouter.get("/payment-methods", async (_req: Request, res: Response) => {
   // Honest availability: Flutterwave needs public + secret + webhook
   // hash for checkout to verify and fulfil, not just a public key.
-  // modes lets the UI say "test mode — no real money" instead of a bare
+  // modes lets the UI say "test mode, no real money" instead of a bare
   // "not configured"; variable names stay on the admin health endpoint.
   const status = publicPaymentStatus("boost");
   return res.json({
@@ -356,7 +356,7 @@ boostRouter.post("/stripe/init-payment", requireBoostEnabled, requireAuth, async
     await db.update(boostRequestsTable).set({ stripeSessionId: session.id }).where(eq(boostRequestsTable.id, boostRequestId));
     return res.json({ ok: true, checkoutUrl: session.url, sessionId: session.id, publishableKey: getStripePublishableKey() });
   } catch (err) {
-    return res.status(502).json({ error: err instanceof Error && err.message === "stripe_not_configured" ? "Card payments (Stripe) are not set up on QuillHive yet, so checkout cannot start. You have not been charged." : "Stripe checkout could not be created. You have not been charged — please try again." });
+    return res.status(502).json({ error: err instanceof Error && err.message === "stripe_not_configured" ? "Card payments (Stripe) are not set up on QuillHive yet, so checkout cannot start. You have not been charged." : "Stripe checkout could not be created. You have not been charged, please try again." });
   }
 });
 
@@ -671,7 +671,7 @@ boostRouter.get("/plans", (_req: Request, res: Response) => {
   });
 });
 
-// ── Request a boost (legacy admin-flow) — CLOSED ─────────────────────────────
+// ── Request a boost (legacy admin-flow), CLOSED ─────────────────────────────
 // This created unpaid "pending" boosts an admin could approve for free.
 // Boosts are paid (Flutterwave/Stripe) or explicitly granted by an admin
 // via /admin/posts/:id/grant-boost.

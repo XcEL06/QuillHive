@@ -55,7 +55,7 @@ import { getMutualBlockSet, isBlockedBetween } from "../safety/blocks.service";
  * Webhooks, payment verification, pause/resume and admin moderation stay
  * available when the flag is off so already-paid campaigns can fulfil,
  * finish, or be refunded instead of being stranded. Paid campaigns are
- * suspended (paid clock stopped) while the flag is off — see
+ * suspended (paid clock stopped) while the flag is off, see
  * ad.lifecycle.ts. Ads are platform revenue: creator_income_enabled
  * (the earnings toggle) deliberately has no effect on any route here.
  */
@@ -224,7 +224,7 @@ async function activateCampaign(
     title: adsEnabled ? "📣 Your ad is live!" : "📣 Your ad is paid and queued",
     message: adsEnabled
       ? `"${campaign.headline}" is now running as a sponsored post for ${campaign.durationDays} day${campaign.durationDays === 1 ? "" : "s"}.${excessCents > 0 ? ` You overpaid by $${(excessCents / 100).toFixed(2)}; that excess is recorded as a refund credit.` : ""}`
-      : `"${campaign.headline}" is paid. Ads are currently paused on QuillHive, so your ${campaign.durationDays}-day campaign will start in full when ads resume — no paid time is being used.`,
+      : `"${campaign.headline}" is paid. Ads are currently paused on QuillHive, so your ${campaign.durationDays}-day campaign will start in full when ads resume, no paid time is being used.`,
     url: "/ads",
   }).catch(() => {});
   return { ok: true, outcome: adsEnabled ? "activated" : "suspended" };
@@ -635,7 +635,7 @@ adsRouter.get("/:id/flutterwave/verify", requireAuth, async (req: Request, res: 
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     outcome = result.outcome;
   } catch (err) {
-    return res.status(502).json({ error: "We could not verify this payment yet. If you were charged, do not pay again — check My Ads shortly or contact support." });
+    return res.status(502).json({ error: "We could not verify this payment yet. If you were charged, do not pay again, check My Ads shortly or contact support." });
   }
   const updated = await getOwnedCampaign(id, campaign.advertiserId);
   return res.json({ ok: true, outcome, campaign: updated });
@@ -741,7 +741,7 @@ adsRouter.post("/:id/stripe/init-payment", requireAdsEnabled, requireAuth, async
     return res.status(502).json({
       error: err instanceof Error && err.message === "stripe_not_configured"
         ? "Card payments (Stripe) are not set up on QuillHive yet, so checkout cannot start. You have not been charged."
-        : "Stripe checkout could not be created. You have not been charged — please try again.",
+        : "Stripe checkout could not be created. You have not been charged, please try again.",
     });
   }
 });
@@ -839,7 +839,7 @@ async function recordAdEvent(req: Request, res: Response, type: "impression" | "
   } else {
     // A click only counts after a counted impression for this viewer
     // today (proof of delivery). It still counts if the campaign has
-    // since hit its cap/expired/been paused — the card was on screen —
+    // since hit its cap/expired/been paused, the card was on screen,
     // but never for the advertiser or after admin rejection.
     const [impression] = await db.select({ id: adEventsTable.id }).from(adEventsTable)
       .where(and(

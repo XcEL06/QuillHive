@@ -38,7 +38,7 @@ export const serviceListingsRouter = Router();
 export const endorsementsRouter = Router();
 export const creatorMarketplaceRouter = Router();
 // Paid service listings/commissions are earnings: gated. Skill
-// endorsements and availability (status/hours) are NOT earnings — they
+// endorsements and availability (status/hours) are NOT earnings, they
 // stay available while creator income is off; only the hourly *rate*
 // is withheld then (see availability handlers below).
 serviceListingsRouter.use(requireCreatorIncomeEnabled);
@@ -172,7 +172,7 @@ serviceListingsRouter.get("/", validateQuery(z.object({
 serviceListingsRouter.post("/", requireAuth, validateBody(createListingSchema), async (req: any, res) => {
   const data = req.body as z.infer<typeof createListingSchema>;
   // Portfolio media must be the creator's own uploads (or plain external
-  // URLs) — never another user's file claimed by id/URL.
+  // URLs), never another user's file claimed by id/URL.
   const portfolioOwnership = await assertOwnedMediaUrls(req.currentUser.id, data.portfolioUrls);
   if (!portfolioOwnership.ok) return res.status(portfolioOwnership.status).json({ error: portfolioOwnership.error });
   const [listing] = await db.insert(serviceListingsTable).values({

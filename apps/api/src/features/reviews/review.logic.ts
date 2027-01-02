@@ -1,5 +1,5 @@
 /**
- * Workspace reviews — pure rules (no DB), unit-tested directly.
+ * Workspace reviews, pure rules (no DB), unit-tested directly.
  *
  * A review is only ever about a verified, completed transaction between
  * two real people. AI accounts can neither write nor receive reviews

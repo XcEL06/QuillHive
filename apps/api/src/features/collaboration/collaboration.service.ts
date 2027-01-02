@@ -20,6 +20,7 @@ import {
   roomNotificationRecipients,
   validateRoomMessage,
   validateRoomTaskTitle,
+  collaborationRoomTitle,
 } from "./roomActivity.logic";
 
 export async function sendCollaborationRequest(
@@ -113,6 +114,7 @@ export async function updateRequestStatus(
     throw new Error("Forbidden");
   }
 
+  let room: typeof collaborationRoomsTable.$inferSelect | null = null;
   const [updated] = await db
     .update(collaborationRequestsTable)
     .set({ status, updatedAt: new Date() })
@@ -142,6 +144,11 @@ export async function updateRequestStatus(
       conversationId,
       content: `I accepted your collaboration request! Let's connect.`,
     });
+    // Accepting opens the shared room straight away (brief seeded from
+    // the request message) instead of leaving both people to discover
+    // the manual New room step. Idempotent on the unique request index;
+    // a failure here must not undo the accept, manual creation remains.
+    room = await ensureRoomForAcceptedRequest(updated).catch(() => null);
   }
 
   const { notify } = await import("../notifications/notification.service");
@@ -150,13 +157,39 @@ export async function updateRequestStatus(
     actorId: userId,
     type: status === "accepted" ? "collaboration_accepted" : "collaboration_declined",
     message: status === "accepted"
-      ? "accepted your collaboration request"
+      ? "accepted your collaboration request. Your collaboration room is ready."
       : "declined your collaboration request",
-    url: "/workspace?tab=collaborate",
+    url: status === "accepted" ? "/workspace?tab=rooms" : "/workspace?tab=collaborate",
   });
 
   const sender = await getUserWithCounts(updated.senderId, userId);
-  return { ...updated, sender };
+  return { ...updated, sender, room };
+}
+
+async function ensureRoomForAcceptedRequest(
+  request: typeof collaborationRequestsTable.$inferSelect,
+) {
+  const [existing] = await db.select().from(collaborationRoomsTable)
+    .where(eq(collaborationRoomsTable.requestId, request.id));
+  if (existing) return existing;
+  const pair = await db.select({
+    id: usersTable.id, username: usersTable.username, displayName: usersTable.displayName,
+  }).from(usersTable)
+    .where(inArray(usersTable.id, [request.senderId, request.receiverId]));
+  const nameOf = (id: number) => {
+    const user = pair.find((u) => u.id === id);
+    return user?.displayName || user?.username || "Collaborator";
+  };
+  await db.insert(collaborationRoomsTable).values({
+    requestId: request.id,
+    createdById: request.receiverId,
+    title: collaborationRoomTitle(nameOf(request.senderId), nameOf(request.receiverId)),
+    brief: request.message,
+    splitSuggestion: {},
+  }).onConflictDoNothing({ target: collaborationRoomsTable.requestId });
+  const [room] = await db.select().from(collaborationRoomsTable)
+    .where(eq(collaborationRoomsTable.requestId, request.id));
+  return room ?? null;
 }
 
 function canAccessRoom(roomRequest: { senderId: number; receiverId: number }, userId: number) {
@@ -335,21 +368,22 @@ export async function updateRoom(userId: number, roomId: number, input: { title?
   }
 
   const [updated] = await db.update(collaborationRoomsTable).set({ ...input, updatedAt: new Date() }).where(eq(collaborationRoomsTable.id, roomId)).returning();
-  if (otherUserId && otherUserId !== userId) {
-    const { notify } = await import("../notifications/notification.service");
-    await notify({
-      userId: otherUserId,
-      actorId: userId,
-      type: "workspace_update",
-      title: "Workspace update",
-      message: input.status === "completed"
-        ? `marked the workspace "${room.title}" complete`
-        : input.status === "cancelled"
-          ? `closed the workspace "${room.title}"`
-          : `updated the workspace "${room.title}"`,
-      url: "/workspace?tab=collaborate",
-    }).catch(() => {});
-  }
+  // Notify the whole room (pair + explicit members), not just the pair,
+  // and land them on the Rooms tab where the room actually lives.
+  const access = await resolveRoomAccess(userId, roomId).catch(() => null);
+  const memberIds = access && access.memberIds.length
+    ? access.memberIds
+    : (otherUserId ? [otherUserId] : []);
+  await notifyRoomMembers(
+    memberIds, userId, room,
+    input.status === "completed"
+      ? `marked the room "${room.title}" complete`
+      : input.status === "cancelled"
+        ? `closed the room "${room.title}"`
+        : `updated the room "${room.title}"`,
+    `room_update:${roomId}`,
+    15 * 60_000,
+  ).catch(() => {});
   return { kind: "updated" as const, room: updated };
 }
 
@@ -568,7 +602,11 @@ export async function addRoomMember(userId: number, roomId: number, username: st
     return { kind: "exists" as const, member: { ...target, userId: target.id, isAi: target.isAi === true } };
   }
   if (access.memberIds.length >= ROOM_MEMBER_CAP) return { kind: "full" as const };
-  if (await isBlockedBetween(userId, target.id)) return { kind: "blocked" as const };
+  // A block with ANY current member bars entry: adding must never put
+  // two people who blocked each other into the same room.
+  for (const memberId of access.memberIds) {
+    if (await isBlockedBetween(memberId, target.id)) return { kind: "blocked" as const };
+  }
   await db.insert(collaborationRoomMembersTable)
     .values({ roomId, userId: target.id, addedById: userId })
     .onConflictDoNothing({
@@ -689,7 +727,8 @@ export async function createRoomTask(
     `room_task:${roomId}`,
     15 * 60_000,
   );
-  return { kind: "created" as const, task: taskShape(task) };
+  const [assignee] = assigneeId ? await roomMembersWithUsers([assigneeId], userId) : [];
+  return { kind: "created" as const, task: taskShape(task, assignee ?? null) };
 }
 
 export async function updateRoomTask(
@@ -730,5 +769,16 @@ export async function updateRoomTask(
     ))
     .returning();
   if (!task) return { kind: "task_missing" as const };
-  return { kind: "updated" as const, task: taskShape(task) };
+  if (updates.status !== undefined) {
+    await notifyRoomMembers(
+      access.memberIds, userId, access.room,
+      updates.status === "done"
+        ? `completed a task in the room "${access.room.title}": ${task.title}`
+        : `reopened a task in the room "${access.room.title}": ${task.title}`,
+      `room_task_update:${roomId}`,
+      15 * 60_000,
+    );
+  }
+  const [assignee] = task.assigneeId ? await roomMembersWithUsers([task.assigneeId], userId) : [];
+  return { kind: "updated" as const, task: taskShape(task, assignee ?? null) };
 }

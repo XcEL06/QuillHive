@@ -6,6 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { requireAuth } from "../../middleware/admin";
 import { validateBody } from "../../middleware/validate";
 import { getPublicKey, isPushEnabled } from "./push.service";
+import { isAllowedPushEndpoint, isValidPushKeys } from "./pushEndpoint";
 
 interface AuthedRequest extends Request {
   currentUser: { id: number };
@@ -32,6 +33,12 @@ pushRouter.post(
     if (!isPushEnabled()) return res.status(503).json({ error: "Push notifications not configured" });
     const userId = (req as AuthedRequest).currentUser.id;
     const { endpoint, keys, userAgent } = req.body as z.infer<typeof subscribeSchema>;
+    // The endpoint is a URL this server POSTs to on every notification:
+    // only known browser push services (or operator-allowlisted hosts)
+    // may be stored, or subscribing becomes an SSRF primitive.
+    if (!isAllowedPushEndpoint(endpoint) || !isValidPushKeys(keys)) {
+      return res.status(400).json({ error: "invalid_push_subscription" });
+    }
     // Atomic upsert on the unique endpoint: the old select-then-insert
     // raced concurrent subscribes (double mount / two tabs) into a
     // unique-violation 500. Re-subscribing also reassigns the device to

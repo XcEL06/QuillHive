@@ -6,6 +6,8 @@
  */
 import type { AdTargeting } from "@workspace/db/schema";
 import { isValidMediaUrl as isValidUploadedMediaUrl } from "../uploads/upload.logic";
+import { isPrivateAddress } from "../../lib/ssrf";
+import { isIP } from "node:net";
 
 export const AD_MIN_BUDGET_USD = 5;
 export const AD_MAX_BUDGET_USD = 500;
@@ -155,23 +157,19 @@ function cleanStringList(value: unknown, maxItems: number, maxLength: number): s
 }
 
 function isPrivateOrLocalHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".home.arpa")
+  ) {
     return true;
   }
-  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4) {
-    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
-    return (
-      a === 0 || a === 10 || a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      a >= 224
-    );
-  }
-  // IPv6 loopback / link-local / unique-local literals.
-  return host === "::1" || host.startsWith("fe80:") || host.startsWith("fc") && host.includes(":") || host.startsWith("fd") && host.includes(":");
+  // Shared SSRF classifier: covers IPv4 private/reserved ranges and every
+  // IPv6 encoding of them (::ffff:7f00:1, NAT64, 6to4, unique-local, …).
+  return isIP(host) !== 0 && isPrivateAddress(host);
 }
 
 function isHttpUrl(value: string): boolean {
@@ -339,8 +337,8 @@ export function isAdEligibleForViewer(ad: DeliverableAd, viewer: ViewerContext, 
 /**
  * A click counts only with a counted impression for this viewer today
  * (proof the ad was actually delivered to them). It still counts if the
- * campaign has since hit its cap / expired / been paused or suspended —
- * the card was legitimately on screen — but never for the advertiser and
+ * campaign has since hit its cap / expired / been paused or suspended,
+ * the card was legitimately on screen, but never for the advertiser and
  * never after an admin rejection.
  */
 export function isAdClickCountable(

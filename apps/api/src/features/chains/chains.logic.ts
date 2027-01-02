@@ -4,7 +4,7 @@
  *
  * A private chain is creator-only today: there is no member/invitee ACL
  * table, and GET /chains/:id already refuses non-creators. Adding a link
- * and inviting must follow the same rule — previously POST
+ * and inviting must follow the same rule, previously POST
  * /chains/:id/entries had no private check at all, so anyone who knew
  * (or guessed) a private chain's id could add a link to it, and anyone
  * could invite anyone to any public chain, unthrottled.

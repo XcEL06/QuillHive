@@ -5,6 +5,7 @@ import { isValidSplit } from "../payments/money.logic";
 import { db } from "@workspace/db";
 import { projectDraftsTable } from "@workspace/db/schema";
 import { and, desc, eq } from "drizzle-orm";
+import { isPositiveIntegerId } from "./roomActivity.logic";
 
 function splitError(splitSuggestion: unknown): string | null {
   if (splitSuggestion === undefined) return null;
@@ -27,15 +28,15 @@ function getViewerId(req: Request): number | null {
 export const sendRequest = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
-  const { receiverId, message } = req.body;
-  if (!receiverId || !message) return res.status(400).json({ error: "receiverId and message are required" });
-  if (Number(receiverId) === viewerId) return res.status(400).json({ error: "Cannot send request to yourself" });
+  const { receiverId, message } = req.body ?? {};
+  if (!isPositiveIntegerId(receiverId)) return res.status(400).json({ error: "Choose who you want to collaborate with first." });
+  if (receiverId === viewerId) return res.status(400).json({ error: "You cannot send a collaboration request to yourself." });
 
   if (typeof message !== "string" || !message.trim() || message.trim().length > 2_000) {
     return res.status(400).json({ error: "Message must be 1 to 2,000 characters" });
   }
   try {
-    const result = await CollaborationService.sendCollaborationRequest(viewerId, Number(receiverId), message);
+    const result = await CollaborationService.sendCollaborationRequest(viewerId, receiverId, message);
     return res.status(result.duplicate ? 200 : 201).json(result);
   } catch (e: any) {
     if (e.message === "Forbidden") return res.status(403).json({ error: "You cannot send a collaboration request to this user." });
@@ -63,7 +64,8 @@ export const updateRequest = async (req: Request, res: Response) => {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   const id = parseInt(req.params.requestId);
-  const { status } = req.body;
+  if (!isPositiveIntegerId(id)) return res.status(400).json({ error: "Invalid request id" });
+  const { status } = req.body ?? {};
   if (!["accepted", "rejected"].includes(status)) {
     return res.status(400).json({ error: "status must be accepted or rejected" });
   }
@@ -72,9 +74,9 @@ export const updateRequest = async (req: Request, res: Response) => {
     if (!result) return res.status(404).json({ error: "Request not found" });
     return res.json(result);
   } catch (e: any) {
-    if (e.message === "Forbidden") return res.status(403).json({ error: "Forbidden" });
+    if (e.message === "Forbidden") return res.status(403).json({ error: "You cannot answer this collaboration request." });
     if (e.message === "RequestPending") return res.status(409).json({ error: "Accept the message request first, then retry." });
-    if (e.message === "RequestResolved") return res.status(409).json({ error: "This collaboration request has already been resolved" });
+    if (e.message === "RequestResolved") return res.status(409).json({ error: "This collaboration request has already been answered." });
     throw e;
   }
 };
@@ -123,7 +125,9 @@ export const updateRoom = async (req: Request, res: Response) => {
   if (title === undefined && brief === undefined && splitSuggestion === undefined && status === undefined) {
     return res.status(400).json({ error: "No workspace updates provided" });
   }
-  const result = await CollaborationService.updateRoom(viewerId, parseInt(req.params.roomId), {
+  const roomId = parseInt(req.params.roomId);
+  if (!isPositiveIntegerId(roomId)) return res.status(400).json({ error: "Invalid room id" });
+  const result = await CollaborationService.updateRoom(viewerId, roomId, {
     ...(title === undefined ? {} : { title: title.trim() }),
     ...(brief === undefined ? {} : { brief }),
     ...(splitSuggestion === undefined ? {} : { splitSuggestion }),

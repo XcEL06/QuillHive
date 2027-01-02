@@ -34,6 +34,7 @@ import {
 import { acceptLoginIntegrity, recordLoginIntegrity, getLoginMeta } from "../security/locationIntegrity";
 import { createLoginEmailChallenge, verifyLoginEmailChallenge } from "./loginEmailChallenge.service";
 import { emitEvent, maskIp } from "../../lib/events";
+import { exposeDevTokens } from "../../lib/devTokens";
 import { recordSignup } from "../../lib/alertEngine";
 import { visiblePostExpiryCondition } from "../posts/postExpiry";
 import { notArchivedGroupCondition, postVisibilityCondition } from "../posts/postVisibility";
@@ -268,8 +269,8 @@ export const register = async (req: Request, res: Response) => {
     message: "Account created. Please verify your email to activate sign in.",
     emailSent: emailResult.ok,
     emailError: emailResult.ok ? undefined : emailResult.error,
-    verificationToken: process.env.NODE_ENV === "production" ? undefined : verificationToken,
-    verificationUrl: process.env.NODE_ENV === "production" ? undefined : verificationUrl,
+    verificationToken: exposeDevTokens() ? verificationToken : undefined,
+    verificationUrl: exposeDevTokens() ? verificationUrl : undefined,
     inviteApplied,
     user: userWithCounts,
   });
@@ -285,7 +286,7 @@ export const login = async (req: Request, res: Response) => {
 
   // Real server-side lockout (Redis-backed when configured), checked
   // BEFORE password verification so guessing actually stops at the
-  // limit — including a correct guess after it. The response is the
+  // limit, including a correct guess after it. The response is the
   // same whether or not the account exists.
   if (await isLoginLockedOut(rawIp, normalizedEmail)) {
     return res.status(429).json({ error: loginFailureLockoutMessage });
@@ -1177,7 +1178,7 @@ async function listFollowEdges(
   if (!user || user.isBanned) return res.status(404).json({ error: "User not found" });
   // Privacy: the edge list follows profile visibility (private and
   // followers-only profiles do not expose it to non-followers), and a
-  // blocked viewer sees nothing — with any stale follows severed.
+  // blocked viewer sees nothing, with any stale follows severed.
   if (viewerId !== null && viewerId !== user.id && await isBlockedBetween(viewerId, user.id)) {
     await severFollowsBetween(viewerId, user.id);
     return res.status(404).json({ error: "User not found" });

@@ -21,6 +21,7 @@ import { recordError, recordRequestForAnomaly } from "./lib/alertEngine";
 import { getApiErrorMessage } from "./lib/api-errors";
 import { validateBearerTokenState } from "./middleware/admin";
 import { isAllowedOrigin } from "./lib/corsOrigins";
+import { refreshCookieMiddleware } from "./lib/refreshCookie";
 import { escapeHtmlAttr, escapeHtmlText, jsonForScript, safeHttpUrl } from "./lib/htmlEscape";
 import { publicPostCondition } from "./features/posts/postVisibility";
 import { maintenanceModeGate } from "./middleware/featureFlag";
@@ -109,6 +110,9 @@ app.use((req, res, next) => {
   return defaultJsonParser(req, res, next);
 });
 app.use(express.urlencoded({ extended: true, limit: "100kb" }));
+// Refresh token -> httpOnly cookie for browsers (see lib/refreshCookie).
+// Must run after cookie/JSON parsing and before the router.
+app.use(refreshCookieMiddleware);
 
 // Local uploads are served only through GET /api/file/:id, which enforces
 // private-category and pending-review access checks. The previous

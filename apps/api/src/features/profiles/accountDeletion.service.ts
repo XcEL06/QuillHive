@@ -51,8 +51,8 @@ export const DELETION_GRACE_DAYS = 30;
  * subscriptions, sessions, magic-link/verification/login tokens).
  * The row itself stays as an anonymised tombstone ("Deleted user",
  * deleted-<id>@deleted.invalid) so foreign keys from records that
- * must be retained — payment/withdrawal accounting, messages other
- * people received, moderation/support history — keep resolving
+ * must be retained, payment/withdrawal accounting, messages other
+ * people received, moderation/support history, keep resolving
  * without exposing who the account was. The Settings copy says
  * exactly this; nothing here is restorable.
  */

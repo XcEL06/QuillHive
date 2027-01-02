@@ -343,7 +343,7 @@ async function deliverChannels(args: {
   }
 
   // Quiet hours hold push/email (never the in-app row). Held messages
-  // are not queued for later — the in-app notification is the record —
+  // are not queued for later, the in-app notification is the record,
   // and account/safety types are exempt.
   const held = !QUIET_HOURS_EXEMPT_TYPES.has(canonicalNotificationType(args.type))
     && isInQuietHours(args.quietHours);
@@ -648,7 +648,7 @@ export async function notifyOfficialNotice(
   opts: Omit<NotifyOpts, "type"> & { sendEmail?: boolean },
 ): Promise<{ created: boolean; emailSent: boolean }> {
   const { sendEmail: wantEmail, ...rest } = opts;
-  // No sendEmail flag (broadcast): respect saved prefs as-is — default
+  // No sendEmail flag (broadcast): respect saved prefs as-is, default
   // email-off, explicit email-on honoured.
   let emailOverride: boolean | undefined;
   if (wantEmail) {

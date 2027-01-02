@@ -400,7 +400,7 @@ chainsRouter.post("/:id/entries", requireAuth, async (req, res) => {
   }
 
   // Tell the people already in the chain (creator, earlier
-  // contributors, accepted invitees) — capped, deduped per chain+actor
+  // contributors, accepted invitees), capped, deduped per chain+actor
   // for an hour so a busy chain does not spam. There is no chain
   // follow feature, so participants are the audience.
   try {
@@ -420,7 +420,7 @@ chainsRouter.post("/:id/entries", requireAuth, async (req, res) => {
         type: "system",
         title: isNowComplete ? "Chain complete" : "New chain link",
         message: isNowComplete
-          ? `added the final link to "${chain.title}" — the chain is complete.`
+          ? `added the final link to "${chain.title}", the chain is complete.`
           : `added a new link to "${chain.title}".`,
         url: `/chains/${chainId}`,
         digestGroup: `chain_entry:${chainId}`,
@@ -631,7 +631,7 @@ chainsRouter.patch("/admin/reports/:id", requireAuth, async (req, res) => {
       status: action === "hide" ? "resolved" : "dismissed", resolvedBy: adminId, resolvedAt: new Date(),
     }).where(eq(reportsTable.id, reportId));
     if (action === "hide") {
-      // Soft hide only — rows and evidence are preserved.
+      // Soft hide only, rows and evidence are preserved.
       if (report.targetType === "chain") {
         await tx.update(chainsTable).set({ isHidden: true, updatedAt: new Date() }).where(eq(chainsTable.id, report.targetId));
       } else {

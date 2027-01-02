@@ -31,6 +31,7 @@ import {
   isModerationActivity,
 } from "./groupGuards";
 import { parsePagination } from "../../lib/pagination";
+import { sanitizedPostFields } from "../../lib/sanitize";
 import { rateLimit } from "../../middleware/rateLimit";
 import { isBlockedBetween } from "../safety/blocks.service";
 import { loadCurrentUser } from "../../lib/auth-types";
@@ -403,8 +404,8 @@ groupAdminRouter.patch("/:id/settings", requireAuth, async (req, res: Response) 
   const [currentGroup] = await db.select({ type: groupsTable.type, privacy: groupsTable.privacy, isDeleted: groupsTable.isDeleted, slug: groupsTable.slug })
     .from(groupsTable).where(eq(groupsTable.id, groupId));
   if (!currentGroup || currentGroup.isDeleted) return res.status(404).json({ error: "Group not found" });
-  // Any loosening of visibility — via privacy OR type, in any
-  // combination — requires a super admin. Guarding only the type
+  // Any loosening of visibility, via privacy OR type, in any
+  // combination, requires a super admin. Guarding only the type
   // field let an owner flip privacy private->open and expose a
   // private group while type stayed private.
   if (isGroupVisibilityLoosening(currentGroup, { privacy: normalizedPrivacy, type: normalizedType })) {
@@ -928,7 +929,10 @@ groupAdminRouter.patch("/:id/posts/:postId/approval", requireAuth, async (req, r
   if (decision === "approve" && group.isArchived) {
     return res.status(409).json({ error: "This group is archived; pending posts cannot be published" });
   }
-  const [groupPost] = await db.select({ authorId: postsTable.authorId, title: postsTable.title, content: postsTable.content })
+  const [groupPost] = await db.select({
+    authorId: postsTable.authorId, type: postsTable.type, title: postsTable.title,
+    content: postsTable.content, excerpt: postsTable.excerpt,
+  })
     .from(postsTable).where(and(eq(postsTable.id, postId), eq(postsTable.groupId, groupId), eq(postsTable.isDeleted, false)));
   if (!groupPost) return res.status(404).json({ error: "Pending post not found" });
   const approved = decision === "approve";
@@ -946,7 +950,10 @@ groupAdminRouter.patch("/:id/posts/:postId/approval", requireAuth, async (req, r
       .returning({ id: groupPostDetailsTable.id, isAnnouncement: groupPostDetailsTable.isAnnouncement });
     if (!details) return null;
     await tx.update(postsTable)
-      .set(approved ? { isPublished: true } : { isDeleted: true, deletedAt: new Date(), isPublished: false })
+      // Approval publishes the stored row: re-sanitise it in the flip.
+      .set(approved
+        ? { ...sanitizedPostFields(groupPost), isPublished: true }
+        : { isDeleted: true, deletedAt: new Date(), isPublished: false })
       .where(and(eq(postsTable.id, postId), eq(postsTable.groupId, groupId)));
     await tx.insert(groupActivityLogsTable).values({ groupId, actorId, action: approved ? "post_approved" : "post_rejected", details: { postId } });
     return details;
@@ -1259,7 +1266,7 @@ groupAdminRouter.get("/:id/my-role", requireAuth, async (req, res: Response) => 
 });
 
 // ── Per-group notification preferences ─────────────────────────────────────
-// GET/PUT /api/groups/:id/notification-prefs — members only. `muted`
+// GET/PUT /api/groups/:id/notification-prefs, members only. `muted`
 // suppresses announcement + digest notifications for this group;
 // announcements/digest toggle each kind. Defaults: all on, not muted.
 async function requireGroupMembership(groupId: number, userId: number): Promise<boolean> {

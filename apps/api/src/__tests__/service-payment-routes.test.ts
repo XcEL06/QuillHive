@@ -21,6 +21,10 @@ const state = vi.hoisted(() => ({
   stripeEvent: vi.fn(),
   stripeSession: vi.fn(),
   fulfil: vi.fn(async () => ({ ok: true, status: "paid" })),
+  flwVerify: vi.fn(async () => ({
+    success: true, amount: 5000, currency: "NGN", status: "successful",
+    txRef: "QH-SVC-7-abc", flwRef: "flw_1",
+  })),
 }));
 
 vi.mock("@workspace/db", () => {
@@ -75,7 +79,7 @@ vi.mock("../middleware/creatorIncome", () => ({
 
 vi.mock("../features/payments/flutterwave.service", () => ({
   initiatePayment: (...args: unknown[]) => state.flwInitiate(...(args as [])),
-  verifyTransaction: vi.fn(),
+  verifyTransaction: (...args: unknown[]) => state.flwVerify(...(args as [])),
   verifyWebhookSignature: (_b: string, sig: string) => sig === "good-hash",
   isConfigured: () => state.flwConfigured,
   isCheckoutConfigured: () => state.flwConfigured,
@@ -140,6 +144,11 @@ describe("Workspace service payments: provider parity", () => {
     state.stripeCreate.mockClear();
     state.fulfil.mockClear();
     state.fulfil.mockResolvedValue({ ok: true, status: "paid" });
+    state.flwVerify.mockClear();
+    state.flwVerify.mockResolvedValue({
+      success: true, amount: 5000, currency: "NGN", status: "successful",
+      txRef: "QH-SVC-7-abc", flwRef: "flw_1",
+    });
   });
 
   const listing = (currency: string) => ({
@@ -301,5 +310,31 @@ describe("Workspace service payments: provider parity", () => {
     });
     expect(res.status).toBe(200);
     expect((await res.json()).status).toBe("refund_owed");
+  });
+
+  const flwWebhook = () => fetch(`${base}/webhook`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "verif-hash": "good-hash" },
+    body: JSON.stringify({
+      event: "charge.completed",
+      data: { id: 4242, status: "successful", amount: 1, currency: "USD", tx_ref: "QH-SVC-7-abc" },
+    }),
+  });
+
+  it("Flutterwave service webhook fulfils only from gateway-verified amounts", async () => {
+    const res = await flwWebhook();
+    expect(res.status).toBe(200);
+    // Payload said 1 USD; fulfilment must use the verified 5000 NGN.
+    expect(state.fulfil).toHaveBeenCalledWith({
+      txRef: "QH-SVC-7-abc", transactionId: "4242", amount: 5000, currency: "NGN",
+    });
+  });
+
+  it("Flutterwave service webhook rejects instead of trusting the payload when the gateway is unconfigured", async () => {
+    state.flwConfigured = false;
+    const res = await flwWebhook();
+    expect(res.status).toBe(503);
+    expect(state.flwVerify).not.toHaveBeenCalled();
+    expect(state.fulfil).not.toHaveBeenCalled();
   });
 });

@@ -94,7 +94,7 @@ export async function fulfilServicePayment(input: {
         await notify({
           userId: payment.buyerId,
           type: "system",
-          title: "Duplicate payment — refund owed",
+          title: "Duplicate payment, refund owed",
           message: `You paid twice for the same service (${payment.currency} ${fromCents(toCents(payment.amount)).toFixed(2)}). The duplicate is recorded as a refund owed to you; contact support if it is not settled.`,
           url: "/workspace?tab=collaborate",
         }).catch(() => {});

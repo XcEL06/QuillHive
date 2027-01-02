@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { commentsTable, postsTable } from "@workspace/db/schema";
 import { and, eq, ne } from "drizzle-orm";
 import { getViewerId } from "../../lib/auth-types";
+import { sanitizePlain } from "../../lib/sanitize";
 
 /**
  * Comment edit / soft-delete / pin.
@@ -25,7 +26,7 @@ export async function editComment(req: Request, res: Response) {
   const viewerId = getViewerId(req);
   if (!viewerId) return res.status(401).json({ error: "Unauthorized" });
   const commentId = Number(req.params.id);
-  const content = typeof req.body?.content === "string" ? req.body.content.trim() : "";
+  const content = typeof req.body?.content === "string" ? sanitizePlain(req.body.content) : "";
   if (!Number.isInteger(commentId) || commentId <= 0) return res.status(400).json({ error: "Invalid comment id" });
   if (!content || content.length > 2_000) return res.status(400).json({ error: "Comment must be 1-2000 characters" });
   const row = await loadCommentWithPost(commentId);

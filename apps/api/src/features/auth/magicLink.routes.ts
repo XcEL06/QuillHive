@@ -10,6 +10,7 @@ import { rateLimit } from "../../middleware/rateLimit";
 import { getUserAccountBanStatus, temporaryRestrictionResponse } from "../../lib/accountRestriction";
 import { getClientIp } from "../../lib/clientIp";
 import { logger } from "../../lib/logger";
+import { exposeDevTokens } from "../../lib/devTokens";
 import { twoFactorChallengeBody, twoFactorRequired } from "../twofa/loginChallenge";
 
 export const magicLinkRouter = Router();
@@ -66,8 +67,9 @@ magicLinkRouter.post("/request", magicLinkLimit, async (req, res: Response) => {
       logger.warn({ reason: result.error }, "magic_link_email_unavailable");
     }
 
-    if (process.env.NODE_ENV !== "production") {
-      logger.warn(`[magicLink] DEV ONLY - devLink generated for ${email}: ${url}`);
+    if (exposeDevTokens()) {
+      // Development only (exact NODE_ENV match). The link itself is
+      // never logged: logs outlive the request and are widely copied.
       return res.json({ ok: true, devLink: url });
     }
   }

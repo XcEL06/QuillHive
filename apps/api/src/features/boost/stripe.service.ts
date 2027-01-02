@@ -155,7 +155,7 @@ export async function retrievePaymentIntent(intentId: string): Promise<Stripe.Pa
 }
 
 /**
- * Stripe Checkout for a Workspace service purchase — the Stripe parity
+ * Stripe Checkout for a Workspace service purchase, the Stripe parity
  * path for what was Flutterwave-only. Metadata carries the tx_ref minted
  * for the creator_payment_transactions row so webhook and buyer-return
  * verification fulfil exactly that row (amount/currency are re-checked
@@ -199,7 +199,7 @@ export async function createServiceCheckoutSession(opts: {
         unit_amount: stripeMinorUnits(opts.amountMajor, opts.currency),
         product_data: {
           name: `QuillHive service: ${opts.title.slice(0, 80)}`,
-          description: "Workspace service purchase on QuillHive. Creator earnings are held pending and released when the work is completed.",
+          description: "Workspace service purchase on QuillHive. Buyer pays QuillHive through the gateway. Creator earnings stay pending in QuillHive's ledger (not third-party escrow) until completion.",
         },
       },
     }],

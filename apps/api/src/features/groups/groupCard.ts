@@ -9,9 +9,9 @@ import { and, eq, inArray } from "drizzle-orm";
 
 /**
  * Batched group card payload for post surfaces (feed / search / explore /
- * trending / profile). One constant set of queries per page — groups,
+ * trending / profile). One constant set of queries per page, groups,
  * group-post details, pinned ids, author memberships, viewer
- * memberships — never one query per post.
+ * memberships, never one query per post.
  *
  * Privacy is re-checked here as defence in depth: a private/secret
  * group's metadata is only attached for its members (and creator), even
@@ -258,7 +258,7 @@ export function groupNotificationAllowed(
   return true;
 }
 
-/** Ladder suggestion only — a human moderator still chooses the action. */
+/** Ladder suggestion only, a human moderator still chooses the action. */
 export function warnLadderNextAction(warningCount: number): "warn" | "mute" | "ban" {
   if (warningCount >= 3) return "ban";
   if (warningCount === 2) return "mute";
