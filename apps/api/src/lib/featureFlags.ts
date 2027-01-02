@@ -215,7 +215,7 @@ export function parseFeatureFlagUpdates(body: unknown, actorRole: string): Featu
     if (!valid.includes(key)) return { ok: false, error: `Unknown feature flag: ${key}` };
     if (typeof value !== "boolean") return { ok: false, error: `${key} must be a boolean` };
     if (SUPER_ADMIN_ONLY_FEATURE_FLAGS.has(key) && actorRole !== "super_admin") {
-      return { ok: false, error: `Only super admins can change ${key}.` };
+      return { ok: false, error: `Only the QuillHive team can change ${key}.` };
     }
     updates.push([key as FeatureFlagKey, value]);
   }

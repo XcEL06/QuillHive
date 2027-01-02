@@ -164,13 +164,24 @@ the API host. Nothing here needs a card or real money in test mode.
    Secret Key (`FLWSECK_TEST-…`) and Encryption Key.
 3. Settings → Webhooks: URL `${API_URL}/api/payments/webhook`, invent a
    long random Secret Hash, tick the charge events, enable retries, save.
-4. API host env: `FLW_PUBLIC_KEY`, `FLW_SECRET_KEY`, `FLW_ENCRYPTION_KEY`
-   from step 2, `FLW_WEBHOOK_SECRET` = the secret hash from step 3.
-   Redeploy/restart the API.
-5. As admin, open `GET ${API_URL}/api/health/payments`: expect
-   `flutterwave.configured: true`, `mode: "test"`,
-   `webhook_hash_set: true`. (Booleans/mode only, never paste key
-   values into chat.)
+4. On the Render API service (Environment), set exactly:
+   `FLW_PUBLIC_KEY`, `FLW_SECRET_KEY`, `FLW_ENCRYPTION_KEY` from step 2,
+   `FLW_WEBHOOK_SECRET` = the secret hash from step 3,
+   `APP_URL=https://quillhive.pages.dev`, and `API_URL` = the public API
+   origin. Redeploy/restart the API. Aliases `FLUTTERWAVE_PUBLIC_KEY`,
+   `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_ENCRYPTION_KEY` are accepted,
+   but the `FLW_` name wins when both are set, so do not leave stale
+   aliases behind. Adding only the three dashboard API keys is not
+   enough: without `FLW_WEBHOOK_SECRET` checkout stays disabled.
+5. As admin, open Admin, Monitoring, Payments (or
+   `GET ${API_URL}/api/health/payments`): expect
+   `flutterwave.checkout_ready: true`, `mode: "test"`,
+   `webhook_hash_set: true`, and no blocking entries in
+   `flutterwave.problems`. That section names the exact missing or
+   wrong variable (test/live mismatch, swapped keys, shadowed alias,
+   APP_URL/API_URL problems) using names and key prefixes only, never
+   values. The Promotions payment status card shows the same problems.
+   Never paste key values into chat.
 6. Test purchase: Boost one of your own posts, pay with Flutterwave's
    test card (dashboard → Developers/Test cards lists current numbers),
    and confirm: boost goes live, dashboard → Webhooks shows a 200
@@ -292,6 +303,20 @@ they never silently succeed. Set one provider, not both.
   URLs; Pages Functions derive canonicals from the request origin, so
   a custom domain works once DNS + `APP_URL` + the static
   `index.html`/`robots.txt`/`sitemap.xml` URLs are updated together.
+- Passkeys and authenticator (TOTP): passkeys also need the
+  `passkey_enabled` feature flag on (super admin, Admin feature flags).
+  The passkey RP ID is derived from `APP_URL` unless `PASSKEY_RP_ID` is
+  set; it must be the site hostname or a parent domain of it (for
+  `https://quillhive.pages.dev` that is `quillhive.pages.dev`, never
+  `pages.dev`). Extra serving origins (www plus apex, preview hosts) go
+  in `PASSKEY_ALLOWED_ORIGINS`, comma separated. Changing the RP ID
+  orphans existing passkeys, users re-add them. TOTP secrets are
+  encrypted with `TOTP_ENCRYPTION_KEY` if set, else a key derived from
+  `JWT_SECRET`, so set the dedicated key before rotating `JWT_SECRET`
+  or existing authenticator secrets become unreadable (recovery codes
+  still work). Admin, Monitoring, "Passkeys and authenticator" shows
+  the effective domain, allowed origins, flag state and key source with
+  plain-word problems; check there first when either feature fails.
 
 ## Uploads
 

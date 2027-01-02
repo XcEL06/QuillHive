@@ -155,7 +155,7 @@ router.get("/users", requirePermission("view_users"), async (req, res) => {
   const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const deletedOnly = req.query.deleted === "true";
   if (deletedOnly && (req as any).currentUser.role !== "super_admin") {
-    return res.status(403).json({ error: "Only superusers can view deleted accounts" });
+    return res.status(403).json({ error: "Only the QuillHive team can view deleted accounts" });
   }
   const escapedQuery = query.replace(/[\\%_]/g, "\\$&");
   const userFilter = and(
@@ -708,7 +708,7 @@ router.patch("/users/:id/role", requireSuperAdmin, async (req: any, res) => {
   const { role } = req.body;
   const validRoles = ["user", "moderator", "admin"];
   if (!validRoles.includes(role)) {
-    return res.status(400).json({ error: "Invalid role. super_admin cannot be assigned via API." });
+    return res.status(400).json({ error: "Invalid role. That role cannot be assigned via API." });
   }
   if (req.currentUser.id === id) return res.status(400).json({ error: "Cannot change your own role" });
   if (!checkRateLimit(req.currentUser.id, "role_change")) return res.status(429).json({ error: "Too many role changes. Try again in a minute." });
@@ -718,7 +718,7 @@ router.patch("/users/:id/role", requireSuperAdmin, async (req: any, res) => {
   if (!target) return res.status(404).json({ error: "User not found" });
   // Demoting a super admin through the API would bypass the rule that
   // super_admin cannot be assigned here; do it in the database instead.
-  if (target.role === "super_admin") return res.status(403).json({ error: "Super admin roles cannot be changed via API" });
+  if (target.role === "super_admin") return res.status(403).json({ error: "That role cannot be changed via API" });
   const [updated] = await db.update(usersTable).set({ role, updatedAt: new Date(), authVersion: sql`${usersTable.authVersion} + 1` }).where(eq(usersTable.id, id)).returning({ id: usersTable.id, username: usersTable.username, role: usersTable.role });
   if (!updated) return res.status(404).json({ error: "User not found" });
   await auditLog(req.currentUser.id, "role_changed", "user", id, `${target.role} -> ${role}`);
@@ -2125,7 +2125,7 @@ router.get("/settings/features", requirePermission("manage_settings"), async (_r
 router.patch("/settings/features", requirePermission("manage_settings"), async (req: any, res) => {
   const parsed = parseFeatureFlagUpdates(req.body, req.currentUser?.role ?? "");
   if (!parsed.ok) {
-    const status = parsed.error.startsWith("Only super admins") ? 403 : 400;
+    const status = parsed.error.startsWith("Only the QuillHive team") ? 403 : 400;
     return res.status(status).json({ error: parsed.error });
   }
   await db.transaction(async (tx) => {
@@ -2558,6 +2558,7 @@ router.patch("/scheduled-posts/:id/publish", requireSuperAdmin, async (req: any,
     const { db } = await import("@workspace/db");
 
     const [stored] = await db.select({
+      authorId: postsTable.authorId,
       type: postsTable.type, title: postsTable.title,
       content: postsTable.content, excerpt: postsTable.excerpt,
     }).from(postsTable).where(and(
@@ -2581,6 +2582,15 @@ router.patch("/scheduled-posts/:id/publish", requireSuperAdmin, async (req: any,
       return existing
         ? res.status(409).json({ error: "Post is not a scheduled draft" })
         : res.status(404).json({ error: "Post not found" });
+    }
+    if (stored) {
+      void import("../features/distribution/webhooks.service")
+        .then(({ dispatchWebhook }) => dispatchWebhook({
+          userId: stored.authorId,
+          event: "post.published",
+          data: { postId: id, authorId: stored.authorId, title: stored.title, type: stored.type, url: `/post/${id}` },
+        }))
+        .catch(() => {});
     }
     await auditLog(req.currentUser.id, "scheduled_post_published", "post", id);
     return res.json({ success: true });

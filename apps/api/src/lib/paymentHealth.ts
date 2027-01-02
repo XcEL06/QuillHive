@@ -9,8 +9,10 @@
  * dashboard must not shadow a filled alias or look "set".
  */
 import {
+  firstEnvEntry,
   firstEnvValue,
-  flutterwaveWebhookHashFromEnv,
+  flutterwaveDiagnostics,
+  type FlutterwaveConfigProblem,
 } from "../features/payments/money.logic";
 import {
   isStripeConfigured,
@@ -18,20 +20,6 @@ import {
 } from "../features/boost/stripe.service";
 
 export type PaymentMode = "test" | "live" | "unknown" | "unconfigured";
-
-function flutterwaveMode(secretKey: string | undefined): PaymentMode {
-  if (!secretKey) return "unconfigured";
-  if (secretKey.includes("_TEST")) return "test";
-  if (secretKey.startsWith("FLWSECK")) return "live";
-  return "unknown";
-}
-
-function flutterwavePublicMode(publicKey: string | undefined): PaymentMode {
-  if (!publicKey) return "unconfigured";
-  if (publicKey.includes("_TEST")) return "test";
-  if (publicKey.startsWith("FLWPUBK")) return "live";
-  return "unknown";
-}
 
 function stripeMode(secretKey: string | undefined): PaymentMode {
   if (!secretKey) return "unconfigured";
@@ -61,54 +49,150 @@ function stripeWebhookSecret(
   return firstEnvValue(env, [STRIPE_FLOW_WEBHOOK_ENV[kind], "STRIPE_WEBHOOK_SECRET"]);
 }
 
+
+interface UrlDiagnostic {
+  source: string | null;
+  origin: string | null;
+  problems: FlutterwaveConfigProblem[];
+}
+
+/**
+ * APP_URL / API_URL checks. Origins are not secret, so the parsed
+ * origin is reported; raw values (which could contain credentials)
+ * never are. Boost/Ad checkout is inline with a JavaScript callback,
+ * so APP_URL does not gate it; Workspace/Stripe return URLs and the
+ * webhook URL registered in the Flutterwave dashboard do depend on
+ * these being the real public origins.
+ */
+function urlDiagnostic(
+  env: NodeJS.ProcessEnv,
+  names: string[],
+  label: string,
+  missingMessage: string,
+): UrlDiagnostic {
+  const entry = firstEnvEntry(env, names);
+  const problems: FlutterwaveConfigProblem[] = [];
+  const code = label.toLowerCase().replace(/[^a-z]+/g, "_");
+  if (!entry) {
+    problems.push({
+      code: `${code}_missing`, severity: "warning", env: names,
+      message: missingMessage,
+    });
+    return { source: null, origin: null, problems };
+  }
+  let url: URL;
+  try {
+    url = new URL(entry.value);
+  } catch {
+    problems.push({
+      code: `${code}_invalid`, severity: "warning", env: [entry.name],
+      message: `${entry.name} is set but is not a valid URL. Set it to the full public origin, for example https://quillhive.pages.dev with no path.`,
+      params: { envName: entry.name },
+    });
+    return { source: entry.name, origin: null, problems };
+  }
+  const production = env.NODE_ENV === "production";
+  if (url.username || url.password) {
+    problems.push({
+      code: `${code}_has_credentials`, severity: "warning", env: [entry.name],
+      message: `${entry.name} contains a username or password. Remove them, it must be a plain public origin.`,
+      params: { envName: entry.name },
+    });
+  }
+  if (production && url.protocol !== "https:") {
+    problems.push({
+      code: `${code}_not_https`, severity: "warning", env: [entry.name],
+      message: `${entry.name} is not https in production. Payment return and webhook URLs must use the https public origin.`,
+      params: { envName: entry.name },
+    });
+  }
+  if (production && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) {
+    problems.push({
+      code: `${code}_localhost`, severity: "warning", env: [entry.name],
+      message: `${entry.name} points at localhost in production, so payment return links would send buyers to their own device. Set it to the real public origin.`,
+      params: { envName: entry.name },
+    });
+  }
+  if (url.pathname !== "/" || url.search || url.hash) {
+    problems.push({
+      code: `${code}_has_path`, severity: "warning", env: [entry.name],
+      message: `${entry.name} includes a path or query. Set it to the origin only, with no path.`,
+      params: { envName: entry.name },
+    });
+  }
+  return { source: entry.name, origin: url.origin, problems };
+}
+
 export function paymentHealth(env: NodeJS.ProcessEnv = process.env) {
-  const flwPublic = firstEnvValue(env, ["FLW_PUBLIC_KEY", "FLUTTERWAVE_PUBLIC_KEY"]);
-  const flwSecret = firstEnvValue(env, ["FLW_SECRET_KEY", "FLUTTERWAVE_SECRET_KEY"]);
-  const flwEncryption = firstEnvValue(env, ["FLW_ENCRYPTION_KEY", "FLUTTERWAVE_ENCRYPTION_KEY"]);
-  const flwWebhookHash = flutterwaveWebhookHashFromEnv(env);
-  const flwMode = flutterwaveMode(flwSecret);
-  const flwPublicMode = flutterwavePublicMode(flwPublic);
-  // Boost/Ads checkout needs public + secret + webhook hash. Workspace
-  // service checkout additionally requires the encryption key (the
-  // payments service refuses to initiate without it).
-  const flwCheckoutMissing = [
-    ...(!flwPublic ? ["FLW_PUBLIC_KEY"] : []),
-    ...(!flwSecret ? ["FLW_SECRET_KEY"] : []),
-    ...(!flwWebhookHash ? ["FLW_WEBHOOK_SECRET"] : []),
-  ];
-  const flwWorkspaceMissing = [
-    ...flwCheckoutMissing,
-    ...(!flwEncryption ? ["FLW_ENCRYPTION_KEY"] : []),
-  ];
+  const diag = flutterwaveDiagnostics(env);
+  const appUrlDiag = urlDiagnostic(
+    env,
+    ["APP_URL", "PUBLIC_APP_URL", "FRONTEND_URL"],
+    "APP_URL",
+    "APP_URL is not set on the API service. Boost and Ad inline checkout still works, but Workspace and Stripe payment return links fall back to https://quillhive.pages.dev. Set APP_URL to the public web origin.",
+  );
+  const apiUrlDiag = urlDiagnostic(
+    env,
+    ["API_URL"],
+    "API_URL",
+    "API_URL is not set on the API service, so the exact Flutterwave webhook URL cannot be shown here. Set API_URL to the public API origin, then register API_URL plus /api/payments/webhook in Flutterwave dashboard Settings, Webhooks.",
+  );
+  const urlProblems = [...appUrlDiag.problems, ...apiUrlDiag.problems];
+  // Legacy APP_URL aliases pointing somewhere else: different code
+  // paths prefer different names, so disagreement breaks returns.
+  const aliasOrigins = ["PUBLIC_APP_URL", "FRONTEND_URL"]
+    .map((name) => ({ name, value: env[name]?.trim() }))
+    .filter((a) => a.value)
+    .map((a) => {
+      try { return { name: a.name, origin: new URL(a.value!).origin }; }
+      catch { return { name: a.name, origin: null }; }
+    })
+    .filter((a) => a.origin && appUrlDiag.origin && a.origin !== appUrlDiag.origin);
+  if (aliasOrigins.length > 0) {
+    urlProblems.push({
+      code: "app_url_alias_mismatch", severity: "warning",
+      env: aliasOrigins.map((a) => a.name),
+      message: `${aliasOrigins.map((a) => a.name).join(", ")} point${aliasOrigins.length === 1 ? "s" : ""} at a different origin than APP_URL. Set them to the same value as APP_URL or delete them, payment return links read these names in different orders.`,
+      params: { envNames: aliasOrigins.map((a) => a.name).join(", ") },
+    });
+  }
+  const problems = [...diag.problems, ...urlProblems];
   const flutterwave = {
-    configured: Boolean(flwPublic && flwSecret && flwEncryption),
-    checkout_ready: flwCheckoutMissing.length === 0,
-    workspace_ready: flwWorkspaceMissing.length === 0,
-    mode: flwMode,
-    public_key_set: Boolean(flwPublic),
-    secret_key_set: Boolean(flwSecret),
-    encryption_key_set: Boolean(flwEncryption),
+    configured: Boolean(
+      diag.sources.publicKey && diag.sources.secretKey && diag.sources.encryptionKey,
+    ),
+    checkout_ready: diag.checkoutReady,
+    workspace_ready: diag.workspaceReady,
+    mode: diag.mode,
+    public_mode: diag.publicMode,
+    public_key_set: Boolean(diag.sources.publicKey),
+    secret_key_set: Boolean(diag.sources.secretKey),
+    encryption_key_set: Boolean(diag.sources.encryptionKey),
     // Without the dashboard secret hash every webhook is rejected, so
     // fulfilment would depend on the buyer returning to the site.
-    webhook_hash_set: Boolean(flwWebhookHash),
+    webhook_hash_set: Boolean(diag.sources.webhookHash),
     webhook_url_path: "/api/payments/webhook",
+    webhook_url: apiUrlDiag.origin ? `${apiUrlDiag.origin}/api/payments/webhook` : null,
     webhook_env: "FLW_WEBHOOK_SECRET",
     // Canonical names to add; the FLUTTERWAVE_* aliases are also accepted.
-    missing_env: flwWorkspaceMissing,
-    checkout_missing_env: flwCheckoutMissing,
-    workspace_missing_env: flwWorkspaceMissing,
+    missing_env: diag.workspaceMissingEnv,
+    checkout_missing_env: diag.checkoutMissingEnv,
+    workspace_missing_env: diag.workspaceMissingEnv,
     accepted_aliases: [
       "FLUTTERWAVE_PUBLIC_KEY",
       "FLUTTERWAVE_SECRET_KEY",
       "FLUTTERWAVE_ENCRYPTION_KEY",
       "FLUTTERWAVE_WEBHOOK_HASH / FLW_WEBHOOK_HASH / FLUTTERWAVE_WEBHOOK_SECRET (webhook hash)",
     ],
-    warnings: [
-      ...(flwMode !== "unconfigured" && flwPublicMode !== "unconfigured" &&
-      flwMode !== "unknown" && flwPublicMode !== "unknown" && flwMode !== flwPublicMode
-        ? [`Flutterwave public key looks ${flwPublicMode} but the secret key looks ${flwMode}, use keys from the same mode.`]
-        : []),
-    ],
+    // Which name supplied each value, and which set names are ignored.
+    sources: diag.sources,
+    shadowed_env: diag.shadowedEnv,
+    precedence:
+      "First non-blank wins: FLW_PUBLIC_KEY over FLUTTERWAVE_PUBLIC_KEY, FLW_SECRET_KEY over FLUTTERWAVE_SECRET_KEY, FLW_ENCRYPTION_KEY over FLUTTERWAVE_ENCRYPTION_KEY, FLW_WEBHOOK_SECRET over FLUTTERWAVE_WEBHOOK_HASH, FLW_WEBHOOK_HASH and FLUTTERWAVE_WEBHOOK_SECRET. Blank variables count as missing and never shadow a filled alias.",
+    app_url: { source: appUrlDiag.source, origin: appUrlDiag.origin },
+    api_url: { source: apiUrlDiag.source, origin: apiUrlDiag.origin },
+    problems,
+    warnings: problems.map((p) => p.message),
   };
 
   const stripeFlows = {
@@ -205,7 +289,9 @@ export function paymentHealth(env: NodeJS.ProcessEnv = process.env) {
       test_mode:
         "Set up test mode first: Flutterwave dashboard Test mode keys contain _TEST; Stripe test keys start sk_test_/pk_test_. Webhook signing secrets are also per-mode, so register the webhook endpoints in the same mode and copy each endpoint's secret. Test purchases move no real money. Only swap in live keys (no _TEST, sk_live_/pk_live_) plus live webhook secrets after a full test purchase succeeds.",
       flutterwave_webhook:
-        "Flutterwave dashboard → Settings → Webhooks: one URL, <API origin>/api/payments/webhook, with a secret hash you invent; put that same hash in FLW_WEBHOOK_SECRET and enable retries.",
+        "Flutterwave dashboard → Settings → Webhooks: one URL, <API origin>/api/payments/webhook, with a secret hash you invent; put that same hash in FLW_WEBHOOK_SECRET and enable retries. The secret hash is not one of the three API keys, adding only Public, Secret and Encryption keys leaves checkout disabled.",
+      flutterwave_env:
+        "Set on the Render API service, then redeploy: FLW_PUBLIC_KEY, FLW_SECRET_KEY, FLW_ENCRYPTION_KEY, FLW_WEBHOOK_SECRET, APP_URL (public web origin) and API_URL (public API origin). FLUTTERWAVE_PUBLIC_KEY, FLUTTERWAVE_SECRET_KEY and FLUTTERWAVE_ENCRYPTION_KEY are accepted aliases, but the FLW_ name wins when both are set.",
       stripe_webhooks:
         "Stripe dashboard → Webhooks: three endpoints, <API origin>/api/boost/stripe/webhook (STRIPE_BOOST_WEBHOOK_SECRET), <API origin>/api/ads/stripe/webhook (STRIPE_ADS_WEBHOOK_SECRET), <API origin>/api/payments/stripe/webhook (STRIPE_WORKSPACE_WEBHOOK_SECRET), event checkout.session.completed on each.",
     },
@@ -214,8 +300,10 @@ export function paymentHealth(env: NodeJS.ProcessEnv = process.env) {
 
 /**
  * Public (non-admin) payment status for one checkout flow: whether each
- * provider can actually take a payment, and in which mode. No variable
- * names or values, those belong to the admin health endpoint.
+ * provider can actually take a payment, in which mode, and the exact
+ * Flutterwave configuration problems (env names and key prefixes only,
+ * never values) so Promotions can say what is wrong instead of a bare
+ * "not set up".
  */
 export function publicPaymentStatus(
   flow: StripeWebhookKind,
@@ -230,5 +318,15 @@ export function publicPaymentStatus(
       stripe: health.stripe.mode,
     },
     anyConfigured: health.flutterwave.checkout_ready || health.stripe.flows[flow],
+    // Exact diagnosis for the Promotions status card: problem codes,
+    // human messages and missing env NAMES. Never values.
+    diagnostics: {
+      flutterwave: {
+        problems: health.flutterwave.problems,
+        missingEnv: health.flutterwave.checkout_missing_env,
+        sources: health.flutterwave.sources,
+        shadowedEnv: health.flutterwave.shadowed_env,
+      },
+    },
   };
 }

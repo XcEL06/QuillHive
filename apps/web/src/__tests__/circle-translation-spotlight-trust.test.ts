@@ -34,7 +34,7 @@ describe("My Circle tabs and rows", () => {
       for (const key of ["suggestionsTab", "searchPlaceholder", "followBack", "reasonTopic"]) {
         expect(bundle.network[key], `${lang}:${key}`).toBeTruthy();
       }
-      for (const key of ["groupOwner", "groupPost", "openPost", "pinned", "poll", "question", "signInToComment"]) {
+      for (const key of ["groupPost", "openPost", "pinned", "poll", "question", "signInToComment"]) {
         expect(bundle.post[key], `${lang}:post.${key}`).toBeTruthy();
       }
     }

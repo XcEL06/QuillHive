@@ -410,7 +410,7 @@ groupAdminRouter.patch("/:id/settings", requireAuth, async (req, res: Response) 
   // private group while type stayed private.
   if (isGroupVisibilityLoosening(currentGroup, { privacy: normalizedPrivacy, type: normalizedType })) {
     if (!isSuperAdmin) {
-      return res.status(403).json({ error: "Only a super admin can make a private group more public" });
+      return res.status(403).json({ error: "Only the QuillHive team can make a private group more public" });
     }
   }
   if (typeof name === "string" && (!name.trim() || name.trim().length > 80)) return res.status(400).json({ error: "Group name must be 1 to 80 characters" });

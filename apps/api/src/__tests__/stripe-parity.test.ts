@@ -99,16 +99,16 @@ describe("Stripe minor units", () => {
 
 describe("honest configured checks", () => {
   it("Flutterwave checkout needs public + secret + webhook hash (aliases ok)", () => {
-    expect(flutterwaveCheckoutConfigured({ FLW_PUBLIC_KEY: "pk" })).toBe(false);
+    expect(flutterwaveCheckoutConfigured({ FLW_PUBLIC_KEY: "FLWPUBK_TEST-fake" })).toBe(false);
     expect(flutterwaveCheckoutConfigured({
-      FLW_PUBLIC_KEY: "pk", FLW_SECRET_KEY: "sk",
+      FLW_PUBLIC_KEY: "FLWPUBK_TEST-fake", FLW_SECRET_KEY: "FLWSECK_TEST-fake",
     })).toBe(false); // no webhook hash: money could not fulfil unattended
     expect(flutterwaveCheckoutConfigured({
-      FLW_PUBLIC_KEY: "pk", FLW_SECRET_KEY: "sk", FLW_WEBHOOK_SECRET: "hash",
+      FLW_PUBLIC_KEY: "FLWPUBK_TEST-fake", FLW_SECRET_KEY: "FLWSECK_TEST-fake", FLW_WEBHOOK_SECRET: "hash",
     })).toBe(true);
     expect(flutterwaveCheckoutConfigured({
-      FLUTTERWAVE_PUBLIC_KEY: "pk",
-      FLUTTERWAVE_SECRET_KEY: "sk",
+      FLUTTERWAVE_PUBLIC_KEY: "FLWPUBK_TEST-fake",
+      FLUTTERWAVE_SECRET_KEY: "FLWSECK_TEST-fake",
       FLUTTERWAVE_WEBHOOK_HASH: "hash",
     })).toBe(true);
   });

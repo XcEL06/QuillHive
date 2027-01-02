@@ -35,6 +35,7 @@ import { SPARK_LIFETIME_MS, visiblePostExpiryCondition } from "./postExpiry";
 import { accessiblePostCondition, authorStandingCondition, notArchivedGroupCondition, postVisibilityCondition, type SparkVisibility } from "./postVisibility";
 import { applyFeedDiversity } from "./feedDiversity";
 import { recomputeSeriesPostCounts } from "../series/seriesCount";
+import { dispatchWebhook } from "../distribution/webhooks.service";
 import {
   isReactionType,
   nextReactionAction,
@@ -620,6 +621,15 @@ export async function createPost(
     }
   }
   await linkPostTopics(post.id, tags);
+  // Creator webhook: only once the post is actually live, so a future
+  // scheduled post fires from the scheduled publish path instead.
+  if (post.isPublished && (!post.scheduledAt || post.scheduledAt <= new Date())) {
+    void dispatchWebhook({
+      userId: authorId,
+      event: "post.published",
+      data: { postId: post.id, authorId, title: post.title, type: post.type, url: `/post/${post.id}` },
+    });
+  }
   // Index fingerprint best-effort
   if (post.isPublished) {
     const { indexPostFingerprint } = await import("../safety/originality.service");
@@ -776,6 +786,15 @@ export async function updatePost(id: number, authorId: number, data: Record<stri
     await db.delete(postTopicsTable).where(eq(postTopicsTable.postId, id));
     await linkPostTopics(id, JSON.parse(String(updates.tags)));
     await recomputeTopicCounts(previousTags);
+  }
+  // Creator webhook: publishing a draft is post.published, editing an
+  // already live post is post.updated. Draft edits stay private.
+  if (updated.isPublished && (!updated.scheduledAt || updated.scheduledAt <= new Date())) {
+    void dispatchWebhook({
+      userId: authorId,
+      event: post.isPublished ? "post.updated" : "post.published",
+      data: { postId: updated.id, authorId, title: updated.title, type: updated.type, url: `/post/${updated.id}` },
+    });
   }
   return enrichPost(updated, authorId);
 }
@@ -961,14 +980,38 @@ export async function getComments(postId: number, viewerId: number | null) {
     .orderBy(desc(commentsTable.createdAt))
     .limit(500);
 
-  const likedCommentIds = viewerId !== null && comments.length > 0
-    ? new Set((await db.select({ commentId: commentLikesTable.commentId })
-      .from(commentLikesTable)
-      .where(and(
-        eq(commentLikesTable.userId, viewerId),
-        inArray(commentLikesTable.commentId, comments.map(comment => comment.id)),
-      ))).map(row => row.commentId))
-    : new Set<number>();
+  // Typed comment reactions: per-comment breakdown plus the viewer's own
+  // type, so the picker can show the current choice after a reload.
+  const commentIds = comments.map(comment => comment.id);
+  const [reactionRows, viewerRows] = commentIds.length > 0
+    ? await Promise.all([
+        db.select({
+          commentId: commentLikesTable.commentId,
+          reactionType: commentLikesTable.reactionType,
+          count: sql<number>`count(*)::int`,
+        }).from(commentLikesTable)
+          .where(inArray(commentLikesTable.commentId, commentIds))
+          .groupBy(commentLikesTable.commentId, commentLikesTable.reactionType),
+        viewerId !== null
+          ? db.select({ commentId: commentLikesTable.commentId, reactionType: commentLikesTable.reactionType })
+              .from(commentLikesTable)
+              .where(and(
+                eq(commentLikesTable.userId, viewerId),
+                inArray(commentLikesTable.commentId, commentIds),
+              ))
+          : Promise.resolve([] as Array<{ commentId: number; reactionType: string }>),
+      ])
+    : [[], []];
+  const reactionRowsByComment = new Map<number, Array<{ reactionType: string; count: number }>>();
+  for (const row of reactionRows) {
+    const list = reactionRowsByComment.get(row.commentId) ?? [];
+    list.push({ reactionType: row.reactionType, count: Number(row.count) });
+    reactionRowsByComment.set(row.commentId, list);
+  }
+  const viewerReactionByComment = new Map(viewerRows.map(row => [
+    row.commentId,
+    isReactionType(row.reactionType) ? row.reactionType : "like" as const,
+  ]));
 
   const [commentAuthors, authorBadges] = await Promise.all([
     getUsersWithCounts(comments.map(c => c.authorId), viewerId),
@@ -982,7 +1025,9 @@ export async function getComments(postId: number, viewerId: number | null) {
       ...c,
       author: author ? { ...author, trustBadge, trustTier: trustBadge?.tier ?? null } : author,
       trustTier: trustBadge?.tier ?? null,
-      isLiked: likedCommentIds.has(c.id),
+      isLiked: viewerReactionByComment.has(c.id),
+      viewerReaction: viewerReactionByComment.get(c.id) ?? null,
+      reactionCounts: summarizeReactionCounts(reactionRowsByComment.get(c.id) ?? []),
     };
   });
 
@@ -1008,6 +1053,18 @@ export async function createComment(postId: number, authorId: number, rawContent
 
   const [post] = await db.select().from(postsTable).where(eq(postsTable.id, postId));
   if (post && post.authorId !== authorId) {
+    void dispatchWebhook({
+      userId: post.authorId,
+      event: "comment.created",
+      data: {
+        commentId: comment.id,
+        postId,
+        postTitle: post.title,
+        commenterId: authorId,
+        commenterUsername: author?.username ?? null,
+        url: `/post/${postId}#comment-${comment.id}`,
+      },
+    });
     await notify({
       userId: post.authorId,
       type: "comment",

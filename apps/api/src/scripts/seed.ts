@@ -191,7 +191,7 @@ export async function seedSuperAdmin(
         username: config.username,
         email: config.email,
         displayName: "Platform Admin",
-        bio: "Platform super-administrator.",
+        bio: "QuillHive team account.",
         role: "super_admin" as const,
         emailVerified: true,
         passwordHash: hashPassword(config.password),

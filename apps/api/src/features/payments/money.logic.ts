@@ -64,22 +64,69 @@ export function firstEnvValue(
   env: Record<string, string | undefined>,
   names: readonly string[],
 ): string | undefined {
+  return firstEnvEntry(env, names)?.value;
+}
+
+/** Like firstEnvValue, but also reports WHICH name supplied the value. */
+export function firstEnvEntry(
+  env: Record<string, string | undefined>,
+  names: readonly string[],
+): { name: string; value: string } | undefined {
   for (const name of names) {
     const value = env[name]?.trim();
-    if (value) return value;
+    if (value) return { name, value };
   }
   return undefined;
+}
+
+/**
+ * Flutterwave env names in precedence order (first non-blank wins).
+ * Canonical set is FLW_* (what render.yaml and DEPLOY.md tell the owner
+ * to set); FLUTTERWAVE_* spellings are accepted aliases. The webhook
+ * hash canonical name FLW_WEBHOOK_SECRET wins over its aliases so a
+ * stale alias cannot silently shadow the documented variable.
+ */
+export const FLUTTERWAVE_ENV = {
+  publicKey: ["FLW_PUBLIC_KEY", "FLUTTERWAVE_PUBLIC_KEY"],
+  secretKey: ["FLW_SECRET_KEY", "FLUTTERWAVE_SECRET_KEY"],
+  encryptionKey: ["FLW_ENCRYPTION_KEY", "FLUTTERWAVE_ENCRYPTION_KEY"],
+  webhookHash: [
+    "FLW_WEBHOOK_SECRET",
+    "FLUTTERWAVE_WEBHOOK_HASH",
+    "FLW_WEBHOOK_HASH",
+    "FLUTTERWAVE_WEBHOOK_SECRET",
+  ],
+} as const;
+
+/**
+ * A key pasted into a host dashboard with surrounding quotes
+ * ("FLWPUBK-...") is a common setup mistake. Strip matching quotes
+ * only when the inside is recognisably a Flutterwave key, so an
+ * invented webhook hash that genuinely contains quotes is untouched.
+ */
+function unquoteKey(value: string): string {
+  const match = value.match(/^(["'])(FLW(?:PUBK|SECK)(?:_TEST)?-[^"'\s]+)\1$/);
+  return match ? match[2] : value;
+}
+
+export function flutterwavePublicKeyFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
+  const entry = firstEnvEntry(env, FLUTTERWAVE_ENV.publicKey);
+  return entry ? unquoteKey(entry.value) : undefined;
+}
+
+export function flutterwaveSecretKeyFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
+  const entry = firstEnvEntry(env, FLUTTERWAVE_ENV.secretKey);
+  return entry ? unquoteKey(entry.value) : undefined;
 }
 
 export function flutterwaveWebhookHashFromEnv(
   env: Record<string, string | undefined> = process.env,
 ): string | undefined {
-  return firstEnvValue(env, [
-    "FLUTTERWAVE_WEBHOOK_HASH",
-    "FLW_WEBHOOK_HASH",
-    "FLW_WEBHOOK_SECRET",
-    "FLUTTERWAVE_WEBHOOK_SECRET",
-  ]);
+  return firstEnvValue(env, FLUTTERWAVE_ENV.webhookHash);
 }
 
 /**
@@ -466,19 +513,267 @@ export function majorFromStripeMinor(minor: number, currency: string): number {
     : fromCents(minor);
 }
 
+export type FlutterwaveKeyMode = "test" | "live" | "unknown" | "unconfigured";
+
+export interface FlutterwaveConfigProblem {
+  code: string;
+  /** blocking = checkout must not be offered; warning = works, fix soon. */
+  severity: "blocking" | "warning";
+  /** Env names involved (names only, never values). */
+  env: string[];
+  message: string;
+  params?: Record<string, string>;
+}
+
+export interface FlutterwaveDiagnostics {
+  checkoutReady: boolean;
+  workspaceReady: boolean;
+  mode: FlutterwaveKeyMode;
+  publicMode: FlutterwaveKeyMode;
+  /** Which env name supplied each value, or null when missing. */
+  sources: {
+    publicKey: string | null;
+    secretKey: string | null;
+    encryptionKey: string | null;
+    webhookHash: string | null;
+  };
+  /** Alias names that are set but ignored because a higher-precedence name wins. */
+  shadowedEnv: string[];
+  checkoutMissingEnv: string[];
+  workspaceMissingEnv: string[];
+  problems: FlutterwaveConfigProblem[];
+}
+
+function classifyFlwKey(
+  value: string | undefined,
+  kind: "public" | "secret",
+): { mode: FlutterwaveKeyMode; problem: "missing" | "swapped" | "format" | null } {
+  if (!value) return { mode: "unconfigured", problem: "missing" };
+  const own = kind === "public" ? "FLWPUBK" : "FLWSECK";
+  const other = kind === "public" ? "FLWSECK" : "FLWPUBK";
+  if (value.startsWith(`${other}_TEST-`) || value.startsWith(`${other}-`)) {
+    return { mode: value.includes("_TEST-") ? "test" : "live", problem: "swapped" };
+  }
+  if (value.startsWith(`${own}_TEST-`)) return { mode: "test", problem: null };
+  if (value.startsWith(`${own}-`)) return { mode: "live", problem: null };
+  return { mode: "unknown", problem: "format" };
+}
+
+function shadowedNames(
+  env: Record<string, string | undefined>,
+  names: readonly string[],
+  winner: string | undefined,
+): string[] {
+  if (!winner) return [];
+  return names.filter((name) => name !== winner && Boolean(env[name]?.trim()));
+}
+
+/**
+ * Exact Flutterwave configuration diagnosis from env NAMES, key
+ * prefixes and lengths only. Values never appear in the result, so it
+ * is safe for admin health, the Promotions status card and checkout
+ * error responses. This exists because "keys added but payment not
+ * working" is almost always one of: webhook hash never set (it is not
+ * one of the three dashboard API keys, it is invented in dashboard
+ * Webhooks settings), test public key with live secret key (or the
+ * reverse), public and secret keys pasted into each other's variable,
+ * keys set on the web service instead of the API service, or a stale
+ * alias shadowing the newly added keys.
+ */
+export function flutterwaveDiagnostics(
+  env: Record<string, string | undefined> = process.env,
+): FlutterwaveDiagnostics {
+  const publicEntry = firstEnvEntry(env, FLUTTERWAVE_ENV.publicKey);
+  const secretEntry = firstEnvEntry(env, FLUTTERWAVE_ENV.secretKey);
+  const encryptionEntry = firstEnvEntry(env, FLUTTERWAVE_ENV.encryptionKey);
+  const webhookEntry = firstEnvEntry(env, FLUTTERWAVE_ENV.webhookHash);
+  const publicKey = publicEntry ? unquoteKey(publicEntry.value) : undefined;
+  const secretKey = secretEntry ? unquoteKey(secretEntry.value) : undefined;
+  const pub = classifyFlwKey(publicKey, "public");
+  const sec = classifyFlwKey(secretKey, "secret");
+
+  const problems: FlutterwaveConfigProblem[] = [];
+  const add = (p: FlutterwaveConfigProblem) => problems.push(p);
+
+  if (pub.problem === "missing") {
+    add({
+      code: "public_key_missing", severity: "blocking",
+      env: [...FLUTTERWAVE_ENV.publicKey],
+      message: "Flutterwave public key is missing. Set FLW_PUBLIC_KEY on the API service (alias FLUTTERWAVE_PUBLIC_KEY also works) to the Public Key from Flutterwave dashboard Settings, API Keys.",
+    });
+  } else if (pub.problem === "swapped") {
+    add({
+      code: "public_key_swapped", severity: "blocking",
+      env: [publicEntry!.name],
+      message: `${publicEntry!.name} contains a secret key (it starts FLWSECK). The public and secret keys look swapped: FLW_PUBLIC_KEY must hold the Public Key starting FLWPUBK.`,
+      params: { envName: publicEntry!.name },
+    });
+  } else if (pub.problem === "format") {
+    add({
+      code: "public_key_format", severity: "blocking",
+      env: [publicEntry!.name],
+      message: `${publicEntry!.name} is set but does not look like a Flutterwave public key (expected FLWPUBK_TEST-... for test or FLWPUBK-... for live, no quotes or spaces). Copy the Public Key again from Flutterwave dashboard Settings, API Keys.`,
+      params: { envName: publicEntry!.name },
+    });
+  }
+  if (sec.problem === "missing") {
+    add({
+      code: "secret_key_missing", severity: "blocking",
+      env: [...FLUTTERWAVE_ENV.secretKey],
+      message: "Flutterwave secret key is missing. Set FLW_SECRET_KEY on the API service (alias FLUTTERWAVE_SECRET_KEY also works) to the Secret Key from Flutterwave dashboard Settings, API Keys. Never put it on the web service.",
+    });
+  } else if (sec.problem === "swapped") {
+    add({
+      code: "secret_key_swapped", severity: "blocking",
+      env: [secretEntry!.name],
+      message: `${secretEntry!.name} contains a public key (it starts FLWPUBK). The public and secret keys look swapped: FLW_SECRET_KEY must hold the Secret Key starting FLWSECK.`,
+      params: { envName: secretEntry!.name },
+    });
+  } else if (sec.problem === "format") {
+    add({
+      code: "secret_key_format", severity: "blocking",
+      env: [secretEntry!.name],
+      message: `${secretEntry!.name} is set but does not look like a Flutterwave secret key (expected FLWSECK_TEST-... for test or FLWSECK-... for live, no quotes or spaces). Copy the Secret Key again from Flutterwave dashboard Settings, API Keys.`,
+      params: { envName: secretEntry!.name },
+    });
+  }
+  if (
+    !pub.problem && !sec.problem &&
+    pub.mode !== "unknown" && sec.mode !== "unknown" && pub.mode !== sec.mode
+  ) {
+    add({
+      code: "key_mode_mismatch", severity: "blocking",
+      env: [publicEntry!.name, secretEntry!.name],
+      message: `Flutterwave public key is ${pub.mode} mode but the secret key is ${sec.mode} mode. Checkout will be rejected by Flutterwave. Copy both keys from the same mode in the dashboard (test keys contain _TEST, live keys do not).`,
+      params: { publicMode: pub.mode, secretMode: sec.mode },
+    });
+  }
+  if (!webhookEntry) {
+    add({
+      code: "webhook_secret_missing", severity: "blocking",
+      env: [...FLUTTERWAVE_ENV.webhookHash],
+      message: "Flutterwave webhook secret hash is missing, so checkout is disabled even though the API keys are set. It is not one of the dashboard API keys: in Flutterwave dashboard Settings, Webhooks, set the URL to the API origin plus /api/payments/webhook, invent a long random secret hash there, then set that same value as FLW_WEBHOOK_SECRET on the API service.",
+    });
+  } else {
+    const hash = webhookEntry.value;
+    if (/^FLW(PUBK|SECK)/.test(hash)) {
+      add({
+        code: "webhook_secret_looks_like_key", severity: "warning",
+        env: [webhookEntry.name],
+        message: `${webhookEntry.name} looks like a Flutterwave API key, not a webhook secret hash. It must equal the secret hash typed into Flutterwave dashboard Settings, Webhooks, or every webhook delivery will be rejected.`,
+        params: { envName: webhookEntry.name },
+      });
+    } else if (hash.length < 8) {
+      add({
+        code: "webhook_secret_too_short", severity: "warning",
+        env: [webhookEntry.name],
+        message: `${webhookEntry.name} is very short. Use a long random secret hash, and put the identical value in Flutterwave dashboard Settings, Webhooks.`,
+        params: { envName: webhookEntry.name },
+      });
+    }
+    if (/^["'].*["']$/.test(hash)) {
+      add({
+        code: "webhook_secret_quoted", severity: "warning",
+        env: [webhookEntry.name],
+        message: `${webhookEntry.name} appears to be wrapped in quotes. Remove the quotes unless the dashboard secret hash itself contains them, the two values must match exactly.`,
+        params: { envName: webhookEntry.name },
+      });
+    }
+  }
+  if (!encryptionEntry) {
+    add({
+      code: "encryption_key_missing", severity: "warning",
+      env: [...FLUTTERWAVE_ENV.encryptionKey],
+      message: "Flutterwave encryption key is missing. Boost and Ad checkout do not need it, but Workspace service checkout does. Set FLW_ENCRYPTION_KEY on the API service (alias FLUTTERWAVE_ENCRYPTION_KEY also works) to the Encryption Key from Flutterwave dashboard Settings, API Keys.",
+    });
+  } else {
+    const enc = encryptionEntry.value;
+    if (/^FLW(PUBK|SECK)/.test(enc)) {
+      add({
+        code: "encryption_key_looks_like_key", severity: "warning",
+        env: [encryptionEntry.name],
+        message: `${encryptionEntry.name} looks like a public or secret key, not the encryption key. Copy the separate Encryption Key from Flutterwave dashboard Settings, API Keys.`,
+        params: { envName: encryptionEntry.name },
+      });
+    } else if (enc.length !== 24) {
+      add({
+        code: "encryption_key_length", severity: "warning",
+        env: [encryptionEntry.name],
+        message: `${encryptionEntry.name} is set but its length is unusual (Flutterwave encryption keys are usually 24 characters, this one is ${enc.length}). Check it was copied in full with no quotes or spaces. Boost and Ad checkout do not use it, Workspace service checkout does.`,
+        params: { envName: encryptionEntry.name, length: String(enc.length) },
+      });
+    }
+  }
+
+  const shadowedEnv = [
+    ...shadowedNames(env, FLUTTERWAVE_ENV.publicKey, publicEntry?.name),
+    ...shadowedNames(env, FLUTTERWAVE_ENV.secretKey, secretEntry?.name),
+    ...shadowedNames(env, FLUTTERWAVE_ENV.encryptionKey, encryptionEntry?.name),
+    ...shadowedNames(env, FLUTTERWAVE_ENV.webhookHash, webhookEntry?.name),
+  ];
+  if (shadowedEnv.length > 0) {
+    add({
+      code: "alias_shadowed", severity: "warning",
+      env: shadowedEnv,
+      message: `These Flutterwave variables are also set but ignored because another name takes precedence: ${shadowedEnv.join(", ")}. Precedence is FLW_PUBLIC_KEY over FLUTTERWAVE_PUBLIC_KEY, FLW_SECRET_KEY over FLUTTERWAVE_SECRET_KEY, FLW_ENCRYPTION_KEY over FLUTTERWAVE_ENCRYPTION_KEY, and FLW_WEBHOOK_SECRET over the other webhook names. Delete the stale ones if you meant the new values to apply.`,
+      params: { envNames: shadowedEnv.join(", ") },
+    });
+  }
+
+  const checkoutMissingEnv = [
+    ...(!publicEntry ? ["FLW_PUBLIC_KEY"] : []),
+    ...(!secretEntry ? ["FLW_SECRET_KEY"] : []),
+    ...(!webhookEntry ? ["FLW_WEBHOOK_SECRET"] : []),
+  ];
+  const workspaceMissingEnv = [
+    ...checkoutMissingEnv,
+    ...(!encryptionEntry ? ["FLW_ENCRYPTION_KEY"] : []),
+  ];
+  const blocking = problems.some((p) => p.severity === "blocking");
+  return {
+    checkoutReady: !blocking,
+    workspaceReady: !blocking && Boolean(encryptionEntry),
+    mode: sec.mode,
+    publicMode: pub.mode,
+    sources: {
+      publicKey: publicEntry?.name ?? null,
+      secretKey: secretEntry?.name ?? null,
+      encryptionKey: encryptionEntry?.name ?? null,
+      webhookHash: webhookEntry?.name ?? null,
+    },
+    shadowedEnv,
+    checkoutMissingEnv,
+    workspaceMissingEnv,
+    problems,
+  };
+}
+
 /**
  * Flutterwave is only honestly "configured" for a checkout when the whole
  * path works: public key (checkout), secret key (server verification)
- * and the webhook secret hash (fulfilment when the buyer never returns).
- * Offering checkout with only a public key takes money that can neither
- * verify nor fulfil. Alias-aware (FLW_* / FLUTTERWAVE_*).
+ * and the webhook secret hash (fulfilment when the buyer never returns),
+ * all in a recognisable format and the same test/live mode. Offering
+ * checkout with only a public key, or with mismatched keys Flutterwave
+ * will reject, takes money that can neither verify nor fulfil.
  */
 export function flutterwaveCheckoutConfigured(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  return Boolean(
-    firstEnvValue(env, ["FLW_PUBLIC_KEY", "FLUTTERWAVE_PUBLIC_KEY"]) &&
-    firstEnvValue(env, ["FLW_SECRET_KEY", "FLUTTERWAVE_SECRET_KEY"]) &&
-    flutterwaveWebhookHashFromEnv(env),
+  return flutterwaveDiagnostics(env).checkoutReady;
+}
+
+/** Human checkout-refusal message naming the exact blocking problem. */
+export function flutterwaveNotConfiguredMessage(
+  env: Record<string, string | undefined> = process.env,
+  opts: { includeEncryption?: boolean } = {},
+): string {
+  const blocking = flutterwaveDiagnostics(env).problems.filter(
+    (p) =>
+      p.severity === "blocking" ||
+      (opts.includeEncryption && p.code === "encryption_key_missing"),
   );
+  if (blocking.length === 0) {
+    return "Flutterwave payments are not set up on QuillHive yet, so checkout cannot start. You have not been charged.";
+  }
+  return `Flutterwave checkout cannot start: ${blocking.map((p) => p.message).join(" ")} You have not been charged.`;
 }

@@ -125,3 +125,54 @@ export function encryptedTotpSecretForStorage(
     return null;
   }
 }
+
+export interface TotpEncryptionKeyStatus {
+  configured: boolean;
+  /** Where the key comes from. Names only, never key material. */
+  source: "TOTP_ENCRYPTION_KEY" | "JWT_SECRET" | "development fallback" | "missing" | "invalid";
+  problems: string[];
+  warnings: string[];
+}
+
+/** Admin diagnostics for the TOTP encryption key (no values shown). */
+export function totpEncryptionKeyStatus(
+  env: NodeJS.ProcessEnv = process.env,
+): TotpEncryptionKeyStatus {
+  const dedicated = env.TOTP_ENCRYPTION_KEY;
+  if (dedicated && dedicated.trim()) {
+    try {
+      keyFromDedicatedEnv(dedicated);
+      return { configured: true, source: "TOTP_ENCRYPTION_KEY", problems: [], warnings: [] };
+    } catch {
+      return {
+        configured: false,
+        source: "invalid",
+        problems: [
+          "TOTP_ENCRYPTION_KEY is set but is not a valid key. Use 64 hex characters, base64 for 32 bytes, or a passphrase of at least 32 characters, then redeploy. Authenticator setup and codes will fail until this is fixed.",
+        ],
+        warnings: [],
+      };
+    }
+  }
+  if (env.JWT_SECRET && env.JWT_SECRET.length >= 32) {
+    return {
+      configured: true,
+      source: "JWT_SECRET",
+      problems: [],
+      warnings: [
+        "Authenticator secrets are encrypted with a key derived from JWT_SECRET. Rotating JWT_SECRET would make existing authenticator secrets unreadable; set a dedicated TOTP_ENCRYPTION_KEY before rotating.",
+      ],
+    };
+  }
+  if (env.NODE_ENV === "development" || env.NODE_ENV === "test") {
+    return { configured: true, source: "development fallback", problems: [], warnings: [] };
+  }
+  return {
+    configured: false,
+    source: "missing",
+    problems: [
+      "No TOTP encryption key is configured. Set TOTP_ENCRYPTION_KEY (or a JWT_SECRET of at least 32 characters) on the API service, then redeploy. Authenticator setup will fail until then.",
+    ],
+    warnings: [],
+  };
+}

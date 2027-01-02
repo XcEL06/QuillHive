@@ -216,7 +216,7 @@ export async function requireSuperAdmin(req: Request, res: Response, next: NextF
   if (!ok) return;
   const user = (req as any).currentUser;
   if (!SUPER_ADMIN_ROLES.includes(user.role)) {
-    res.status(403).json({ error: "Super admin access required" });
+    res.status(403).json({ error: "Admin access required" });
     return;
   }
   next();

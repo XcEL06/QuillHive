@@ -8,6 +8,7 @@ const authMocks = vi.hoisted(() => ({
   getLegacyRefreshToken: vi.fn((): string | null => null),
   getStoredToken: vi.fn((): string | null => "access-token"),
   setStoredToken: vi.fn(),
+  markSessionPresent: vi.fn(),
 }));
 
 vi.mock("@/lib/api", () => authMocks);

@@ -6,7 +6,7 @@ import {
   initiatePayment,
   verifyTransaction,
   verifyWebhookSignature,
-  isConfigured,
+  isVerifyConfigured,
   isCheckoutConfigured,
   type Currency,
 } from "./flutterwave.service";
@@ -44,6 +44,8 @@ import {
   toCents,
   type PaymentProvider,
 } from "./money.logic";
+import { flutterwaveErrorResponse, FlutterwaveError } from "./flutterwaveError";
+import { flutterwaveDiagnostics, flutterwaveNotConfiguredMessage } from "./money.logic";
 import { handleBoostFlutterwaveWebhook } from "../boost/boost.routes";
 import { handleAdsFlutterwaveWebhook } from "../ads/ad.routes";
 import { fulfilServicePayment, getCreatorBalances } from "./serviceFulfilment";
@@ -73,6 +75,10 @@ paymentRouter.get("/status", (_req, res) => {
     providers: {
       flutterwave: {
         configured: flutterwave,
+        diagnostics: {
+          problems: flutterwaveDiagnostics().problems,
+          missingEnv: flutterwaveDiagnostics().workspaceMissingEnv,
+        },
         currencies: FLUTTERWAVE_SERVICE_CURRENCIES,
         region: "Nigeria/Africa and international",
       },
@@ -136,7 +142,9 @@ paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled, requireAuth
           ? "payment_provider_not_configured"
           : "payment_provider_currency_not_supported",
         message: option.reason === "not_configured"
-          ? `${requestedProvider === "stripe" ? "Card payments (Stripe)" : "Flutterwave payments"} are not set up on QuillHive yet, so checkout cannot start. You have not been charged.`
+          ? requestedProvider === "flutterwave"
+            ? flutterwaveNotConfiguredMessage(process.env, { includeEncryption: true })
+            : "Card payments (Stripe) are not set up on QuillHive yet, so checkout cannot start. You have not been charged."
           : `This service is priced in ${listing.currency}, which ${requestedProvider === "stripe" ? "Stripe" : "Flutterwave"} checkout does not accept here. You have not been charged.`,
         provider: requestedProvider,
         currency: listing.currency,
@@ -148,7 +156,7 @@ paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled, requireAuth
   } else {
     const fallback = options.find((o) => o.available);
     if (!fallback) {
-      return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so checkout cannot start. You have not been charged.", providers: options });
+      return res.status(503).json({ error: "payment_gateway_not_configured", message: flutterwaveNotConfiguredMessage(process.env, { includeEncryption: true }), providers: options });
     }
     provider = fallback.provider;
   }
@@ -231,6 +239,10 @@ paymentRouter.post("/service/initiate", requireCreatorIncomeEnabled, requireAuth
     // Only this attempt failed; the commission stays payable via a retry.
     await db.update(creatorPaymentTransactionsTable).set({ status: "failed" }).where(eq(creatorPaymentTransactionsTable.txRef, txRef));
     logger.error({ err, buyerId, serviceListingId, provider }, "service_payment_initiate_failed");
+    if (provider === "flutterwave") {
+      const mapped = flutterwaveErrorResponse(err, "start checkout", "before_payment");
+      return res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
+    }
     return res.status(502).json({ error: "payment_initiate_failed", message: "Checkout could not be started. You have not been charged, please try again." });
   }
 });
@@ -278,7 +290,7 @@ paymentRouter.get(
           provider,
         });
       }
-      if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again, contact support." });
+      if (!isVerifyConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again, contact support." });
       const result = await verifyTransaction(transactionId);
       return res.json({
         success: result.success,
@@ -290,7 +302,11 @@ paymentRouter.get(
       });
     } catch (err) {
       logger.error({ err, userId }, "payment_verify_failed");
-      return res.status(502).json({ error: "payment_verify_failed" });
+      if (err instanceof FlutterwaveError) {
+        const mapped = flutterwaveErrorResponse(err, "verify this payment", "after_payment");
+        return res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
+      }
+      return res.status(502).json({ error: "payment_verify_failed", message: "We could not verify this payment yet. If you were charged, do not pay again, contact support." });
     }
   },
 );
@@ -359,7 +375,7 @@ paymentRouter.get("/service/verify", requireAuth, async (req: Request, res: Resp
       if (!parsed.data.transactionId) {
         return res.status(400).json({ error: "transactionId is required for Flutterwave payments" });
       }
-      if (!isConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again, contact support." });
+      if (!isVerifyConfigured()) return res.status(503).json({ error: "payment_gateway_not_configured", message: "Payments are not set up on QuillHive yet, so this payment cannot be verified right now. If you were charged, do not pay again, contact support." });
       const result = await verifyTransaction(parsed.data.transactionId);
       if (!result.success || result.txRef !== payment.txRef) {
         return res.status(400).json({ error: "payment_verification_failed" });
@@ -382,7 +398,11 @@ paymentRouter.get("/service/verify", requireAuth, async (req: Request, res: Resp
     });
   } catch (err) {
     logger.error({ err, buyerId, txRef: payment.txRef, provider }, "service_payment_verify_failed");
-    return res.status(502).json({ error: "payment_verify_failed" });
+    if (err instanceof FlutterwaveError) {
+      const mapped = flutterwaveErrorResponse(err, "verify this payment", "after_payment");
+      return res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
+    }
+    return res.status(502).json({ error: "payment_verify_failed", message: "We could not verify this payment yet. If you were charged, do not pay again, contact support." });
   }
 });
 
@@ -417,7 +437,7 @@ paymentRouter.post("/webhook", async (req: Request, res: Response) => {
   // payload amounts are never trusted. Without gateway credentials the
   // charge cannot be re-verified, so reject (503, so Flutterwave
   // retries once configured) instead of fulfilling from the payload.
-  if (!isConfigured()) {
+  if (!isVerifyConfigured()) {
     return res.status(503).json({ error: "payment_gateway_not_configured" });
   }
   if (!event.data.id) {

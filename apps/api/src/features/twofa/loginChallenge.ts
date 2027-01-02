@@ -3,7 +3,7 @@ import {
   verifyTwoFactorChallengeToken,
   TWO_FACTOR_CHALLENGE_TTL_SECONDS,
 } from "../../lib/auth";
-import { verifyTotp } from "./totp";
+import { totpSecretReadable, verifyTotp } from "./totp";
 import { encryptedTotpSecretForStorage } from "./totpSecretCrypto";
 import { consumeRecoveryCode } from "./recoveryCodes";
 
@@ -82,7 +82,7 @@ export type TwoFactorVerifyResult =
       /** Encrypted rewrite of a legacy plaintext secret; caller persists it. */
       migratedTwoFactorSecret?: string;
     }
-  | { ok: false; error: "invalid_challenge" | "invalid_code" | "too_many_attempts"; attemptsRemaining?: number };
+  | { ok: false; error: "invalid_challenge" | "invalid_code" | "too_many_attempts" | "secret_unreadable"; attemptsRemaining?: number };
 
 /**
  * Verify a TOTP code against a login challenge. `loadUser` fetches the
@@ -125,9 +125,17 @@ export async function verifyTwoFactorLoginChallenge(
   if (!verifyTotp(user.twoFactorSecret!, code, nowMs) && !remainingRecoveryCodeHashes) {
     state.attempts += 1;
     const attemptsRemaining = Math.max(0, TWO_FACTOR_MAX_ATTEMPTS - state.attempts);
+    // A secret that no longer decrypts (encryption key rotated) can
+    // never match; say so instead of blaming the code. Recovery codes
+    // are checked above and still work in that state.
+    const secretUnreadable = !totpSecretReadable(user.twoFactorSecret);
     return {
       ok: false,
-      error: attemptsRemaining === 0 ? "too_many_attempts" : "invalid_code",
+      error: attemptsRemaining === 0
+        ? "too_many_attempts"
+        : secretUnreadable
+          ? "secret_unreadable"
+          : "invalid_code",
       attemptsRemaining,
     };
   }

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { base32Encode, generateTotpSecret, otpauthUrl, totpCode, verifyTotp } from "../features/twofa/totp";
+import {
+  base32Encode,
+  generateTotpSecret,
+  normalizeTotpCode,
+  otpauthUrl,
+  totpCode,
+  totpSecretReadable,
+  verifyTotp,
+} from "../features/twofa/totp";
+import { encryptTotpSecret } from "../features/twofa/totpSecretCrypto";
 
 describe("standard TOTP (Settings 2FA)", () => {
   it("matches RFC 4226 test vectors", () => {
@@ -27,6 +36,40 @@ describe("standard TOTP (Settings 2FA)", () => {
     expect(url).toContain("algorithm=SHA1");
     expect(url).toContain("digits=6");
     expect(url).toContain("period=30");
+  });
+
+  it("accepts grouped codes and checks the drift window", () => {
+    const secret = generateTotpSecret();
+    const now = 1_700_000_000_000;
+    const counter = Math.floor(now / 1000 / 30);
+    const code = totpCode(secret, counter)!;
+    const grouped = `${code.slice(0, 3)} ${code.slice(3)}`;
+    expect(normalizeTotpCode(grouped)).toBe(code);
+    expect(verifyTotp(secret, grouped, now)).toBe(true);
+    // One step of clock drift either way verifies, two steps does not.
+    expect(verifyTotp(secret, totpCode(secret, counter - 1)!, now)).toBe(true);
+    expect(verifyTotp(secret, totpCode(secret, counter + 1)!, now)).toBe(true);
+    expect(verifyTotp(secret, totpCode(secret, counter + 2)!, now)).toBe(
+      totpCode(secret, counter + 2) === code,
+    );
+  });
+
+  it("reports unreadable encrypted secrets instead of blaming the code", () => {
+    const secret = generateTotpSecret();
+    const encrypted = encryptTotpSecret(secret, {
+      NODE_ENV: "production",
+      TOTP_ENCRYPTION_KEY: "a".repeat(64),
+    } as NodeJS.ProcessEnv);
+    const now = Date.now();
+    const code = totpCode(secret, Math.floor(now / 1000 / 30))!;
+    // Current test env has no matching key, so this stored value is
+    // the rotated-key state: unreadable, and codes never verify.
+    if (!totpSecretReadable(encrypted)) {
+      expect(verifyTotp(encrypted, code, now)).toBe(false);
+    }
+    expect(totpSecretReadable(secret)).toBe(true);
+    expect(totpSecretReadable(null)).toBe(false);
+    expect(totpSecretReadable("enc:v1:not:valid:parts")).toBe(false);
   });
 
   it("still verifies legacy hex secrets so old enrollments can disable 2FA", () => {

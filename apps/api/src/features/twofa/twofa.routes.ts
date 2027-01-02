@@ -8,7 +8,7 @@ import { validateBody } from "../../middleware/validate";
 import { rateLimit } from "../../middleware/rateLimit";
 import { createAuthTokens, getSessionTokenHash } from "../../lib/auth";
 import { getAccountBanStatus, temporaryRestrictionResponse } from "../../lib/accountRestriction";
-import { generateTotpSecret, otpauthUrl, verifyTotp } from "./totp";
+import { generateTotpSecret, normalizeTotpCode, otpauthUrl, totpSecretReadable, verifyTotp } from "./totp";
 import { encryptTotpSecret, encryptedTotpSecretForStorage } from "./totpSecretCrypto";
 import { verifyTwoFactorLoginChallenge } from "./loginChallenge";
 import { generateRecoveryCodes } from "./recoveryCodes";
@@ -55,8 +55,15 @@ twofaRouter.post(
       }
       if (result.error === "invalid_code") {
         return res.status(401).json({
-          error: "Invalid code",
+          error: "That code did not match. Check your authenticator app and that your device time is set automatically, or use a recovery code.",
           code: "two_factor_invalid_code",
+          attemptsRemaining: result.attemptsRemaining,
+        });
+      }
+      if (result.error === "secret_unreadable") {
+        return res.status(401).json({
+          error: "Authenticator codes cannot be checked right now because the server encryption key changed. Use a recovery code, or contact an admin.",
+          code: "two_factor_secret_unreadable",
           attemptsRemaining: result.attemptsRemaining,
         });
       }
@@ -106,13 +113,29 @@ twofaRouter.post("/setup", requireAuth, strictLimit, async (req: any, res) => {
   const reauth = verifyReauth(existing, req.body ?? {});
   if (!reauth.ok) return res.status(403).json({ error: reauth.error, code: reauth.code });
   if (existing.twoFactorEnabled) {
-    return res.status(400).json({ error: "2FA is already enabled. Disable it before setting up a new secret." });
+    return res.status(400).json({
+      error: "Two-factor authentication is already enabled. Disable it before setting up a new secret.",
+      code: "two_factor_already_enabled",
+    });
   }
   const secret = generateTotpSecret();
+  let encryptedSecret: string;
+  try {
+    encryptedSecret = encryptTotpSecret(secret);
+  } catch {
+    // No usable encryption key configured: fail with a human,
+    // admin-actionable message instead of a raw 500. Never log or
+    // return key material.
+    return res.status(503).json({
+      error: "Authenticator setup is unavailable because the server encryption key is not configured. An admin needs to set TOTP_ENCRYPTION_KEY (or a JWT_SECRET of at least 32 characters) on the API service, then redeploy.",
+      code: "two_factor_setup_unavailable",
+    });
+  }
   await db.update(usersTable).set({
     // Encrypted at rest; the plaintext is returned once below for the
-    // authenticator app and never stored.
-    twoFactorSecret: encryptTotpSecret(secret),
+    // authenticator app and never stored. Starting setup again
+    // replaces any pending secret, so an earlier QR code stops working.
+    twoFactorSecret: encryptedSecret,
     ...(reauth.remainingRecoveryCodeHashes
       ? { twoFactorRecoveryCodeHashes: reauth.remainingRecoveryCodeHashes }
       : {}),
@@ -125,10 +148,31 @@ twofaRouter.post("/setup", requireAuth, strictLimit, async (req: any, res) => {
   });
 });
 
-twofaRouter.post("/enable", requireAuth, strictLimit, validateBody(z.object({ token: z.string().length(6) })), async (req: any, res) => {
+const totpTokenSchema = z.object({
+  token: z.string().max(32).transform(normalizeTotpCode)
+    .refine((value) => /^\d{6}$/.test(value), { message: "Enter the 6-digit code from your authenticator app." }),
+});
+
+twofaRouter.post("/enable", requireAuth, strictLimit, validateBody(totpTokenSchema), async (req: any, res) => {
   const [user] = await db.select({ twoFactorSecret: usersTable.twoFactorSecret }).from(usersTable).where(eq(usersTable.id, req.currentUser.id));
-  if (!user?.twoFactorSecret) return res.status(400).json({ error: "Run /2fa/setup first" });
-  if (!verifyTotp(user.twoFactorSecret, req.body.token)) return res.status(400).json({ error: "Invalid token" });
+  if (!user?.twoFactorSecret) {
+    return res.status(400).json({
+      error: "Start authenticator setup first, then enter the code from your app.",
+      code: "two_factor_setup_required",
+    });
+  }
+  if (!totpSecretReadable(user.twoFactorSecret)) {
+    return res.status(503).json({
+      error: "Authenticator setup cannot be finished because the server encryption key changed. Start setup again to get a new QR code.",
+      code: "two_factor_secret_unreadable",
+    });
+  }
+  if (!verifyTotp(user.twoFactorSecret, req.body.token)) {
+    return res.status(400).json({
+      error: "That code did not match. Scan the newest QR code, check that your device time is set automatically, and enter the current 6-digit code.",
+      code: "two_factor_invalid_code",
+    });
+  }
   const recovery = generateRecoveryCodes();
   const migratedSecret = encryptedTotpSecretForStorage(user.twoFactorSecret);
   await db.update(usersTable).set({
@@ -163,13 +207,22 @@ twofaRouter.post("/disable", requireAuth, strictLimit, validateBody(z.object({
   recoveryCode: z.string().min(8).max(32).optional(),
 }).refine((body) => Boolean(body.token ?? body.recoveryCode), { message: "token is required" })), async (req: any, res) => {
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.currentUser.id));
-  if (!user?.twoFactorEnabled) return res.status(400).json({ error: "2FA is not enabled" });
+  if (!user?.twoFactorEnabled) {
+    return res.status(400).json({ error: "Two-factor authentication is not enabled.", code: "two_factor_not_enabled" });
+  }
   // Disabling is itself the sensitive action: the TOTP/recovery code is
   // the re-authentication proof.
   const proof = req.body.token ?? req.body.recoveryCode;
   const reauth = verifyReauth(user, { totpCode: proof, recoveryCode: proof });
   if (!reauth.ok || reauth.method === "session_only" || reauth.method === "password") {
-    return res.status(400).json({ error: "Invalid token" });
+    return res.status(400).json({
+      error: totpSecretReadable(user.twoFactorSecret)
+        ? "That code did not match. Enter the current 6-digit authenticator code or a recovery code."
+        : "Authenticator codes cannot be checked right now because the server encryption key changed. Use a recovery code, or contact an admin.",
+      code: totpSecretReadable(user.twoFactorSecret)
+        ? "two_factor_invalid_code"
+        : "two_factor_secret_unreadable",
+    });
   }
   await db.update(usersTable).set({
     twoFactorEnabled: false,
@@ -198,7 +251,9 @@ twofaRouter.post("/disable", requireAuth, strictLimit, validateBody(z.object({
 // re-authentication: password, TOTP, or a current recovery code.
 twofaRouter.post("/recovery-codes", requireAuth, strictLimit, async (req: any, res) => {
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.currentUser.id));
-  if (!user?.twoFactorEnabled) return res.status(400).json({ error: "2FA is not enabled" });
+  if (!user?.twoFactorEnabled) {
+    return res.status(400).json({ error: "Two-factor authentication is not enabled.", code: "two_factor_not_enabled" });
+  }
   const reauth = verifyReauth(user, req.body ?? {});
   if (!reauth.ok) return res.status(403).json({ error: reauth.error, code: reauth.code });
   const recovery = generateRecoveryCodes();
@@ -213,9 +268,11 @@ twofaRouter.post("/recovery-codes", requireAuth, strictLimit, async (req: any, r
   return res.json({ ok: true, recoveryCodes: recovery.codes });
 });
 
-twofaRouter.post("/verify", requireAuth, strictLimit, validateBody(z.object({ token: z.string().length(6) })), async (req: any, res) => {
+twofaRouter.post("/verify", requireAuth, strictLimit, validateBody(totpTokenSchema), async (req: any, res) => {
   const [user] = await db.select({ twoFactorSecret: usersTable.twoFactorSecret, twoFactorEnabled: usersTable.twoFactorEnabled }).from(usersTable).where(eq(usersTable.id, req.currentUser.id));
-  if (!user?.twoFactorEnabled) return res.status(400).json({ error: "2FA not enabled" });
+  if (!user?.twoFactorEnabled) {
+    return res.status(400).json({ error: "Two-factor authentication is not enabled.", code: "two_factor_not_enabled" });
+  }
   const valid = verifyTotp(user.twoFactorSecret!, req.body.token);
   if (valid) {
     const migratedSecret = encryptedTotpSecretForStorage(user.twoFactorSecret);
@@ -231,10 +288,18 @@ twofaRouter.post("/verify", requireAuth, strictLimit, validateBody(z.object({ to
 twofaRouter.get("/status", requireAuth, async (req: any, res) => {
   const [user] = await db.select({
     twoFactorEnabled: usersTable.twoFactorEnabled,
+    twoFactorSecret: usersTable.twoFactorSecret,
     twoFactorRecoveryCodeHashes: usersTable.twoFactorRecoveryCodeHashes,
   }).from(usersTable).where(eq(usersTable.id, req.currentUser.id));
   return res.json({
     enabled: user?.twoFactorEnabled ?? false,
+    // A secret exists but enable never finished (for example the page
+    // was reloaded after scanning). The UI must say setup is pending
+    // and that starting again replaces the QR code.
+    setupPending: Boolean(user?.twoFactorSecret) && !user?.twoFactorEnabled,
+    // False only when a stored secret exists but cannot be decrypted
+    // with the configured key; recovery codes still work then.
+    secretReadable: user?.twoFactorSecret ? totpSecretReadable(user.twoFactorSecret) : true,
     recoveryCodesRemaining: Array.isArray(user?.twoFactorRecoveryCodeHashes)
       ? user.twoFactorRecoveryCodeHashes.length
       : 0,

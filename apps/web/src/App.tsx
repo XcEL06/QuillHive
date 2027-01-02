@@ -3,7 +3,7 @@ import { TOKEN_KEY, SESSION_HINT_KEY, getStoredToken, hasStoredSession } from "@
 import { authGuardAction, loginPathFor, postLoginPath } from "@/lib/auth-redirect";
 import { Switch, Route, Router as WouterRouter, useLocation, useSearch, Redirect, Link } from "wouter";
 import { recordNavigation } from "@/lib/navigationHistory";
-import { useFeature } from "@/lib/features";
+import { useFeature, useFeatureFlagState } from "@/lib/features";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuthStore } from "@/store/auth";
@@ -328,17 +328,18 @@ function FeatureRoute({
   title?: string;
   children: React.ReactNode;
 }) {
-  const enabled = useFeature(flag);
+  const { enabled, loaded } = useFeatureFlagState(flag);
+  if (!loaded) return <PageLoader />;
   if (!enabled) return <FeatureUnavailable title={title} />;
   return <>{children}</>;
 }
 
 function StudioRoute({ children }: { children: React.ReactNode }) {
   const { user, status } = useAuthStore();
-  const enabled = useFeature("motion_enabled");
+  const { enabled, loaded: flagsLoaded } = useFeatureFlagState("motion_enabled");
   const role = (user as any)?.role;
 
-  if (status === "unknown") return null;
+  if (status === "unknown" || !flagsLoaded) return null;
   if (status === "unavailable") return <AuthUnavailable />;
   if (!enabled || !["admin", "super_admin"].includes(role ?? "")) {
     return <FeatureUnavailable />;

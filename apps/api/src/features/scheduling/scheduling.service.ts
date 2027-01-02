@@ -13,6 +13,7 @@ import { getWeeklyDigestIntervalMs } from "../email/emailSendGuard";
 import { DEFAULT_OPPORTUNITY_LIFETIME_MS } from "../creator-economy/opportunityWorkflow";
 import { completeExpiredAds } from "../ads/ad.lifecycle";
 import { sanitizedPostFields } from "../../lib/sanitize";
+import { dispatchWebhook } from "../distribution/webhooks.service";
 
 /**
  * Persisted last-run claim for interval jobs. In-memory timestamps meant
@@ -154,7 +155,7 @@ export async function publishDuePosts(): Promise<void> {
   try {
     const now = new Date();
     const duePosts = await db
-      .select({ id: postsTable.id, type: postsTable.type, title: postsTable.title, content: postsTable.content, excerpt: postsTable.excerpt })
+      .select({ id: postsTable.id, authorId: postsTable.authorId, type: postsTable.type, title: postsTable.title, content: postsTable.content, excerpt: postsTable.excerpt })
       .from(postsTable)
       .where(and(eq(postsTable.isPublished, false), eq(postsTable.isDeleted, false), isNotNull(postsTable.scheduledAt), lte(postsTable.scheduledAt, now)))
       .orderBy(asc(postsTable.scheduledAt))
@@ -173,7 +174,16 @@ export async function publishDuePosts(): Promise<void> {
           updatedAt: new Date(),
           ...(post.type === "spark" ? { expiresAt: new Date(Date.now() + SPARK_LIFETIME_MS) } : {}),
         };
-        await db.update(postsTable).set(updates).where(eq(postsTable.id, post.id));
+        const [published] = await db.update(postsTable).set(updates)
+          .where(and(eq(postsTable.id, post.id), eq(postsTable.isPublished, false)))
+          .returning({ id: postsTable.id, title: postsTable.title });
+        if (published) {
+          void dispatchWebhook({
+            userId: post.authorId,
+            event: "post.published",
+            data: { postId: post.id, authorId: post.authorId, title: published.title, type: post.type, url: `/post/${post.id}` },
+          });
+        }
         logger.info({ postId: post.id }, "Scheduled post published directly (no queue)");
       }
     }

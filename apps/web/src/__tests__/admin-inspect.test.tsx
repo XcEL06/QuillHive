@@ -17,7 +17,7 @@ const readComponent = (name: string) => readFileSync(join(componentsDir, name), 
 
 describe("admin labels never leak raw enum values", () => {
   it("maps known roles, statuses and levels to proper names", () => {
-    expect(adminLabel("super_admin")).toBe("Super admin");
+    expect(adminLabel("super_admin")).toBe("Admin");
     expect(adminLabel("pending_payment")).toBe("Awaiting payment");
     expect(adminLabel("new_voice")).toBe("New Voice");
     expect(adminLabel("in_progress")).toBe("In progress");
@@ -203,9 +203,11 @@ describe("leaving Admin for QuillHive", () => {
     const shell = readComponent("AdminConsoleShell.tsx");
     expect(shell).not.toContain('target="_blank"');
     expect(shell).not.toMatch(/href="\//);
-    // Sidebar, header and account menu all call the one exit handler.
-    expect(shell.match(/onBackToApp/g)?.length).toBeGreaterThanOrEqual(4);
-    expect(shell.match(/Back to QuillHive/g)?.length).toBeGreaterThanOrEqual(3);
+    // Exactly one back-to-app arrow (the header). Sidebar and account
+    // menu duplicates were removed (Emmanuel 2027-01-02): one back
+    // button per page, Admin included.
+    expect(shell.match(/onClick=\{onBackToApp\}/g)?.length).toBe(1);
+    expect(shell.match(/<ArrowLeft/g)?.length).toBe(1);
     const admin = readFileSync(join(adminDir, "Admin.tsx"), "utf8");
     // Push (not replace) so Back returns to the admin section, and the
     // SPA route change preserves the signed-in session.

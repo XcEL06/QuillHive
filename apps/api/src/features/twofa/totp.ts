@@ -74,7 +74,13 @@ function codesEqual(a: string, b: string): boolean {
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
 }
 
+/** Authenticator apps show codes grouped ("123 456"); accept that form. */
+export function normalizeTotpCode(token: string): string {
+  return token.replace(/[\s-]/g, "");
+}
+
 export function verifyTotp(storedSecret: string, token: string, nowMs = Date.now()): boolean {
+  token = normalizeTotpCode(token);
   if (!/^\d{6}$/.test(token)) return false;
   // Secrets are encrypted at rest (enc:v1:...); legacy plaintext rows
   // pass through decryptTotpSecret unchanged. A tampered ciphertext or
@@ -104,4 +110,20 @@ export function otpauthUrl(secret: string, account: string, issuer = "QuillHive"
     period: "30",
   });
   return `otpauth://totp/${label}?${params.toString()}`;
+}
+
+/**
+ * True when the stored secret can be decrypted with the configured
+ * key. False means the encryption key changed (for example JWT_SECRET
+ * was rotated without TOTP_ENCRYPTION_KEY set): codes will never
+ * verify, and callers must say so instead of "invalid code" forever.
+ * Recovery codes still work in that state.
+ */
+export function totpSecretReadable(storedSecret: string | null | undefined): boolean {
+  if (!storedSecret) return false;
+  try {
+    return decryptTotpSecret(storedSecret).length > 0;
+  } catch {
+    return false;
+  }
 }

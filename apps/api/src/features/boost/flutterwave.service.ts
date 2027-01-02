@@ -1,9 +1,16 @@
 import crypto from "crypto";
 import { fetchWithTimeout, withProviderCooldown } from "../../lib/resilience";
+import { logger } from "../../lib/logger";
 import {
-  firstEnvValue,
+  flutterwaveSecretKeyFromEnv,
   flutterwaveWebhookHashFromEnv,
 } from "../payments/money.logic";
+import {
+  asFlutterwaveError,
+  flutterwaveHttpError,
+  flutterwaveNotConfigured,
+  FlutterwaveError,
+} from "../payments/flutterwaveError";
 
 const FLW_BASE = "https://api.flutterwave.com/v3";
 
@@ -18,21 +25,32 @@ export interface FlwVerifyResult {
 }
 
 export async function verifyTransaction(transactionId: string | number): Promise<FlwVerifyResult> {
-  const secretKey = firstEnvValue(process.env, ["FLW_SECRET_KEY", "FLUTTERWAVE_SECRET_KEY"]);
-  if (!secretKey) throw new Error("FLW_SECRET_KEY / FLUTTERWAVE_SECRET_KEY is not configured");
-
-  const res = await withProviderCooldown("flutterwave", () =>
-    fetchWithTimeout(`${FLW_BASE}/transactions/${transactionId}/verify`, {
-      headers: { Authorization: `Bearer ${secretKey}` },
-    }, 10_000),
-  );
-
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Flutterwave verify failed (${res.status}): ${body}`);
+  const secretKey = flutterwaveSecretKeyFromEnv();
+  if (!secretKey) {
+    throw flutterwaveNotConfigured(
+      "Flutterwave secret key is missing on the API service. Set FLW_SECRET_KEY (alias FLUTTERWAVE_SECRET_KEY also works), see Admin Monitoring Payments.",
+    );
   }
 
-  const json = (await res.json()) as {
+  let res: Response;
+  try {
+    res = await withProviderCooldown("flutterwave", () =>
+      fetchWithTimeout(`${FLW_BASE}/transactions/${transactionId}/verify`, {
+        headers: { Authorization: `Bearer ${secretKey}` },
+      }, 10_000),
+    );
+  } catch (err) {
+    throw asFlutterwaveError(err, "verify this payment");
+  }
+
+  if (!res.ok) {
+    // Status only in logs and errors: the raw body is never forwarded
+    // to the buyer (it previously leaked into the verify response).
+    logger.warn({ status: res.status }, "flutterwave_verify_http_error");
+    throw flutterwaveHttpError(res.status, "verify this payment");
+  }
+
+  const json = (await res.json().catch(() => null)) as {
     status: string;
     message: string;
     data: {
@@ -44,9 +62,14 @@ export async function verifyTransaction(transactionId: string | number): Promise
       flw_ref?: string;
       meta?: Record<string, string>;
     };
-  };
+  } | null;
 
-  if (json.status !== "success") throw new Error(`Flutterwave error: ${json.message}`);
+  if (!json || json.status !== "success" || !json.data) {
+    throw new FlutterwaveError(
+      "gateway_rejected",
+      "Flutterwave could not verify this transaction. It may belong to a different Flutterwave account or mode (test versus live) than the configured keys.",
+    );
+  }
 
   const d = json.data;
   return {

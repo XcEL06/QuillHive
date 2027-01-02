@@ -18,7 +18,14 @@ import { notify } from "../notifications/notification.service";
 import { sendEmail } from "../email/email.service";
 import { deleteCachePattern } from "../../lib/cache";
 import { memDeletePattern } from "../../lib/memCache";
-import { firstEnvValue, flutterwaveCheckoutConfigured, refundCreditCents, toCents } from "../payments/money.logic";
+import {
+  flutterwaveDiagnostics,
+  flutterwaveNotConfiguredMessage,
+  flutterwavePublicKeyFromEnv,
+  refundCreditCents,
+  toCents,
+} from "../payments/money.logic";
+import { flutterwaveErrorResponse } from "../payments/flutterwaveError";
 import { publicPaymentStatus } from "../../lib/paymentHealth";
 import {
   BOOST_PLANS,
@@ -295,6 +302,7 @@ boostRouter.get("/payment-methods", async (_req: Request, res: Response) => {
     stripe: status.stripe,
     modes: status.modes,
     anyConfigured: status.anyConfigured,
+    diagnostics: status.diagnostics,
     stripePublishableKey: getStripePublishableKey(),
   });
 });
@@ -459,9 +467,15 @@ boostRouter.post("/stripe/webhook", async (req: Request, res: Response) => {
 
 // ── Initialize Flutterwave payment ───────────────────────────────────────────
 boostRouter.post("/init-payment", requireBoostEnabled, requireAuth, async (req: Request, res: Response) => {
-  const flwPublicKey = firstEnvValue(process.env, ["FLW_PUBLIC_KEY", "FLUTTERWAVE_PUBLIC_KEY"]);
-  if (!flwPublicKey || !flutterwaveCheckoutConfigured()) {
-    return res.status(503).json({ error: "Flutterwave payments are not set up on QuillHive yet, so checkout cannot start. You have not been charged." });
+  const flwPublicKey = flutterwavePublicKeyFromEnv();
+  const flwDiag = flutterwaveDiagnostics();
+  if (!flwPublicKey || !flwDiag.checkoutReady) {
+    return res.status(503).json({
+      error: flutterwaveNotConfiguredMessage(),
+      code: "flutterwave_not_configured",
+      missingEnv: flwDiag.checkoutMissingEnv,
+      problems: flwDiag.problems.filter((p) => p.severity === "blocking"),
+    });
   }
 
   const userId = (req as AuthedReq).currentUser.id;
@@ -565,7 +579,8 @@ boostRouter.get("/verify-payment", requireAuth, async (req: Request, res: Respon
   try {
     result = await verifyTransaction(transaction_id);
   } catch (err) {
-    return res.status(502).json({ error: `Payment verification failed: ${err instanceof Error ? err.message : "unknown"}` });
+    const mapped = flutterwaveErrorResponse(err, "verify this payment", "after_payment");
+    return res.status(mapped.status).json({ error: mapped.message, code: mapped.code });
   }
   if (result.status !== "successful") {
     return res.status(402).json({ error: `Payment not successful (status: ${result.status})` });

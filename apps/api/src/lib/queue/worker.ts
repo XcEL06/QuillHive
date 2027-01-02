@@ -76,18 +76,32 @@ async function processJob(job: Job): Promise<void> {
         const { db } = await import("@workspace/db");
         const { postsTable } = await import("@workspace/db/schema");
         const { eq } = await import("drizzle-orm");
+        const { and } = await import("drizzle-orm");
         const [post] = await db.select({
+          authorId: postsTable.authorId,
           type: postsTable.type, title: postsTable.title,
           content: postsTable.content, excerpt: postsTable.excerpt,
         }).from(postsTable).where(eq(postsTable.id, postId));
-        await db.update(postsTable).set({
+        // Only flip an unpublished row, so a job retry cannot publish
+        // (or fire the creator webhook) twice.
+        const [published] = await db.update(postsTable).set({
           // Re-sanitise stored markup in the publish flip itself.
           ...(post ? sanitizedPostFields(post) : {}),
           isPublished: true,
           scheduledAt: null,
           updatedAt: new Date(),
           ...(post?.type === "spark" ? { expiresAt: new Date(Date.now() + SPARK_LIFETIME_MS) } : {}),
-        }).where(eq(postsTable.id, postId));
+        }).where(and(eq(postsTable.id, postId), eq(postsTable.isPublished, false)))
+          .returning({ id: postsTable.id, title: postsTable.title });
+        if (published && post) {
+          void import("../../features/distribution/webhooks.service")
+            .then(({ dispatchWebhook }) => dispatchWebhook({
+              userId: post.authorId,
+              event: "post.published",
+              data: { postId, authorId: post.authorId, title: published.title, type: post.type, url: `/post/${postId}` },
+            }))
+            .catch(() => {});
+        }
         logger.info({ postId }, "Scheduled post published");
       } catch (err) {
         logger.error({ err, postId }, "Failed to publish scheduled post");

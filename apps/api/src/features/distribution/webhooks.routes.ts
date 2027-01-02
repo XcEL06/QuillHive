@@ -1,14 +1,19 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db } from "@workspace/db";
 import { webhooksTable, webhookDeliveriesTable } from "@workspace/db/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { generateWebhookSecret } from "./webhooks.service";
+import {
+  deliverWebhookToHook,
+  generateWebhookSecret,
+  MAX_WEBHOOKS_PER_USER,
+  SUBSCRIBABLE_WEBHOOK_EVENTS,
+} from "./webhooks.service";
 import { requireAuth } from "../../middleware/admin";
 import { assertPublicHttpUrl, SsrfBlockedError } from "../../lib/ssrf";
 import { rateLimit } from "../../middleware/rateLimit";
 
-const ALLOWED_EVENTS = ["post.published", "post.updated", "user.followed", "comment.created"] as const;
+const ALLOWED_EVENTS = SUBSCRIBABLE_WEBHOOK_EVENTS;
 
 const createWebhookSchema = z.object({
   url: z.string().url().max(500),
@@ -79,6 +84,17 @@ webhooksRouter.post("/", async (req: Request, res: Response) => {
     return;
   }
   if (!(await assertWebhookUrlAllowed(parsed.data.url, res))) return;
+  const [existing] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(webhooksTable)
+    .where(eq(webhooksTable.userId, userId));
+  if ((existing?.count ?? 0) >= MAX_WEBHOOKS_PER_USER) {
+    res.status(400).json({
+      error: "webhook_limit_reached",
+      message: `You can have at most ${MAX_WEBHOOKS_PER_USER} webhooks. Delete one before adding another.`,
+    });
+    return;
+  }
   const secret = generateWebhookSecret();
   const [row] = await db
     .insert(webhooksTable)
@@ -161,4 +177,57 @@ webhooksRouter.get("/:id/deliveries", async (req: Request, res: Response) => {
     .orderBy(desc(webhookDeliveriesTable.attemptedAt))
     .limit(50);
   res.json({ data: rows });
+});
+
+async function getOwnedWebhook(req: Request, res: Response) {
+  const userId = getOwnerUserId(req);
+  if (!userId) {
+    res.status(401).json({ error: "unauthorized" });
+    return null;
+  }
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id)) {
+    res.status(400).json({ error: "invalid_id" });
+    return null;
+  }
+  const [hook] = await db
+    .select()
+    .from(webhooksTable)
+    .where(and(eq(webhooksTable.id, id), eq(webhooksTable.userId, userId)));
+  if (!hook) {
+    res.status(404).json({ error: "not_found" });
+    return null;
+  }
+  return hook;
+}
+
+// Send a signed webhook.test event to this hook only, so the owner can
+// verify their endpoint and signature checking. The delivery is recorded
+// like any other, and the result is returned either way.
+webhooksRouter.post("/:id/test", async (req: Request, res: Response) => {
+  const hook = await getOwnedWebhook(req, res);
+  if (!hook) return;
+  const result = await deliverWebhookToHook(hook, "webhook.test", {
+    webhookId: hook.id,
+    test: true,
+  });
+  res.json({ data: result });
+});
+
+// Replace the signing secret. The new secret is returned once here and
+// is not readable again afterwards.
+webhooksRouter.post("/:id/rotate-secret", async (req: Request, res: Response) => {
+  const hook = await getOwnedWebhook(req, res);
+  if (!hook) return;
+  const secret = generateWebhookSecret();
+  const [row] = await db
+    .update(webhooksTable)
+    .set({ secret })
+    .where(and(eq(webhooksTable.id, hook.id), eq(webhooksTable.userId, hook.userId)))
+    .returning({ id: webhooksTable.id });
+  if (!row) {
+    res.status(404).json({ error: "not_found" });
+    return;
+  }
+  res.json({ data: { id: row.id, secret } });
 });

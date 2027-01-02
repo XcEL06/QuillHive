@@ -82,6 +82,7 @@ vi.mock("../features/payments/flutterwave.service", () => ({
   verifyTransaction: (...args: unknown[]) => state.flwVerify(...(args as [])),
   verifyWebhookSignature: (_b: string, sig: string) => sig === "good-hash",
   isConfigured: () => state.flwConfigured,
+  isVerifyConfigured: () => state.flwConfigured,
   isCheckoutConfigured: () => state.flwConfigured,
 }));
 

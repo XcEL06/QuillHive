@@ -45,7 +45,14 @@ import {
   recordAdRefundCredit,
   REJECTABLE_AD_STATUSES,
 } from "./ad.lifecycle";
-import { firstEnvValue, flutterwaveCheckoutConfigured, orderAdsForDelivery, resumedAdEndsAt } from "../payments/money.logic";
+import {
+  flutterwaveDiagnostics,
+  flutterwaveNotConfiguredMessage,
+  flutterwavePublicKeyFromEnv,
+  orderAdsForDelivery,
+  resumedAdEndsAt,
+} from "../payments/money.logic";
+import { flutterwaveErrorResponse } from "../payments/flutterwaveError";
 import { requireFeatureFlag } from "../../middleware/featureFlag";
 import { isFeatureEnabled } from "../../lib/featureFlags";
 import { getMutualBlockSet, isBlockedBetween } from "../safety/blocks.service";
@@ -238,6 +245,7 @@ adsRouter.get("/payment-methods", async (_req: Request, res: Response) => {
     stripe: status.stripe,
     modes: status.modes,
     anyConfigured: status.anyConfigured,
+    diagnostics: status.diagnostics,
     stripePublishableKey: getStripePublishableKey(),
     pricing: {
       minBudgetUsd: AD_MIN_BUDGET_USD,
@@ -570,9 +578,15 @@ adsRouter.patch("/:id", requireAuth, async (req: Request, res: Response) => {
 
 // ── Flutterwave payment ──────────────────────────────────────────────────────
 adsRouter.post("/:id/flutterwave/init-payment", requireAdsEnabled, requireAuth, async (req: Request, res: Response) => {
-  const flwPublicKey = firstEnvValue(process.env, ["FLW_PUBLIC_KEY", "FLUTTERWAVE_PUBLIC_KEY"]);
-  if (!flwPublicKey || !flutterwaveCheckoutConfigured()) {
-    return res.status(503).json({ error: "Flutterwave payments are not set up on QuillHive yet, so checkout cannot start. You have not been charged." });
+  const flwPublicKey = flutterwavePublicKeyFromEnv();
+  const flwDiag = flutterwaveDiagnostics();
+  if (!flwPublicKey || !flwDiag.checkoutReady) {
+    return res.status(503).json({
+      error: flutterwaveNotConfiguredMessage(),
+      code: "flutterwave_not_configured",
+      missingEnv: flwDiag.checkoutMissingEnv,
+      problems: flwDiag.problems.filter((p) => p.severity === "blocking"),
+    });
   }
   const id = campaignId(req);
   if (!id) return res.status(400).json({ error: "Invalid ad id" });
@@ -635,7 +649,11 @@ adsRouter.get("/:id/flutterwave/verify", requireAuth, async (req: Request, res: 
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     outcome = result.outcome;
   } catch (err) {
-    return res.status(502).json({ error: "We could not verify this payment yet. If you were charged, do not pay again, check My Ads shortly or contact support." });
+    const mapped = flutterwaveErrorResponse(err, "verify this payment", "after_payment");
+    return res.status(mapped.status).json({
+      error: `${mapped.message} Check My Ads shortly.`,
+      code: mapped.code,
+    });
   }
   const updated = await getOwnedCampaign(id, campaign.advertiserId);
   return res.json({ ok: true, outcome, campaign: updated });

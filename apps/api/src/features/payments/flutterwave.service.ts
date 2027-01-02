@@ -1,4 +1,18 @@
-import { firstEnvValue, flutterwaveWebhookHashFromEnv, verifyFlutterwaveWebhookHash } from "./money.logic";
+import {
+  firstEnvValue,
+  flutterwaveDiagnostics,
+  flutterwaveNotConfiguredMessage,
+  flutterwavePublicKeyFromEnv,
+  flutterwaveSecretKeyFromEnv,
+  flutterwaveWebhookHashFromEnv,
+  verifyFlutterwaveWebhookHash,
+} from "./money.logic";
+import {
+  asFlutterwaveError,
+  flutterwaveHttpError,
+  flutterwaveNotConfigured,
+  FlutterwaveError,
+} from "./flutterwaveError";
 import { appUrl as getAppUrl } from "../../lib/appUrl";
 import { logger } from "../../lib/logger";
 import { fetchWithTimeout, withProviderCooldown } from "../../lib/resilience";
@@ -6,10 +20,8 @@ import { fetchWithTimeout, withProviderCooldown } from "../../lib/resilience";
 // Support both naming conventions - FLW_ (short) and FLUTTERWAVE_ (full).
 // Read env dynamically (not at module load) so configuration state is
 // always current and testable, matching the Stripe service.
-const flwSecret = () =>
-  firstEnvValue(process.env, ["FLW_SECRET_KEY", "FLUTTERWAVE_SECRET_KEY"]);
-const flwPublic = () =>
-  firstEnvValue(process.env, ["FLW_PUBLIC_KEY", "FLUTTERWAVE_PUBLIC_KEY"]);
+const flwSecret = () => flutterwaveSecretKeyFromEnv();
+const flwPublic = () => flutterwavePublicKeyFromEnv();
 const flwEnc = () =>
   firstEnvValue(process.env, ["FLW_ENCRYPTION_KEY", "FLUTTERWAVE_ENCRYPTION_KEY"]);
 
@@ -53,17 +65,27 @@ export function isConfigured(): boolean {
   return !!(flwSecret() && flwPublic() && flwEnc());
 }
 
+/** Verification only calls the API with the secret key. It must not
+ * fail just because the encryption key (unused by verify) is missing. */
+export function isVerifyConfigured(): boolean {
+  return Boolean(flwSecret());
+}
+
 /**
  * Checkout may only be offered when fulfilment can complete without the
  * buyer returning: keys AND the webhook secret hash. (Verification of an
  * already-paid transaction only needs isConfigured().)
  */
 export function isCheckoutConfigured(): boolean {
-  return isConfigured() && Boolean(flutterwaveWebhookHashFromEnv());
+  // Workspace checkout needs the encryption key too, plus recognisable
+  // same-mode keys and the webhook hash (see flutterwaveDiagnostics).
+  return flutterwaveDiagnostics().workspaceReady;
 }
 
 export async function initiatePayment(opts: InitiatePaymentOpts): Promise<{ link: string; txRef: string }> {
-  if (!isConfigured()) throw new Error("flutterwave_not_configured");
+  if (!isCheckoutConfigured()) {
+    throw flutterwaveNotConfigured(flutterwaveNotConfiguredMessage(process.env, { includeEncryption: true }));
+  }
   const body = {
     tx_ref: opts.txRef,
     amount: opts.amount,
@@ -78,34 +100,53 @@ export async function initiatePayment(opts: InitiatePaymentOpts): Promise<{ link
     },
   };
 
-  const res = await withProviderCooldown("flutterwave", () =>
-    fetchWithTimeout(`${BASE}/payments`, {
-      method: "POST",
-      headers: headers(),
-      body: JSON.stringify(body),
-    }, 10_000),
-  );
-  if (!res.ok) {
-    const err = await res.text();
-    logger.error({ err, txRef: opts.txRef }, "flutterwave_initiate_failed");
-    throw new Error(`flutterwave_initiate_failed_${res.status}`);
+  let res: Response;
+  try {
+    res = await withProviderCooldown("flutterwave", () =>
+      fetchWithTimeout(`${BASE}/payments`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify(body),
+      }, 10_000),
+    );
+  } catch (err) {
+    throw asFlutterwaveError(err, "start checkout");
   }
-  const json = (await res.json()) as { status: string; data?: { link: string } };
-  if (json.status !== "success" || !json.data?.link) {
-    throw new Error("flutterwave_no_link");
+  if (!res.ok) {
+    logger.error({ status: res.status, txRef: opts.txRef }, "flutterwave_initiate_failed");
+    throw flutterwaveHttpError(res.status, "start checkout");
+  }
+  const json = (await res.json().catch(() => null)) as { status: string; data?: { link: string } } | null;
+  if (!json || json.status !== "success" || !json.data?.link) {
+    throw new FlutterwaveError(
+      "gateway_rejected",
+      "Flutterwave did not return a checkout link. Check the keys and test or live mode in Admin Monitoring Payments.",
+    );
   }
   return { link: json.data.link, txRef: opts.txRef };
 }
 
 export async function verifyTransaction(transactionId: string): Promise<VerifyResult> {
-  if (!isConfigured()) throw new Error("flutterwave_not_configured");
-  const res = await withProviderCooldown("flutterwave", () =>
-    fetchWithTimeout(`${BASE}/transactions/${transactionId}/verify`, {
-      headers: headers(),
-    }, 10_000),
-  );
-  if (!res.ok) throw new Error(`flutterwave_verify_failed_${res.status}`);
-  const json = (await res.json()) as {
+  if (!isVerifyConfigured()) {
+    throw flutterwaveNotConfigured(
+      "Flutterwave secret key is missing on the API service. Set FLW_SECRET_KEY (alias FLUTTERWAVE_SECRET_KEY also works), see Admin Monitoring Payments.",
+    );
+  }
+  let res: Response;
+  try {
+    res = await withProviderCooldown("flutterwave", () =>
+      fetchWithTimeout(`${BASE}/transactions/${transactionId}/verify`, {
+        headers: headers(),
+      }, 10_000),
+    );
+  } catch (err) {
+    throw asFlutterwaveError(err, "verify this payment");
+  }
+  if (!res.ok) {
+    logger.warn({ status: res.status }, "flutterwave_verify_http_error");
+    throw flutterwaveHttpError(res.status, "verify this payment");
+  }
+  const json = (await res.json().catch(() => null)) as {
     status: string;
     data?: {
       status: string;
@@ -115,7 +156,13 @@ export async function verifyTransaction(transactionId: string): Promise<VerifyRe
       flw_ref: string;
       customer?: { id?: string; email?: string; name?: string };
     };
-  };
+  } | null;
+  if (!json) {
+    throw new FlutterwaveError(
+      "invalid_response",
+      "Flutterwave returned an unexpected response while trying to verify this payment.",
+    );
+  }
   const d = json.data;
   return {
     success: json.status === "success" && d?.status === "successful",

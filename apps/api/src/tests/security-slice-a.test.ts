@@ -40,11 +40,16 @@ describe("dev token exposure gate", () => {
       source("features", "auth", "magicLink.routes.ts"),
       source("features", "profiles", "auth-recovery.controller.ts"),
       source("features", "profiles", "profile.controller.ts"),
-      source("features", "auth", "passkey.routes.ts"),
     ]) {
       expect(file).toContain("exposeDevTokens()");
       expect(file).not.toContain('NODE_ENV !== "production"');
     }
+    // Passkey localhost origins use the same exact-development gate,
+    // now centralised in passkeyConfig.
+    const passkeyConfig = source("features", "auth", "passkeyConfig.ts");
+    expect(passkeyConfig).toContain('allowLocalhostOrigin: env.NODE_ENV === "development"');
+    expect(passkeyConfig).not.toContain('NODE_ENV !== "production"');
+    expect(source("features", "auth", "passkey.routes.ts")).toContain("passkeyConfig()");
     const magic = source("features", "auth", "magicLink.routes.ts");
     expect(magic).not.toContain("devLink generated for");
     const recovery = source("features", "profiles", "auth-recovery.controller.ts");
@@ -240,7 +245,8 @@ describe("TOTP secret encryption at rest", () => {
 
   it("setup stores encrypted; login/enable/verify migrate legacy rows", () => {
     const routes = source("features", "twofa", "twofa.routes.ts");
-    expect(routes).toContain("twoFactorSecret: encryptTotpSecret(secret)");
+    expect(routes).toContain("encryptedSecret = encryptTotpSecret(secret)");
+    expect(routes).toContain("twoFactorSecret: encryptedSecret");
     expect(routes).toContain("encryptedTotpSecretForStorage");
     const challenge = source("features", "twofa", "loginChallenge.ts");
     expect(challenge).toContain("migratedTwoFactorSecret");

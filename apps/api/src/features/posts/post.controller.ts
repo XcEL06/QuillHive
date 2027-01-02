@@ -31,8 +31,9 @@ import { fetchActiveBoostMap, fetchBoostedPostIds } from "../boost/activeBoosts"
 import { mergeBoostedCandidates } from "../boost/boost.logic";
 import { applyFeedDiversity } from "./feedDiversity";
 import { listSavedPosts } from "./savedPosts";
-import { parseReactionType } from "./reactions";
+import { isReactionType, nextReactionAction, parseReactionType, summarizeReactionCounts } from "./reactions";
 import { sanitizedPostFields, sanitizePlain } from "../../lib/sanitize";
+import { dispatchWebhook } from "../distribution/webhooks.service";
 
 function refreshTrustForUsers(...userIds: Array<number | null | undefined>) {
   for (const userId of [...new Set(userIds.filter(Boolean) as number[])]) {
@@ -435,14 +436,23 @@ export const listRecentSparks = async (req: Request, res: Response) => {
   const sparkIds = rows.map(row => row.id);
   const [likeCounts, viewerLikes] = sparkIds.length > 0
     ? await Promise.all([
-        db.select({ postId: likesTable.postId, count: sql<number>`count(*)::int` })
-          .from(likesTable).where(inArray(likesTable.postId, sparkIds)).groupBy(likesTable.postId),
-        db.select({ postId: likesTable.postId })
+        db.select({ postId: likesTable.postId, reactionType: likesTable.reactionType, count: sql<number>`count(*)::int` })
+          .from(likesTable).where(inArray(likesTable.postId, sparkIds))
+          .groupBy(likesTable.postId, likesTable.reactionType),
+        db.select({ postId: likesTable.postId, reactionType: likesTable.reactionType })
           .from(likesTable).where(and(inArray(likesTable.postId, sparkIds), eq(likesTable.userId, viewerId))),
       ])
     : [[], []];
-  const likesBySpark = new Map(likeCounts.map(row => [row.postId, Number(row.count)]));
-  const likedSparkIds = new Set(viewerLikes.map(row => row.postId));
+  const reactionRowsBySpark = new Map<number, Array<{ reactionType: string; count: number }>>();
+  for (const row of likeCounts) {
+    const list = reactionRowsBySpark.get(row.postId) ?? [];
+    list.push({ reactionType: row.reactionType, count: Number(row.count) });
+    reactionRowsBySpark.set(row.postId, list);
+  }
+  const viewerReactionBySpark = new Map(viewerLikes.map(row => [
+    row.postId,
+    isReactionType(row.reactionType) ? row.reactionType : "like" as const,
+  ]));
 
   const stories = new Map<number, {
     authorId: number;
@@ -451,7 +461,7 @@ export const listRecentSparks = async (req: Request, res: Response) => {
     authorAvatarUrl: string | null;
     authorIsAi: boolean;
     isAi: boolean;
-    sparks: Array<{ id: number; content: string; sparkBackground: string | null; mediaUrl: string | null; attachments: SparkAttachment[]; createdAt: Date; expiresAt: Date | null; viewed: boolean; viewCount?: number; likesCount: number; isLiked: boolean; groupId: number | null }>;
+    sparks: Array<{ id: number; content: string; sparkBackground: string | null; mediaUrl: string | null; attachments: SparkAttachment[]; createdAt: Date; expiresAt: Date | null; viewed: boolean; viewCount?: number; likesCount: number; isLiked: boolean; viewerReaction: string | null; reactionCounts: ReturnType<typeof summarizeReactionCounts>; groupId: number | null }>;
     hasUnviewed: boolean;
   }>();
 
@@ -482,8 +492,11 @@ export const listRecentSparks = async (req: Request, res: Response) => {
       expiresAt: row.expiresAt,
       viewed,
       viewCount: row.authorId === viewerId ? viewCount : undefined,
-      likesCount: likesBySpark.get(row.id) ?? 0,
-      isLiked: likedSparkIds.has(row.id),
+      likesCount: Object.values(summarizeReactionCounts(reactionRowsBySpark.get(row.id) ?? []))
+        .reduce((sum, n) => sum + n, 0),
+      isLiked: viewerReactionBySpark.has(row.id),
+      viewerReaction: viewerReactionBySpark.get(row.id) ?? null,
+      reactionCounts: summarizeReactionCounts(reactionRowsBySpark.get(row.id) ?? []),
       groupId: row.groupId ?? null,
     });
     story.hasUnviewed ||= !viewed;
@@ -1304,8 +1317,11 @@ export const replyToComment = async (req: Request, res: Response) => {
   const [groupPost] = await db.select({ commentsEnabled: groupPostDetailsTable.commentsEnabled })
     .from(groupPostDetailsTable).where(eq(groupPostDetailsTable.postId, parent.postId));
   if (groupPost && !groupPost.commentsEnabled) return res.status(403).json({ error: "Comments are turned off for this group post" });
-  const [post] = await db.select({ commentsEnabled: postsTable.commentsEnabled })
-    .from(postsTable).where(eq(postsTable.id, parent.postId));
+  const [post] = await db.select({
+    commentsEnabled: postsTable.commentsEnabled,
+    authorId: postsTable.authorId,
+    title: postsTable.title,
+  }).from(postsTable).where(eq(postsTable.id, parent.postId));
   if (!post?.commentsEnabled) return res.status(403).json({ error: "Comments are turned off for this post" });
 
   const newDepth = (parent.depth ?? 0) + 1;
@@ -1327,6 +1343,22 @@ export const replyToComment = async (req: Request, res: Response) => {
     .where(eq(commentsTable.id, commentId));
 
   refreshTrustForUsers(viewerId, parent.authorId);
+  // A reply is a comment too: tell the post author, unless they replied
+  // on their own post.
+  if (post && post.authorId !== viewerId) {
+    void dispatchWebhook({
+      userId: post.authorId,
+      event: "comment.created",
+      data: {
+        commentId: reply.id,
+        parentCommentId: commentId,
+        postId: parent.postId,
+        postTitle: post.title,
+        commenterId: viewerId,
+        url: `/post/${parent.postId}#comment-${reply.id}`,
+      },
+    });
+  }
   const { notify } = await import("../notifications/notification.service");
   await notify({
     userId: parent.authorId,
@@ -1369,20 +1401,44 @@ export const getCommentReplies = async (req: Request, res: Response) => {
     .orderBy(desc(commentsTable.createdAt))
     .limit(50);
 
-  const likedCommentIds = viewerId !== null && replies.length > 0
-    ? new Set((await db.select({ commentId: commentLikesTable.commentId })
-      .from(commentLikesTable)
-      .where(and(
-        eq(commentLikesTable.userId, viewerId),
-        inArray(commentLikesTable.commentId, replies.map(reply => reply.id)),
-      ))).map(row => row.commentId))
-    : new Set<number>();
+  const replyIds = replies.map(reply => reply.id);
+  const [reactionRows, viewerRows] = replyIds.length > 0
+    ? await Promise.all([
+        db.select({
+          commentId: commentLikesTable.commentId,
+          reactionType: commentLikesTable.reactionType,
+          count: sql<number>`count(*)::int`,
+        }).from(commentLikesTable)
+          .where(inArray(commentLikesTable.commentId, replyIds))
+          .groupBy(commentLikesTable.commentId, commentLikesTable.reactionType),
+        viewerId !== null
+          ? db.select({ commentId: commentLikesTable.commentId, reactionType: commentLikesTable.reactionType })
+              .from(commentLikesTable)
+              .where(and(
+                eq(commentLikesTable.userId, viewerId),
+                inArray(commentLikesTable.commentId, replyIds),
+              ))
+          : Promise.resolve([] as Array<{ commentId: number; reactionType: string }>),
+      ])
+    : [[], []];
+  const reactionRowsByComment = new Map<number, Array<{ reactionType: string; count: number }>>();
+  for (const row of reactionRows) {
+    const list = reactionRowsByComment.get(row.commentId) ?? [];
+    list.push({ reactionType: row.reactionType, count: Number(row.count) });
+    reactionRowsByComment.set(row.commentId, list);
+  }
+  const viewerReactionByComment = new Map(viewerRows.map(row => [
+    row.commentId,
+    isReactionType(row.reactionType) ? row.reactionType : "like" as const,
+  ]));
   const replyAuthors = await getUsersWithCounts(replies.map(reply => reply.authorId), viewerId);
   const replyAuthorById = new Map(replyAuthors.map((author: any) => [author.id, author]));
   const enriched = replies.map(reply => ({
     ...reply,
     author: replyAuthorById.get(reply.authorId) ?? null,
-    isLiked: likedCommentIds.has(reply.id),
+    isLiked: viewerReactionByComment.has(reply.id),
+    viewerReaction: viewerReactionByComment.get(reply.id) ?? null,
+    reactionCounts: summarizeReactionCounts(reactionRowsByComment.get(reply.id) ?? []),
   }));
   return res.json(enriched);
 };
@@ -1402,42 +1458,74 @@ export const likeComment = async (req: Request, res: Response) => {
     .from(postsTable).where(eq(postsTable.id, targetComment.postId));
   if (!post?.likesEnabled) return res.status(403).json({ error: "Likes are turned off for this post" });
 
+  // Same typed reactions as posts: no type = quick-tap toggle, a type
+  // creates, switches in place, or untoggles when picked again. Every
+  // type counts exactly like a plain like in like_count.
+  const parsed = parseReactionType(req.body);
+  if (!parsed.ok) return res.status(400).json({ error: "Invalid reaction type" });
+
   const [existing] = await db
     .select()
     .from(commentLikesTable)
     .where(and(eq(commentLikesTable.commentId, commentId), eq(commentLikesTable.userId, viewerId)));
+  const existingType = existing
+    ? (isReactionType(existing.reactionType) ? existing.reactionType : "like" as const)
+    : null;
+  const { action, reactionType } = nextReactionAction(existingType, parsed.reactionType);
 
-  if (existing) {
+  let created = false;
+  if (action === "remove") {
     await db.delete(commentLikesTable)
       .where(and(eq(commentLikesTable.commentId, commentId), eq(commentLikesTable.userId, viewerId)));
     await db.update(commentsTable)
       .set({ likeCount: sql`GREATEST(0, ${commentsTable.likeCount} - 1)` })
       .where(eq(commentsTable.id, commentId));
-    const [comment] = await db.select({ authorId: commentsTable.authorId, likeCount: commentsTable.likeCount }).from(commentsTable).where(eq(commentsTable.id, commentId));
-    refreshTrustForUsers(viewerId, comment?.authorId);
-    return res.json({ liked: false, likeCount: comment?.likeCount ?? 0 });
+  } else if (action === "switch") {
+    await db.update(commentLikesTable)
+      .set({ reactionType: reactionType! })
+      .where(and(eq(commentLikesTable.commentId, commentId), eq(commentLikesTable.userId, viewerId)));
+  } else {
+    const [inserted] = await db.insert(commentLikesTable)
+      .values({ commentId, userId: viewerId, reactionType: reactionType! })
+      .onConflictDoNothing()
+      .returning({ id: commentLikesTable.id });
+    created = Boolean(inserted);
+    if (created) {
+      await db.update(commentsTable)
+        .set({ likeCount: sql`${commentsTable.likeCount} + 1` })
+        .where(eq(commentsTable.id, commentId));
+    }
   }
 
-  await db.insert(commentLikesTable).values({ commentId, userId: viewerId });
-  await db.update(commentsTable)
-    .set({ likeCount: sql`${commentsTable.likeCount} + 1` })
-    .where(eq(commentsTable.id, commentId));
-
-  const [comment] = await db.select({ authorId: commentsTable.authorId, likeCount: commentsTable.likeCount, postId: commentsTable.postId }).from(commentsTable).where(eq(commentsTable.id, commentId));
+  const [comment] = await db.select({
+    authorId: commentsTable.authorId, likeCount: commentsTable.likeCount, postId: commentsTable.postId,
+  }).from(commentsTable).where(eq(commentsTable.id, commentId));
+  const reactionRows = await db
+    .select({ reactionType: commentLikesTable.reactionType, count: sql<number>`count(*)::int` })
+    .from(commentLikesTable)
+    .where(eq(commentLikesTable.commentId, commentId))
+    .groupBy(commentLikesTable.reactionType);
+  const reactionCounts = summarizeReactionCounts(reactionRows);
   refreshTrustForUsers(viewerId, comment?.authorId);
-  if (comment?.authorId) {
+  // Notify only on a brand-new reaction; switching type never re-notifies.
+  if (created && comment?.authorId && comment.authorId !== viewerId) {
     const { notify } = await import("../notifications/notification.service");
     await notify({
       userId: comment.authorId,
       actorId: viewerId,
       type: "comment_like",
-      message: "liked your comment",
+      message: reactionType && reactionType !== "like" ? "reacted to your comment" : "liked your comment",
       postId: comment.postId,
       url: `/post/${comment.postId}#comment-${commentId}`,
       digestGroup: `clike:${commentId}`,
     });
   }
-  return res.json({ liked: true, likeCount: comment?.likeCount ?? 1 });
+  return res.json({
+    liked: action !== "remove",
+    likeCount: comment?.likeCount ?? 0,
+    reactionType,
+    reactionCounts,
+  });
 };
 
 export const getTopLevelComments = async (req: Request, res: Response) => {

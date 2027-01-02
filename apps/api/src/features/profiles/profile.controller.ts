@@ -1102,6 +1102,20 @@ export const followUser = async (req: Request, res: Response) => {
     });
     const { checkFollowMilestones } = await import("../achievements/achievement.service");
     void checkFollowMilestones(target.id);
+    // Creator webhook to the followed user, only on a genuinely new
+    // follow (this branch runs after the insert above succeeded).
+    void import("../distribution/webhooks.service")
+      .then(({ dispatchWebhook }) => dispatchWebhook({
+        userId: target.id,
+        event: "user.followed",
+        data: {
+          followerId: viewerId,
+          followerUsername: follower?.username ?? null,
+          followedUserId: target.id,
+          followedUsername: target.username,
+        },
+      }))
+      .catch(() => {});
 
     // Fire-and-forget: opportunity nudge at follower milestones
     (async () => {
