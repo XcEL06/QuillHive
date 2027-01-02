@@ -964,7 +964,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         className={boxedInRow
           ? `my-4 overflow-hidden rounded-2xl border bg-card px-4 py-4 text-card-foreground ${post.isOfficialPost ? 'border-blue-500/30 bg-blue-500/[0.025]' : 'border-border/70'}`
           : isRow
-            ? 'cursor-pointer border-b border-border/60 py-3.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+            ? 'cursor-pointer border-b-2 border-border py-3.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
             : `cursor-pointer overflow-hidden rounded-2xl border bg-card px-3.5 py-3.5 text-card-foreground transition-colors duration-200 sm:px-4 ${
                 post.isOfficialPost
                   ? 'border-blue-500/30 bg-blue-500/[0.025]'
@@ -1408,8 +1408,8 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                   aria-expanded={pickerOpen}
                   className={`flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[13px] font-medium tabular-nums transition-colors select-none [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     optimisticLiked
-                      ? 'text-rose-500 bg-rose-500/10'
-                      : 'hover:text-rose-500 hover:bg-rose-500/10'
+                      ? 'text-rose-500'
+                      : 'hover:text-rose-500'
                   }`}
                   data-testid={`button-like-${post.id}`}
                 >
@@ -1437,7 +1437,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               onClick={() => setShowComments(s => !s)}
               title={t('post.comment', 'Comment')}
               aria-label={`${t('post.comment', 'Comment')}${post.commentsCount > 0 ? ` (${post.commentsCount})` : ''}`}
-              className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[13px] font-medium tabular-nums transition-colors hover:text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[13px] font-medium tabular-nums transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <MessageCircle className={`h-[17px] w-[17px] ${showComments ? 'fill-primary/20 text-primary' : ''}`} strokeWidth={1.75} aria-hidden="true" />
               {post.commentsCount > 0 && <span>{post.commentsCount}</span>}
@@ -1452,8 +1452,8 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               aria-pressed={Boolean(post.isReposted)}
               className={`flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[13px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 post.isReposted
-                  ? 'text-primary bg-primary/10'
-                  : 'hover:text-primary hover:bg-primary/10'
+                  ? 'text-primary'
+                  : 'hover:text-primary'
               }`}
               data-testid={`button-repost-${post.id}`}
             >
@@ -1471,7 +1471,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                     onClick={(event) => event.stopPropagation()}
                     title={t('post.share', 'Share')}
                     aria-label={`${t('post.share', 'Share')}${(post.sharesCount ?? 0) > 0 ? ` (${post.sharesCount})` : ''}`}
-                    className="ms-auto flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[13px] font-medium tabular-nums transition-colors hover:text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="ms-auto flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[13px] font-medium tabular-nums transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     data-testid={`button-share-${post.id}`}
                   >
                     <Share2 className="h-[17px] w-[17px]" strokeWidth={1.75} aria-hidden="true" />

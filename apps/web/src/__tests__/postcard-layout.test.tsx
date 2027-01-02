@@ -74,7 +74,7 @@ describe("PostCard redesigned layout", () => {
   it("row variant is a borderless py-4 row; card variant stays boxed", () => {
     const row = renderCard(makePost(), "row");
     expect(row).toContain('data-variant="row"');
-    expect(row).toContain("border-b border-border/60 py-3.5");
+    expect(row).toContain("border-b-2 border-border py-3.5");
     expect(row).toContain('data-testid="post-card-42"');
     expect(row).toContain("cursor-pointer");
     expect(row).not.toContain("rounded-2xl border bg-card");

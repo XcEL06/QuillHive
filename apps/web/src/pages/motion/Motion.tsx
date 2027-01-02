@@ -268,9 +268,6 @@ function MotionShowcaseCard({
               @{post.author.username} · <Timestamp value={post.createdAt} />
             </span>
           </div>
-          <Button asChild variant="ghost" size="sm" className="h-8 rounded-lg text-xs"><Link href={`/portfolio/${post.author.username}`}>
-              {t('motion.portfolio', 'Portfolio')}
-            </Link></Button>
         </div>
 
         {post.tags && post.tags.length > 0 && (

@@ -809,7 +809,6 @@ export default function Profile() {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <button type="button" className="hover:underline" onClick={() => setFollowList('followers')} aria-label={t("profile.viewFollowers", "View followers")}><span className="font-bold tabular-nums text-foreground">{user.followersCount}</span> <span className="text-muted-foreground">{t('profile.followers', 'Followers')}</span></button>
             <button type="button" className="hover:underline" onClick={() => setFollowList('following')} aria-label={t("profile.viewFollowing", "View following")}><span className="font-bold tabular-nums text-foreground">{user.followingCount}</span> <span className="text-muted-foreground">{t('profile.following', 'Following')}</span></button>
-            <Link href={`/portfolio/${encodeURIComponent(user.username)}`} className="font-semibold text-primary hover:underline" aria-label={t("profile.viewPortfolio", "View portfolio")}>{t("motion.portfolio", "Portfolio")} <span aria-hidden="true">→</span></Link>
           </div>
         </div>
         <div className="mb-4 flex w-full items-center gap-2 sm:max-w-md">

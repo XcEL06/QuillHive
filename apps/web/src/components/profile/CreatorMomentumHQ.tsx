@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getStoredToken, apiFetch } from '@/lib/api';
 import {
-  Trophy, Zap, Eye, TrendingUp, Star, Award, Target, Flame
+  Trophy, Zap, TrendingUp, Star, Award, Target, Flame
 } from 'lucide-react';
 import { useT, useI18n } from "@/lib/i18n";
 
@@ -12,7 +12,6 @@ interface MomentumData {
   tier: string;
   creatorLevel: string;
   inviteTokens: number;
-  portfolioViews30d: number;
   recruiterViews30d: number;
   highKarmaArticles: number;
   streak: number;
@@ -91,13 +90,12 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
         tier:               trust?.tier ?? 'normal',
         creatorLevel:       trust?.creatorLevel ?? 'new_voice',
         inviteTokens:       Math.floor((trust?.cvs ?? 0) / 20),
-        portfolioViews30d:  views?.portfolioViews30d ?? 0,
         recruiterViews30d:  views?.recruiterViews30d ?? 0,
         highKarmaArticles:  trust?.highKarmaArticles ?? 0,
         streak:             streak?.currentStreak ?? 0,
       });
     }).catch(() => {
-      setData({ uti: 0, tier: 'normal', creatorLevel: 'new_voice', inviteTokens: 0, portfolioViews30d: 0, recruiterViews30d: 0, highKarmaArticles: 0, streak: 0 });
+      setData({ uti: 0, tier: 'normal', creatorLevel: 'new_voice', inviteTokens: 0, recruiterViews30d: 0, highKarmaArticles: 0, streak: 0 });
     }).finally(() => setLoading(false));
   }, [userId, isMe]);
 
@@ -218,18 +216,6 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
           <p className="text-2xl font-bold text-foreground">{data.streak}<span className="text-sm font-normal text-muted-foreground ms-1">{t("ui.days_44fdec", "days")}</span></p>
           <p className="text-[10px] text-muted-foreground">{t("ui.consistencyDrivesDiscovery", "Consistency drives discovery")}</p>
         </div>
-
-        {/* Portfolio views */}
-        {isMe && (
-          <div className="rounded-xl border border-border bg-card p-4 flex flex-col gap-2">
-            <div className="flex items-center gap-1.5">
-              <Eye className="w-4 h-4 text-cyan-500" />
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t("ui.portfolioViews", "Portfolio Views")}</span>
-            </div>
-            <p className="text-2xl font-bold text-foreground">{data.portfolioViews30d}</p>
-            <p className="text-[10px] text-muted-foreground">{t("ui.past30Days", "Past 30 days")}</p>
-          </div>
-        )}
 
         {/* Recruiter views */}
         {isMe && (
