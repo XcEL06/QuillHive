@@ -3395,7 +3395,8 @@
     "oneRulePerLine": "One rule per line",
     "selectImage": "Please select an image",
     "coverUploadFailed": "Could not upload cover photo",
-    "heroBadge": "Community, built around what you care about"
+    "heroBadge": "Community, built around what you care about",
+    "postsPrivateInvite": "Posts are private to members. Only people with a valid invite can join."
   },
   "opportunities": {
     "emptyDesc": "Try loosening your filters, or check back soon - creators update their availability regularly.",

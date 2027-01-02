@@ -3293,7 +3293,8 @@
     "oneRulePerLine": "每行一条规则",
     "selectImage": "请选择图片",
     "coverUploadFailed": "无法上传封面照片",
-    "heroBadge": "社区，围绕你在意的事而建"
+    "heroBadge": "社区，围绕你在意的事而建",
+    "postsPrivateInvite": "帖子仅对成员可见。只有持有有效邀请的人才能加入。"
   },
   "opportunities": {
     "emptyDesc": "试着放宽筛选，或稍后再来--创作者会定期更新可用状态。",

@@ -3293,7 +3293,8 @@
     "oneRulePerLine": "Eine Regel pro Zeile",
     "selectImage": "Bitte wähle ein Bild",
     "coverUploadFailed": "Titelbild konnte nicht hochgeladen werden",
-    "heroBadge": "Community, gebaut um das, was dir wichtig ist"
+    "heroBadge": "Community, gebaut um das, was dir wichtig ist",
+    "postsPrivateInvite": "Beiträge sind nur für Mitglieder sichtbar. Nur Personen mit einer gültigen Einladung können beitreten."
   },
   "opportunities": {
     "emptyDesc": "Lockere deine Filter oder schau bald wieder vorbei – Creator aktualisieren ihre Verfügbarkeit regelmäßig.",

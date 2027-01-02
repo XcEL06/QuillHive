@@ -3293,7 +3293,8 @@
     "oneRulePerLine": "Uma regra por linha",
     "selectImage": "Selecione uma imagem",
     "coverUploadFailed": "Não foi possível enviar a foto de capa",
-    "heroBadge": "Comunidade, construída em torno do que você se importa"
+    "heroBadge": "Comunidade, construída em torno do que você se importa",
+    "postsPrivateInvite": "As publicações são privadas para membros. Apenas pessoas com um convite válido podem entrar."
   },
   "opportunities": {
     "emptyDesc": "Tente afrouxar seus filtros ou volte em breve, criadores atualizam sua disponibilidade regularmente.",

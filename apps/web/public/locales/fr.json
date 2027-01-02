@@ -3293,7 +3293,8 @@
     "oneRulePerLine": "Une règle par ligne",
     "selectImage": "Veuillez sélectionner une image",
     "coverUploadFailed": "Impossible de téléverser la photo de couverture",
-    "heroBadge": "Communauté, construite autour de ce qui vous importe"
+    "heroBadge": "Communauté, construite autour de ce qui vous importe",
+    "postsPrivateInvite": "Les publications sont réservées aux membres. Seules les personnes disposant d'une invitation valide peuvent rejoindre."
   },
   "opportunities": {
     "emptyDesc": "Essayez d'élargir vos filtres ou revenez bientôt, les créateurs mettent à jour leur disponibilité régulièrement.",
