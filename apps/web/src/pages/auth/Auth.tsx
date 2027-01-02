@@ -127,8 +127,8 @@ export default function Auth() {
     const oauthError = url.searchParams.get("error");
     if (oauthError) {
       const messages: Record<string, string> = {
-        provider_not_configured: `${url.searchParams.get("provider") === "github" ? "GitHub" : "OAuth provider"} sign-in is not configured. Contact the site administrator.`,
-        provider_disabled: `${url.searchParams.get("provider") === "github" ? "GitHub" : "Google"} sign-in is currently turned off.`,
+        provider_not_configured: t("ui.signInIsNotConfiguredContact", "{{v1}} sign-in is not configured. Contact the site administrator.", { v1: url.searchParams.get("provider") === "github" ? "GitHub" : "OAuth provider" }),
+        provider_disabled: t("ui.signInIsCurrentlyTurnedOff", "{{v1}} sign-in is currently turned off.", { v1: url.searchParams.get("provider") === "github" ? "GitHub" : "Google" }),
         oauth_cancelled: "GitHub sign-in was cancelled.",
         oauth_failed: "GitHub sign-in could not be completed. Please try again.",
         no_email: "GitHub did not provide a verified email address. Add a verified email to your GitHub account and try again.",
@@ -138,7 +138,7 @@ export default function Auth() {
       const restrictionUntil = url.searchParams.get("until");
       const restrictionExpiry = restrictionUntil ? new Date(restrictionUntil) : null;
       const message = oauthError === "temporarily_restricted"
-        ? `Account temporarily restricted${restrictionExpiry && Number.isFinite(restrictionExpiry.getTime()) ? ` until ${restrictionExpiry.toLocaleString()}` : ""}.`
+        ? t("ui.accountTemporarilyRestricted", "Account temporarily restricted{{v1}}.", { v1: restrictionExpiry && Number.isFinite(restrictionExpiry.getTime()) ? ` until ${restrictionExpiry.toLocaleString()}` : "" })
         : messages[oauthError] || "Sign-in failed. Please try again.";
       toast.error(message);
       url.searchParams.delete("error");
@@ -426,7 +426,7 @@ export default function Auth() {
         try {
           data = await res.json();
         } catch {
-          data = { error: `Something went wrong (status ${res.status}). Please try again.` };
+          data = { error: t("ui.somethingWentWrongStatusPleaseTry", "Something went wrong (status {{v1}}). Please try again.", { v1: res.status }) };
         }
         if (!res.ok) throw new Error(data.error || t("auth.loginFailed", "Login failed"));
         if (beginTwoFactorIfNeeded(data)) return;
@@ -472,7 +472,7 @@ export default function Auth() {
         try {
           data = await res.json();
         } catch {
-          data = { error: `Something went wrong (status ${res.status}). Please try again.` };
+          data = { error: t("ui.somethingWentWrongStatusPleaseTry", "Something went wrong (status {{v1}}). Please try again.", { v1: res.status }) };
         }
         if (!res.ok) throw new Error(data.error || t("auth.registrationFailed", "Registration failed"));
         const inviteNotApplied = Boolean(inviteCode && data.inviteApplied === false);
@@ -776,7 +776,7 @@ export default function Auth() {
                   <Button
                     type="submit"
                     disabled={isLoading || (!isLogin && !termsAccepted) || (loginChallengeId !== null && loginChallengeCode.length !== 6) || (twoFactorToken !== null && twoFactorCode.length !== 6)}
-                    className="w-full h-12 rounded-xl text-base font-semibold bg-gradient-to-r from-primary to-violet-500 hover:-translate-y-0.5 shadow-lg shadow-primary/25 transition-all mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full min-h-10 rounded-lg text-sm font-semibold bg-gradient-to-r from-primary to-violet-500 shadow-md shadow-primary/25 transition-all mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isLoading
                       ? <><Loader2 className="w-5 h-5 animate-spin me-2" />{isLogin ? t("ui.signingIn", "Signing in…") : t("ui.creatingAccount", "Creating account…")}</>
@@ -844,7 +844,7 @@ export default function Auth() {
                     {magicLinkLoading
                       ? t("ui.sending", "Sending…")
                       : magicCooldown > 0
-                        ? `Resend in ${magicCooldown}s`
+                        ? t("ui.resendInS", "Resend in {{v1}}s", { v1: magicCooldown })
                         : magicLinkSent
                           ? t("auth.magicLinkResend", "Resend sign-in link")
                           : t("auth.magicLink", "Email me a sign-in link")}

@@ -102,7 +102,7 @@ export function ApplicationsPanel() {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error ?? "Could not update this application.");
-      toast({ title: `Application ${action === "cancelled" && application.isMine ? "withdrawn" : action}` });
+      toast({ title: t("ui.application2", "Application {{v1}}", { v1: action === "cancelled" && application.isMine ? "withdrawn" : action }) });
       await load();
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "Could not update this application.", variant: "destructive" });

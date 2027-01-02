@@ -453,7 +453,7 @@ export function AppLayout({ children, publicPage = false }: AppLayoutProps) {
       </div>
 
       {/* ── MOBILE BOTTOM NAV ── */}
-      <nav aria-label="Primary" className="md:hidden fixed bottom-1 inset-x-2 z-40 rounded-2xl border border-primary/15 bg-background/95 shadow-lg shadow-primary/10 backdrop-blur-xl pb-safe">
+      <nav aria-label={t("ui.primary", "Primary")} className="md:hidden fixed bottom-1 inset-x-2 z-40 rounded-2xl border border-primary/15 bg-background/95 shadow-lg shadow-primary/10 backdrop-blur-xl pb-safe">
         <div className="flex items-center px-0.5 py-0.5">
           {MOBILE_PRIMARY.map(item => {
             const Icon = item.icon;

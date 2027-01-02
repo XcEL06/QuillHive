@@ -187,7 +187,7 @@ export default function AdminInsights({ token, toast, currentUser }: AdminProps)
                           </button>
                         )}
                         {report.targetType === "message" && (
-                          <span className="mt-1 block text-muted-foreground">Private-message content is never shown in Admin.</span>
+                          <span className="mt-1 block text-muted-foreground">{t("admin.privateMessageContentIsNeverShown2", "Private-message content is never shown in Admin.")}</span>
                         )}
                       </li>
                     ))}</ul>}
@@ -207,7 +207,7 @@ export default function AdminInsights({ token, toast, currentUser }: AdminProps)
           <Input value={noteTargetId} onChange={(e) => setNoteTargetId(e.target.value)} placeholder={t("ui.targetID", "Target ID")} inputMode="numeric" className="w-32" />
           <Button size="sm" type="button" variant="outline" onClick={() => void loadNotes()}>{t("ui.loadNotes", "Load notes")}</Button>
           {(noteTargetType === "user" || noteTargetType === "post" || noteTargetType === "group") && Number(noteTargetId) > 0 && (
-            <Button size="sm" type="button" variant="outline" onClick={() => setInspectTarget({ kind: noteTargetType as "user" | "post" | "group", id: Number(noteTargetId) })}>Inspect {noteTargetType}</Button>
+            <Button size="sm" type="button" variant="outline" onClick={() => setInspectTarget({ kind: noteTargetType as "user" | "post" | "group", id: Number(noteTargetId) })}>{t("admin.inspect", "Inspect")} {noteTargetType}</Button>
           )}
         </div>
         {notesError && <p role="alert" className="text-sm text-destructive">{notesError}</p>}
@@ -274,7 +274,7 @@ export default function AdminInsights({ token, toast, currentUser }: AdminProps)
                 {behavior.length === 0 ? <p className="text-xs text-muted-foreground">{t("ui.noEventsRecorded", "No events recorded.")}</p>
                   : <ul className="space-y-1 text-xs">{behavior.map((row) => (
                       <li key={row.id} className="rounded-lg border border-border/60 p-2">
-                        <span className="font-medium">{adminLabel(row.eventType)}</span> · {adminLabel(row.severity)} severity · {row.userId ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: row.userId })}>@{row.username ?? row.userId}</button> : `@${row.username ?? row.userId}`}
+                        <span className="font-medium">{adminLabel(row.eventType)}</span> · {adminLabel(row.severity)}  {t("admin.severity", "severity ·")} {row.userId ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: row.userId })}>@{row.username ?? row.userId}</button> : `@${row.username ?? row.userId}`}
                         <span className="block text-muted-foreground">{new Date(row.createdAt).toLocaleString()}</span>
                       </li>
                     ))}</ul>}

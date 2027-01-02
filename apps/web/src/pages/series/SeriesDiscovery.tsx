@@ -135,7 +135,7 @@ export function SeriesDiscovery() {
         method: series.isFollowing ? "DELETE" : "POST",
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error : `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error : t("ui.requestFailed", "Request failed ({{v1}})", { v1: res.status }));
       const following = typeof data?.following === "boolean" ? data.following : !series.isFollowing;
       setState((prev) => prev.kind === "ready"
         ? {

@@ -217,7 +217,7 @@ export function GrowthScoreCard() {
 
         <button
           onClick={async () => {
-            const text = `My QuillHive Score: ${data.score}/100 - ${data.tierLabel} tier 🚀`;
+            const text = t("ui.myQuillHiveScore100Tier", "My QuillHive Score: {{v1}}/100 - {{v2}} tier 🚀", { v1: data.score, v2: data.tierLabel });
             const url = window.location.origin + "/dashboard";
             try {
               if (navigator.share) {

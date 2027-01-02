@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 export interface AdminOverviewStat {
   label: string;
@@ -8,8 +9,9 @@ export interface AdminOverviewStat {
 }
 
 export function AdminOverviewStats({ items }: { items: AdminOverviewStat[] }) {
+  const t = useT();
   return (
-    <section aria-label="Section overview" className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+    <section aria-label={t("admin.sectionOverview", "Section overview")} className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
       {items.map(({ label, value, detail, icon: Icon }) => (
         <article key={label} className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
           <div className="flex items-center justify-between gap-3 text-xs font-medium text-muted-foreground">

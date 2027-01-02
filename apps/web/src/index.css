@@ -97,7 +97,7 @@ img, video {
   --input: 220 13% 91%;
   --ring: 263 70% 41%;
 
-  --radius: 0.5rem; /* controls 8px; xl cards 12px; 2xl sheets 16px */
+  --radius: 0.375rem; /* compact: controls 6px; xl cards 10px; 2xl sheets 14px */
 
   --elevate-1: rgba(0,0,0, .03);
   --elevate-2: rgba(0,0,0, .08);

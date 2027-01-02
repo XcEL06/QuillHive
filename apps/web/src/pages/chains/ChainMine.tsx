@@ -29,7 +29,7 @@ export default function ChainMine() {
       const res = await apiFetch(`/api/chains/${chain.id}`, { method: 'DELETE' });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
-        throw new Error(data?.error ?? `Could not delete this chain (${res.status}).`);
+        throw new Error(data?.error ?? t("ui.couldNotDeleteThisChain", "Could not delete this chain ({{v1}}).", { v1: res.status }));
       }
       toast({ title: t("ui.chainDeleted", "Chain deleted.") });
       await queryClient.invalidateQueries({ queryKey: ['/api/chains/mine'] });

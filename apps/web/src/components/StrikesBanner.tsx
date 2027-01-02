@@ -85,7 +85,7 @@ export function StrikesBanner() {
         <div className="flex-1 text-sm">
           <p className="font-semibold text-amber-900 dark:text-amber-200">
             {strikes.length > 1
-              ? t("strikes.bannerMultiple", `You have ${strikes.length} active strikes`)
+              ? t("strikes.bannerMultiple", t("ui.youHaveActiveStrikes", "You have {{v1}} active strikes", { v1: strikes.length }))
               : t("strikes.bannerSingle")}
           </p>
           <p className="text-amber-800 dark:text-amber-300/90 mt-0.5 line-clamp-2">{top.reason}</p>

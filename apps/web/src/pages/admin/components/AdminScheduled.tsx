@@ -13,27 +13,27 @@ export default function AdminScheduled({ token, toast, currentUser }: AdminProps
   const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null);
   const load = () => void fetchAdmin("/api/admin/scheduled-posts")
     .then((d) => setScheduled(Array.isArray(d?.scheduled) ? d.scheduled : []))
-    .catch((err) => toast({ title: "Could not load scheduled posts", description: err.message, variant: "destructive" }));
+    .catch((err) => toast({ title: t("admin.couldNotLoadScheduledPosts", "Could not load scheduled posts"), description: err.message, variant: "destructive" }));
   useEffect(load, [fetchAdmin]);
   const publish = async (id: number, title?: string) => {
-    if (!window.confirm(`Publish "${title || `post #${id}`}" now, ahead of its scheduled time? It becomes visible immediately.`)) return;
+    if (!window.confirm(t("admin.publishNowAheadOfItsScheduled", "Publish \"{{v1}}\" now, ahead of its scheduled time? It becomes visible immediately.", { v1: title || `post #${id}` }))) return;
     try {
       await fetchAdmin(`/api/admin/scheduled-posts/${id}/publish`, { method: "PATCH" });
-      toast({ title: "Post published" });
+      toast({ title: t("admin.postPublished", "Post published") });
       load();
     } catch (err: any) {
-      toast({ title: "Could not publish post", description: err.message, variant: "destructive" });
+      toast({ title: t("admin.couldNotPublishPost", "Could not publish post"), description: err.message, variant: "destructive" });
     }
   };
   return (
     <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
       <div className="border-b border-border/70 px-4 py-3 sm:px-5">
         <h2 className="text-sm font-semibold">{t("admin.nav.scheduled", "Scheduled posts")}</h2>
-        <p className="text-xs text-muted-foreground">Waiting for their publish time. Open one to inspect it inline before it goes live.</p>
+        <p className="text-xs text-muted-foreground">{t("admin.waitingForTheirPublishTimeOpen", "Waiting for their publish time. Open one to inspect it inline before it goes live.")}</p>
       </div>
       <div className="divide-y divide-border/60">
         {scheduled.length === 0
-          ? <p className="p-6 text-center text-sm text-muted-foreground">No scheduled posts.</p>
+          ? <p className="p-6 text-center text-sm text-muted-foreground">{t("admin.noScheduledPosts", "No scheduled posts.")}</p>
           : scheduled.map((p) => (
             <div key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-3 sm:gap-3 sm:px-5">
               <span className="min-w-0 flex-1">
@@ -44,13 +44,13 @@ export default function AdminScheduled({ token, toast, currentUser }: AdminProps
                 </button>
                 <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                   {p.authorId
-                    ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: p.authorId })}>{p.authorDisplayName || `Account #${p.authorId}`}</button>
+                    ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: p.authorId })}>{p.authorDisplayName || t("admin.account2", "Account #{{v1}}", { v1: p.authorId })}</button>
                     : p.authorDisplayName} · {p.scheduledAt && <Timestamp value={p.scheduledAt} mode="datetime" />}
                 </span>
               </span>
               {currentUser.role === "super_admin"
-                ? <Button size="sm" className="h-8" onClick={() => publish(p.id, p.title)}>Publish now</Button>
-                : <span className="text-xs text-muted-foreground">Super admin publishes</span>}
+                ? <Button size="sm" className="h-8" onClick={() => publish(p.id, p.title)}>{t("admin.publishNow", "Publish now")}</Button>
+                : <span className="text-xs text-muted-foreground">{t("admin.superAdminPublishes", "Super admin publishes")}</span>}
             </div>
           ))}
       </div>

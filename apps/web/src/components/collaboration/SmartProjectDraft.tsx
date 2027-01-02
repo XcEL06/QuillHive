@@ -76,7 +76,7 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
       `SMART PROJECT AGREEMENT - QuillHive`,
       ``,
       `Project: ${projectTitle || '(untitled)'}`,
-      `Total Budget: ${currency} ${totalBudget || '0'}`,
+      t("ui.totalBudget2", "Total Budget: {{v1}} {{v2}}", { v1: currency, v2: totalBudget || '0' }),
       `Platform Commission: 0% (QuillHive charges no take-rate)`,
       ``,
       `MILESTONES`,
@@ -95,7 +95,7 @@ export function SmartProjectDraft({ open, onOpenChange, defaultTitle = '', colla
       `  Standard processor fee (≈2.9% + $0.30) applied at payout.`,
       `  Zero platform commission by QuillHive.`,
       ``,
-      `Generated ${new Date().toLocaleDateString()} via QuillHive Smart Project Draft`
+      t("ui.generatedViaQuillHiveSmartProjectDraft", "Generated {{v1}} via QuillHive Smart Project Draft", { v1: new Date().toLocaleDateString() })
     );
     return lines.join('\n');
   };

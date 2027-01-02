@@ -30,7 +30,7 @@ export default function TopicFeed() {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(async r => {
-        if (!r.ok) throw new Error(`Could not load topic (${r.status})`);
+        if (!r.ok) throw new Error(t("ui.couldNotLoadTopic2", "Could not load topic ({{v1}})", { v1: r.status }));
         return r.json();
       })
       .then(data => {
@@ -55,11 +55,11 @@ export default function TopicFeed() {
         method,
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      if (!res.ok) throw new Error(`Follow update failed (${res.status})`);
+      if (!res.ok) throw new Error(t("ui.followUpdateFailed", "Follow update failed ({{v1}})", { v1: res.status }));
       const refreshed = await apiFetch(`/api/feed/topic/${slug}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      if (!refreshed.ok) throw new Error(`Could not refresh topic (${refreshed.status})`);
+      if (!refreshed.ok) throw new Error(t("ui.couldNotRefreshTopic", "Could not refresh topic ({{v1}})", { v1: refreshed.status }));
       const data = await refreshed.json();
       setTopic(data.topic ?? null);
       setIsFollowing(data.topic?.isFollowing ?? false);

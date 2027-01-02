@@ -90,12 +90,12 @@ export default function AdminDashboard({ token, toast, currentUser }: AdminProps
   const cards = [
     ["Total users", k.totalUsers, Users, data ? `Excl. ${fmt(k.aiUsers)} AI · ${fmt(k.officialAccounts)} official` : "Unavailable", "users"],
     ["Signups today", k.signupsToday, UserPlus, `7d ${fmt(k.signups7d)} · 30d ${fmt(k.signups30d)}`, "users"],
-    [`Signups · ${range}d`, k.signupsRange, UserPlus, change == null ? "No previous-period baseline" : `${change >= 0 ? "+" : ""}${change}% vs previous ${range}d`, "users"],
-    ["Active sign-ins", k.dau, Activity, `DAU · WAU ${fmt(k.wau)} · MAU ${fmt(k.mau)}`, "monitoring"],
+    [t("admin.signupsD", "Signups · {{v1}}d", { v1: range }), k.signupsRange, UserPlus, change == null ? "No previous-period baseline" : `${change >= 0 ? "+" : ""}${change}% vs previous ${range}d`, "users"],
+    ["Active sign-ins", k.dau, Activity, t("admin.dAUWAUMAU", "DAU · WAU {{v1}} · MAU {{v2}}", { v1: fmt(k.wau), v2: fmt(k.mau) }), "monitoring"],
     ["Published posts", k.totalPosts, FileText, `${fmt(k.postsRange)} in last ${range}d`, "content"],
     ["Groups", k.totalGroups, Users, "Archived excluded", "groups"],
     ["Open jobs", k.openJobs, Briefcase, `${fmt(k.applicationsRange)} applications · ${range}d`, "opportunities"],
-    ["Revenue (Boost+Ads)", undefined, CircleDollarSign, data ? `Boost ${money(data.money.boostRevenueCents)} · Ads ${money(data.money.adsRevenueCents)}` : "Unavailable", "revenue"],
+    ["Revenue (Boost+Ads)", undefined, CircleDollarSign, data ? t("admin.boostAds", "Boost {{v1}} · Ads {{v2}}", { v1: money(data.money.boostRevenueCents), v2: money(data.money.adsRevenueCents) }) : "Unavailable", "revenue"],
   ] as const;
   const queues = [
     ["Reports pending", data?.queues.reportsPending, Flag, "trust"],
@@ -271,7 +271,7 @@ export default function AdminDashboard({ token, toast, currentUser }: AdminProps
                   ? <button type="button" onClick={() => setInspectTarget({ kind: "user", id: a.adminId! })} className="font-medium text-primary hover:underline">@{a.adminUsername}</button>
                   : <span className="font-medium">@{a.adminUsername}</span>} · {adminLabel(a.action)}</p>
                 <p className="mt-0.5 text-muted-foreground">{target
-                  ? <button type="button" onClick={() => setInspectTarget(target)} className="font-medium text-primary hover:underline">Inspect {adminLabel(a.targetType).toLowerCase()}{a.targetId ? ` #${a.targetId}` : ""}</button>
+                  ? <button type="button" onClick={() => setInspectTarget(target)} className="font-medium text-primary hover:underline">{t("admin.inspect", "Inspect")} {adminLabel(a.targetType).toLowerCase()}{a.targetId ? ` #${a.targetId}` : ""}</button>
                   : adminLabel(a.targetType)} · {new Date(a.createdAt).toLocaleString()}</p>
               </div>
               );

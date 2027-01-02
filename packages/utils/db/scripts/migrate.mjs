@@ -38,6 +38,10 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { SCHEMA_MARKERS, planMigrations } from "./migrate-plan.mjs";
 import { resolveDatabaseConnection } from "../src/databaseSsl.mjs";
+import { acquireAdvisoryLock, migrateTimeouts } from "./migrate-timeouts.mjs";
+
+const startedAt = Date.now();
+const log = (msg) => console.log(`[migrate +${Math.round((Date.now()-startedAt)/1000)}s] ${msg}`);
 
 const dbDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const migrationsDir = path.join(dbDir, "drizzle");
@@ -51,16 +55,30 @@ if (!url) {
 // Same verified-TLS resolution as the app pool (databaseSsl.mjs):
 // migrations carry DDL, so an unauthenticated connection is not OK.
 const resolvedDb = resolveDatabaseConnection(url);
+const timeouts = migrateTimeouts();
+log(`starting (connect ${timeouts.connectMs}ms, advisory wait ${timeouts.advisoryWaitMs}ms, lock ${timeouts.lockMs}ms, statement ${timeouts.statementMs}ms)`);
 const pool = new pg.Pool({
   connectionString: resolvedDb.connectionString,
   max: 1,
+  connectionTimeoutMillis: timeouts.connectMs,
+  query_timeout: timeouts.statementMs + timeouts.lockMs,
   ...(resolvedDb.ssl !== undefined ? { ssl: resolvedDb.ssl } : {}),
 });
+pool.on("error", (err) => console.error(`[migrate] pool error: ${err.message}`));
 
-const client = await pool.connect();
+let client;
 try {
+  client = await pool.connect();
+  log("connected");
+  // Finite lock/statement waits: a lock held by the old instance must
+  // fail this deploy fast with a named error, never hang the port scan.
+  await client.query("SELECT set_config('lock_timeout', $1, false), set_config('statement_timeout', $2, false), set_config('idle_in_transaction_session_timeout', $3, false)",
+    [`${timeouts.lockMs}ms`, `${timeouts.statementMs}ms`, `${timeouts.statementMs}ms`]);
   // One migrator at a time, across every instance sharing this database.
-  await client.query("SELECT pg_advisory_lock(hashtext('quillhive_db_migrate'))");
+  // Try-lock with a deadline: the old blocking pg_advisory_lock is what
+  // hung the 2027-01-01 deploy with no log output.
+  await acquireAdvisoryLock(client, { waitMs: timeouts.advisoryWaitMs, log });
+  log("advisory lock acquired");
   try {
     const { rows: existing } = await client.query(
       `SELECT to_regclass('public.users') AS users,
@@ -100,11 +118,11 @@ try {
       markersFound,
       journal,
     });
-    console.log(`Migration plan: ${plan.reason}.`);
+    log(`Migration plan: ${plan.reason}.`);
     if (plan.baseline.length) {
-      console.log(`Baselining (record only): ${plan.baseline[0]} .. ${plan.baseline.at(-1)}`);
+      log(`Baselining (record only): ${plan.baseline[0]} .. ${plan.baseline.at(-1)}`);
     }
-    console.log(
+    log(
       plan.run.length
         ? `Executing in order:\n${plan.run.map((tag) => `  - ${tag}`).join("\n")}`
         : "Nothing to execute.",
@@ -139,12 +157,17 @@ try {
       }
     }
 
+    if (plan.run.length) log(`executing ${plan.run.length} migration(s) via drizzle migrator...`);
     await migrate(drizzle(client), { migrationsFolder: migrationsDir });
-    console.log("Migrations up to date.");
+    log("Migrations up to date.");
   } finally {
-    await client.query("SELECT pg_advisory_unlock(hashtext('quillhive_db_migrate'))");
+    await client.query("SELECT pg_advisory_unlock(hashtext('quillhive_db_migrate'))").catch(() => {});
   }
+} catch (err) {
+  console.error(`[migrate] FAILED after ${Math.round((Date.now()-startedAt)/1000)}s: ${err.message}`);
+  console.error("[migrate] API will not start on a half-migrated schema. Fix the cause above, then redeploy. Migrations are idempotent, so re-running is safe.");
+  process.exitCode = 1;
 } finally {
-  client.release();
-  await pool.end();
+  client?.release();
+  await pool.end().catch(() => {});
 }

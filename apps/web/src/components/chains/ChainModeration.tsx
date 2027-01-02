@@ -159,7 +159,7 @@ export function ReportChainButton({ chainId, chainTitle }: { chainId: number; ch
           targetId: chainId,
           reason,
           category: reason,
-          details: `Chain #${chainId}${chainTitle ? ` "${chainTitle}"` : ""}: ${details.trim() || reason}`,
+          details: t("ui.chain", "Chain #{{v1}}{{v2}}: {{v3}}", { v1: chainId, v2: chainTitle ? ` "${chainTitle}"` : "", v3: details.trim() || reason }),
         }),
       });
     }

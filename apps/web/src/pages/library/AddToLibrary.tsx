@@ -158,7 +158,7 @@ export default function AddToLibrary() {
         if (!active) return;
         setForm(current => ({
           ...current,
-          title: post.title?.trim() || `Post #${post.id}`,
+          title: post.title?.trim() || t("ui.post2", "Post #{{v1}}", { v1: post.id }),
           summary: summary.length >= 10 ? summary : "A published post from my QuillHive profile.",
           body: plainContent,
           category: post.type === "artwork" ? "art_design" : contentType === "video" ? "film_motion" : "writing_literature",

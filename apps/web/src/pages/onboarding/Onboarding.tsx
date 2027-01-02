@@ -389,7 +389,7 @@ export default function Onboarding() {
                 </div>
               </div>
               <p className="text-sm text-muted-foreground">{t("ui.inUnder2MinutesYouLl", "In under 2 minutes, you'll start building your public proof of work.")}</p>
-              <Button size="lg" className="rounded-2xl px-8 bg-gradient-to-r from-primary to-violet-500 border-0 text-white shadow-lg" onClick={() => setStep(1)}>
+              <Button size="lg" className="rounded-lg px-5 bg-gradient-to-r from-primary to-violet-500 border-0 text-white shadow-md" onClick={() => setStep(1)}>
                 {t("ui.startGrowing", "Start Growing")} <ChevronRight className="w-4 h-4 ms-1" />
               </Button>
             </motion.div>

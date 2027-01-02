@@ -210,7 +210,7 @@ export const useI18n = create<I18nStore>((set, get) => {
         translations = mergeTranslations(fallbackCache, localized);
       } else {
         translations = fallbackCache;
-        error = `Could not load the ${lang} translations; showing English instead.`;
+        error = makeT()("ui.couldNotLoadTheTranslationsShowing", "Could not load the {{v1}} translations; showing English instead.", { v1: lang });
       }
     }
     if (generation !== langGeneration) return; // superseded by a newer choice

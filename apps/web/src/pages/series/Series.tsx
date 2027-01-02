@@ -60,7 +60,7 @@ export default function Series() {
     setListError('');
     try {
       const res = await apiFetch('/api/series', { headers: authHeaders });
-      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      if (!res.ok) throw new Error(t("ui.requestFailed", "Request failed ({{v1}})", { v1: res.status }));
       setSeriesList(await res.json());
     } catch (error) {
       setListError(error instanceof Error ? error.message : 'Request failed');
@@ -80,7 +80,7 @@ export default function Series() {
     setSelectedSeries(null);
     apiFetch(`/api/series/${seriesRouteParams.id}`, { headers: authHeaders })
       .then(async res => {
-        if (!res.ok) throw new Error(`Request failed (${res.status})`);
+        if (!res.ok) throw new Error(t("ui.requestFailed", "Request failed ({{v1}})", { v1: res.status }));
         return res.json();
       })
       .then(series => { if (!cancelled) setSelectedSeries(series); })
@@ -127,7 +127,7 @@ export default function Series() {
         toast({ title: t("ui.seriesCreated", "Series created!") });
       } else {
         const message = await res.text();
-        toast({ title: t("ui.failedToCreateSeries", "Failed to create series"), description: message || `Request failed (${res.status})`, variant: 'destructive' });
+        toast({ title: t("ui.failedToCreateSeries", "Failed to create series"), description: message || t("ui.requestFailed", "Request failed ({{v1}})", { v1: res.status }), variant: 'destructive' });
       }
     } catch (error) {
       toast({ title: t("ui.errorCreatingSeries", "Error creating series"), description: error instanceof Error ? error.message : 'Request failed', variant: 'destructive' });
@@ -140,7 +140,7 @@ export default function Series() {
     if (!window.confirm(t("ui.permanentlyDeleteThisSeriesPostsIn", "Permanently delete this series? Posts in it will remain on your profile."))) return;
     try {
       const res = await apiFetch(`/api/series/${id}`, { method: 'DELETE', headers: authHeaders });
-      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      if (!res.ok) throw new Error(t("ui.requestFailed", "Request failed ({{v1}})", { v1: res.status }));
       setSeriesList(prev => prev.filter(s => s.id !== id));
       toast({ title: t("ui.seriesDeleted", "Series deleted") });
     } catch (error) {
@@ -185,7 +185,7 @@ export default function Series() {
         body: JSON.stringify({ title: editTitle.trim(), description: editDescription.trim() || null }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(data?.error ?? t("ui.requestFailed", "Request failed ({{v1}})", { v1: res.status }));
       setSeriesList(prev => prev.map(item => item.id === editingSeries.id ? { ...item, ...data } : item));
       setSelectedSeries(prev => prev && prev.id === editingSeries.id ? { ...prev, ...data } : prev);
       setEditingSeries(null);
@@ -222,7 +222,7 @@ export default function Series() {
         body: JSON.stringify({ order }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(data?.error ?? t("ui.requestFailed", "Request failed ({{v1}})", { v1: res.status }));
       setAddPostOpen(false);
       await reloadSelected(selectedSeries.id);
       toast({ title: t("ui.postAddedToSeries", "Post added to series") });
@@ -242,7 +242,7 @@ export default function Series() {
         method: 'DELETE', headers: authHeaders,
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(data?.error ?? t("ui.requestFailed", "Request failed ({{v1}})", { v1: res.status }));
       await reloadSelected(selectedSeries.id);
       toast({ title: t("ui.postRemovedFromSeries", "Post removed from series") });
     } catch (error) {
@@ -270,7 +270,7 @@ export default function Series() {
         });
         if (!res.ok) {
           const data = await res.json().catch(() => null);
-          throw new Error(data?.error ?? `Request failed (${res.status})`);
+          throw new Error(data?.error ?? t("ui.requestFailed", "Request failed ({{v1}})", { v1: res.status }));
         }
       }
       await reloadSelected(selectedSeries.id);
@@ -294,7 +294,7 @@ export default function Series() {
         body: JSON.stringify({ reason }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(data?.error ?? t("ui.requestFailed", "Request failed ({{v1}})", { v1: res.status }));
       setReportOpen(false);
       setReportDetails('');
       toast({ title: t("ui.reportSubmittedThanksOurTeamWill", "Report submitted. Thanks, our team will review this series.") });

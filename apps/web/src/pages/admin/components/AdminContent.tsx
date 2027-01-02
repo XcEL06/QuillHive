@@ -70,7 +70,7 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
     setGranting(true);
     try {
       await fetchAdmin(`/api/admin/posts/${boostPost.id}/grant-boost`, { method: "POST", body: JSON.stringify({ plan, reason: reason.trim() || undefined }) });
-      toast({ title: t("ui.boostGranted", "Boost granted"), description: `${boostPost.title || "Post"} now has a free editorial boost.` });
+      toast({ title: t("ui.boostGranted", "Boost granted"), description: t("admin.nowHasAFreeEditorialBoost", "{{v1}} now has a free editorial boost.", { v1: boostPost.title || "Post" }) });
       setBoostPost(null);
       setReason("");
     } catch (err: any) {
@@ -91,7 +91,7 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
           : changes.hidden === false ? "Post restored"
             : changes.distributionLimited ? "Distribution limited"
               : "Distribution restored",
-        description: `${post.title || `${post.type || "Post"} #${post.id}`} moderation state updated.`,
+        description: t("admin.moderationStateUpdated", "{{v1}} moderation state updated.", { v1: post.title || `${post.type || "Post"} #${post.id}` }),
       });
     } catch (err) {
       toast({ title: t("ui.couldNotUpdateModeration", "Could not update moderation"), description: err instanceof Error ? err.message : "Request failed", variant: "destructive" });
@@ -119,7 +119,7 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
       : report.targetType === "message" ? report.target?.senderId
       : report.target?.authorId;
     if (!targetUserId) return;
-    const reason = window.prompt(`${kind === "warn" ? "Warn" : "Strike"} the author of this reported ${adminLabel(report.targetType).toLowerCase()}? ${kind === "warn" ? "They are notified and a severity 1 strike is recorded." : "A severity 3 strike is recorded and they can appeal."} Reason:`, report.reason || "");
+    const reason = window.prompt(t("admin.theAuthorOfThisReportedReason", "{{v1}} the author of this reported {{v2}}? {{v3}} Reason:", { v1: kind === "warn" ? "Warn" : "Strike", v2: adminLabel(report.targetType).toLowerCase(), v3: kind === "warn" ? "They are notified and a severity 1 strike is recorded." : "A severity 3 strike is recorded and they can appeal." }), report.reason || "");
     if (!reason || reason.trim().length < 5) return;
     try {
       await fetchAdmin(kind === "warn" ? `/api/admin/users/${targetUserId}/warn` : `/api/admin/users/${targetUserId}/strikes`, {
@@ -128,7 +128,7 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
       });
       toast({ title: kind === "warn" ? "Warning issued" : "Strike issued" });
     } catch (err) {
-      toast({ title: `Could not issue ${kind}`, description: err instanceof Error ? err.message : "Request failed", variant: "destructive" });
+      toast({ title: t("admin.couldNotIssue", "Could not issue {{v1}}", { v1: kind }), description: err instanceof Error ? err.message : "Request failed", variant: "destructive" });
     }
   };
   const reviewReport = async (report: any, action: "resolve" | "dismiss") => {
@@ -141,7 +141,7 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
         ? { ...item, status: action === "resolve" ? "resolved" : "dismissed" } : item));
       toast({ title: action === "resolve" ? "Report resolved" : "Report dismissed" });
     } catch (err) {
-      toast({ title: `Could not ${action} report`, description: err instanceof Error ? err.message : "Request failed", variant: "destructive" });
+      toast({ title: t("admin.couldNotReport", "Could not {{v1}} report", { v1: action }), description: err instanceof Error ? err.message : "Request failed", variant: "destructive" });
     }
   };
   const needle = search.trim().toLowerCase();
@@ -151,8 +151,8 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
   return <>
     <AdminOverviewStats items={[
       { label: t("ui.totalPosts", "Total posts"), value: totalPosts, detail: showDeletedPosts ? "Includes deleted posts" : "All non-deleted posts" },
-      { label: t("ui.publishedPosts", "Published posts"), value: publishedPosts, detail: `Among ${posts.length} posts on this page` },
-      { label: t("ui.pendingReports", "Pending reports"), value: pendingReports, detail: `Awaiting review among ${reports.length} loaded` },
+      { label: t("ui.publishedPosts", "Published posts"), value: publishedPosts, detail: t("admin.amongPostsOnThisPage", "Among {{v1}} posts on this page", { v1: posts.length }) },
+      { label: t("ui.pendingReports", "Pending reports"), value: pendingReports, detail: t("admin.awaitingReviewAmongLoaded", "Awaiting review among {{v1}} loaded", { v1: reports.length }) },
       { label: t("ui.totalReports", "Total reports"), value: totalReports },
     ]} />
     <div className="space-y-4">
@@ -185,7 +185,7 @@ export default function AdminContent({ token, toast, currentUser }: AdminProps) 
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {adminLabel(report.targetType)} #{report.targetId}
-                  {report.reporter ? <> · reported by {report.reporter.id ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: report.reporter.id })}>@{report.reporter.username}</button> : `@${report.reporter.username}`}</> : ""}
+                  {report.reporter ? <>  {t("ui.reportedBy", "· reported by")} {report.reporter.id ? <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: report.reporter.id })}>@{report.reporter.username}</button> : `@${report.reporter.username}`}</> : ""}
                   {report.priority ? t("ui.priority", "· {{v1}} priority", { v1: adminLabel(report.priority) }) : ""}
                 </p>
                 <ReportTargetPreview report={report} onPreviewPost={(postId) => openPostPreview({ id: postId })} onInspectUser={(userId) => setInspectTarget({ kind: "user", id: userId })} onInspectGroup={(groupId) => setInspectTarget({ kind: "group", id: groupId })} canInspectGroup={currentUser.role !== "moderator"} />
@@ -243,10 +243,10 @@ function ReportTargetPreview({ report, onPreviewPost, onInspectUser, onInspectGr
   const target = report.target;
   if (report.targetType === "group") {
     return <div className="mt-2 rounded-md bg-muted/30 p-3 text-xs">
-      <p className="font-medium">Reported group #{report.targetId}</p>
+      <p className="font-medium">{t("admin.reportedGroup", "Reported group #")}{report.targetId}</p>
       {canInspectGroup
-        ? <button type="button" className="mt-1 font-medium text-primary hover:underline" onClick={() => onInspectGroup(report.targetId)}>Inspect group inside Admin</button>
-        : <p className="mt-1 text-muted-foreground">Group inspection needs an admin role.</p>}
+        ? <button type="button" className="mt-1 font-medium text-primary hover:underline" onClick={() => onInspectGroup(report.targetId)}>{t("admin.inspectGroupInsideAdmin", "Inspect group inside Admin")}</button>
+        : <p className="mt-1 text-muted-foreground">{t("admin.groupInspectionNeedsAnAdminRole", "Group inspection needs an admin role.")}</p>}
     </div>;
   }
   if (!target) {
@@ -264,7 +264,7 @@ function ReportTargetPreview({ report, onPreviewPost, onInspectUser, onInspectGr
       <p className="whitespace-pre-wrap break-words">{target.content}</p>
       <span className="mt-1 flex flex-wrap gap-3">
         <button type="button" className="font-medium text-primary hover:underline" onClick={() => onPreviewPost(target.postId)}>{t("ui.viewFullEvidenceInPost", "View full evidence in post")}</button>
-        {target.authorId && <button type="button" className="font-medium text-primary hover:underline" onClick={() => onInspectUser(target.authorId)}>Inspect comment author</button>}
+        {target.authorId && <button type="button" className="font-medium text-primary hover:underline" onClick={() => onInspectUser(target.authorId)}>{t("admin.inspectCommentAuthor", "Inspect comment author")}</button>}
       </span>
     </div>;
   }

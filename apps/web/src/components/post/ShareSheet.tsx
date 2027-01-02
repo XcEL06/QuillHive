@@ -29,7 +29,7 @@ export function ShareSheet({ postId, title, trigger }: ShareSheetProps) {
   const [messageSent, setMessageSent] = useState(false);
 
   const url = getPostShareUrl(postId);
-  const shareText = title ? `${title} - via QuillHive` : "Read this on QuillHive";
+  const shareText = title ? t("ui.viaQuillHive", "{{v1}} - via QuillHive", { v1: title }) : "Read this on QuillHive";
 
   // Fire-and-forget share-click telemetry (anonymous, no PII)
   const trackShare = useCallback((source: string) => {
@@ -81,7 +81,7 @@ export function ShareSheet({ postId, title, trigger }: ShareSheetProps) {
   const sendToConversation = useCallback(
     async (convId: number) => {
       if (!token) return;
-      const messageText = title ? `Shared: "${title}" - ${url}` : `Check this out: ${url}`;
+      const messageText = title ? `Shared: "${title}" - ${url}` : t("ui.checkThisOut", "Check this out: {{v1}}", { v1: url });
       try {
         await apiFetch(`/api/messages/conversations/${convId}/messages`, {
           method: "POST",
@@ -176,16 +176,16 @@ export function ShareSheet({ postId, title, trigger }: ShareSheetProps) {
 
           <div className="grid grid-cols-4 gap-2">
             <Button variant="outline" size="sm" onClick={() => externalShare("twitter")} className="flex-col h-auto py-3 gap-1" data-testid="button-share-twitter">
-              <Twitter className="w-4 h-4" /><span className="text-[10px]">Twitter</span>
+              <Twitter className="w-4 h-4" /><span className="text-[10px]">{t("ui.twitter", "Twitter")}</span>
             </Button>
             <Button variant="outline" size="sm" onClick={() => externalShare("facebook")} className="flex-col h-auto py-3 gap-1" data-testid="button-share-facebook">
-              <Facebook className="w-4 h-4" /><span className="text-[10px]">Facebook</span>
+              <Facebook className="w-4 h-4" /><span className="text-[10px]">{t("ui.facebook", "Facebook")}</span>
             </Button>
             <Button variant="outline" size="sm" onClick={() => externalShare("linkedin")} className="flex-col h-auto py-3 gap-1" data-testid="button-share-linkedin">
-              <Linkedin className="w-4 h-4" /><span className="text-[10px]">LinkedIn</span>
+              <Linkedin className="w-4 h-4" /><span className="text-[10px]">{t("ui.linkedIn", "LinkedIn")}</span>
             </Button>
             <Button variant="outline" size="sm" onClick={() => externalShare("whatsapp")} className="flex-col h-auto py-3 gap-1" data-testid="button-share-whatsapp">
-              <MessageCircle className="w-4 h-4" /><span className="text-[10px]">WhatsApp</span>
+              <MessageCircle className="w-4 h-4" /><span className="text-[10px]">{t("ui.whatsApp", "WhatsApp")}</span>
             </Button>
           </div>
 
@@ -203,20 +203,20 @@ export function ShareSheet({ postId, title, trigger }: ShareSheetProps) {
                 }}
                 data-testid="button-format-twitter"
               >
-                <p className="text-xs font-medium">Twitter / X</p>
+                <p className="text-xs font-medium">{t("ui.twitterX", "Twitter / X")}</p>
                 <p className="text-[10px] text-muted-foreground">{t("ui.withHashtags", "With hashtags")}</p>
               </button>
               <button
                 className="text-start p-2.5 rounded-lg border border-border hover:bg-muted transition-colors"
                 onClick={async () => {
-                  const shareText = `I just published${title ? ` "${title}"` : ' a new piece'} on QuillHive - read it here: ${url}`;
+                  const shareText = t("ui.iJustPublishedOnQuillHiveRead", "I just published{{v1}} on QuillHive - read it here: {{v2}}", { v1: title ? ` "${title}"` : ' a new piece', v2: url });
                   await navigator.clipboard.writeText(shareText);
                   toast({ title: t("ui.linkedInFormatCopied", "LinkedIn format copied") });
                   trackShare('format_linkedin');
                 }}
                 data-testid="button-format-linkedin"
               >
-                <p className="text-xs font-medium">LinkedIn</p>
+                <p className="text-xs font-medium">{t("ui.linkedIn", "LinkedIn")}</p>
                 <p className="text-[10px] text-muted-foreground">{t("ui.professionalTone", "Professional tone")}</p>
               </button>
             </div>

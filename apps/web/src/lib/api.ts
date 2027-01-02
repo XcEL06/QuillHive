@@ -1,4 +1,5 @@
 import { setAuthTokenGetter, setUnauthorizedHandler } from "@workspace/api-client-react";
+import { humanizeErrorCode, humanizeErrorMessage } from "./apiErrors";
 
 const configuredApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
 const apiOrigin = configuredApiUrl || (import.meta.env.PROD ? "https://quillhive.onrender.com" : "");
@@ -80,7 +81,14 @@ export async function getApiErrorMessage(
       ? data.details.map((d) => d?.message).filter(Boolean).join("; ")
       : "";
     if (detail && data.error === "Invalid request input") return detail;
-    return data.error || data.message || detail || fallback;
+    // A human sentence wins over a raw code: several endpoints answer
+    // { error: "polls_disabled", message: "Polls are temporarily
+    // disabled." } and the code must never be what the user reads.
+    const raw = data.message || data.error || detail;
+    if (!raw) return fallback;
+    return /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(raw.trim())
+      ? humanizeErrorCode(raw)
+      : humanizeErrorMessage(raw, fallback);
   } catch {
     return fallback;
   }
@@ -325,7 +333,9 @@ export async function apiRequest(
   });
   if (!res.ok && res.status >= 400) {
     const detail = await getApiErrorMessage(res);
-    const err = new Error(`${res.status}: ${detail}`);
+    // Human message only; the status travels on the error object for
+    // code that needs it, never as a "404: ..." prefix on screen.
+    const err = new Error(detail);
     (err as any).status = res.status;
     throw err;
   }

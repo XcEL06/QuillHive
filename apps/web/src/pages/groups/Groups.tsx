@@ -495,7 +495,7 @@ function GroupDetail({ id }: { id: number }) {
     const url = `${window.location.origin}/g/${current.slug || id}`;
     const tags: Array<[string, string]> = [
       ['og:title', current.name],
-      ['og:description', current.description || `Join ${current.name} on QuillHive.`],
+      ['og:description', current.description || t("ui.joinOnQuillHive", "Join {{v1}} on QuillHive.", { v1: current.name })],
       ['og:type', 'website'],
       ['og:url', url],
       ...(current.coverImage || current.coverUrl ? [['og:image', current.coverImage || current.coverUrl] as [string, string]] : []),
@@ -797,13 +797,13 @@ function GroupDetail({ id }: { id: number }) {
     try {
       const response = await apiFetch(`/api/groups/${id}${lifecycleAction === 'archive' ? '/archive' : lifecycleAction === 'unarchive' ? '/unarchive' : ''}`, { method: lifecycleAction === 'delete' ? 'DELETE' : 'POST' });
       const result = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result?.error ?? `Could not ${lifecycleAction} group.`);
+      if (!response.ok) throw new Error(result?.error ?? t("ui.couldNotGroup", "Could not {{v1}} group.", { v1: lifecycleAction }));
       toast({ title: lifecycleAction === 'archive' ? 'Group archived' : lifecycleAction === 'unarchive' ? 'Group unarchived' : 'Group deleted', description: lifecycleAction === 'delete' ? 'The group and its posts are now hidden. They are kept privately for reports and appeals, not permanently erased.' : undefined });
       setLifecycleAction(null);
       if (lifecycleAction !== 'unarchive') setLocation('/groups');
     } catch (error) {
       toast({
-        title: `Could not ${lifecycleAction} group`,
+        title: t("ui.couldNotGroup2", "Could not {{v1}} group", { v1: lifecycleAction }),
         description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
       });
@@ -894,7 +894,7 @@ function GroupDetail({ id }: { id: number }) {
     const response = await apiFetch('/api/support/report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ targetType: 'group', targetId: id, reason: 'spam', category: 'spam', details: reportDetails.trim() || `Report for group ${groupView.name}` }),
+      body: JSON.stringify({ targetType: 'group', targetId: id, reason: 'spam', category: 'spam', details: reportDetails.trim() || t("ui.reportForGroup", "Report for group {{v1}}", { v1: groupView.name }) }),
     });
     if (!response.ok) return toast({ title: t("ui.couldNotSubmitReport", "Could not submit report"), variant: 'destructive' });
     setReportOpen(false);

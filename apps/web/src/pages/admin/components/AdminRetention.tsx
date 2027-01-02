@@ -60,14 +60,15 @@ export default function AdminRetention({ token }: { token: string | null }) {
 
   return (
     <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
-      <h2 className="text-sm font-semibold">Retention (D1 / D7 / D30)</h2>
+      <h2 className="text-sm font-semibold">{t("admin.retentionD1D7D30", "Retention (D1 / D7 / D30)")}</h2>
       <p className="mt-1 text-xs text-muted-foreground">
-        Signup-week cohorts from first-party activity only. AI accounts are excluded.
+        
+        {t("admin.signupWeekCohortsFromFirstParty", "Signup-week cohorts from first-party activity only. AI accounts are excluded.")}
         {data ? ` ${data.definition}` : ""}
       </p>
       {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
       {!error && !data && (
-        <p className="mt-4 text-sm text-muted-foreground">Loading retention…</p>
+        <p className="mt-4 text-sm text-muted-foreground">{t("admin.loadingRetention", "Loading retention…")}</p>
       )}
       {data && (
         <>
@@ -89,7 +90,7 @@ export default function AdminRetention({ token }: { token: string | null }) {
               <table className="w-full min-w-[560px] text-left text-xs">
                 <thead>
                   <tr className="border-b border-border/60 text-muted-foreground">
-                    <th className="py-2 pe-3 font-medium">Signup week</th>
+                    <th className="py-2 pe-3 font-medium">{t("admin.signupWeek", "Signup week")}</th>
                     <th className="py-2 pe-3 font-medium">{t("admin.nav.users", "Users")}</th>
                     <th className="py-2 pe-3 font-medium">D1</th>
                     <th className="py-2 pe-3 font-medium">D7</th>

@@ -204,7 +204,7 @@ export function CreatorMomentumHQ({ userId, isMe }: CreatorMomentumHQProps) {
               />
             </div>
             <p className="text-[10px] text-muted-foreground">
-              {tokensNeeded === 0 ? t("ui.newTokenUnlocked", "New token unlocked!") : `${tokensNeeded} more high-karma article${tokensNeeded !== 1 ? 's' : ''} to unlock`}
+              {tokensNeeded === 0 ? t("ui.newTokenUnlocked", "New token unlocked!") : t("profile.moreHighKarmaArticleToUnlock", "{{v1}} more high-karma article{{v2}} to unlock", { v1: tokensNeeded, v2: tokensNeeded !== 1 ? 's' : '' })}
             </p>
           </div>
         </div>

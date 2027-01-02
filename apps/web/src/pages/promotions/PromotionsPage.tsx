@@ -202,7 +202,7 @@ export default function PromotionsPage() {
       credentials: "include",
       headers: { ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}) },
     })
-      .then(async r => { if (!r.ok) throw new Error(`Could not load promotions (${r.status}).`); return r.json(); })
+      .then(async r => { if (!r.ok) throw new Error(t("ui.couldNotLoadPromotions", "Could not load promotions ({{v1}}).", { v1: r.status })); return r.json(); })
       .then((data: {
         overview?: Overview;
         campaigns?: CampaignRow[];
@@ -225,7 +225,7 @@ export default function PromotionsPage() {
   useEffect(() => {
     void apiFetch("/api/boost/payment-methods", { credentials: "include" })
       .then(async r => {
-        if (!r.ok) throw new Error(`payment status ${r.status}`);
+        if (!r.ok) throw new Error(t("ui.paymentStatus2", "payment status {{v1}}", { v1: r.status }));
         return r.json() as Promise<PaymentStatus>;
       })
       .then(data => setPaymentStatus({
@@ -259,10 +259,10 @@ export default function PromotionsPage() {
         body: JSON.stringify({}),
       });
       const data = await res.json().catch(() => ({})) as { error?: string };
-      if (!res.ok) throw new Error(data.error ?? `Could not ${action} boost`);
+      if (!res.ok) throw new Error(data.error ?? t("admin.couldNotBoost", "Could not {{v1}} boost", { v1: action }));
       setRefreshKey(k => k + 1);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : `Could not ${action} boost`);
+      setActionError(err instanceof Error ? err.message : t("admin.couldNotBoost", "Could not {{v1}} boost", { v1: action }));
     }
   }, [storedToken]);
 
@@ -483,7 +483,7 @@ export default function PromotionsPage() {
             </p>
             <button
               onClick={handleBoostPickerOpen}
-              className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-black font-bold px-6 py-2.5 rounded-xl transition-colors mx-auto"
+              className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-black font-semibold text-sm px-4 py-2 rounded-lg transition-colors mx-auto"
             >
               <Zap className="w-4 h-4" />
               {t("ui.boostYourFirstPost", "Boost Your First Post")}
@@ -574,7 +574,7 @@ export default function PromotionsPage() {
       {boostTarget && (
         <BoostModal
           postId={boostTarget.id}
-          postTitle={boostTarget.title ?? `Post #${boostTarget.id}`}
+          postTitle={boostTarget.title ?? t("ui.post2", "Post #{{v1}}", { v1: boostTarget.id })}
           defaultPlan={boostTarget.plan}
           onClose={() => setBoostTarget(null)}
           onSuccess={() => {

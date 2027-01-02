@@ -60,7 +60,7 @@ export default function UploadCenter() {
               <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex items-center gap-3 text-sm">
                 <FileCheck2 className="w-5 h-5 text-emerald-600" />
                 <div>
-                  <p className="font-medium">{t('upload.storedWith', `Stored with status: ${uploaded.moderationStatus ?? 'pending'}`)}</p>
+                  <p className="font-medium">{t('upload.storedWith', t("ui.storedWithStatus", "Stored with status: {{v1}}", { v1: uploaded.moderationStatus ?? 'pending' }))}</p>
                   <a className="text-primary underline" href={uploaded.url} target="_blank" rel="noreferrer">{t('upload.openFile')}</a>
                 </div>
               </div>

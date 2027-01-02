@@ -691,7 +691,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
       queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
     } catch (error) {
       toast({
-        title: 'Failed to repost',
+        title: t("ui.failedToRepost", "Failed to repost"),
         description: error instanceof Error ? error.message : t('post.pleaseTryAgain', 'Please try again.'),
         variant: 'destructive',
       });
@@ -723,7 +723,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
       setInlineComment('');
       queryClient.invalidateQueries({ queryKey: [`/api/posts/${post.id}/comments`] });
     } catch (error) {
-      toast({ title: 'Could not post comment', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+      toast({ title: t("ui.couldNotPostComment", "Could not post comment"), description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
     } finally { setPostingComment(false); }
   };
 
@@ -748,14 +748,14 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         toast({ title: res.status === 409 ? 'Already saved' : newSaved ? 'Saved' : 'Removed from saved' });
       } else {
         toast({
-          title: 'Failed to update saved posts',
+          title: t("post.saveFailed", "Failed to update saved posts"),
           description: data?.error || `Request failed (HTTP ${res.status}).`,
           variant: 'destructive',
         });
       }
     } catch (error) {
       toast({
-        title: 'Failed to update saved posts',
+        title: t("post.saveFailed", "Failed to update saved posts"),
         description: error instanceof Error ? error.message : t('post.pleaseTryAgain', 'Please try again.'),
         variant: 'destructive',
       });
@@ -861,7 +861,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         const result = await response.json().catch(() => null) as { error?: string } | null;
-        if (!response.ok) throw new Error(result?.error ?? `Could not ${archived ? 'archive' : 'restore'} this post.`);
+        if (!response.ok) throw new Error(result?.error ?? t("ui.couldNotThisPost", "Could not {{v1}} this post.", { v1: archived ? 'archive' : 'restore' }));
         setPost(current => ({ ...current, isArchived: archived }));
         if (archived) setIsHidden(true);
         window.dispatchEvent(new CustomEvent('quillhive:post-archive-changed'));
@@ -946,14 +946,14 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   const postTimestamp = formatPostTimestamp(post.createdAt);
   const feelingTag = (post.tags || []).find((t: string) => typeof t === 'string' && t.startsWith('feeling:'));
   const feelingMap: Record<string, { emoji: string; label: string }> = {
-    happy: { emoji: '😊', label: 'feeling happy' },
+    happy: { emoji: '😊', label: t("ui.feelingHappy", "feeling happy") },
     thinking: { emoji: '🤔', label: 'thinking' },
-    grateful: { emoji: '🙏', label: 'feeling grateful' },
+    grateful: { emoji: '🙏', label: t("ui.feelingGrateful", "feeling grateful") },
     excited: { emoji: '🎉', label: 'excited' },
     tired: { emoji: '😴', label: 'tired' },
-    inspired: { emoji: '✨', label: 'feeling inspired' },
+    inspired: { emoji: '✨', label: t("ui.feelingInspired", "feeling inspired") },
     curious: { emoji: '👀', label: 'curious' },
-    love: { emoji: '❤️', label: 'feeling love' },
+    love: { emoji: '❤️', label: t("ui.feelingLove", "feeling love") },
   };
   const feeling = feelingTag ? feelingMap[feelingTag.split(':')[1]] : null;
 
@@ -1364,7 +1364,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                 {post.quotedPost.imageUrl && (
                   <ImageLightbox
                     src={post.quotedPost.imageUrl}
-                    alt="Quoted post image"
+                    alt={t("ui.quotedPostImage", "Quoted post image")}
                     className="mt-2.5 h-20 w-28 overflow-hidden rounded-xl"
                     imageClassName="h-full w-full object-cover"
                   />
@@ -1555,15 +1555,15 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                   </div>
                 ))}
                 {post.commentsEnabled === false ? (
-                  <p className="text-sm text-muted-foreground">Comments are turned off for this post.</p>
+                  <p className="text-sm text-muted-foreground">{t("ui.commentsAreTurnedOffForThis", "Comments are turned off for this post.")}</p>
                 ) : currentUser ? (
                   <div className="flex items-end gap-2">
                     <textarea
                       value={inlineComment}
                       onChange={(e) => setInlineComment(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submitInlineComment(); } }}
-                      placeholder="Write a comment…"
-                      aria-label="Write a comment"
+                      placeholder={t("ui.writeAComment", "Write a comment…")}
+                      aria-label={t("ui.writeAComment2", "Write a comment")}
                       rows={2}
                       maxLength={2000}
                       className="min-h-11 flex-1 resize-none rounded-xl border border-input bg-background px-3 py-2 text-base sm:text-sm"
@@ -1574,14 +1574,15 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                       onClick={() => void submitInlineComment()}
                       className="min-h-11 shrink-0 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
                     >
-                      {postingComment ? 'Posting…' : 'Comment'}
+                      {postingComment ? t("ui.posting2", "Posting…") : t("post.comment", "Comment")}
                     </button>
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground">Sign in to join the conversation.</p>
+                  <p className="text-sm text-muted-foreground">{t("ui.signInToJoinTheConversation", "Sign in to join the conversation.")}</p>
                 )}
                 <Link href={`/post/${post.id}`} className="flex min-h-11 items-center justify-center text-sm text-primary hover:underline">
-                  View all {post.commentsCount} comment{post.commentsCount !== 1 ? 's' : ''} →
+                  
+                  {t("common.viewAll", "View all")} {post.commentsCount} comment{post.commentsCount !== 1 ? 's' : ''} →
                 </Link>
               </div>
             </motion.div>

@@ -96,14 +96,14 @@ describe("easy copy", () => {
   });
 
   it("offers Copy from a visible menu, long-press and context menu, with a toast", () => {
-    expect(page).toContain('aria-label="Message actions"');
+    expect(page).toContain('aria-label={t("messages.messageActions", "Message actions")}');
     expect(page).toContain("<MoreHorizontal");
     expect(page).toContain("onContextMenu=");
     expect(page).toContain("onTouchStart={() => startLongPress(msg)}");
     expect(page).toContain("setTimeout(() => setOpenMenuId(msg.id), 500)");
     expect(page).toContain("onClick={() => void copyMessage(msg)}");
     expect(page).toContain("copyTextToClipboard(msg.content)");
-    expect(page).toContain("toast({ title: 'Message copied' })");
+    expect(page).toContain('toast({ title: t("messages.messageCopied", "Message copied") })');
     expect(page).toContain("Select the message text to copy it manually.");
   });
 });

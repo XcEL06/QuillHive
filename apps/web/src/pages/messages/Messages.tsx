@@ -30,6 +30,7 @@ import { AttachmentPicker, type Attachment } from '@/components/post/AttachmentP
 import { useToast } from '@/hooks/use-toast';
 
 function AuthenticatedFileLink({ path }: { path: string }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const open = async (event: React.MouseEvent) => {
     event.preventDefault();
@@ -54,7 +55,7 @@ function AuthenticatedFileLink({ path }: { path: string }) {
   };
   return (
     <a href={apiUrl(path)} onClick={open} className="underline underline-offset-2 break-all">
-      {busy ? 'Opening…' : 'Open attachment'}
+      {busy ? t("ui.opening", "Opening…") : t("messages.openAttachment", "Open attachment")}
     </a>
   );
 }
@@ -77,8 +78,9 @@ function renderMessageContent(content: string) {
 }
 
 function AiBadge() {
+  const t = useT();
   return (
-    <span className="ms-1.5 inline-flex shrink-0 items-center rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-violet-600 dark:text-violet-300" title="AI account">
+    <span className="ms-1.5 inline-flex shrink-0 items-center rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-violet-600 dark:text-violet-300" title={t("trust.aiAccount", "AI account")}>
       AI
     </span>
   );
@@ -189,7 +191,7 @@ export default function Messages() {
       setConvNextOffset(data.hasMore ? (data.nextOffset ?? offset + rows.length) : null);
       if (!data.hasMore) setConvNextOffset(-1);
     } catch {
-      toast({ title: 'Could not load more conversations', variant: 'destructive' });
+      toast({ title: t("messages.couldNotLoadMoreConversations", "Could not load more conversations"), variant: 'destructive' });
     } finally {
       setLoadingMoreConvs(false);
     }
@@ -387,7 +389,7 @@ export default function Messages() {
         const clientMessageId = (variables as { data?: { clientMessageId?: string } })?.data?.clientMessageId;
         setLocalMessages(prev => prev.filter(m => !(m.pending && m.clientMessageId === clientMessageId)));
         toast({
-          title: 'Message not sent',
+          title: t("messages.messageNotSent", "Message not sent"),
           description: error instanceof Error ? error.message : 'Please check your connection and try again. Your draft was kept.',
           variant: 'destructive',
         });
@@ -403,7 +405,7 @@ export default function Messages() {
     )).join('\n\n');
     const content = [messageText.trim(), attachmentContent].filter(Boolean).join('\n\n');
     if (content.length > 5_000) {
-      toast({ title: 'Message is too long', description: 'Remove some attachments or shorten your message.', variant: 'destructive' });
+      toast({ title: t("messages.messageIsTooLong", "Message is too long"), description: t("messages.removeSomeAttachmentsOrShortenYour", "Remove some attachments or shorten your message."), variant: 'destructive' });
       return;
     }
     const clientMessageId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -456,7 +458,7 @@ export default function Messages() {
         return [...byId.values()].sort((a, b) => (a.pending ? 1 : 0) - (b.pending ? 1 : 0) || a.id - b.id);
       });
     } catch (error) {
-      toast({ title: 'Could not load older messages', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t("messages.couldNotLoadOlderMessages", "Could not load older messages"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setLoadingOlder(false);
     }
@@ -480,11 +482,11 @@ export default function Messages() {
     try {
       await copyTextToClipboard(msg.content);
       setOpenMenuId(null);
-      toast({ title: 'Message copied' });
+      toast({ title: t("messages.messageCopied", "Message copied") });
     } catch {
       toast({
-        title: 'Could not copy this message',
-        description: 'Select the message text to copy it manually.',
+        title: t("messages.couldNotCopyThisMessage", "Could not copy this message"),
+        description: t("messages.selectTheMessageTextToCopy", "Select the message text to copy it manually."),
         variant: 'destructive',
       });
     }
@@ -599,7 +601,7 @@ export default function Messages() {
       toast({ title: isMuted ? 'Unmuted' : 'Muted', description: isMuted ? undefined : 'You will no longer get push or unread alerts for this person.' });
       void queryClient.invalidateQueries({ queryKey: ['/api/messages/conversations'] });
     } catch (error) {
-      toast({ title: 'Could not update mute', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t("messages.couldNotUpdateMute", "Could not update mute"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     }
   };
 
@@ -608,14 +610,14 @@ export default function Messages() {
     try {
       const response = await apiFetch(`/api/blocks/${userId}`, { method: 'POST' });
       if (!response.ok) throw new Error('Could not block this user.');
-      toast({ title: 'Blocked' });
+      toast({ title: t("messages.blocked", "Blocked") });
       setActiveConvId(null);
       setConversationFolder('inbox');
       setLocation('/messages');
       void queryClient.invalidateQueries({ queryKey: ['/api/messages/conversations'] });
       void queryClient.invalidateQueries({ queryKey: ['/api/messages/requests'] });
     } catch (error) {
-      toast({ title: 'Could not block', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t("messages.couldNotBlock", "Could not block"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     }
   };
 
@@ -714,7 +716,7 @@ export default function Messages() {
       } catch (error) {
         requestedUserStartRef.current = null;
         toast({
-          title: 'Could not open this conversation',
+          title: t("messages.couldNotOpenThisConversation", "Could not open this conversation"),
           description: error instanceof Error ? error.message : 'Please try again.',
           variant: 'destructive',
         });
@@ -926,7 +928,7 @@ export default function Messages() {
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground truncate">
-                      {partner && mutedIds.has(partner.id) ? 'Muted · ' : ''}{(conv.lastMessage as { deletedAt?: string | null } | null)?.deletedAt ? 'Message deleted' : conv.lastMessage?.content || t('messages.sayHi', 'Say hi!')}
+                      {partner && mutedIds.has(partner.id) ? t("messages.muted", "Muted ·") : ''}{(conv.lastMessage as { deletedAt?: string | null } | null)?.deletedAt ? t("messages.messageDeleted", "Message deleted") : conv.lastMessage?.content || t('messages.sayHi', 'Say hi!')}
                     </p>
                     {(conv as { requestStatus?: string }).requestStatus === 'pending_request' && (
                       <p className="mt-1 text-[10px] font-medium text-primary">{t('messages.requestSent', 'Message request sent')}</p>
@@ -944,7 +946,7 @@ export default function Messages() {
               <div className="p-3 text-center">
                 <Button type="button" variant="outline" size="sm" className="min-h-11 rounded-xl"
                   disabled={loadingMoreConvs} onClick={() => void loadMoreConversations()}>
-                  {loadingMoreConvs ? 'Loading…' : 'Load more conversations'}
+                  {loadingMoreConvs ? t("settings.loading", "Loading…") : t("messages.loadMoreConversations", "Load more conversations")}
                 </Button>
               </div>
             )}
@@ -1022,7 +1024,7 @@ export default function Messages() {
                 )}
                 {(isOutgoingRequest || isClosedOutgoingRequest) && (
                   <p className="min-w-0 basis-full text-xs text-muted-foreground sm:ms-auto sm:basis-auto sm:text-end">
-                    {isOutgoingRequest ? 'Your message request is awaiting acceptance.' : 'This conversation is unavailable.'}
+                    {isOutgoingRequest ? t("messages.yourMessageRequestIsAwaitingAcceptance", "Your message request is awaiting acceptance.") : t("messages.thisConversationIsUnavailable", "This conversation is unavailable.")}
                   </p>
                 )}
               </div>
@@ -1079,7 +1081,7 @@ export default function Messages() {
                     const menuButton = !msg.deletedAt && msg.content ? (
                       <button
                         type="button"
-                        aria-label="Message actions"
+                        aria-label={t("messages.messageActions", "Message actions")}
                         aria-expanded={menuOpen}
                         onClick={() => setOpenMenuId(menuOpen ? null : msg.id)}
                         className="mb-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-70 hover:bg-muted hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -1124,7 +1126,8 @@ export default function Messages() {
                           >
                             {!grouped && !isMine && sender?.isAi && (
                               <p className="mb-0.5 flex items-center gap-1 text-[10px] leading-3 font-semibold text-violet-600 dark:text-violet-300">
-                                AI account · @{sender.username}
+                                
+                                {t("messages.aIAccount", "AI account · @")}{sender.username}
                               </p>
                             )}
                             {!grouped && !isMine && sender?.isOfficialAccount && (
@@ -1133,7 +1136,7 @@ export default function Messages() {
                               </p>
                             )}
                             {msg.deletedAt ? (
-                              <p className="italic opacity-70">Message deleted</p>
+                              <p className="italic opacity-70">{t("messages.messageDeleted", "Message deleted")}</p>
                             ) : editingMessageId === msg.id ? (
                               <div className="space-y-1.5">
                                 <textarea
@@ -1141,15 +1144,15 @@ export default function Messages() {
                                   onChange={e => setEditingDraft(e.target.value)}
                                   rows={3}
                                   maxLength={5000}
-                                  aria-label="Edit message"
+                                  aria-label={t("messages.editMessage", "Edit message")}
                                   className="w-full min-w-0 rounded-lg bg-background px-2 py-1.5 text-[13px] leading-[18px] text-foreground"
                                 />
                                 <div className="flex justify-end gap-1.5">
                                   <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs"
-                                    onClick={() => setEditingMessageId(null)}>Cancel</Button>
+                                    onClick={() => setEditingMessageId(null)}>{t("post.cancel", "Cancel")}</Button>
                                   <Button type="button" size="sm" className="h-8 px-2 text-xs"
                                     disabled={messageActingId === msg.id || !editingDraft.trim()}
-                                    onClick={() => void saveMessageEdit(msg)}>Save</Button>
+                                    onClick={() => void saveMessageEdit(msg)}>{t("post.save", "Save")}</Button>
                                 </div>
                               </div>
                             ) : (
@@ -1158,13 +1161,13 @@ export default function Messages() {
                             {showMeta && (
                               <div className="mt-0.5 flex items-center justify-end gap-1.5 text-[10px] leading-3 opacity-80">
                                 {reactionCount > 0 && (
-                                  <span className="me-auto inline-flex items-center gap-0.5" aria-label={`${reactionCount} heart reactions`}>
+                                  <span className="me-auto inline-flex items-center gap-0.5" aria-label={t("ui.heartReactions", "{{v1}} heart reactions", { v1: reactionCount })}>
                                     <Heart className="h-3 w-3 fill-current" aria-hidden="true" />
                                     {reactionCount}
                                   </span>
                                 )}
                                 {msg.editedAt && !msg.deletedAt && <span>edited</span>}
-                                {msg.pending ? <span>Sending…</span> : <Timestamp value={msg.createdAt} />}
+                                {msg.pending ? <span>{t("ui.sending", "Sending…")}</span> : <Timestamp value={msg.createdAt} />}
                                 {isMine && (
                                   <span className="inline-flex items-center" title={msg.seenAt ? `${t('messages.seen', 'Seen')} ${formatPostTimestamp(msg.seenAt)?.title ?? ''}` : msg.deliveredAt ? t('messages.delivered', 'Delivered') : t('messages.sent', 'Sent')}>
                                     {msg.seenAt ? (
@@ -1187,11 +1190,11 @@ export default function Messages() {
                           {menuOpen && !msg.deletedAt && (
                             <div
                               role="menu"
-                              aria-label="Message actions"
+                              aria-label={t("messages.messageActions", "Message actions")}
                               className="mt-1 flex max-w-full flex-wrap items-center gap-0.5 rounded-2xl border border-border/60 bg-card px-1 py-0.5 shadow-sm"
                             >
                               <button type="button" role="menuitem" onClick={() => void copyMessage(msg)} className={menuButtonClass}>
-                                <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy
+                                <Copy className="h-3.5 w-3.5" aria-hidden="true" />  {t("common.copy", "Copy")}
                               </button>
                               {!msg.pending && msg.id > 0 && (
                                 <button
@@ -1199,13 +1202,13 @@ export default function Messages() {
                                   role="menuitem"
                                   onClick={() => { setOpenMenuId(null); void toggleReaction(msg); }}
                                   aria-pressed={(msg.reactions ?? []).some(r => r.userId === currentUser?.id && r.reaction === 'heart')}
-                                  aria-label="React with a heart"
+                                  aria-label={t("messages.reactWithAHeart", "React with a heart")}
                                   className={menuButtonClass}
                                 >
                                   <Heart
                                     className={`h-3.5 w-3.5 ${(msg.reactions ?? []).some(r => r.userId === currentUser?.id && r.reaction === 'heart') ? 'fill-current' : ''}`}
                                     aria-hidden="true"
-                                  /> React
+                                  />  {t("messages.react", "React")}
                                 </button>
                               )}
                               {editable && (
@@ -1213,10 +1216,10 @@ export default function Messages() {
                                   type="button"
                                   role="menuitem"
                                   onClick={() => { setOpenMenuId(null); setEditingMessageId(msg.id); setEditingDraft(msg.content); }}
-                                  aria-label="Edit message"
+                                  aria-label={t("messages.editMessage", "Edit message")}
                                   className={menuButtonClass}
                                 >
-                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
+                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />  {t("common.edit", "Edit")}
                                 </button>
                               )}
                               {isMine && !msg.pending && msg.id > 0 && (
@@ -1225,10 +1228,10 @@ export default function Messages() {
                                   role="menuitem"
                                   disabled={messageActingId === msg.id}
                                   onClick={() => { setOpenMenuId(null); void deleteOwnMessage(msg); }}
-                                  aria-label="Delete message"
+                                  aria-label={t("messages.deleteMessage", "Delete message")}
                                   className={menuButtonClass}
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />  {t("common.delete", "Delete")}
                                 </button>
                               )}
                               {!isMine && msg.id > 0 && (
@@ -1259,11 +1262,13 @@ export default function Messages() {
               {/* Input */}
               {activeConv && (isOutgoingRequest && localMessages.length > 0) ? (
                   <div className="border-t border-border/50 bg-card px-4 py-3 text-center text-xs text-muted-foreground">
-                    You can send another message after this request is accepted.
+                    
+                    {t("messages.youCanSendAnotherMessageAfter", "You can send another message after this request is accepted.")}
                   </div>
               ) : activeConv && isClosedOutgoingRequest ? (
                   <div className="border-t border-border/50 bg-card px-4 py-3 text-center text-xs text-muted-foreground">
-                    This conversation is unavailable.
+                    
+                    {t("messages.thisConversationIsUnavailable", "This conversation is unavailable.")}
                   </div>
               ) : activeConv ? (
                 <div className="shrink-0 border-t border-border/50 bg-card p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-4">
@@ -1278,7 +1283,7 @@ export default function Messages() {
                       max={5}
                       compact
                       iconOnly
-                      label="Add attachment"
+                      label={t("messages.addAttachment", "Add attachment")}
                     />
                     <Input
                       placeholder={t('messages.typePlaceholder', 'Type a message...')}

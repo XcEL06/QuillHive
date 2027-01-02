@@ -380,19 +380,21 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
               )}
               {gatewayCheckFailed && (
                 <p className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-center text-sm text-muted-foreground" role="status">
-                  We could not check payment status, the server did not answer. This does not mean payments are unconfigured. Close and try again; you have not been charged.
+                  
+                  {t("ui.weCouldNotCheckPaymentStatus", "We could not check payment status, the server did not answer. This does not mean payments are unconfigured. Close and try again; you have not been charged.")}
                 </p>
               )}
               {availableGateways && !availableGateways.flutterwave && !availableGateways.stripe && (
                 <p className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-center text-sm text-muted-foreground" role="status">
-                  No payment provider is set up yet (Flutterwave: not set up · Stripe: not set up), so Boost cannot be bought right now. You have not been charged. An admin needs to add the payment keys on the API server (Render → Environment).
+                  
+                  {t("ui.noPaymentProviderIsSetUp", "No payment provider is set up yet (Flutterwave: not set up · Stripe: not set up), so Boost cannot be bought right now. You have not been charged. An admin needs to add the payment keys on the API server (Render → Environment).")}
                 </p>
               )}
               {availableGateways && (availableGateways.flutterwave !== availableGateways.stripe) && (
                 <p className="mb-3 text-center text-xs text-muted-foreground" role="status">
                   {availableGateways.flutterwave
-                    ? `Stripe is not set up yet; Flutterwave is ready${gatewayModes.flutterwave === "test" ? " in test mode (no real money moves)" : ""}.`
-                    : `Flutterwave is not set up yet; Stripe is ready${gatewayModes.stripe === "test" ? " in test mode (no real money moves)" : ""}.`}
+                    ? t("ui.stripeIsNotSetUpYet", "Stripe is not set up yet; Flutterwave is ready{{v1}}.", { v1: gatewayModes.flutterwave === "test" ? " in test mode (no real money moves)" : "" })
+                    : t("ui.flutterwaveIsNotSetUpYet", "Flutterwave is not set up yet; Stripe is ready{{v1}}.", { v1: gatewayModes.stripe === "test" ? " in test mode (no real money moves)" : "" })}
                 </p>
               )}
               <button
@@ -432,7 +434,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
               )}
               <button
                 onClick={onClose}
-                className="mt-2 px-6 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-xl transition-colors font-medium"
+                className="mt-2 px-4 py-1.5 bg-muted hover:bg-muted/80 text-foreground rounded-lg transition-colors text-sm font-medium"
               >
                 {t("common.done", "Done")}
               </button>

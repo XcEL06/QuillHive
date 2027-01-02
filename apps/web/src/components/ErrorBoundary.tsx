@@ -82,28 +82,35 @@ export class ErrorBoundary extends Component<Props, State> {
             </p>
           </div>
           {this.state.error && !chunkLoadFailed && (
-            <div className="text-start">
-              <pre className="text-xs bg-muted p-3 rounded-lg overflow-auto max-h-40 text-destructive whitespace-pre-wrap break-words">
+            // Raw error names and messages are for support, not the
+            // first thing a member reads: keep them behind the toggle.
+            <details className="text-start">
+              <summary className="text-xs text-muted-foreground cursor-pointer text-center">
+                {useI18n.getState().t("ui.showTechnicalDetails", "Show technical details")}
+              </summary>
+              <pre className="text-xs bg-muted p-3 rounded-lg overflow-auto max-h-40 mt-2 text-destructive whitespace-pre-wrap break-words">
                 {this.state.error.name}: {this.state.error.message}
               </pre>
               {this.state.componentStack && (
-                <details className="mt-2">
-                  <summary className="text-xs text-muted-foreground cursor-pointer">
-                    {useI18n.getState().t("ui.showTechnicalDetails", "Show technical details")}
-                  </summary>
-                  <pre className="text-[10px] bg-muted p-3 rounded-lg overflow-auto max-h-48 mt-1 whitespace-pre-wrap break-words">
-                    {this.state.componentStack}
-                  </pre>
-                </details>
+                <pre className="text-[10px] bg-muted p-3 rounded-lg overflow-auto max-h-48 mt-2 whitespace-pre-wrap break-words">
+                  {this.state.componentStack}
+                </pre>
               )}
-            </div>
+            </details>
           )}
-          <button
-            onClick={this.handleReset}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition">
-            <RotateCcw className="w-4 h-4" />
-            {chunkLoadFailed ? useI18n.getState().t("ui.reload", "Reload") : t("common.reloadPage", "Reload page")}
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              onClick={this.handleReset}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition">
+              <RotateCcw className="w-4 h-4" />
+              {chunkLoadFailed ? useI18n.getState().t("ui.reload", "Reload") : t("common.reloadPage", "Reload page")}
+            </button>
+            <button
+              onClick={() => window.history.back()}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-border text-sm font-medium hover:opacity-90 transition">
+              {t("common.back", "Back")}
+            </button>
+          </div>
         </div>
       </div>
     );
