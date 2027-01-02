@@ -1,6 +1,7 @@
 import { Component, useCallback, useEffect, useState, type ReactNode } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import {
-  Activity, ArrowLeft, BadgeCheck, Ban, ChevronRight, Eye, EyeOff, FileText, Flag,
+  Activity, BadgeCheck, Ban, ChevronRight, Eye, EyeOff, FileText, Flag,
   Globe, Lock, Mail, MapPin, MessageSquare, RotateCcw, ShieldAlert, ShieldCheck,
   Trash2, User, Users, Zap, type LucideIcon,
 } from "lucide-react";
@@ -259,9 +260,7 @@ export default function AdminInspectDrawer({ target, onClose, onChanged, token, 
         <SheetHeader className="border-b border-border/70 px-3 py-2.5 pe-11 text-start">
           <div className="flex items-center gap-1.5">
             {stack.length > 1 && (
-              <Button variant="ghost" size="sm" className="h-7 min-h-0 w-7 shrink-0 px-0" onClick={back} aria-label={t("ui.backToPreviousInspection", "Back to previous inspection")} title={t("ui.backToPreviousInspection", "Back to previous inspection")}>
-                <ArrowLeft />
-              </Button>
+              <BackButton iconOnly label={t("ui.backToPreviousInspection", "Back to previous inspection")} onClick={back} className="mb-0 shrink-0" />
             )}
             <div className="min-w-0">
               <SheetTitle className="truncate text-[15px] leading-tight">
@@ -842,7 +841,7 @@ function UserInspect({ data, currentUser, isAdmin, isSuper, busy, reason, setRea
                     void act("revive", () => fetchAdmin(`/api/admin/users/${user.id}/revive`, { method: "POST" }), "Account revived");
                   }
                 }}><RotateCcw />{t("ui.reviveAccount", "Revive account")}</Button>
-              : <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><Lock className="h-3.5 w-3.5" />{t("ui.onlySuperAdminCanRevive", "Only a super admin can revive a deleted account.")}</p>
+              : <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><Lock className="h-3.5 w-3.5" />{t("ui.onlySuperAdminCanRevive", "Only the QuillHive team can revive a deleted account.")}</p>
           ) : protectedAccount ? (
             <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><Lock className="h-3.5 w-3.5 shrink-0" />{t("ui.noActionsForProtectedAccount", "No moderation actions are available for this account with your role.")}</p>
           ) : (

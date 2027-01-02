@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BackButton } from "@/components/ui/BackButton";
 import { Archive as ArchiveIcon, ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PostCard } from '@/components/post/PostCard';
@@ -46,6 +47,7 @@ export default function Archive() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-2xl space-y-5 py-5">
+        <BackButton fallback="/profile" />
         <header className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><ArchiveIcon className="h-5 w-5" /></div>
           <div>

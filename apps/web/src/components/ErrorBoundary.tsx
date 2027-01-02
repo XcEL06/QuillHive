@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import { captureBrowserException } from "@/lib/sentryClient";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
@@ -105,11 +106,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <RotateCcw className="w-4 h-4" />
               {chunkLoadFailed ? useI18n.getState().t("ui.reload", "Reload") : t("common.reloadPage", "Reload page")}
             </button>
-            <button
-              onClick={() => window.history.back()}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-border text-sm font-medium hover:opacity-90 transition">
-              {t("common.back", "Back")}
-            </button>
+            <BackButton className="mb-0" />
           </div>
         </div>
       </div>

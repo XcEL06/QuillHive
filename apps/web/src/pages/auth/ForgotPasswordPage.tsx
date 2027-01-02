@@ -1,11 +1,11 @@
 import { useState } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import { apiFetch } from "@/lib/api";
-import { Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Loader2, Mail, ArrowLeft } from "lucide-react";
+import { Loader2, Mail } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import { useT } from "@/lib/i18n";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -45,9 +45,7 @@ export default function ForgotPasswordPage() {
       </div>
       <Card className="max-w-md w-full">
         <CardContent className="p-8">
-          <Link href="/login" className="text-sm text-muted-foreground hover:text-primary inline-flex items-center gap-1 mb-6">
-            <ArrowLeft className="w-4 h-4" /> {t("auth.backToSignIn", "Back to sign in")}
-          </Link>
+          <BackButton fallback="/login" label={t("auth.backToSignIn", "Back to sign in")} />
           <h1 className="text-2xl font-bold mb-2">{t("auth.forgotTitle", "Forgot password?")}</h1>
           <p className="text-muted-foreground mb-6">{t("auth.forgotSubtitle", "Enter your email and we'll send a reset link.")}</p>
           {sent ? (

@@ -44,7 +44,7 @@ export function ReactionPicker({
       ref={ref}
       role="radiogroup"
       aria-label={t("post.chooseReaction", "Choose a reaction")}
-      className="absolute bottom-full start-0 z-30 mb-1 flex items-center gap-0.5 rounded-full border border-border bg-popover px-1.5 py-1 shadow-lg"
+      className="absolute bottom-full start-0 z-30 mb-1 flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-0.5 rounded-3xl border border-border bg-popover px-1.5 py-1 shadow-lg sm:rounded-full"
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       data-testid="reaction-picker"
@@ -65,7 +65,7 @@ export function ReactionPicker({
               event.stopPropagation();
               onPick(reaction.type);
             }}
-            className={`flex h-9 w-9 items-center justify-center rounded-full text-lg leading-none transition-transform hover:scale-125 focus-visible:scale-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`flex h-8 w-8 items-center justify-center rounded-full text-base leading-none min-[400px]:h-9 min-[400px]:w-9 min-[400px]:text-lg transition-transform hover:scale-125 focus-visible:scale-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isCurrent ? "bg-primary/15 ring-2 ring-primary" : ""
             }`}
             data-testid={`reaction-option-${reaction.type}`}
@@ -76,4 +76,79 @@ export function ReactionPicker({
       })}
     </div>
   );
+}
+
+/**
+ * Hold / hover / right-click to open the picker, shared by every surface
+ * (post card, post detail, comment, Spark) so the gesture works the same
+ * everywhere, including touch long-press where contextmenu alone is
+ * unreliable. Spread `buttonHandlers` on the reaction button and
+ * `containerHandlers` on the relatively positioned wrapper that also
+ * holds the picker; in the button click handler, return early when
+ * `consumeHoldClick()` is true so the release after a long-press does
+ * not also toggle the reaction.
+ */
+export function useHoldToOpenPicker(setOpen: (open: boolean) => void) {
+  const timerRef = useRef<number | null>(null);
+  const triggeredRef = useRef(false);
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  return {
+    consumeHoldClick: () => {
+      if (!triggeredRef.current) return false;
+      triggeredRef.current = false;
+      return true;
+    },
+    containerHandlers: {
+      onMouseEnter: () => {
+        clearTimer();
+        timerRef.current = window.setTimeout(() => setOpen(true), 350);
+      },
+      onMouseLeave: () => {
+        clearTimer();
+        setOpen(false);
+      },
+    },
+    buttonHandlers: {
+      onPointerDown: (event: React.PointerEvent) => {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        triggeredRef.current = false;
+        startRef.current = { x: event.clientX, y: event.clientY };
+        clearTimer();
+        timerRef.current = window.setTimeout(() => {
+          triggeredRef.current = true;
+          setOpen(true);
+          navigator.vibrate?.(10);
+        }, 450);
+      },
+      onPointerMove: (event: React.PointerEvent) => {
+        const start = startRef.current;
+        if (!start) return;
+        // Moving (scrolling) cancels the long-press.
+        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) clearTimer();
+      },
+      onPointerUp: clearTimer,
+      onPointerCancel: clearTimer,
+      onPointerLeave: clearTimer,
+      onContextMenu: (event: React.MouseEvent) => {
+        event.preventDefault();
+        clearTimer();
+        triggeredRef.current = true;
+        setOpen(true);
+      },
+      onKeyDown: (event: React.KeyboardEvent) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          setOpen(true);
+        }
+      },
+    },
+  };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getStoredToken } from "@/lib/api";
+import { apiFetch, getStoredToken } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { TrendingUp, TrendingDown, Minus, Clock, Shield, Star, Award, MessageSquare, Heart, Share2, AlertCircle } from "lucide-react";
 import { Timestamp } from "@/lib/postTimestamp";
@@ -32,7 +32,7 @@ export function ReputationTimeline({ userId }: { userId: string }) {
   useEffect(() => {
     if (!userId) return;
     setLoading(true);
-    fetch(`/api/trust/timeline?userId=${userId}`, {
+    apiFetch(`/api/trust/timeline?userId=${userId}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(r => r.json())

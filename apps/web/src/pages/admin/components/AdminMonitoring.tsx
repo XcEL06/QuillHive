@@ -8,6 +8,7 @@ import { useAdminFetch } from "../hooks/useAdminFetch";
 import { adminLabel } from "./adminLabels";
 import AdminInspectDrawer, { inspectTargetForReference, type InspectTarget } from "./AdminInspectDrawer";
 import { useT } from "@/lib/i18n";
+import { FlutterwaveProblemLines } from "@/components/payments/PaymentStatusCard";
 
 const EVENT_LABELS: Record<string, string> = {
   SYSTEM_ERROR: "Application error",
@@ -136,6 +137,52 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
       </section>
 
 
+      <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4" aria-label={t("admin.passkeysAndAuthenticator", "Passkeys and authenticator")}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">{t("admin.passkeysAndAuthenticator", "Passkeys and authenticator")}</h2>
+            <p className="mt-1 text-xs text-muted-foreground">{t("admin.passkeyAuthenticatorConfigNote", "Why passkeys or authenticator codes can or cannot work. Hostnames and variable names only, secret values are never shown.")}</p>
+          </div>
+          <Badge variant={health?.security?.passkey?.status === "ok" && health?.security?.authenticator?.status === "ok" ? "outline" : "destructive"}>
+            {!health?.security
+              ? t("ui.loading", "Loading")
+              : health.security.passkey.status === "error" || health.security.authenticator.status === "error"
+                ? t("admin.needsAttention", "Needs attention")
+                : health.security.passkey.status === "warning" || health.security.authenticator.status === "warning"
+                  ? t("admin.checkWarnings", "Check warnings")
+                  : t("admin.ready", "Ready")}
+          </Badge>
+        </div>
+        {health?.security && (
+          <div className="mt-4 space-y-3 text-sm">
+            <p>
+              <span className="font-medium">{t("admin.passkeyDomain", "Passkey domain:")}</span>{" "}
+              <span className="font-mono text-xs">{health.security.passkey.rpId}</span>
+              {" · "}
+              <span className="font-medium">{t("admin.allowedSiteAddresses", "Allowed site addresses:")}</span>{" "}
+              <span className="font-mono text-xs">{(health.security.passkey.allowedOrigins ?? []).join(", ")}</span>
+              {" · "}
+              <span className="font-medium">{t("admin.featureFlag", "Feature flag:")}</span>{" "}
+              {health.security.passkey.flagEnabled === null
+                ? t("admin.unknown", "unknown")
+                : health.security.passkey.flagEnabled
+                  ? t("settings.enabled", "Enabled")
+                  : t("settings.disabled", "Disabled")}
+            </p>
+            <p>
+              <span className="font-medium">{t("admin.authenticatorKeySource", "Authenticator encryption key:")}</span>{" "}
+              <span className="font-mono text-xs">{health.security.authenticator.keySource}</span>
+            </p>
+            {[...(health.security.passkey.problems ?? []), ...(health.security.authenticator.problems ?? [])].map((line: string) => (
+              <p key={line} role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">{line}</p>
+            ))}
+            {[...(health.security.passkey.warnings ?? []), ...(health.security.authenticator.warnings ?? [])].map((line: string) => (
+              <p key={line} className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">{line}</p>
+            ))}
+          </div>
+        )}
+      </section>
+
       <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4" aria-label={t("admin.payments", "Payments")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -160,6 +207,11 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
                 detail: t("admin.boostAdsCheckoutWorkspaceServicesWebhook", "Boost/Ads checkout {{v1}} · Workspace services {{v2}} · Webhook {{v3}} via {{v4}}", { v1: payments.flutterwave?.checkout_ready ? "ready" : "not ready", v2: payments.flutterwave?.workspace_ready ? "ready" : "not ready (also needs the encryption key)", v3: payments.flutterwave?.webhook_url_path, v4: payments.flutterwave?.webhook_env }),
                 missing: payments.flutterwave?.missing_env ?? [],
                 warnings: payments.flutterwave?.warnings ?? [],
+                problems: payments.flutterwave?.problems ?? [],
+                sources: payments.flutterwave?.sources ?? null,
+                shadowed: payments.flutterwave?.shadowed_env ?? [],
+                webhookUrl: payments.flutterwave?.webhook_url ?? null,
+                precedence: payments.flutterwave?.precedence ?? null,
               },
               {
                 name: "Stripe",
@@ -168,6 +220,11 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
                 detail: t("admin.boostAdsWorkspaceWebhooks", "Boost {{v1}} · Ads {{v2}} · Workspace {{v3}} · Webhooks {{v4}}", { v1: payments.stripe?.flows?.boost ? "ready" : "not ready", v2: payments.stripe?.flows?.ads ? "ready" : "not ready", v3: payments.stripe?.flows?.workspace ? "ready" : "not ready", v4: (payments.stripe?.webhook_url_paths ?? []).join(", ") }),
                 missing: payments.stripe?.missing_env ?? [],
                 warnings: payments.stripe?.warnings ?? [],
+                problems: [],
+                sources: null,
+                shadowed: [],
+                webhookUrl: null,
+                precedence: null,
               },
             ] as const).map((provider) => (
               <div key={provider.name} className="rounded-lg border border-border/60 bg-muted/20 p-4">
@@ -189,15 +246,39 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
                 ) : (
                   <p className="mt-2 text-xs text-muted-foreground">{t("admin.noRequiredVariablesMissing", "No required variables missing.")}</p>
                 )}
-                {provider.warnings.map((warning: string) => (
-                  <p key={warning} className="mt-2 text-xs text-amber-600 dark:text-amber-400">{warning}</p>
-                ))}
+                {provider.problems.length > 0 ? (
+                  <FlutterwaveProblemLines problems={provider.problems} />
+                ) : (
+                  provider.warnings.map((warning: string) => (
+                    <p key={warning} className="mt-2 text-xs text-amber-600 dark:text-amber-400">{warning}</p>
+                  ))
+                )}
+                {provider.sources && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {t("admin.flutterwaveEnvSources", "Variables in use (names only): public {{publicKey}}, secret {{secretKey}}, encryption {{encryptionKey}}, webhook {{webhookHash}}.", {
+                      publicKey: provider.sources.publicKey ?? t("admin.notSet", "not set"),
+                      secretKey: provider.sources.secretKey ?? t("admin.notSet", "not set"),
+                      encryptionKey: provider.sources.encryptionKey ?? t("admin.notSet", "not set"),
+                      webhookHash: provider.sources.webhookHash ?? t("admin.notSet", "not set"),
+                    })}
+                  </p>
+                )}
+                {provider.webhookUrl && (
+                  <p className="mt-2 break-all text-xs text-muted-foreground">
+                    {t("admin.flutterwaveWebhookUrl", "Register this exact webhook URL in Flutterwave dashboard Settings, Webhooks:")} {" "}
+                    <code className="rounded bg-background px-1.5 py-0.5 font-mono text-[11px] text-foreground">{provider.webhookUrl}</code>
+                  </p>
+                )}
+                {provider.precedence && (
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{provider.precedence}</p>
+                )}
               </div>
             ))}
             <div className="space-y-2 text-xs leading-relaxed text-muted-foreground">
               <p><span className="font-medium text-foreground">{t("admin.whereToSetThem", "Where to set them:")}</span> {payments.setup?.where}</p>
               <p><span className="font-medium text-foreground">{t("admin.testModeFirst", "Test mode first:")}</span> {payments.setup?.test_mode}</p>
               <p>{payments.setup?.flutterwave_webhook}</p>
+              {payments.setup?.flutterwave_env && <p>{payments.setup.flutterwave_env}</p>}
               <p>{payments.setup?.stripe_webhooks}</p>
               <p>{t("admin.flutterwaveAliasesFLUTTERWAVEPUBLICKEYFLUTTERWAVE", "Flutterwave aliases FLUTTERWAVE_PUBLIC_KEY / FLUTTERWAVE_SECRET_KEY / FLUTTERWAVE_ENCRYPTION_KEY are also accepted; blank variables count as missing. After adding variables, redeploy/restart the API and re-check this section.")}</p>
             </div>

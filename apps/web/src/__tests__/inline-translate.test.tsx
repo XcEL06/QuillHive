@@ -46,7 +46,10 @@ describe("identity labels (What best describes you)", () => {
     expect(identityLabel("professional", t)).toBe("Professional");
     expect(identityLabel("writer", t)).toBe("Writer");
     expect(identityLabel(null, t)).toBeNull();
-    expect(identityLabel("unknown-value", t)).toBeNull();
+    // Unknown legacy values display as stored instead of disappearing.
+    expect(identityLabel("unknown-value", t)).toBe("unknown-value");
+    expect(identityLabel("radiographer", t)).toBe("Radiographer");
+    expect(identityLabel("other:Beekeeper", t)).toBe("Beekeeper");
   });
 
   it("offers creator/student/professional/hobbyist/other plus legacy options", () => {

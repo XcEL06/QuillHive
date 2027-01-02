@@ -38,6 +38,6 @@ export default function AdminSettings({ token, toast, currentUser }: AdminProps)
         </div>
       ))}
     </div>
-    {canManageSettings ? <Button size="sm" className="mt-4" onClick={() => void save()} disabled={saving}>{saving ? t("common.saving", "Saving...") : t("ui.saveSettings", "Save settings")}</Button> : <p className="mt-4 text-sm text-muted-foreground">{t("admin.onlySuperAdminsCanChangeGeneral", "Only super admins can change general settings.")}</p>}
+    {canManageSettings ? <Button size="sm" className="mt-4" onClick={() => void save()} disabled={saving}>{saving ? t("common.saving", "Saving...") : t("ui.saveSettings", "Save settings")}</Button> : <p className="mt-4 text-sm text-muted-foreground">{t("admin.onlySuperAdminsCanChangeGeneral", "Only the QuillHive team can change general settings.")}</p>}
   </section>;
 }

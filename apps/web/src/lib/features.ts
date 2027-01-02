@@ -61,3 +61,23 @@ export function useFeatureFlags(): FeatureFlags {
 export function useFeature(flag: string): boolean {
   return resolveFeatureFlag(useFeatureFlags(), flag);
 }
+
+/**
+ * Flag value plus whether /api/features has settled. Route guards must
+ * wait for `loaded`: flags that default off (gallery, motion, chains)
+ * otherwise flash their "unavailable" page, then load once the real
+ * flags arrive.
+ */
+export function useFeatureFlagState(flag: string): { enabled: boolean; loaded: boolean } {
+  const { data, isPending } = useQuery<FeatureFlags>({
+    queryKey: ["feature-flags"],
+    queryFn: async () => {
+      const res = await apiFetch("/api/features");
+      if (!res.ok) return { ...DEFAULT_FEATURE_FLAGS };
+      return res.json();
+    },
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
+  });
+  return { enabled: resolveFeatureFlag(data ?? {}, flag), loaded: !isPending };
+}

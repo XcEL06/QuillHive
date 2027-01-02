@@ -165,7 +165,7 @@ export default function AdminTrust({ token, toast, currentUser }: AdminProps) {
         </section>
 
         <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4 xl:col-span-2">
-          <SectionHeading title={t("admin.trustScoreBreakdown", "Trust score breakdown")} description={t("admin.allAccountsIncludingNewUsersWithout", "All {{v1}} accounts, including new users without an activity record. Trust score is earned from existing grading rules; official and super admin accounts are displayed at the platform trust maximum.", { v1: totalAccounts.toLocaleString() })} />
+          <SectionHeading title={t("admin.trustScoreBreakdown", "Trust score breakdown")} description={t("admin.allAccountsIncludingNewUsersWithout", "All {{v1}} accounts, including new users without an activity record. Trust score is earned from existing grading rules; official and QuillHive team accounts are displayed at the platform trust maximum.", { v1: totalAccounts.toLocaleString() })} />
           <div className="mt-4 overflow-x-auto rounded-lg border border-border/60">
             <table className="w-full min-w-[760px] text-start text-xs">
               <thead className="bg-muted/30 text-muted-foreground"><tr>
@@ -178,7 +178,7 @@ export default function AdminTrust({ token, toast, currentUser }: AdminProps) {
                   const platformTrusted = score.role === "super_admin" || score.isOfficialAccount;
                   const creatorLevel = platformTrusted ? "luminary" : score.creatorLevel ?? "new_voice";
                   return <tr key={score.userId}>
-                    <td className="px-3 py-2"><button type="button" onClick={() => setInspectTarget({ kind: "user", id: score.userId })} className="font-medium text-primary hover:underline">{score.displayName || (score.username ? `@${score.username}` : t("admin.account2", "Account #{{v1}}", { v1: score.userId }))}</button>{platformTrusted && <Badge variant="secondary" className="ms-2 text-[10px]">{score.role === "super_admin" ? t("admin.superAdmin", "Super admin") : t("post.official", "Official")}</Badge>}</td>
+                    <td className="px-3 py-2"><button type="button" onClick={() => setInspectTarget({ kind: "user", id: score.userId })} className="font-medium text-primary hover:underline">{score.displayName || (score.username ? `@${score.username}` : t("admin.account2", "Account #{{v1}}", { v1: score.userId }))}</button>{platformTrusted && <Badge variant="secondary" className="ms-2 text-[10px]">{score.role === "super_admin" ? t("admin.superAdmin", "Admin") : t("post.official", "Official")}</Badge>}</td>
                     <td className="px-3 py-2 font-semibold tabular-nums">{Math.round(score.uti ?? 0)} / 100</td>
                     <td className="px-3 py-2">{CREATOR_LEVELS[creatorLevel] || "New voice"}</td>
                     <td className="px-3 py-2 tabular-nums">{Math.round(score.cvs ?? 0)}</td>

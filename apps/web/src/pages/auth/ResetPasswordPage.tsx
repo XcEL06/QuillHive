@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import { apiFetch } from "@/lib/api";
-import { useLocation, Link } from "wouter";
+import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,6 +57,7 @@ export default function ResetPasswordPage() {
       </div>
       <Card className="max-w-md w-full">
         <CardContent className="p-8">
+          <BackButton fallback="/login" label={t("auth.backToSignIn", "Back to sign in")} />
           <h1 className="text-2xl font-bold mb-2">{t("auth.resetTitle", "Reset your password")}</h1>
           {done ? (
             <div className="text-center py-6 space-y-3">
@@ -84,9 +86,6 @@ export default function ResetPasswordPage() {
                 <Button type="submit" disabled={isLoading} className="w-full rounded-xl" data-testid="button-submit">
                   {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : t("auth.updatePassword", "Update password")}
                 </Button>
-                <Link href="/login" className="block text-center text-sm text-muted-foreground hover:text-primary">
-                  {t("auth.backToSignIn", "Back to sign in")}
-                </Link>
               </form>
             </>
           )}

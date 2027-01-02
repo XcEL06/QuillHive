@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import { useT } from '@/lib/i18n';
 import { Loader2, Megaphone, Pause, Play } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -8,6 +9,10 @@ import { apiRequest } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { ImageUploadField } from "@/components/media/ImageUploadField";
 import { useFeature } from "@/lib/features";
+import {
+  FlutterwaveProblemLines,
+  type FlutterwaveProblem,
+} from "@/components/payments/PaymentStatusCard";
 
 type Gateway = "flutterwave" | "stripe";
 type Audience = "everyone" | "followers" | "non_followers";
@@ -95,6 +100,7 @@ export default function CreateAd() {
   // Unknown until the server answers, never offer an unconfigured provider.
   const [gateways, setGateways] = useState({ flutterwave: false, stripe: false });
   const [gatewayModes, setGatewayModes] = useState<{ flutterwave?: string; stripe?: string }>({});
+  const [flwProblems, setFlwProblems] = useState<FlutterwaveProblem[]>([]);
   const [gatewaysKnown, setGatewaysKnown] = useState(false);
   const [gatewayCheckFailed, setGatewayCheckFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -114,10 +120,11 @@ export default function CreateAd() {
     void apiRequest("GET", "/api/ads/payment-methods")
       .then(async (res) => {
         if (!res.ok) throw new Error(t("ui.paymentStatus2", "payment status {{v1}}", { v1: res.status }));
-        const data = await res.json() as { flutterwave?: boolean; stripe?: boolean; modes?: { flutterwave?: string; stripe?: string } };
+        const data = await res.json() as { flutterwave?: boolean; stripe?: boolean; modes?: { flutterwave?: string; stripe?: string }; diagnostics?: { flutterwave?: { problems?: FlutterwaveProblem[] } } };
         const configured = { flutterwave: Boolean(data.flutterwave), stripe: Boolean(data.stripe) };
         setGateways(configured);
         setGatewayModes(data.modes ?? {});
+        setFlwProblems(data.diagnostics?.flutterwave?.problems ?? []);
         setGatewaysKnown(true);
         if (!configured.flutterwave && configured.stripe) setGateway("stripe");
       })
@@ -292,6 +299,7 @@ export default function CreateAd() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-2xl py-6">
+        <BackButton fallback="/promotions" />
         <h1 className="flex items-center gap-2 text-2xl font-bold">
           <Megaphone className="h-6 w-6 text-primary" /> {t('nav.createAd', 'Create Ad')}
         </h1>
@@ -433,6 +441,11 @@ export default function CreateAd() {
               {t("ui.testModeIsOnForAt", "Test mode is on for at least one provider: test purchases use test cards and move no real money.")}
             </p>
           ) : null}
+          {gatewaysKnown && !gateways.flutterwave && flwProblems.length > 0 && (
+            <div className="rounded-xl border border-border bg-muted/40 px-4 py-3" role="status">
+              <FlutterwaveProblemLines problems={flwProblems} onlyBlocking />
+            </div>
+          )}
           <Button type="submit" disabled={!adsEnabled || submitting || uploadingMedia || (!gateways.flutterwave && !gateways.stripe)} className="w-full gap-2 rounded-xl">
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {t("ui.pay", "Pay $")}{budgetUsd} {t("ui.andRunAd", "and run ad")}

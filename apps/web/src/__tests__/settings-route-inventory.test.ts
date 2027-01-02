@@ -78,6 +78,9 @@ const INVENTORY: Array<[string, string]> = [
   ["POST", "/api/me/webhooks"],
   ["PATCH", "/api/me/webhooks/:param"],
   ["DELETE", "/api/me/webhooks/:param"],
+  ["POST", "/api/me/webhooks/:param/test"],
+  ["POST", "/api/me/webhooks/:param/rotate-secret"],
+  ["GET", "/api/me/webhooks/:param/deliveries"],
   ["POST", "/api/auth/me/export"],
   ["POST", "/api/auth/me/deactivate"],
   ["DELETE", "/api/auth/me"],
@@ -202,6 +205,9 @@ describe("settings route inventory", () => {
       ["POST /api/me/webhooks", "webhooks", "/"],
       ["PATCH /api/me/webhooks/:param", "webhooks", "/:id"],
       ["DELETE /api/me/webhooks/:param", "webhooks", "/:id"],
+      ["POST /api/me/webhooks/:param/test", "webhooks", "/:id/test"],
+      ["POST /api/me/webhooks/:param/rotate-secret", "webhooks", "/:id/rotate-secret"],
+      ["GET /api/me/webhooks/:param/deliveries", "webhooks", "/:id/deliveries"],
       ["POST /api/auth/me/export", "profile", "/me/export"],
       ["POST /api/auth/me/deactivate", "profile", "/me/deactivate"],
       ["DELETE /api/auth/me", "profile", "/me"],
@@ -257,7 +263,7 @@ describe("settings route inventory", () => {
     }
     // Non-super-admins deep-linking to #apiKeys get an explanation, not a blank pane.
     expect(settings).toContain("activeSection === 'apiKeys' && user?.role !== 'super_admin'");
-    expect(settings).toContain("API keys are currently super-admin only");
+    expect(settings).toContain("API keys are currently managed by the QuillHive team only");
     // In-page links from Settings resolve to real app routes.
     const app = read("src/App.tsx");
     expect(app).toContain('path="/support"');

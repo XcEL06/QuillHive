@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Heart, MessageCircle, Share2, Bookmark, Copy, Check, Repeat2, ShieldCheck, AlertTriangle, HelpCircle, Code2, Clock, Zap, History, Pin, Rocket, Loader2, TrendingUp, BadgeCheck, Eye, Megaphone, Star, Lightbulb, Trophy, Sparkles, Bell, Users, Globe, Lock, ExternalLink, Quote as QuoteIcon, BarChart3 } from 'lucide-react';
 import { EditHistoryModal } from './EditHistoryModal';
@@ -30,10 +30,10 @@ import { ReportDialog } from '@/components/report/ReportDialog';
 import { ImageLightbox } from './ImageLightbox';
 import { formatPostTimestamp } from '@/lib/postTimestamp';
 import { InlineTranslateButton, useInlineTranslation } from './InlineTranslate';
-import { ReactionPicker } from './ReactionPicker';
+import { ReactionPicker, useHoldToOpenPicker } from './ReactionPicker';
 import { BoostModal } from '@/components/boost/BoostModal';
 import { useFeature } from '@/lib/features';
-import { isReactionType, optimisticReaction, reactionEmoji, topReactionEmojis, REACTIONS, type ReactionType } from './reactions';
+import { isReactionType, optimisticReaction, optimisticReactionCounts, reactionEmoji, topReactionEmojis, REACTIONS, type ReactionType } from './reactions';
 
 type CtaButton = { label: string; url: string; style: 'primary' | 'secondary' | 'outline' };
 
@@ -183,7 +183,7 @@ function SuperUserBadge({ isSuperUser }: { isSuperUser?: boolean }) {
       <TooltipTrigger asChild>
         <span className="inline-flex items-center ms-1"><BadgeCheck className="w-3.5 h-3.5 text-blue-500" /></span>
       </TooltipTrigger>
-      <TooltipContent side="top" className="text-xs">{t('post.superUser', 'Super User')}</TooltipContent>
+      <TooltipContent side="top" className="text-xs">{t('post.superUser', 'Admin')}</TooltipContent>
     </Tooltip>
   );
 }
@@ -452,9 +452,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   );
   const [pickerOpen, setPickerOpen] = useState(false);
   const [isLiking, setIsLiking] = useState(false);
-  const holdTimerRef = useRef<number | null>(null);
-  const holdTriggeredRef = useRef(false);
-  const holdStartRef = useRef<{ x: number; y: number } | null>(null);
+  const holdPicker = useHoldToOpenPicker(setPickerOpen);
   const optimisticLiked = viewerReaction !== null;
   const isOwner = currentUser?.id === post.author.id;
   const isModerator = currentUser?.role === 'moderator' || isAdmin;
@@ -564,6 +562,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
     const next = optimisticReaction(previousReaction, previousCount, requested);
     setViewerReaction(next.reaction);
     setOptimisticLikes(next.count);
+    setReactionCounts(optimisticReactionCounts(previousCounts, previousReaction, requested));
     setIsLiking(true);
     try {
       const res = await apiFetch(`/api/posts/${post.id}/like`, {
@@ -603,32 +602,6 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
     } finally {
       setIsLiking(false);
     }
-  };
-
-  const clearHoldTimer = () => {
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-  };
-
-  const handleLikePointerDown = (event: React.PointerEvent) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
-    holdTriggeredRef.current = false;
-    holdStartRef.current = { x: event.clientX, y: event.clientY };
-    clearHoldTimer();
-    holdTimerRef.current = window.setTimeout(() => {
-      holdTriggeredRef.current = true;
-      setPickerOpen(true);
-      navigator.vibrate?.(10);
-    }, 450);
-  };
-
-  const handleLikePointerMove = (event: React.PointerEvent) => {
-    const start = holdStartRef.current;
-    if (!start) return;
-    // Moving (scrolling) cancels the long-press.
-    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) clearHoldTimer();
   };
 
   const { mutateAsync: deletePost } = useDeletePost({
@@ -918,15 +891,14 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
   const showMetaReadingTime = !isSpark && !isLongForm && postBodyTextLength > 600;
   const readingLabel = readingTimeLabel(post.content || post.excerpt || '') || t('post.minRead', '{{count}} min read', { count: 1 });
   const authorGroupRole = post.groupPost?.authorRole ?? post.authorGroupRole;
-  // Explicit role -> label map: member (and any unknown role) gets no chip,
-  // never a Moderator label.
-  const groupRoleLabel = authorGroupRole === 'owner'
-    ? t('post.groupOwner', 'Owner')
-    : authorGroupRole === 'admin'
-      ? t('post.groupAdmin', 'Group Admin')
-      : authorGroupRole === 'moderator'
-        ? t('post.moderator', 'Moderator')
-        : null;
+  // Explicit role -> label map: the group owner, members and any unknown
+  // role get no chip (Emmanuel: no Owner label on group posts); only
+  // Admin/Moderator badges remain.
+  const groupRoleLabel = authorGroupRole === 'admin'
+    ? t('post.groupAdmin', 'Group Admin')
+    : authorGroupRole === 'moderator'
+      ? t('post.moderator', 'Moderator')
+      : null;
   // Suppress the group context line inside that group's own feed.
   const groupRouteKey = location.match(/^\/g\/([^/]+)/)?.[1];
   const inOwnGroupFeed = Boolean(groupRouteKey && (
@@ -1403,14 +1375,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         <footer className={isRow ? 'mt-1.5' : 'mt-2.5 border-t border-border/60 pt-1'}>
           <div className="flex items-center gap-0.5 text-muted-foreground">
             {post.likesEnabled !== false && (
-              <div
-                className="relative"
-                onMouseEnter={() => {
-                  clearHoldTimer();
-                  holdTimerRef.current = window.setTimeout(() => setPickerOpen(true), 350);
-                }}
-                onMouseLeave={() => { clearHoldTimer(); setPickerOpen(false); }}
-              >
+              <div className="relative" {...holdPicker.containerHandlers}>
                 {pickerOpen && (
                   <ReactionPicker
                     current={viewerReaction}
@@ -1427,29 +1392,10 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                     event.stopPropagation();
                     // A long-press opened the picker; swallow the click that
                     // follows pointer-up so it doesn't also toggle the like.
-                    if (holdTriggeredRef.current) {
-                      holdTriggeredRef.current = false;
-                      return;
-                    }
+                    if (holdPicker.consumeHoldClick()) return;
                     void handleReact();
                   }}
-                  onPointerDown={handleLikePointerDown}
-                  onPointerMove={handleLikePointerMove}
-                  onPointerUp={clearHoldTimer}
-                  onPointerCancel={clearHoldTimer}
-                  onPointerLeave={clearHoldTimer}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    clearHoldTimer();
-                    holdTriggeredRef.current = true;
-                    setPickerOpen(true);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                      event.preventDefault();
-                      setPickerOpen(true);
-                    }
-                  }}
+                  {...holdPicker.buttonHandlers}
                   disabled={isLiking}
                   title={reactionCounts && Object.values(reactionCounts).some((n) => (n ?? 0) > 0)
                     ? REACTIONS.filter((r) => (reactionCounts[r.type] ?? 0) > 0).map((r) => `${r.emoji} ${reactionCounts[r.type]}`).join('  ')

@@ -42,6 +42,38 @@ const CODE_MESSAGES: Record<string, string> = {
   not_found: "That could not be found. It may have been deleted.",
   rate_limited: "Too many requests. Please wait a moment and try again.",
   too_many_requests: "Too many requests. Please wait a moment and try again.",
+  passkey_origin_not_configured:
+    "Passkeys are not set up for this site address. An admin needs to check the site address settings.",
+  passkey_challenge_expired: "That passkey attempt expired. Start again.",
+  passkey_already_registered: "This passkey is already registered.",
+  passkey_unknown_credential:
+    "This passkey is not registered on QuillHive. Sign in another way, then add it in Settings, Security.",
+  passkey_reregister_required:
+    "This passkey was registered before verification existed. Sign in another way, then remove and re-add it in Settings, Security.",
+  origin_mismatch:
+    "Passkeys are not set up for this site address. An admin needs to check the site address settings.",
+  rp_id_mismatch:
+    "Passkeys are not set up for this site address. An admin needs to check the site address settings.",
+  challenge_mismatch: "That passkey attempt expired. Start again.",
+  two_factor_invalid_code:
+    "That code did not match. Check your authenticator app and that your device time is set automatically, or use a recovery code.",
+  two_factor_invalid_challenge:
+    "This sign-in challenge is invalid or expired. Sign in again.",
+  two_factor_too_many_attempts:
+    "Too many incorrect codes. Sign in again to request a new challenge.",
+  two_factor_secret_unreadable:
+    "Authenticator codes cannot be checked right now because the server encryption key changed. Use a recovery code, or contact an admin.",
+  two_factor_setup_unavailable:
+    "Authenticator setup is unavailable because the server encryption key is not configured. Contact an admin.",
+  two_factor_setup_required:
+    "Start authenticator setup first, then enter the code from your app.",
+  two_factor_already_enabled:
+    "Two-factor authentication is already enabled. Disable it before setting up a new secret.",
+  two_factor_not_enabled: "Two-factor authentication is not enabled.",
+  reauth_required: "Confirm it is you first, then try again.",
+  reauth_failed: "That confirmation did not match. Check it and try again.",
+  last_login_method:
+    "This is your only way to sign in. Set a password or connect another account before removing it.",
 };
 
 function isRawCode(text: string): boolean {

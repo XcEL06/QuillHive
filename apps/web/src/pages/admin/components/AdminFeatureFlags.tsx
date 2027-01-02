@@ -27,8 +27,8 @@ const FLAG_METADATA: Record<string, { label: string; description: string; catego
     category: "Core",
   },
   magic_link_enabled: { get label() { return useI18n.getState().t("ui.magicLinkSignIn", "Magic Link Sign-In"); }, get description() { return useI18n.getState().t("ui.allowPasswordlessEmailSignInLinks", "Allow passwordless email sign-in links. Off by default."); }, category: "Core" },
-  google_oauth_enabled: { get label() { return useI18n.getState().t("ui.googleSignIn", "Google Sign-In"); }, get description() { return useI18n.getState().t("ui.allowUsersToSignInOr", "Allow users to sign in or create an account with Google. Requires Google OAuth credentials. Off by default; super admins only."); }, category: "Core" },
-  github_oauth_enabled: { get label() { return useI18n.getState().t("ui.gitHubSignIn", "GitHub Sign-In"); }, get description() { return useI18n.getState().t("ui.allowUsersToSignInOr_9b5fc2", "Allow users to sign in or create an account with GitHub. Requires GitHub OAuth credentials. Off by default; super admins only."); }, category: "Core" },
+  google_oauth_enabled: { get label() { return useI18n.getState().t("ui.googleSignIn", "Google Sign-In"); }, get description() { return useI18n.getState().t("ui.allowUsersToSignInOr", "Allow users to sign in or create an account with Google. Requires Google OAuth credentials. Off by default; QuillHive team only."); }, category: "Core" },
+  github_oauth_enabled: { get label() { return useI18n.getState().t("ui.gitHubSignIn", "GitHub Sign-In"); }, get description() { return useI18n.getState().t("ui.allowUsersToSignInOr_9b5fc2", "Allow users to sign in or create an account with GitHub. Requires GitHub OAuth credentials. Off by default; QuillHive team only."); }, category: "Core" },
   passkey_enabled: { get label() { return useI18n.getState().t("settings.passkeys", "Passkeys"); }, get description() { return useI18n.getState().t("ui.allowPasskeyRegistrationAndSignIn", "Allow passkey registration and sign-in. Off by default; requires passkey RP configuration."); }, category: "Core" },
   referral_rewards_enabled: {
     get label() { return useI18n.getState().t("settings.referralRewards", "Referral Rewards"); },
@@ -37,12 +37,12 @@ const FLAG_METADATA: Record<string, { label: string; description: string; catego
   },
   referral_program_enabled: {
     get label() { return useI18n.getState().t("ui.userReferralProgram", "User Referral Program"); },
-    get description() { return useI18n.getState().t("ui.allowEachUserToShareOne", "Allow each user to share one reusable referral link and view the people they referred. Off by default; super admins only."); },
+    get description() { return useI18n.getState().t("ui.allowEachUserToShareOne", "Allow each user to share one reusable referral link and view the people they referred. Off by default; QuillHive team only."); },
     category: "Future",
   },
   quillhive_coins_enabled: {
     get label() { return useI18n.getState().t("ui.quillHiveCoins", "QuillHive Coins"); },
-    get description() { return useI18n.getState().t("ui.showAutomaticallyCalculatedUserCoinBalances", "Show automatically calculated user Coin balances based on trust, referrals, and original posts/comments. Coins are not cash. Off by default; super admins only."); },
+    get description() { return useI18n.getState().t("ui.showAutomaticallyCalculatedUserCoinBalances", "Show automatically calculated user Coin balances based on trust, referrals, and original posts/comments. Coins are not cash. Off by default; QuillHive team only."); },
     category: "Future",
   },
   identity_verification_enabled: {
@@ -57,22 +57,22 @@ const FLAG_METADATA: Record<string, { label: string; description: string; catego
   },
   ads_enabled: {
     get label() { return useI18n.getState().t("ui.advertisingCreateAdInFeedAds", "Advertising (Create Ad & In-Feed Ads)"); },
-    get description() { return useI18n.getState().t("ui.allowPaidCreateAdCampaignsSponsored", "Allow paid Create Ad campaigns, sponsored feed delivery, and consented Google AdSense in-feed ads. Off by default; only super admins can change this setting. Existing campaigns stay manageable while off. This is platform revenue, separate from Creator Earnings."); },
+    get description() { return useI18n.getState().t("ui.allowPaidCreateAdCampaignsSponsored", "Allow paid Create Ad campaigns, sponsored feed delivery, and consented Google AdSense in-feed ads. Off by default; only the QuillHive team can change this setting. Existing campaigns stay manageable while off. This is platform revenue, separate from Creator Earnings."); },
     category: "Core",
   },
   boost_enabled: {
     get label() { return useI18n.getState().t("ui.boostPaidPostPromotion", "Boost (Paid Post Promotion)"); },
-    get description() { return useI18n.getState().t("ui.allowNewPaidBoostCheckoutsAnd", "Allow new paid Boost checkouts and admin-granted boosts. On by default; only super admins can change this. Turning it off stops new purchases, already-paid boosts still fulfil, run, pause/resume and refund normally, so no paid time is stranded. Platform revenue, separate from Creator Earnings."); },
+    get description() { return useI18n.getState().t("ui.allowNewPaidBoostCheckoutsAnd", "Allow new paid Boost checkouts and admin-granted boosts. On by default; only the QuillHive team can change this. Turning it off stops new purchases, already-paid boosts still fulfil, run, pause/resume and refund normally, so no paid time is stranded. Platform revenue, separate from Creator Earnings."); },
     category: "Core",
   },
   profile_cv_enabled: {
     get label() { return useI18n.getState().t("ui.profileCVDownloads", "Profile CV Downloads"); },
-    get description() { return useI18n.getState().t("ui.allowUsersToDownloadAnATS", "Allow users to download an ATS-friendly CV generated from their profile. Off by default; super admins only."); },
+    get description() { return useI18n.getState().t("ui.allowUsersToDownloadAnATS", "Allow users to download an ATS-friendly CV generated from their profile. Off by default; QuillHive team only."); },
     category: "Future",
   },
   profile_cv_premium_only: {
     get label() { return useI18n.getState().t("ui.requirePremiumForProfileCVDownloads", "Require Premium for Profile CV Downloads"); },
-    get description() { return useI18n.getState().t("ui.whenCVDownloadsAreEnabledRestrict", "When CV downloads are enabled, restrict them to premium members. Enable this when premium access is available; super admins only."); },
+    get description() { return useI18n.getState().t("ui.whenCVDownloadsAreEnabledRestrict", "When CV downloads are enabled, restrict them to premium members. Enable this when premium access is available; QuillHive team only."); },
     category: "Future",
   },
 };
@@ -100,6 +100,6 @@ export default function AdminFeatureFlags({ token, toast, currentUser }: AdminPr
       <article className="rounded-xl border border-border/70 bg-background p-4 shadow-sm"><p className="text-xs text-muted-foreground">{t("settings.disabled", "Disabled")}</p><p className="mt-2 text-lg font-semibold sm:text-2xl">{disabledCount}</p></article>
       <article className="rounded-xl border border-border/70 bg-background p-4 shadow-sm"><p className="text-xs text-muted-foreground">{t("ui.masterSwitch", "Master switch")}</p><p className="mt-2 text-sm font-semibold">{features.creator_income_enabled ? t("ui.creatorIncomeEnabled", "Creator income enabled") : t("ui.creatorIncomeDisabled", "Creator income disabled")}</p></article>
     </section>
-    <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm"><div className="flex items-center gap-2 border-b border-border/70 bg-muted/20 px-5 py-4"><AlertTriangle className="h-4 w-4 text-amber-500" /><p className="text-xs text-muted-foreground">{t("ui.changesApplyPlatformWideAndMay", "Changes apply platform-wide and may affect active users. Registration, maintenance, income, sign-in providers, advertising, boost, and profile CV switches are limited to super admins.")}</p></div><div className="divide-y divide-border/60">{Object.entries(features).map(([key, value]) => { const metadata = FLAG_METADATA[key]; const superAdminOnly = requiresSuperAdmin(key); return <div key={key} className="flex items-center justify-between gap-4 px-3 py-3 sm:px-5"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{metadata?.label ?? adminLabel(key)}</span><Badge variant={value ? "default" : "outline"} className="text-[10px]">{value ? t("settings.enabled", "Enabled") : t("ui.off", "Off")}</Badge></div><p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">{metadata?.description ?? t("ui.controlsAvailabilityOfThisPlatformCapability", "Controls availability of this platform capability.")}</p></div><Switch checked={value} disabled={!canManageFlags || (superAdminOnly && !canManageOAuth)} onCheckedChange={(v) => void toggle(key, v)} aria-label={`${metadata?.label ?? adminLabel(key)}: ${value ? t("settings.enabled", "Enabled") : t("ui.off", "Off")}`} title={metadata?.label ?? adminLabel(key)} /></div>; })}</div>{!canManageFlags && <p className="border-t border-border/70 p-4 text-xs text-muted-foreground">{t("ui.onlyAdminsAndSuperAdminsCan", "Only admins and super admins can change feature flags.")}</p>}</section>
+    <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm"><div className="flex items-center gap-2 border-b border-border/70 bg-muted/20 px-5 py-4"><AlertTriangle className="h-4 w-4 text-amber-500" /><p className="text-xs text-muted-foreground">{t("ui.changesApplyPlatformWideAndMay", "Changes apply platform-wide and may affect active users. Registration, maintenance, income, sign-in providers, advertising, boost, and profile CV switches are limited to the QuillHive team.")}</p></div><div className="divide-y divide-border/60">{Object.entries(features).map(([key, value]) => { const metadata = FLAG_METADATA[key]; const superAdminOnly = requiresSuperAdmin(key); return <div key={key} className="flex items-center justify-between gap-4 px-3 py-3 sm:px-5"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{metadata?.label ?? adminLabel(key)}</span><Badge variant={value ? "default" : "outline"} className="text-[10px]">{value ? t("settings.enabled", "Enabled") : t("ui.off", "Off")}</Badge></div><p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">{metadata?.description ?? t("ui.controlsAvailabilityOfThisPlatformCapability", "Controls availability of this platform capability.")}</p></div><Switch checked={value} disabled={!canManageFlags || (superAdminOnly && !canManageOAuth)} onCheckedChange={(v) => void toggle(key, v)} aria-label={`${metadata?.label ?? adminLabel(key)}: ${value ? t("settings.enabled", "Enabled") : t("ui.off", "Off")}`} title={metadata?.label ?? adminLabel(key)} /></div>; })}</div>{!canManageFlags && <p className="border-t border-border/70 p-4 text-xs text-muted-foreground">{t("ui.onlyAdminsAndSuperAdminsCan", "Only Admins can change feature flags.")}</p>}</section>
   </div>;
 }

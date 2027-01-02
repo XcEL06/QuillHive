@@ -37,8 +37,9 @@ describe("settings surface wiring", () => {
     expect(settings).toContain("twofaQrDataUrl");
     expect(settings).toContain("Save these recovery codes now");
     expect(settings).toContain("Generate new recovery codes");
-    expect(settings).toContain("excludeCredentials: Array.isArray(publicKeyOptions.excludeCredentials)");
-    expect(settings).toContain("id: b64uToBuf(cred.id)");
+    // Credential ids are converted to buffers in lib/passkey
+    // (prepareRegistrationOptions), covered by passkey.test.ts.
+    expect(settings).toContain("prepareRegistrationOptions(publicKeyOptions)");
   });
 
   it("covers muted users, appearance system, dirty state and validation counters", () => {

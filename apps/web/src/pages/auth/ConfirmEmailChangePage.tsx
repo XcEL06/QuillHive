@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BackButton } from "@/components/ui/BackButton";
 import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,7 @@ export default function ConfirmEmailChangePage() {
     <div className="min-h-screen flex items-center justify-center p-6 bg-background">
       <Card className="max-w-md w-full">
         <CardContent className="p-8 text-center space-y-4">
+          <div className="text-start"><BackButton fallback="/settings" /></div>
           {status === "loading" && <Loader2 className="w-12 h-12 mx-auto text-primary animate-spin" aria-hidden />}
           {status === "success" && <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-500" aria-hidden />}
           {status === "error" && <AlertCircle className="w-12 h-12 mx-auto text-destructive" aria-hidden />}

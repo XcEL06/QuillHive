@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -122,7 +124,7 @@ describe("PostCard redesigned layout", () => {
     expect(html).toContain("mb-2 flex");
   });
 
-  it("maps group roles correctly: member/unknown never render Moderator", () => {
+  it("maps group roles correctly: owner/member/unknown get no badge, never Moderator", () => {
     const base = { groupId: 5, group: { id: 5, name: "G", slug: "g", avatarUrl: null, privacy: "public" } };
     const member = renderCard(makePost({ ...base, groupPost: { type: "post", authorRole: "member" } }), "row");
     expect(member).not.toContain("Moderator");
@@ -130,9 +132,34 @@ describe("PostCard redesigned layout", () => {
     expect(unknown).not.toContain("Moderator");
     const mod = renderCard(makePost({ ...base, groupPost: { type: "post", authorRole: "moderator" } }), "row");
     expect(mod).toContain("Moderator");
+    // Emmanuel: no Owner label when the group owner posts in their group.
     const owner = renderCard(makePost({ ...base, groupPost: { type: "post", authorRole: "owner" } }), "row");
-    expect(owner).toContain("Owner");
+    expect(owner).not.toContain("Owner");
+    expect(owner).not.toContain("Group Admin");
     expect(owner).not.toContain("Moderator");
+    const admin = renderCard(makePost({ ...base, groupPost: { type: "post", authorRole: "admin" } }), "row");
+    expect(admin).toContain("Group Admin");
+  });
+
+  it("no Owner author badge anywhere in group post UI (card, detail, group feed, members)", () => {
+    const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+    for (const file of [
+      "src/components/post/PostCard.tsx",
+      "src/pages/post/PostDetail.tsx",
+      "src/pages/groups/Groups.tsx",
+      "src/components/groups/GroupMembersList.tsx",
+      "src/components/groups/PinnedPosts.tsx",
+    ]) {
+      const src = read(file);
+      expect(src, file).not.toContain("post.groupOwner");
+      expect(src, file).not.toContain("owner: 'Owner'");
+      expect(src, file).not.toContain("return 'Owner'");
+      expect(src, file).not.toContain('>Owner<');
+    }
+    // Admin/Moderator badges and member-management controls stay.
+    expect(read("src/components/post/PostCard.tsx")).toContain("post.groupAdmin");
+    expect(read("src/pages/post/PostDetail.tsx")).toContain("moderator: 'Moderator'");
+    expect(read("src/components/groups/GroupMembersList.tsx")).toContain("transferOwnership");
   });
 
   it("falls back gracefully with only a groupId and no payload", () => {

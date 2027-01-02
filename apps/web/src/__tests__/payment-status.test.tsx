@@ -29,6 +29,34 @@ describe("PaymentStatusCard (Promotions)", () => {
     expect(html).not.toContain("No payment provider is set up");
   });
 
+  it("names the exact Flutterwave problem and missing env for admin", () => {
+    const html = renderToStaticMarkup(
+      <PaymentStatusCard
+        status={{
+          flutterwave: false,
+          stripe: false,
+          modes: { flutterwave: "live", stripe: "unconfigured" },
+          diagnostics: {
+            flutterwave: {
+              missingEnv: ["FLW_WEBHOOK_SECRET"],
+              problems: [{
+                code: "webhook_secret_missing",
+                severity: "blocking",
+                env: ["FLW_WEBHOOK_SECRET"],
+                message: "Flutterwave webhook secret hash is missing",
+              }],
+            },
+          },
+        }}
+        isAdmin
+      />,
+    );
+    expect(html).toContain("Why Flutterwave checkout cannot start");
+    expect(html).toContain("webhook secret hash is missing");
+    expect(html).toContain("FLW_WEBHOOK_SECRET");
+    expect(html).toContain("Missing environment variables on the API service");
+  });
+
   it("a failed status check is not reported as not configured", () => {
     const html = renderToStaticMarkup(<PaymentStatusCard status={null} loadFailed />);
     expect(html).toContain("could not check payment status");

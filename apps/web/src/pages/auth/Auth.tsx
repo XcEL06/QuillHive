@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useAuthStore } from "@/store/auth";
-import { apiUrl, adoptLegacyRefreshToken, markSessionPresent, setStoredToken, getStoredToken, apiFetch } from "@/lib/api";
+import { apiUrl, adoptLegacyRefreshToken, markSessionPresent, setStoredToken, getStoredToken, apiFetch, getApiErrorMessage } from "@/lib/api";
+import {
+  bufferToBase64Url,
+  humanPasskeyBrowserError,
+  passkeyRpProblem,
+  passkeysSupported,
+  prepareAuthenticationOptions,
+} from "@/lib/passkey";
 import { postLoginPath } from "@/lib/auth-redirect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -335,43 +342,63 @@ export default function Auth() {
 
 
   const signInWithPasskey = async () => {
-    if (!('credentials' in navigator) || typeof window.PublicKeyCredential === 'undefined') {
+    if (!passkeysSupported()) {
       toast.error(t("auth.passkeyNotSupported", "Passkeys are not supported on this device."));
       return;
     }
     setIsLoading(true);
     try {
-      const optsRes = await apiFetch("/api/auth/passkey/authentication-options");
-      if (!optsRes.ok) throw new Error("Could not start passkey sign-in");
+      // Send the typed email/username when present so
+      // non-discoverable passkeys (some security keys) are listed;
+      // without it, discoverable passkeys still sign in directly.
+      const identifier = email.trim();
+      const optsRes = await apiFetch("/api/auth/passkey/authentication-options", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(identifier ? { username: identifier } : {}),
+      });
+      if (!optsRes.ok) {
+        throw new Error(await getApiErrorMessage(optsRes, t("auth.passkeySignInFailed", "Passkey sign-in failed. Try again or sign in another way.")));
+      }
       const { challengeId, publicKeyOptions } = await optsRes.json();
-      const b64uToBuf = (v: string) => Uint8Array.from(atob(v.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
-      const cred = (await navigator.credentials.get({
-        publicKey: { ...publicKeyOptions, challenge: b64uToBuf(publicKeyOptions.challenge) },
-      })) as any;
-      if (!cred) throw new Error("Cancelled");
-      const bufToB64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const rpProblem = passkeyRpProblem(publicKeyOptions?.rpId, window.location.hostname, t);
+      if (rpProblem) throw new Error(rpProblem);
+      let cred: any;
+      try {
+        cred = await navigator.credentials.get({
+          publicKey: prepareAuthenticationOptions(publicKeyOptions),
+        });
+      } catch (browserError) {
+        throw new Error(humanPasskeyBrowserError(browserError, t));
+      }
+      if (!cred) throw new Error(humanPasskeyBrowserError({ name: "AbortError" }, t));
       const res = await apiFetch("/api/auth/passkey/authenticate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           challengeId,
-          credentialId: bufToB64u(cred.rawId),
-          authenticatorData: bufToB64u(cred.response.authenticatorData),
-          clientDataJSON: bufToB64u(cred.response.clientDataJSON),
-          signature: bufToB64u(cred.response.signature),
-          ...(cred.response.userHandle ? { userHandle: bufToB64u(cred.response.userHandle) } : {}),
+          credentialId: bufferToBase64Url(cred.rawId),
+          authenticatorData: bufferToBase64Url(cred.response.authenticatorData),
+          clientDataJSON: bufferToBase64Url(cred.response.clientDataJSON),
+          signature: bufferToBase64Url(cred.response.signature),
+          ...(cred.response.userHandle ? { userHandle: bufferToBase64Url(cred.response.userHandle) } : {}),
         }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (beginTwoFactorIfNeeded(data)) return;
-      if (!res.ok) throw new Error(data.error === 'passkey_reregister_required'
-        ? t("auth.passkeyReregister", "This passkey was registered before verification existed. Sign in with your password, then re-add it in Settings → Security.")
-        : (data.error || "Passkey sign-in failed"));
+      const data = await res.clone().json().catch(() => ({}));
+      if (res.ok && beginTwoFactorIfNeeded(data)) return;
+      if (!res.ok) {
+        throw new Error(data.error === 'passkey_reregister_required'
+          ? t("auth.passkeyReregister", "This passkey was registered before verification existed. Sign in with your password, then re-add it in Settings, Security.")
+          : await getApiErrorMessage(res, t("auth.passkeySignInFailed", "Passkey sign-in failed. Try again or sign in another way.")));
+      }
+      if (!data.user || !data.token) {
+        throw new Error(t("auth.passkeySignInFailed", "Passkey sign-in failed. Try again or sign in another way."));
+      }
       storeAuth(data);
       toast.success(t("auth.welcomeBackToast", "Welcome back!"));
       setLocation(postLoginPath(window.location.search));
     } catch (err: any) {
-      toast.error(friendlyError(err?.message || "Passkey sign-in failed"));
+      toast.error(friendlyError(err?.message || t("auth.passkeySignInFailed", "Passkey sign-in failed. Try again or sign in another way.")));
     } finally {
       setIsLoading(false);
     }
@@ -392,8 +419,14 @@ export default function Auth() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ challengeToken: twoFactorToken, token: twoFactorCode }),
           });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error || t("auth.twoFactorFailed", "That code didn't work. Please try again."));
+          const data = await res.clone().json().catch(() => ({}));
+          if (!res.ok) {
+            const message = await getApiErrorMessage(res, t("auth.twoFactorFailed", "That code didn't work. Please try again."));
+            const attempts = typeof data.attemptsRemaining === "number" && data.attemptsRemaining > 0
+              ? ` ${t("auth.twoFactorAttemptsRemaining", "Attempts remaining: {{v1}}.", { v1: data.attemptsRemaining })}`
+              : "";
+            throw new Error(`${message}${attempts}`);
+          }
           storeAuth(data);
           setTwoFactorToken(null);
           setTwoFactorCode("");
@@ -651,19 +684,18 @@ export default function Auth() {
                     <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
                       <div>
                         <p className="text-sm font-semibold">{t("auth.twoFactorTitle", "Two-factor authentication")}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">{t("auth.twoFactorHint", "Enter the six-digit code from your authenticator app.")}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{t("auth.twoFactorHint", "Enter the six-digit code from your authenticator app, or a recovery code.")}</p>
                       </div>
                       <Label htmlFor="two-factor-code">{t("auth.twoFactorCode", "Authenticator code")}</Label>
                       <Input
                         id="two-factor-code"
-                        inputMode="numeric"
                         autoComplete="one-time-code"
-                        maxLength={6}
-                        pattern="[0-9]{6}"
+                        maxLength={32}
                         required
                         autoFocus
+                        placeholder={t("auth.twoFactorPlaceholder", "123456 or XXXX-XXXX-XXXX")}
                         value={twoFactorCode}
-                        onChange={event => setTwoFactorCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                        onChange={event => setTwoFactorCode(event.target.value.slice(0, 32))}
                         className="h-12 rounded-xl bg-background text-center font-mono text-lg"
                         disabled={isLoading}
                       />
@@ -775,7 +807,7 @@ export default function Auth() {
 
                   <Button
                     type="submit"
-                    disabled={isLoading || (!isLogin && !termsAccepted) || (loginChallengeId !== null && loginChallengeCode.length !== 6) || (twoFactorToken !== null && twoFactorCode.length !== 6)}
+                    disabled={isLoading || (!isLogin && !termsAccepted) || (loginChallengeId !== null && loginChallengeCode.length !== 6) || (twoFactorToken !== null && twoFactorCode.trim().length < 6)}
                     className="w-full min-h-10 rounded-lg text-sm font-semibold bg-gradient-to-r from-primary to-violet-500 shadow-md shadow-primary/25 transition-all mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isLoading

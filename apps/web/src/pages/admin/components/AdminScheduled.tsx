@@ -53,7 +53,7 @@ export default function AdminScheduled({ token, toast, currentUser }: AdminProps
                 <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" onClick={() => setInspectTarget({ kind: "post", id: p.id })} aria-label={t("ui.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: p.title || `post ${p.id}` })} title={t("ui.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: p.title || `post ${p.id}` })}><Eye className="me-1 h-3.5 w-3.5" aria-hidden="true" />{t("admin.inspect", "Inspect")}</Button>
                 {currentUser.role === "super_admin"
                   ? <Button size="sm" className="h-8 px-2.5 text-xs" aria-label={`${t("admin.publishNow", "Publish now")}: ${p.title || `post ${p.id}`}`} title={`${t("admin.publishNow", "Publish now")}: ${p.title || `post ${p.id}`}`} onClick={() => publish(p.id, p.title)}>{t("admin.publishNow", "Publish now")}</Button>
-                  : <span className="text-xs text-muted-foreground">{t("admin.superAdminPublishes", "Super admin publishes")}</span>}
+                  : <span className="text-xs text-muted-foreground">{t("admin.superAdminPublishes", "QuillHive team publishes")}</span>}
               </span>
             </div>
           ))}

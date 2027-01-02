@@ -315,7 +315,7 @@ export default function AdminUsers({ token, toast, currentUser }: AdminProps) {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("admin.changeRoleFor", "Change role for @")}{roleUser?.username}</DialogTitle>
-          <DialogDescription>{t("admin.currentRole", "Current role:")} {adminLabel(roleUser?.role)}{t("admin.superAdminCannotBeAssignedHere", ". Super admin cannot be assigned here. Changing role signs out their sessions and is audit-logged.")}</DialogDescription>
+          <DialogDescription>{t("admin.currentRole", "Current role:")} {adminLabel(roleUser?.role)}{t("admin.superAdminCannotBeAssignedHere", ". The highest Admin role cannot be assigned here. Changing role signs out their sessions and is audit-logged.")}</DialogDescription>
         </DialogHeader>
         <label className="space-y-2 text-sm font-medium">
           

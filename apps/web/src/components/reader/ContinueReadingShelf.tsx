@@ -3,7 +3,7 @@ import { Link } from 'wouter';
 import { BookOpen } from 'lucide-react';
 import { Timestamp } from '@/lib/postTimestamp';
 import { Skeleton } from '@/components/ui/skeleton';
-import { getStoredToken } from '@/lib/api';
+import { apiFetch, getStoredToken } from '@/lib/api';
 import { useT } from "@/lib/i18n";
 
 interface ProgressRow {
@@ -32,7 +32,7 @@ export function ContinueReadingShelf() {
     const load = async () => {
       try {
         const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
-        const res = await fetch('/api/reading-progress', { headers });
+        const res = await apiFetch('/api/reading-progress', { headers });
         if (!res.ok) {
           setItems([]);
           return;
@@ -49,7 +49,7 @@ export function ContinueReadingShelf() {
         const fetched = await Promise.all(
           inProgress.map(async (r) => {
             try {
-              const pr = await fetch(`/api/posts/${r.postId}`, { headers });
+              const pr = await apiFetch(`/api/posts/${r.postId}`, { headers });
               if (!pr.ok) return null;
               const post = (await pr.json()) as PostMeta;
               return { progress: r, post };

@@ -72,3 +72,26 @@ export function optimisticReaction(
   if (current === requested) return { reaction: null, count: Math.max(0, count - 1) };
   return { reaction: requested, count };
 }
+
+/**
+ * Optimistic per-type counts for the same tap optimisticReaction models,
+ * so the top-emoji summary moves with the button instead of waiting for
+ * the server round trip. Returns null when there was no breakdown to
+ * update (the server response will supply one).
+ */
+export function optimisticReactionCounts(
+  counts: Partial<Record<ReactionType, number>> | null | undefined,
+  current: ReactionType | null,
+  requested: ReactionType | undefined,
+): Partial<Record<ReactionType, number>> | null {
+  if (!counts) return null;
+  const next: Partial<Record<ReactionType, number>> = { ...counts };
+  const { reaction } = optimisticReaction(current, 0, requested);
+  if (current && current !== reaction) {
+    next[current] = Math.max(0, (next[current] ?? 0) - 1);
+  }
+  if (reaction && reaction !== current) {
+    next[reaction] = (next[reaction] ?? 0) + 1;
+  }
+  return next;
+}

@@ -13,6 +13,8 @@ import { sparkBackgroundFor } from "./sparkBackgrounds";
 import { AiBadge, resolveIsAi } from "@/components/trust/AiBadge";
 import { useT } from "@/lib/i18n";
 import { ReportDialog } from "@/components/report/ReportDialog";
+import { ReactionPicker, useHoldToOpenPicker } from "@/components/post/ReactionPicker";
+import { isReactionType, optimisticReaction, optimisticReactionCounts, reactionEmoji, topReactionEmojis, type ReactionType } from "@/components/post/reactions";
 
 interface SparkAttachment {
   url: string;
@@ -31,6 +33,8 @@ interface StorySpark {
   viewCount?: number;
   likesCount?: number;
   isLiked?: boolean;
+  viewerReaction?: string | null;
+  reactionCounts?: Partial<Record<ReactionType, number>> | null;
 }
 
 interface SparkComment {
@@ -76,7 +80,11 @@ export function StoryViewer({
   const [progress, setProgress] = useState(0);
   const [viewCount, setViewCount] = useState(0);
   const [likesCount, setLikesCount] = useState(0);
-  const [isLiked, setIsLiked] = useState(false);
+  const [viewerReaction, setViewerReaction] = useState<ReactionType | null>(null);
+  const isLiked = viewerReaction !== null;
+  const [reactionCounts, setReactionCounts] = useState<Partial<Record<ReactionType, number>> | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const holdPicker = useHoldToOpenPicker(setPickerOpen);
   const [threadOpen, setThreadOpen] = useState(false);
   const [comments, setComments] = useState<SparkComment[]>([]);
   const [commentText, setCommentText] = useState("");
@@ -101,7 +109,9 @@ export function StoryViewer({
 
   useEffect(() => {
     setLikesCount(current?.likesCount ?? 0);
-    setIsLiked(Boolean(current?.isLiked));
+    setViewerReaction(isReactionType(current?.viewerReaction) ? current.viewerReaction : current?.isLiked ? "like" : null);
+    setReactionCounts(current?.reactionCounts ?? null);
+    setPickerOpen(false);
     setThreadOpen(false);
     setComments([]);
     setCommentText("");
@@ -178,7 +188,7 @@ export function StoryViewer({
     setProgress(0);
   }, [current?.id]);
 
-  const paused = holding || threadOpen || reportOpen;
+  const paused = holding || threadOpen || reportOpen || pickerOpen;
 
   useEffect(() => {
     if (!current) {
@@ -255,25 +265,37 @@ export function StoryViewer({
     action();
   };
 
-  const toggleLike = async () => {
+  const toggleLike = async (requested?: ReactionType) => {
     if (!user) {
       toast({ title: t("ui.signInToLikeSparks", "Sign in to like Sparks"), variant: "destructive" });
       return;
     }
     if (liking) return;
-    const prevLiked = isLiked;
+    const prevReaction = viewerReaction;
     const prevCount = likesCount;
-    setIsLiked(!prevLiked);
-    setLikesCount(Math.max(0, prevCount + (prevLiked ? -1 : 1)));
+    const prevCounts = reactionCounts;
+    const next = optimisticReaction(prevReaction, prevCount, requested);
+    setViewerReaction(next.reaction);
+    setLikesCount(next.count);
+    setReactionCounts(optimisticReactionCounts(prevCounts, prevReaction, requested));
     setLiking(true);
     try {
-      const response = await apiRequest("POST", `/api/posts/${current.id}/like`);
-      const result = await response.json() as { liked: boolean; likesCount: number };
-      setIsLiked(result.liked);
+      const response = await apiRequest(
+        "POST",
+        `/api/posts/${current.id}/like`,
+        requested ? { reactionType: requested } : {},
+      );
+      const result = await response.json() as {
+        liked: boolean; likesCount: number; reactionType?: string | null;
+        reactionCounts?: Partial<Record<ReactionType, number>>;
+      };
+      setViewerReaction(isReactionType(result.reactionType) ? result.reactionType : null);
       setLikesCount(result.likesCount);
+      if (result.reactionCounts) setReactionCounts(result.reactionCounts);
     } catch (error) {
-      setIsLiked(prevLiked);
+      setViewerReaction(prevReaction);
       setLikesCount(prevCount);
+      setReactionCounts(prevCounts);
       toast({
         title: t("ui.couldNotLikeSpark", "Could not like Spark"),
         description: error instanceof Error ? error.message : "Please try again.",
@@ -283,6 +305,7 @@ export function StoryViewer({
       setLiking(false);
     }
   };
+
 
   const loadComments = async () => {
     setLoadingComments(true);
@@ -500,19 +523,42 @@ export function StoryViewer({
       </div>
 
       <div data-spark-controls className="absolute bottom-6 start-1/2 z-20 flex w-full max-w-full -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-2">
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => void toggleLike()}
-          disabled={liking}
-          aria-pressed={isLiked}
-          aria-label={isLiked ? t("ui.unlikeThisSpark", "Unlike this Spark") : t("ui.likeThisSpark", "Like this Spark")}
-          className="min-h-11 gap-2 rounded-full bg-white/15 text-white hover:bg-white/25"
-          data-testid={`spark-like-${current.id}`}
-        >
-          <Heart className={`h-4 w-4 ${isLiked ? "fill-current text-rose-400" : ""}`} />
-          {isLiked ? t("post.liked", "Liked") : t("post.like", "Like")}{likesCount > 0 ? ` · ${likesCount}` : ""}
-        </Button>
+        <span className="relative inline-flex" {...holdPicker.containerHandlers}>
+          {pickerOpen && (
+            <ReactionPicker
+              current={viewerReaction}
+              onPick={(type) => { setPickerOpen(false); void toggleLike(type); }}
+              onClose={() => setPickerOpen(false)}
+            />
+          )}
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => { if (!holdPicker.consumeHoldClick()) void toggleLike(); }}
+            {...holdPicker.buttonHandlers}
+            disabled={liking}
+            aria-pressed={isLiked}
+            aria-haspopup="true"
+            aria-expanded={pickerOpen}
+            aria-label={isLiked ? t("ui.unlikeThisSpark", "Unlike this Spark") : t("ui.likeThisSpark", "Like this Spark")}
+            title={t("post.chooseReaction", "Hold or hover for more reactions")}
+            className="min-h-11 gap-2 rounded-full bg-white/15 text-white select-none [-webkit-touch-callout:none] hover:bg-white/25"
+            data-testid={`spark-like-${current.id}`}
+          >
+            {viewerReaction && viewerReaction !== "like"
+              ? <span aria-hidden="true" className="text-base leading-none">{reactionEmoji(viewerReaction)}</span>
+              : <Heart className={`h-4 w-4 ${isLiked ? "fill-current text-rose-400" : ""}`} />}
+            {isLiked ? t("post.liked", "Liked") : t("post.like", "Like")}
+            {likesCount > 0 && (
+              <span>
+                {topReactionEmojis(reactionCounts).length > 0 && (
+                  <span aria-hidden="true" className="me-0.5 text-[11px] leading-none tracking-[-2px]">{topReactionEmojis(reactionCounts).join("")}</span>
+                )}
+                {` · ${likesCount}`}
+              </span>
+            )}
+          </Button>
+        </span>
         <Button
           type="button"
           variant="secondary"

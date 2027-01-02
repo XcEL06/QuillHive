@@ -157,7 +157,35 @@ export function markSessionPresent(): void {
  * cannot be inspected from JS.
  */
 export function hasStoredSession(): boolean {
-  return storageGet(SESSION_HINT_KEY) === "1" || Boolean(getLegacyRefreshToken());
+  // A stored access token is itself evidence of a session: some sign-in
+  // paths stored the token without the cookie hint, and gating refresh
+  // on the hint alone left those sessions unable to refresh, so pages
+  // flashed a 401 error before bootstrap sorted it out. Attempting one
+  // refresh with no cookie simply fails and clears the stale token.
+  return storageGet(SESSION_HINT_KEY) === "1"
+    || Boolean(getLegacyRefreshToken())
+    || Boolean(getStoredToken());
+}
+
+/** Expiry (ms epoch) decoded from a JWT access token, or null. */
+export function accessTokenExpiresAt(token: string | null): number | null {
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const payload = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = payload + "=".repeat((4 - (payload.length % 4)) % 4);
+    const decoded = JSON.parse(atob(padded)) as { exp?: unknown };
+    return typeof decoded.exp === "number" ? decoded.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the stored access token is expired or about to expire. */
+export function accessTokenNeedsRefresh(now = Date.now()): boolean {
+  const expiresAt = accessTokenExpiresAt(getStoredToken());
+  return expiresAt !== null && expiresAt <= now + 5_000;
 }
 
 export function clearStoredToken(): void {
@@ -288,6 +316,21 @@ export async function refreshAccessToken(): Promise<string | null> {
 
 setUnauthorizedHandler(refreshAccessToken);
 
+/**
+ * Token getter for the generated client: refresh proactively when the
+ * stored token is already expired, joining the same single flight as
+ * apiFetch, instead of sending a doomed request, surfacing its 401 as
+ * a page error, and only then refreshing and loading.
+ */
+export async function getFreshAuthToken(): Promise<string | null> {
+  if (accessTokenNeedsRefresh() && hasStoredSession()) {
+    await refreshAccessToken();
+  }
+  return getStoredToken();
+}
+
+setAuthTokenGetter(getFreshAuthToken);
+
 function isAuthEndpoint(path: string): boolean {
   return /\/api\/auth\/(refresh|login|register|signup)/.test(path);
 }
@@ -304,6 +347,7 @@ export type ApiFetchOptions = RequestInit & {
 
 export async function apiFetch(path: string, options: ApiFetchOptions = {}): Promise<Response> {
   const { skipAuthRefresh, ...requestOptions } = options;
+  const method = (requestOptions.method ?? "GET").toUpperCase();
   const attempt = (token: string | null) => {
     const headers = new Headers(requestOptions.headers);
     // Always send the freshest stored token: callers that captured a token
@@ -311,13 +355,48 @@ export async function apiFetch(path: string, options: ApiFetchOptions = {}): Pro
     if (token) headers.set("Authorization", `Bearer ${token}`);
     return fetch(apiUrl(path), { ...requestOptions, headers, credentials: requestOptions.credentials ?? "include" });
   };
-  const response = await attempt(getStoredToken());
+  // Idempotent reads retry once on a transient gateway/network failure
+  // (cold starts answer 502/503, then the very next request succeeds).
+  // Without this, manual-fetch pages set their error state from the
+  // first failure and only clear it when something refetches, which is
+  // the "error shows, then the page loads" flash. Mutations never
+  // auto-retry: they must fire exactly once.
+  const attemptWithTransientRetry = async (token: string | null): Promise<Response> => {
+    const idempotent = method === "GET" || method === "HEAD";
+    try {
+      const response = await attempt(token);
+      if (!idempotent || ![502, 503, 504].includes(response.status)) return response;
+      if (requestOptions.signal?.aborted) return response;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (requestOptions.signal?.aborted) return response;
+      return attempt(token);
+    } catch (error) {
+      if (!idempotent || requestOptions.signal?.aborted) throw error;
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (requestOptions.signal?.aborted) throw error;
+      return attempt(token);
+    }
+  };
+
+  // Refresh before sending when the token is already expired, joining
+  // the shared single flight. Sending first guarantees a 401 round
+  // trip, and any caller that reads that 401 before the refresh lands
+  // shows a false error.
+  let proactiveRefreshTried = false;
+  if (!skipAuthRefresh && !isAuthEndpoint(path) && accessTokenNeedsRefresh() && hasStoredSession()) {
+    proactiveRefreshTried = true;
+    await refreshAccessToken();
+  }
+
+  const response = await attemptWithTransientRetry(getStoredToken());
   if (skipAuthRefresh || response.status !== 401 || isAuthEndpoint(path) || !hasStoredSession()) {
     return response;
   }
+  if (proactiveRefreshTried) return response;
   const newToken = await refreshAccessToken();
   if (!newToken) return response;
-  return attempt(newToken);
+  return attemptWithTransientRetry(newToken);
 }
 
 export async function apiRequest(

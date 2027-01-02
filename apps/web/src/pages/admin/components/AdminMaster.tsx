@@ -63,7 +63,7 @@ export default function AdminMaster({ token, toast, currentUser }: AdminProps) {
   };
 
   return <div className="space-y-4">
-    <header className="flex flex-wrap items-end justify-between gap-3"><div><div className="flex items-center gap-2"><Shield className="h-5 w-5 text-primary" /><h2 className="text-base font-semibold sm:text-lg">{t("admin.masterDashboard", "Master dashboard")}</h2><Badge variant="outline">{t("admin.superAdminOnly", "Super admin only")}</Badge></div><p className="mt-1 text-sm text-muted-foreground">{t("admin.unrestrictedProfileAndGroupInspectionDirect", "Unrestricted profile and group inspection. Direct-message bodies are never retrieved or shown. Every sensitive read here (search, user/group detail, conversations) is audit-logged.")}</p></div></header>
+    <header className="flex flex-wrap items-end justify-between gap-3"><div><div className="flex items-center gap-2"><Shield className="h-5 w-5 text-primary" /><h2 className="text-base font-semibold sm:text-lg">{t("admin.masterDashboard", "Master dashboard")}</h2><Badge variant="outline">{t("admin.superAdminOnly", "QuillHive team only")}</Badge></div><p className="mt-1 text-sm text-muted-foreground">{t("admin.unrestrictedProfileAndGroupInspectionDirect", "Unrestricted profile and group inspection. Direct-message bodies are never retrieved or shown. Every sensitive read here (search, user/group detail, conversations) is audit-logged.")}</p></div></header>
     <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
       <Metric label={t("admin.accounts", "Accounts")} value={overview?.users?.total} icon={<Users className="h-4 w-4" />} />
       <Metric label={t("admin.bannedAccounts", "Banned accounts")} value={overview?.users?.banned} />

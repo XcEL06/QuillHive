@@ -4,6 +4,10 @@ import { useAuthStore } from "@/store/auth";
 import { useModalFocus } from "@/hooks/useModalFocus";
 import { apiUrl, getStoredToken, apiFetch } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
+import {
+  FlutterwaveProblemLines,
+  type FlutterwaveProblem,
+} from "@/components/payments/PaymentStatusCard";
 
 type FlwResult = { status: string; transaction_id: string; tx_ref: string };
 interface FlwConfig {
@@ -124,6 +128,7 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
   // not be configured (a dead Pay button that fails after clicking).
   const [availableGateways, setAvailableGateways] = useState<{ flutterwave: boolean; stripe: boolean } | null>(null);
   const [gatewayModes, setGatewayModes] = useState<{ flutterwave?: string; stripe?: string }>({});
+  const [flwProblems, setFlwProblems] = useState<FlutterwaveProblem[]>([]);
   // A failed status check is not "not configured", keep them distinct.
   const [gatewayCheckFailed, setGatewayCheckFailed] = useState(false);
   const [boostEnabled, setBoostEnabled] = useState(true);
@@ -132,13 +137,14 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
 
   useEffect(() => {
     void apiFetch("/api/boost/payment-methods", { credentials: "include" })
-      .then(res => res.ok ? res.json() as Promise<{ flutterwave?: boolean; stripe?: boolean; boostEnabled?: boolean; modes?: { flutterwave?: string; stripe?: string } }> : null)
+      .then(res => res.ok ? res.json() as Promise<{ flutterwave?: boolean; stripe?: boolean; boostEnabled?: boolean; modes?: { flutterwave?: string; stripe?: string }; diagnostics?: { flutterwave?: { problems?: FlutterwaveProblem[] } } }> : null)
       .then(data => {
         if (!data) { setGatewayCheckFailed(true); return; }
         if (data.boostEnabled === false) setBoostEnabled(false);
         const configured = { flutterwave: Boolean(data.flutterwave), stripe: Boolean(data.stripe) };
         setAvailableGateways(configured);
         setGatewayModes(data.modes ?? {});
+        setFlwProblems(data.diagnostics?.flutterwave?.problems ?? []);
         if (!configured.flutterwave && configured.stripe) setGateway("stripe");
       })
       .catch(() => setGatewayCheckFailed(true));
@@ -389,6 +395,11 @@ export function BoostModal({ postId, postTitle, onClose, onSuccess, defaultPlan 
                   
                   {t("ui.noPaymentProviderIsSetUp", "No payment provider is set up yet (Flutterwave: not set up · Stripe: not set up), so Boost cannot be bought right now. You have not been charged. An admin needs to add the payment keys on the API server (Render → Environment).")}
                 </p>
+              )}
+              {availableGateways && !availableGateways.flutterwave && flwProblems.length > 0 && (
+                <div className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2" role="status">
+                  <FlutterwaveProblemLines problems={flwProblems} onlyBlocking />
+                </div>
               )}
               {availableGateways && (availableGateways.flutterwave !== availableGateways.stripe) && (
                 <p className="mb-3 text-center text-xs text-muted-foreground" role="status">

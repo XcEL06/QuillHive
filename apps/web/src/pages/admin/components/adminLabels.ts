@@ -10,7 +10,7 @@ const KNOWN_LABELS: Record<string, string> = {
   get user() { return useI18n.getState().t("profile.member", "Member"); },
   get moderator() { return useI18n.getState().t("post.moderator", "Moderator"); },
   get admin() { return useI18n.getState().t("nav.admin", "Admin"); },
-  super_admin: "Super admin",
+  get super_admin() { return useI18n.getState().t("nav.admin", "Admin"); },
   // Account / content status
   get active() { return useI18n.getState().t("settings.activeStatus", "Active"); },
   banned: "Banned",
