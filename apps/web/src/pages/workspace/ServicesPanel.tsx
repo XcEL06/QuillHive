@@ -578,7 +578,7 @@ export function ServicesPanel() {
             <select value={withdrawMethod} onChange={(e) => setWithdrawMethod(e.target.value)} className="h-10 rounded-md border border-input bg-background px-2 text-sm" aria-label={t("workspace.services.method", "Payout method")}>
               <option value="bank_transfer">{t("workspace.services.bankTransfer", "Bank transfer")}</option>
               <option value="mobile_money">{t("workspace.services.mobileMoney", "Mobile money")}</option>
-              <option value="paypal">PayPal</option>
+              <option value="paypal">{t("workspace.payPal", "PayPal")}</option>
               <option value="other">{t("workspace.services.other", "Other")}</option>
             </select>
             <Input aria-label={t("workspace.services.payoutDetails", "Payout details")} value={payoutDetails} onChange={(e) => setPayoutDetails(e.target.value)} placeholder={t("workspace.services.payoutDetails", "Payout details")} />

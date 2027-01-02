@@ -88,7 +88,7 @@ export function Contact() {
               />
               <button
                 type="submit"
-                className="w-full py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition"
+                className="w-full py-2 text-sm font-medium bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition"
               >
                 {isSubmitting ? t("legal.contact.sending", "Sending...") : t("legal.contact.send", "Send Message")}
               </button>

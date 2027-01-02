@@ -186,7 +186,7 @@ export function GroupMembersList({ groupId }: GroupMembersListProps) {
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(result?.error ?? "Could not warn this member.");
-      toast({ title: `Warning sent to @${warnTarget.username}` });
+      toast({ title: t("ui.warningSentTo", "Warning sent to @{{v1}}", { v1: warnTarget.username }) });
       setWarnTarget(null);
       setWarnReason("");
     } catch (error) {

@@ -150,7 +150,7 @@ export default function Drafts() {
             <div>
               <h1 className="text-2xl font-bold text-foreground">{t("ui.myDrafts", "My Drafts")}</h1>
               <p className="text-sm text-muted-foreground">
-                {loading ? t("settings.loading", "Loading…") : `${drafts.length} saved draft${drafts.length !== 1 ? "s" : ""}`}
+                {loading ? t("settings.loading", "Loading…") : t("ui.savedDraft", "{{v1}} saved draft{{v2}}", { v1: drafts.length, v2: drafts.length !== 1 ? "s" : "" })}
               </p>
             </div>
           </div>

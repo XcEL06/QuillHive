@@ -25,7 +25,7 @@ function Content({ chainId, chainTitle, isOwner, onClose }: Omit<ChainShareSheet
   const [username, setUsername] = useState('');
 
   const chainUrl = `${window.location.origin}/chains/${chainId}`;
-  const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(`Join my chain: "${chainTitle}" on QuillHive`)}&url=${encodeURIComponent(chainUrl)}`;
+  const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(t("ui.joinMyChainOnQuillHive", "Join my chain: \"{{v1}}\" on QuillHive", { v1: chainTitle }))}&url=${encodeURIComponent(chainUrl)}`;
 
   const handleCopy = async () => {
     try {
@@ -42,7 +42,7 @@ function Content({ chainId, chainTitle, isOwner, onClose }: Omit<ChainShareSheet
     mutationFn: () =>
       (apiRequest('POST', `/api/chains/${chainId}/invites`, { username: username.trim() }) as unknown) as Promise<{ invitedUser: string }>,
     onSuccess: (d) => {
-      toast({ title: `Invite sent to ${d.invitedUser}!` });
+      toast({ title: t("ui.inviteSentTo", "Invite sent to {{v1}}!", { v1: d.invitedUser }) });
       setUsername('');
     },
     onError: (err: any) => {
@@ -86,7 +86,7 @@ function Content({ chainId, chainTitle, isOwner, onClose }: Omit<ChainShareSheet
             rel="noopener noreferrer"
             className="flex items-center gap-2 px-3 py-2 rounded-xl border border-border text-xs font-medium hover:bg-muted transition-colors"
           >
-            <Twitter className="w-3.5 h-3.5 text-sky-500" /> X / Twitter
+            <Twitter className="w-3.5 h-3.5 text-sky-500" />  {t("ui.xTwitter", "X / Twitter")}
           </a>
           <button
             onClick={handleCopy}

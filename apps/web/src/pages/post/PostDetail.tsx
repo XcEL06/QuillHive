@@ -45,9 +45,16 @@ import { ReactionPicker } from '@/components/post/ReactionPicker';
 import { isReactionType, optimisticReaction, reactionEmoji, topReactionEmojis, type ReactionType } from '@/components/post/reactions';
 import { ReportDialog } from '@/components/report/ReportDialog';
 import { appendPage } from '@/lib/composerValidation';
+import { classifyPostLoadError, humanizeErrorMessage } from '@/lib/apiErrors';
 import { Flag } from 'lucide-react';
 
 const COMMENTS_PAGE = 20;
+
+// API error bodies can carry raw codes (for example "feature_disabled").
+// Anything thrown from here is shown to the user, so humanize it first.
+function thrownApiError(data: unknown, fallback: string): Error {
+  return new Error(humanizeErrorMessage({ data: data as { error?: string; message?: string } | null }, fallback));
+}
 
 function parseAttachments(raw: unknown): Array<{ url: string; mimeType: string; filename?: string; sizeBytes?: number }> {
   if (Array.isArray(raw)) return raw.filter((a: any) => a && typeof a.url === 'string');
@@ -188,7 +195,7 @@ function CommentNode({
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.error || 'Action failed. Please try again.');
+    if (!res.ok) throw thrownApiError(data, 'Action failed. Please try again.');
     return data;
   };
   const targetLoadStarted = useRef(false);
@@ -242,13 +249,13 @@ function CommentNode({
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const data = await res.json() as { liked?: boolean; likeCount?: number; error?: string };
-      if (!res.ok) throw new Error(data.error || 'Could not update comment like');
+      if (!res.ok) throw thrownApiError(data, 'Could not update comment like. Please try again.');
       setLiked(Boolean(data.liked));
       setLikeCount(Number(data.likeCount ?? 0));
     } catch (error) {
       toast({
         title: t("ui.failedToLikeComment", "Failed to like comment"),
-        description: error instanceof Error ? error.message : undefined,
+        description: humanizeErrorMessage(error),
         variant: 'destructive',
       });
     } finally {
@@ -269,8 +276,9 @@ function CommentNode({
         },
         body: JSON.stringify({ content: replyText }),
       });
-      if (!res.ok) throw new Error('Failed');
-      const newReply = await res.json();
+      const replyData = await res.json().catch(() => null);
+      if (!res.ok) throw thrownApiError(replyData, 'Could not post your reply. Please try again.');
+      const newReply = replyData;
       setReplies(r => [...r, newReply]);
       setRepliesLoaded(true);
       setShowReplies(true);
@@ -278,8 +286,8 @@ function CommentNode({
       setShowReplyBox(false);
       onReplyPosted();
       toast({ title: t("ui.replyPosted", "Reply posted!") });
-    } catch {
-      toast({ title: t("ui.failedToPostReply", "Failed to post reply"), variant: 'destructive' });
+    } catch (error) {
+      toast({ title: t("ui.failedToPostReply", "Failed to post reply"), description: humanizeErrorMessage(error), variant: 'destructive' });
     } finally {
       setIsReplying(false);
     }
@@ -320,7 +328,7 @@ function CommentNode({
                       const data = await commentAction(`/api/comments/${comment.id}`, 'PATCH', { content: editText.trim() });
                       setContent(data.content ?? editText.trim()); setEdited(true); setEditing(false);
                       toast({ title: t("ui.commentUpdated", "Comment updated") });
-                    } catch (error) { toast({ title: t("ui.couldNotEditComment", "Could not edit comment"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
+                    } catch (error) { toast({ title: t("ui.couldNotEditComment", "Could not edit comment"), description: humanizeErrorMessage(error), variant: 'destructive' }); }
                   }}>{t("common.save", "Save")}</Button>
                 </div>
               </div>
@@ -378,7 +386,7 @@ function CommentNode({
               <button type="button" className="text-xs font-medium text-muted-foreground hover:text-destructive" onClick={async () => {
                 if (!window.confirm(isOwnComment ? 'Delete your comment?' : 'Remove this comment from your post?')) return;
                 try { await commentAction(`/api/comments/${comment.id}`, 'DELETE'); setGone(true); toast({ title: t("ui.commentRemoved", "Comment removed") }); }
-                catch (error) { toast({ title: t("ui.couldNotRemoveComment", "Could not remove comment"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
+                catch (error) { toast({ title: t("ui.couldNotRemoveComment", "Could not remove comment"), description: humanizeErrorMessage(error), variant: 'destructive' }); }
               }}>{isOwnComment ? t("common.delete", "Delete") : t("ui.remove", "Remove")}</button>
             )}
             {isPostAuthor && depth === 0 && (
@@ -387,7 +395,7 @@ function CommentNode({
                   const data = await commentAction(`/api/comments/${comment.id}/pin`, pinned ? 'DELETE' : 'POST');
                   setPinned(Boolean(data.isPinned));
                   toast({ title: data.isPinned ? 'Comment pinned' : 'Comment unpinned' });
-                } catch (error) { toast({ title: t("ui.couldNotUpdatePin", "Could not update pin"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
+                } catch (error) { toast({ title: t("ui.couldNotUpdatePin", "Could not update pin"), description: humanizeErrorMessage(error), variant: 'destructive' }); }
               }}>{pinned ? t("ui.unpin", "Unpin") : t("ui.pin", "Pin")}</button>
             )}
 
@@ -470,10 +478,10 @@ function GroupPollDetail({ groupId, postId, poll, canVote }: { groupId: number; 
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ optionIndexes: choices }),
       });
       const result = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(result?.error ?? 'Could not save your vote.');
+      if (!res.ok) throw thrownApiError(result, 'Could not save your vote. Please try again.');
       void queryClient.invalidateQueries({ queryKey: [`/api/posts/${postId}`] });
     } catch (error) {
-      toast({ title: t("ui.couldNotVote", "Could not vote"), description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+      toast({ title: t("ui.couldNotVote", "Could not vote"), description: humanizeErrorMessage(error, 'Please try again.'), variant: 'destructive' });
     } finally { setVoting(false); }
   };
   return <section className="mb-8 space-y-2 rounded-xl border border-border p-4" aria-label={t("ui.groupPoll", "Group poll")}>
@@ -522,7 +530,7 @@ export default function PostDetail() {
   const [fetchedGroup, setFetchedGroup] = useState<GroupContext | null>(null);
   const [joiningGroup, setJoiningGroup] = useState(false);
 
-  const { data: post, isLoading: isLoadingPost, isError: postError, refetch: refetchPost } = useGetPost(postId);
+  const { data: post, isLoading: isLoadingPost, isError: postError, error: postLoadError, refetch: refetchPost } = useGetPost(postId);
   useEffect(() => {
     if (!post) return;
     const raw = post as typeof post & { viewerReaction?: string | null; reactionCounts?: Partial<Record<ReactionType, number>> | null };
@@ -568,13 +576,13 @@ export default function PostDetail() {
     try {
       const res = await apiFetch(`/api/groups/${groupId}/join`, { method: 'POST' });
       const result = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(result?.error ?? 'Could not join this group.');
+      if (!res.ok) throw thrownApiError(result, 'Could not join this group. Please try again.');
       const pending = Boolean(result?.pending || result?.status === 'pending' || result?.hasPendingJoinRequest);
       setFetchedGroup(current => current ? { ...current, isMember: !pending, hasPendingJoinRequest: pending } : current);
       void refetchPost();
       toast({ title: pending ? 'Join request sent' : 'You joined the group', description: pending ? 'A group manager needs to approve you before you can comment.' : undefined });
     } catch (error) {
-      toast({ title: t("ui.couldNotJoinGroup", "Could not join group"), description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+      toast({ title: t("ui.couldNotJoinGroup", "Could not join group"), description: humanizeErrorMessage(error, 'Please try again.'), variant: 'destructive' });
     } finally { setJoiningGroup(false); }
   };
   const progress = useReadingProgress(postId, { enabled: !!post });
@@ -583,7 +591,7 @@ export default function PostDetail() {
     (post as { isSaved?: boolean } | undefined)?.isSaved,
   );
   useRecordRead(post ? postId : null, !!user && !!post);
-  const { data: firstComments, isLoading: isLoadingComments, isError: commentsError, refetch: refetchComments } = useGetPostComments(postId);
+  const { data: firstComments, isLoading: isLoadingComments, isError: commentsError, error: commentsLoadError, refetch: refetchComments } = useGetPostComments(postId);
   const [extraComments, setExtraComments] = useState<CommentWithReplies[]>([]);
   const [commentsPage, setCommentsPage] = useState(1);
   const [commentsHasMore, setCommentsHasMore] = useState(false);
@@ -611,7 +619,7 @@ export default function PostDetail() {
       const res = await apiFetch(`/api/posts/${postId}/comments?page=${nextPage}&limit=${COMMENTS_PAGE}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw thrownApiError(await res.json().catch(() => null), 'Could not load more comments. Please try again.');
       const rows = await res.json();
       const pageRows = Array.isArray(rows) ? rows as CommentWithReplies[] : [];
       setExtraComments(current => appendPage(current, pageRows).rows);
@@ -645,11 +653,11 @@ export default function PostDetail() {
     })
       .then(async response => {
         const data = await response.json() as { ok?: boolean; error?: string };
-        if (!response.ok || !data.ok) throw new Error(data.error ?? 'Stripe payment verification failed');
+        if (!response.ok || !data.ok) throw thrownApiError(data, 'Payment verification failed. Please try again.');
         queryClient.invalidateQueries({ queryKey: [`/api/posts/${postId}`] });
         toast({ title: t("ui.yourBoostIsLive", "Your boost is live!") });
       })
-      .catch(error => toast({ title: error instanceof Error ? error.message : 'Stripe payment verification failed', variant: 'destructive' }));
+      .catch(error => toast({ title: humanizeErrorMessage(error, 'Payment verification failed. Please try again.'), variant: 'destructive' }));
     window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
   }, [postId, queryClient, toast, user]);
 
@@ -676,7 +684,7 @@ export default function PostDetail() {
         liked?: boolean; likesCount?: number; reactionType?: string | null;
         reactionCounts?: Partial<Record<ReactionType, number>>; error?: string;
       } | null;
-      if (!res.ok || !result) throw new Error(result?.error || `Request failed (HTTP ${res.status})`);
+      if (!res.ok || !result) throw thrownApiError(result, 'Could not react to this post. Please try again.');
       setViewerReaction(isReactionType(result.reactionType) ? result.reactionType : null);
       setReactionCount(Number(result.likesCount ?? next.count));
       if (result.reactionCounts) setReactionCounts(result.reactionCounts);
@@ -687,7 +695,7 @@ export default function PostDetail() {
       setReactionCounts(previousCounts);
       toast({
         title: t("ui.couldNotReactToPost", "Could not react to post"),
-        description: error instanceof Error ? error.message : 'Please try again.',
+        description: humanizeErrorMessage(error, 'Please try again.'),
         variant: 'destructive',
       });
     } finally { setIsReacting(false); }
@@ -703,7 +711,7 @@ export default function PostDetail() {
       },
       onError: (error) => toast({
         title: t("ui.couldNotPostComment", "Could not post comment"),
-        description: error instanceof Error ? error.message : 'Please try again.',
+        description: humanizeErrorMessage(error, 'Please try again.'),
         variant: 'destructive',
       }),
     }
@@ -727,15 +735,69 @@ export default function PostDetail() {
   }
 
   if (!post) {
+    // Say what actually happened in plain words, never a status or code.
+    // The API answers 404 for deleted and private posts alike, so the
+    // not-found copy covers both instead of claiming one of them.
+    const validPostId = Number.isInteger(postId) && postId > 0;
+    const loadIssue = postError || !validPostId
+      ? classifyPostLoadError(postLoadError, postId)
+      : { kind: 'unknown' as const, canRetry: true };
+    const issueCopy: Record<typeof loadIssue.kind, { title: string; body: string }> = {
+      'invalid-link': {
+        title: t("ui.postLinkIncompleteTitle", "This link does not point to a post"),
+        body: t("ui.postLinkIncompleteBody", "The post address looks incomplete. Check the link, or go back and open the post again."),
+      },
+      'not-found': {
+        title: t("ui.postUnavailableTitle", "This post is not available"),
+        body: t("ui.postUnavailableBody", "It may have been deleted, or it may be private and only visible to some people."),
+      },
+      private: {
+        title: t("ui.postPrivateTitle", "This post is private"),
+        body: t("ui.postPrivateBody", "You do not have access to this post. If someone shared it with you, ask them to check who can see it."),
+      },
+      'sign-in': {
+        title: t("ui.postSignInTitle", "Sign in to see this post"),
+        body: t("ui.postSignInBody", "This post is only visible to signed in members."),
+      },
+      'rate-limited': {
+        title: t("ui.postRateLimitedTitle", "Too many requests"),
+        body: t("ui.postRateLimitedBody", "Please wait a moment, then try again."),
+      },
+      network: {
+        title: t("ui.postNetworkTitle", "Could not reach QuillHive"),
+        body: t("ui.postNetworkBody", "Check your connection, then try again. The post may still be there."),
+      },
+      server: {
+        title: t("ui.postServerTitle", "QuillHive had a problem loading this post"),
+        body: t("ui.postServerBody", "This is on our side, not yours. Please try again in a moment."),
+      },
+      unknown: {
+        title: t("ui.thisPostCouldNotBeLoaded", "This post could not be loaded. It may still exist."),
+        body: t("ui.postUnknownBody", "Please try again, or go back and open the post again."),
+      },
+    };
+    const issue = issueCopy[loadIssue.kind];
     return (
       <AppLayout>
-        <div className="py-20 text-center" role={postError ? 'alert' : undefined}>
-          <p className="text-muted-foreground">
-            {postError ? t("ui.thisPostCouldNotBeLoaded", "This post could not be loaded. It may still exist.") : t("ui.postNotFound", "Post not found")}
-          </p>
-          {postError && (
-            <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void refetchPost()}>{t("common.retry", "Retry")}</Button>
-          )}
+        <div className="mx-auto max-w-md px-4 py-20 text-center" role="alert">
+          <h1 className="text-lg font-semibold">{issue.title}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{issue.body}</p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2 [&>button]:mb-0">
+            <BackButton />
+            {loadIssue.kind === 'sign-in' && (
+              <Button asChild size="sm" className="rounded-lg"><Link href="/login">{t("ui.signIn", "Sign in")}</Link></Button>
+            )}
+            {loadIssue.kind !== 'invalid-link' && (
+              <Button
+                variant={loadIssue.canRetry ? 'default' : 'outline'}
+                size="sm"
+                className="rounded-lg"
+                onClick={() => void refetchPost()}
+              >
+                {t("common.retry", "Retry")}
+              </Button>
+            )}
+          </div>
         </div>
       </AppLayout>
     );
@@ -777,7 +839,7 @@ export default function PostDetail() {
       setPollDraft(null);
       queryClient.invalidateQueries({ queryKey: ['/api/polls/post', postId] });
     } catch (err: any) {
-      const msg = err?.message?.includes('409') ? 'This post already has a poll' : 'Could not create poll';
+      const msg = err?.status === 409 ? 'This post already has a poll' : humanizeErrorMessage(err, 'Could not create poll. Please try again.');
       toast({ title: msg, variant: 'destructive' });
     }
   }
@@ -1135,6 +1197,7 @@ export default function PostDetail() {
             ) : commentsError && comments.length === 0 ? (
               <div className="py-10 text-center" role="alert">
                 <p className="text-muted-foreground">{t("ui.commentsCouldNotBeLoaded", "Comments could not be loaded.")}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{humanizeErrorMessage(commentsLoadError, t("ui.commentsLoadRetryHint", "Check your connection, then try again."))}</p>
                 <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void refetchComments()}>{t("common.retry", "Retry")}</Button>
               </div>
             ) : comments.length === 0 ? (
@@ -1191,7 +1254,7 @@ export default function PostDetail() {
       {showBoostModal && (
         <BoostModal
           postId={post.id}
-          postTitle={post.title ?? `Post #${post.id}`}
+          postTitle={post.title ?? t("ui.post2", "Post #{{v1}}", { v1: post.id })}
           onClose={() => setShowBoostModal(false)}
         />
       )}

@@ -163,7 +163,7 @@ function MotionShowcaseCard({
       navigator
         .share({
           url: shareUrl,
-          title: post.title || `Motion by ${post.author.displayName}`,
+          title: post.title || t("ui.motionBy", "Motion by {{v1}}", { v1: post.author.displayName }),
         })
         .catch(() => {
           navigator.clipboard?.writeText(shareUrl).catch(() => {});
@@ -359,7 +359,7 @@ export default function Motion() {
     if (feed !== "fresh") params.set("feed", feed);
     apiFetch(`/api/feed/motion?${params}`)
       .then(async (res) => {
-        if (!res.ok) throw new Error(`Could not load Motion (${res.status}).`);
+        if (!res.ok) throw new Error(t("ui.couldNotLoadMotion", "Could not load Motion ({{v1}}).", { v1: res.status }));
         const data = await res.json();
         const items: MotionPost[] = Array.isArray(data?.posts) ? data.posts : Array.isArray(data) ? data : [];
         const onlyVideos = items.filter((p) => !!pickVideoAttachment(p));

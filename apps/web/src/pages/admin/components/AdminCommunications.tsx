@@ -145,7 +145,7 @@ export default function AdminCommunications({ token, toast, currentUser }: Admin
       if (selectedMode === "message") {
         toast({
           title: t("ui.platformMessageSent", "Platform message sent"),
-          description: `Conversation #${result.conversationId} was created with @quillhive as the sender.`,
+          description: t("admin.conversationWasCreatedWithQuillhiveAs", "Conversation #{{v1}} was created with @quillhive as the sender.", { v1: result.conversationId }),
         });
       } else if (selectedMode === "notification") {
         toast({ title: t("ui.quillHiveNotificationSent", "QuillHive notification sent"), description: t("ui.itWasSavedAndPushedThrough", "It was saved and pushed through the live notification channel.") });
@@ -153,11 +153,11 @@ export default function AdminCommunications({ token, toast, currentUser }: Admin
         void loadAnnouncements();
         toast({
           title: t("ui.announcementPublished", "Announcement published"),
-          description: `Feed post #${result.postId} is live; notification delivery is queued as job ${result.jobId}.`,
+          description: t("admin.feedPostIsLiveNotificationDelivery", "Feed post #{{v1}} is live; notification delivery is queued as job {{v2}}.", { v1: result.postId, v2: result.jobId }),
         });
       } else if (selectedMode === "broadcast") {
         void loadAnnouncements();
-        toast({ title: t("ui.broadcastQueued", "Broadcast queued"), description: `Background job ${result.jobId} is processing users in batches.` });
+        toast({ title: t("ui.broadcastQueued", "Broadcast queued"), description: t("admin.backgroundJobIsProcessingUsersIn", "Background job {{v1}} is processing users in batches.", { v1: result.jobId }) });
       }
     } catch (error: any) {
       toast({ title: t("ui.couldNotSendCommunication", "Could not send communication"), description: error.message, variant: "destructive" });
@@ -306,7 +306,7 @@ export default function AdminCommunications({ token, toast, currentUser }: Admin
           {selectedUser && (
             <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
               {t("ui.selected_e8418a", "Selected:")} <span className="font-medium">{recipientLabel}</span> · {selectedUser.email}{" "}
-              <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: selectedUser.id })}>Inspect account</button>
+              <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: selectedUser.id })}>{t("ui.inspectAccount", "Inspect account")}</button>
             </p>
           )}
           {searchingUsers && (

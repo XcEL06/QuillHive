@@ -119,9 +119,9 @@ export function WebhooksSection() {
     if (!revealedSecret) return;
     try {
       await copyTextToClipboard(revealedSecret);
-      toast({ title: 'Webhook secret copied' });
+      toast({ title: t("settings.webhookSecretCopied", "Webhook secret copied") });
     } catch {
-      toast({ title: 'Could not copy the secret. Copy it from the field instead.', variant: 'destructive' });
+      toast({ title: t("settings.couldNotCopyTheSecretCopy", "Could not copy the secret. Copy it from the field instead."), variant: 'destructive' });
     }
   };
 
@@ -139,7 +139,7 @@ export function WebhooksSection() {
           <p className="text-sm font-medium">{t("ui.copyThisSigningSecretNowIt", "Copy this signing secret now, it won't be shown again.")}</p>
           <code className="block break-all rounded-md bg-background px-3 py-2 text-xs">{revealedSecret}</code>
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => void copySecret()}>Copy secret</Button>
+            <Button size="sm" variant="outline" onClick={() => void copySecret()}>{t("settings.copySecret", "Copy secret")}</Button>
             <Button size="sm" variant="ghost" onClick={() => setRevealedSecret(null)}>{t("common.dismiss", "Dismiss")}</Button>
           </div>
         </div>
@@ -194,7 +194,7 @@ export function WebhooksSection() {
             </div>
             <div className="flex gap-2">
               <Button type="button" size="sm" variant="outline" disabled={busyHookId === hook.id} onClick={() => void patch(hook, { isActive: !hook.isActive })}>
-                {busyHookId === hook.id ? 'Working…' : hook.isActive ? t("ui.pause", "Pause") : t("ui.resume", "Resume")}
+                {busyHookId === hook.id ? t("settings.working", "Working…") : hook.isActive ? t("ui.pause", "Pause") : t("ui.resume", "Resume")}
               </Button>
               <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={busyHookId === hook.id} onClick={() => void remove(hook)}>{t("common.delete", "Delete")}</Button>
             </div>

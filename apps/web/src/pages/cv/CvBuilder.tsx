@@ -74,7 +74,7 @@ export default function CvBuilder() {
         <Input aria-label={t("ui.phone", "Phone")} value={cv.phone} onChange={e => set({ phone: e.target.value })} placeholder={t("cv.phone", "Phone (CV only)")} />
         <Input aria-label={t("cv.location", "Location")} value={cv.location} onChange={e => set({ location: e.target.value })} placeholder={t("cv.location", "Location")} />
         <Input aria-label={t("settings.website", "Website")} value={cv.website} onChange={e => set({ website: e.target.value })} placeholder={t("settings.website", "Website")} />
-        <Input aria-label="LinkedIn" value={cv.linkedin} onChange={e => set({ linkedin: e.target.value })} placeholder="LinkedIn" />
+        <Input aria-label={t("ui.linkedIn", "LinkedIn")} value={cv.linkedin} onChange={e => set({ linkedin: e.target.value })} placeholder={t("ui.linkedIn", "LinkedIn")} />
         <div className="flex flex-wrap gap-4">{toggle(t("cv.includeEmail", "Include email"), "includeEmail")}{toggle(t("cv.includePhone", "Include phone"), "includePhone")}{toggle(t("cv.includeLocation", "Include location"), "includeLocation")}{cv.trust ? toggle(t("cv.includeTrust", "Include Trust Score"), "includeTrust") : null}</div>
       </section>
       <section className="space-y-2"><h2 className="font-semibold">{t("cv.skills", "Skills")}</h2>

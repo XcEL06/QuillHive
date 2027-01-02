@@ -6,11 +6,12 @@ services:
   - type: web
     name: quillhive-api
     runtime: node
+    rootDir: apps/api
     plan: free
     buildCommand: pnpm install --frozen-lockfile && pnpm --filter @workspace/api-server build
     # Migrations run before the new API starts. Never `drizzle-kit push` here:
     # push diffs/drops live objects with no review or migration record.
-    startCommand: pnpm --filter @workspace/db db:migrate && node apps/api/dist/index.mjs
+    startCommand: pnpm --filter @workspace/db db:migrate && node dist/index.mjs
     healthCheckPath: /api/healthz
     envVars:
       - key: NODE_ENV

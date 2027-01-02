@@ -43,6 +43,28 @@ describe("locale completeness", () => {
     expect(extra, `${lang} orphan keys`).toEqual([]);
   });
 
+  // A value copied from English is untranslated UI. Only brands, proper
+  // nouns, codes and placeholder-only strings may stay identical.
+  const IDENTICAL_OK =
+    /^(\{\{.*\}\}|[\d\s\W]+|https?:\/\/.*|[\w.-]+@[\w.-]+|QuillHive.*|Google|Apple|GitHub|Stripe|Flutterwave|WhatsApp|LinkedIn|Twitter.*|X \/ Twitter|DMCA|CC BY.*|POPULAR|Admin|Premium|Sparks|Series|Motion.*|Blog|Legal|Avatar|Error|Original|Normal|Total|Posts|Insights|Ideas|Spark|Motion|Article|Story|Jane Austen|DAU.*|Boost.*|.*QuillHive.*|.*CTR|.*Cookies.*|.*\bmin\b.*|.*Motion.*)$/;
+  it.each(LANGS.filter((l) => l !== "en"))(
+    "%s has no untranslated English values",
+    (lang) => {
+      const bundle = load(lang);
+      const untranslated = Object.keys(en).filter(
+        (k) =>
+          bundle[k] === en[k] &&
+          /[A-Za-z]{2}/.test(en[k]) &&
+          !IDENTICAL_OK.test(en[k].trim()) &&
+          // Short labels are often identical cognates/brands in a
+          // language (Admin, Status, Blog); a full English sentence
+          // left identical is untranslated UI.
+          en[k].trim().split(/\s+/).length > 3,
+      );
+      expect(untranslated, `${lang} untranslated`).toEqual([]);
+    },
+  );
+
   it.each(LANGS)("%s placeholders match English and no value is empty", (lang) => {
     const bundle = load(lang);
     for (const [key, value] of Object.entries(bundle)) {

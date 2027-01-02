@@ -38,7 +38,7 @@ export function FollowListDialog({
     setError(null);
     try {
       const res = await apiFetch(`/api/users/${encodeURIComponent(username)}/${direction}?page=${nextPage}&limit=50`);
-      if (!res.ok) throw new Error(await getApiErrorMessage(res, `Could not load ${direction}.`));
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, t("profile.couldNotLoad", "Could not load {{v1}}.", { v1: direction })));
       const rows = (await res.json()) as FollowUser[];
       setUsers((prev) => nextPage === 1 ? rows : [...prev, ...rows.filter((r) => !prev.some((p) => p.id === r.id))]);
       setPage(nextPage);

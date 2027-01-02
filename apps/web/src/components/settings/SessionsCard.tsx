@@ -90,7 +90,7 @@ export function SessionsCard({
       const res = await apiFetch('/api/auth/sessions/logout-all', { method: 'POST', headers });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not revoke sessions.'));
       const { revoked } = await res.json();
-      toast({ title: t("ui.sessionsRevoked", "Sessions revoked"), description: `${revoked} device session(s) revoked. You will be signed out on this device too.` });
+      toast({ title: t("ui.sessionsRevoked", "Sessions revoked"), description: t("settings.deviceSessionSRevokedYouWill", "{{v1}} device session(s) revoked. You will be signed out on this device too.", { v1: revoked }) });
       // This device's session is gone too: clear local credentials instead
       // of staying "signed in" with a dead token that 401s every save.
       clearStoredToken();
@@ -130,7 +130,7 @@ export function SessionsCard({
       const res = await apiFetch('/api/auth/sessions/logout-others', { method: 'POST', headers });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not revoke other sessions.'));
       const { revoked } = await res.json();
-      toast({ title: t("ui.otherSessionsRevoked", "Other sessions revoked"), description: `${revoked} other device session(s) signed out.` });
+      toast({ title: t("ui.otherSessionsRevoked", "Other sessions revoked"), description: t("settings.otherDeviceSessionSSignedOut", "{{v1}} other device session(s) signed out.", { v1: revoked }) });
       void load();
     } catch (error) {
       toast({ title: t("ui.couldNotRevokeOtherSessions", "Could not revoke other sessions"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });

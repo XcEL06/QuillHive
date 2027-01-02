@@ -9,7 +9,7 @@ import AdminConsoleShell, {
   type AdminNavItem,
   type AdminTabKey,
 } from "@/pages/admin/components/AdminConsoleShell";
-import { inspectTargetForReference } from "@/pages/admin/components/AdminInspectDrawer";
+import { inspectTargetForReference, normalizeInspectData } from "@/pages/admin/components/AdminInspectDrawer";
 
 const adminDir = join(process.cwd(), "src", "pages", "admin");
 const componentsDir = join(adminDir, "components");
@@ -211,5 +211,38 @@ describe("leaving Admin for QuillHive", () => {
     // SPA route change preserves the signed-in session.
     expect(admin).toContain('const backToApp = () => setLocation("/");');
     expect(admin).not.toContain('setLocation("/", { replace: true })');
+  });
+});
+
+
+describe("inspect payload guards (old API shapes never crash the drawer)", () => {
+  it("wraps a bare post record so post.title is safe", () => {
+    const data = normalizeInspectData("post", { id: 7, title: null, content: "hello", type: "article" });
+    expect(data.post.id).toBe(7);
+    expect(data.post.title ?? "fallback").toBe("fallback");
+    expect(data.reports).toEqual([]);
+  });
+  it("wraps a bare user record and defaults collections", () => {
+    const data = normalizeInspectData("user", { id: 3, username: "ada", displayName: "Ada" });
+    expect(data.user.username).toBe("ada");
+    expect(data.posts).toEqual([]);
+    expect(data.trustScore).toEqual({});
+  });
+  it("accepts profile/job/opportunity wrappers", () => {
+    expect(normalizeInspectData("user", { profile: { id: 1, username: "x" } }).user.id).toBe(1);
+    expect(normalizeInspectData("opportunity", { job: { id: 2, title: "Work" } }).record.title).toBe("Work");
+    expect(normalizeInspectData("group", { group: { id: 4, name: "Hive" } }).record.name).toBe("Hive");
+  });
+  it("returns null for unusable payloads instead of throwing on .title", () => {
+    expect(normalizeInspectData("post", null)).toBeNull();
+    expect(normalizeInspectData("post", {})).toBeNull();
+    expect(normalizeInspectData("user", { error: "nope" })).toBeNull();
+    expect(normalizeInspectData("opportunity", undefined)).toBeNull();
+  });
+  it("drawer has a local error boundary, not a whole-page crash", () => {
+    const src = readComponent("AdminInspectDrawer.tsx");
+    expect(src).toContain("DrawerErrorBoundary");
+    expect(src).toContain("getDerivedStateFromError");
+    expect(src).toContain("normalizeInspectData(item.kind, raw)");
   });
 });

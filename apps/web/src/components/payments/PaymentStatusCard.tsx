@@ -1,4 +1,5 @@
 import { CreditCard } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 export type PaymentMode = "test" | "live" | "unknown" | "unconfigured";
 
@@ -32,25 +33,27 @@ export function PaymentStatusCard({
   loadFailed?: boolean;
   isAdmin?: boolean;
 }) {
+  const t = useT();
   const anyReady = Boolean(status?.flutterwave || status?.stripe);
   return (
     <section
-      aria-label="Payment status"
+      aria-label={t("ui.paymentStatus", "Payment status")}
       className="mb-8 rounded-2xl border border-border bg-muted/40 p-5"
     >
       <h2 className="flex items-center gap-2 font-semibold text-foreground">
         <CreditCard className="h-4 w-4 text-amber-400" />
-        Payment status
+        
+        {t("ui.paymentStatus", "Payment status")}
       </h2>
       {loadFailed ? (
         <p className="mt-2 text-sm text-muted-foreground" role="status">
-          We could not check payment status right now, the server did not
-          answer. This does not mean payments are unconfigured; refresh to
-          try again. You will not be charged while checkout cannot start.
+          
+          {t("ui.weCouldNotCheckPaymentStatus3", "We could not check payment status right now, the server did not answer. This does not mean payments are unconfigured; refresh to try again. You will not be charged while checkout cannot start.")}
         </p>
       ) : !status ? (
         <p className="mt-2 text-sm text-muted-foreground" role="status">
-          Checking which payment providers are set up…
+          
+          {t("ui.checkingWhichPaymentProvidersAreSet", "Checking which payment providers are set up…")}
         </p>
       ) : (
         <>
@@ -66,18 +69,17 @@ export function PaymentStatusCard({
           </ul>
           {!anyReady && (
             <p className="mt-3 text-sm text-muted-foreground" role="status">
-              No payment provider is set up on the API server yet, so Boost
-              and Ad purchases are disabled and checkout cannot start. You
-              have not been charged.{" "}
+              
+              {t("ui.noPaymentProviderIsSetUp3", "No payment provider is set up on the API server yet, so Boost and Ad purchases are disabled and checkout cannot start. You have not been charged.")}{" "}
               {isAdmin
-                ? "As admin, open Admin → Monitoring → Payments for the exact environment variable names still missing and where to add them (Render API service → Environment)."
-                : "An admin needs to add the payment keys on the API server before purchases open."}
+                ? t("ui.asAdminOpenAdminMonitoringPayments", "As admin, open Admin → Monitoring → Payments for the exact environment variable names still missing and where to add them (Render API service → Environment).")
+                : t("ui.anAdminNeedsToAddThe", "An admin needs to add the payment keys on the API server before purchases open.")}
             </p>
           )}
           {anyReady && (status.modes?.flutterwave === "test" || status.modes?.stripe === "test") && (
             <p className="mt-3 text-sm text-muted-foreground">
-              Test mode is on for at least one provider: test purchases use
-              test cards and move no real money.
+              
+              {t("ui.testModeIsOnForAt", "Test mode is on for at least one provider: test purchases use test cards and move no real money.")}
             </p>
           )}
         </>

@@ -43,7 +43,7 @@ export default function IncomePage() {
     setLoadError('');
     try {
       const res = await apiFetch('/api/income', { headers: authHeaders });
-      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      if (!res.ok) throw new Error(t("ui.requestFailed", "Request failed ({{v1}})", { v1: res.status }));
       const data = await res.json() as { logs?: IncomeEntry[] } | IncomeEntry[];
       setEntries(Array.isArray(data) ? data : Array.isArray(data?.logs) ? data.logs : []);
     } catch (error) {

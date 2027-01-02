@@ -76,7 +76,7 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
   useEffect(() => {
     void Promise.all([fetchAdmin("/api/admin/monitoring/health"), fetchAdmin("/api/admin/monitoring/events")])
       .then(([h, e]) => { setHealth(h); setEvents(Array.isArray(e?.events) ? e.events : Array.isArray(e) ? e : []); })
-      .catch((err) => toast({ title: "Could not load monitoring", description: err.message, variant: "destructive" }));
+      .catch((err) => toast({ title: t("admin.couldNotLoadMonitoring", "Could not load monitoring"), description: err.message, variant: "destructive" }));
     // logs load in the effect below (filter + pagination)
     // Payment configuration (missing variable NAMES only, never values).
     // Separate fetch: a failure here must not blank the rest of Monitoring,
@@ -86,7 +86,7 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
       .catch(() => setPaymentsFailed(true));
     void fetchAdmin("/api/admin/blocked-emails?limit=50")
       .then((data) => { setBlocked(Array.isArray(data?.rows) ? data.rows : []); setBlockedTotal(Number(data?.total) || 0); })
-      .catch((err) => toast({ title: "Could not load blocked emails", description: err.message, variant: "destructive" }));
+      .catch((err) => toast({ title: t("admin.couldNotLoadBlockedEmails", "Could not load blocked emails"), description: err.message, variant: "destructive" }));
   }, [fetchAdmin, toast]);
   useEffect(() => {
     let active = true;
@@ -97,7 +97,7 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
       if (logAction.trim()) params.set("action", logAction.trim());
       void fetchAdmin(`/api/admin/logs?${params}`)
         .then((data) => { if (active) { setLogs(Array.isArray(data?.logs) ? data.logs : []); setLogsTotal(Number(data?.total) || 0); } })
-        .catch((err) => { if (active) toast({ title: "Could not load admin logs", description: err.message, variant: "destructive" }); })
+        .catch((err) => { if (active) toast({ title: t("admin.couldNotLoadAdminLogs", "Could not load admin logs"), description: err.message, variant: "destructive" }); })
         .finally(() => { if (active) setLogsLoading(false); });
     }, 250);
     return () => { active = false; window.clearTimeout(timer); };
@@ -111,8 +111,8 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
       <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold">System health</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Service availability and recent request activity.</p>
+            <h2 className="text-sm font-semibold">{t("admin.systemHealth", "System health")}</h2>
+            <p className="mt-1 text-xs text-muted-foreground">{t("admin.serviceAvailabilityAndRecentRequestActivity", "Service availability and recent request activity.")}</p>
           </div>
           <Badge variant={health?.status === "healthy" ? "outline" : "destructive"} className="capitalize">{statusLabel}</Badge>
         </div>
@@ -136,20 +136,20 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
       </section>
 
 
-      <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4" aria-label="Payments">
+      <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4" aria-label={t("admin.payments", "Payments")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold">Payments</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Why Promotions/Boost/Ads can or cannot take a payment. Variable names only, values are never shown.</p>
+            <h2 className="text-sm font-semibold">{t("admin.payments", "Payments")}</h2>
+            <p className="mt-1 text-xs text-muted-foreground">{t("admin.whyPromotionsBoostAdsCanOr", "Why Promotions/Boost/Ads can or cannot take a payment. Variable names only, values are never shown.")}</p>
           </div>
           <Badge variant={payments?.status === "ok" ? "outline" : "destructive"}>
-            {paymentsFailed ? "Check failed" : !payments ? "Loading" : payments.status === "ok" ? "At least one provider ready" : "Not configured"}
+            {paymentsFailed ? t("admin.checkFailed", "Check failed") : !payments ? t("ui.loading", "Loading") : payments.status === "ok" ? t("admin.atLeastOneProviderReady", "At least one provider ready") : t("admin.notConfigured", "Not configured")}
           </Badge>
         </div>
         {paymentsFailed ? (
-          <p className="mt-4 text-sm text-muted-foreground">Could not load payment health from the API. This does not prove payments are unconfigured, refresh, and check the API is up.</p>
+          <p className="mt-4 text-sm text-muted-foreground">{t("admin.couldNotLoadPaymentHealthFrom", "Could not load payment health from the API. This does not prove payments are unconfigured, refresh, and check the API is up.")}</p>
         ) : !payments ? (
-          <p className="mt-4 text-sm text-muted-foreground">Checking payment configuration…</p>
+          <p className="mt-4 text-sm text-muted-foreground">{t("admin.checkingPaymentConfiguration", "Checking payment configuration…")}</p>
         ) : (
           <div className="mt-5 space-y-4">
             {([
@@ -157,7 +157,7 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
                 name: "Flutterwave",
                 ready: payments.flutterwave?.checkout_ready,
                 mode: payments.flutterwave?.mode,
-                detail: `Boost/Ads checkout ${payments.flutterwave?.checkout_ready ? "ready" : "not ready"} · Workspace services ${payments.flutterwave?.workspace_ready ? "ready" : "not ready (also needs the encryption key)"} · Webhook ${payments.flutterwave?.webhook_url_path} via ${payments.flutterwave?.webhook_env}`,
+                detail: t("admin.boostAdsCheckoutWorkspaceServicesWebhook", "Boost/Ads checkout {{v1}} · Workspace services {{v2}} · Webhook {{v3}} via {{v4}}", { v1: payments.flutterwave?.checkout_ready ? "ready" : "not ready", v2: payments.flutterwave?.workspace_ready ? "ready" : "not ready (also needs the encryption key)", v3: payments.flutterwave?.webhook_url_path, v4: payments.flutterwave?.webhook_env }),
                 missing: payments.flutterwave?.missing_env ?? [],
                 warnings: payments.flutterwave?.warnings ?? [],
               },
@@ -165,7 +165,7 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
                 name: "Stripe",
                 ready: payments.stripe?.flows?.boost || payments.stripe?.flows?.ads || payments.stripe?.flows?.workspace,
                 mode: payments.stripe?.mode,
-                detail: `Boost ${payments.stripe?.flows?.boost ? "ready" : "not ready"} · Ads ${payments.stripe?.flows?.ads ? "ready" : "not ready"} · Workspace ${payments.stripe?.flows?.workspace ? "ready" : "not ready"} · Webhooks ${(payments.stripe?.webhook_url_paths ?? []).join(", ")}`,
+                detail: t("admin.boostAdsWorkspaceWebhooks", "Boost {{v1}} · Ads {{v2}} · Workspace {{v3}} · Webhooks {{v4}}", { v1: payments.stripe?.flows?.boost ? "ready" : "not ready", v2: payments.stripe?.flows?.ads ? "ready" : "not ready", v3: payments.stripe?.flows?.workspace ? "ready" : "not ready", v4: (payments.stripe?.webhook_url_paths ?? []).join(", ") }),
                 missing: payments.stripe?.missing_env ?? [],
                 warnings: payments.stripe?.warnings ?? [],
               },
@@ -174,19 +174,20 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-semibold">{provider.name}</h3>
                   <Badge variant={provider.ready ? "outline" : "destructive"}>
-                    {provider.ready ? `Configured${provider.mode && provider.mode !== "unconfigured" ? ` · ${provider.mode} mode` : ""}` : "Not configured"}
+                    {provider.ready ? t("admin.configured", "Configured{{v1}}", { v1: provider.mode && provider.mode !== "unconfigured" ? ` · ${provider.mode} mode` : "" }) : t("admin.notConfigured", "Not configured")}
                   </Badge>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{provider.detail}</p>
                 {provider.missing.length > 0 ? (
                   <p className="mt-2 text-xs text-muted-foreground">
-                    Missing environment variables:{" "}
+                    
+                    {t("admin.missingEnvironmentVariables", "Missing environment variables:")}{" "}
                     {provider.missing.map((name: string) => (
                       <code key={name} className="me-1.5 rounded bg-background px-1.5 py-0.5 font-mono text-[11px] text-foreground">{name}</code>
                     ))}
                   </p>
                 ) : (
-                  <p className="mt-2 text-xs text-muted-foreground">No required variables missing.</p>
+                  <p className="mt-2 text-xs text-muted-foreground">{t("admin.noRequiredVariablesMissing", "No required variables missing.")}</p>
                 )}
                 {provider.warnings.map((warning: string) => (
                   <p key={warning} className="mt-2 text-xs text-amber-600 dark:text-amber-400">{warning}</p>
@@ -194,11 +195,11 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
               </div>
             ))}
             <div className="space-y-2 text-xs leading-relaxed text-muted-foreground">
-              <p><span className="font-medium text-foreground">Where to set them:</span> {payments.setup?.where}</p>
-              <p><span className="font-medium text-foreground">Test mode first:</span> {payments.setup?.test_mode}</p>
+              <p><span className="font-medium text-foreground">{t("admin.whereToSetThem", "Where to set them:")}</span> {payments.setup?.where}</p>
+              <p><span className="font-medium text-foreground">{t("admin.testModeFirst", "Test mode first:")}</span> {payments.setup?.test_mode}</p>
               <p>{payments.setup?.flutterwave_webhook}</p>
               <p>{payments.setup?.stripe_webhooks}</p>
-              <p>Flutterwave aliases FLUTTERWAVE_PUBLIC_KEY / FLUTTERWAVE_SECRET_KEY / FLUTTERWAVE_ENCRYPTION_KEY are also accepted; blank variables count as missing. After adding variables, redeploy/restart the API and re-check this section.</p>
+              <p>{t("admin.flutterwaveAliasesFLUTTERWAVEPUBLICKEYFLUTTERWAVE", "Flutterwave aliases FLUTTERWAVE_PUBLIC_KEY / FLUTTERWAVE_SECRET_KEY / FLUTTERWAVE_ENCRYPTION_KEY are also accepted; blank variables count as missing. After adding variables, redeploy/restart the API and re-check this section.")}</p>
             </div>
           </div>
         )}
@@ -207,13 +208,13 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
       <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
           <div>
-            <h2 className="text-sm font-semibold">Recent system events</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Latest operational, security and user activity signals.</p>
+            <h2 className="text-sm font-semibold">{t("admin.recentSystemEvents", "Recent system events")}</h2>
+            <p className="mt-1 text-xs text-muted-foreground">{t("admin.latestOperationalSecurityAndUserActivity", "Latest operational, security and user activity signals.")}</p>
           </div>
           <Badge variant="outline">{events.length} events</Badge>
         </div>
         {events.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">No recent system events.</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">{t("admin.noRecentSystemEvents", "No recent system events.")}</p>
         ) : (
           <div className="divide-y divide-border/60">
             {events.map((event, index) => (
@@ -251,17 +252,17 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
       <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
           <div>
-            <h2 className="text-sm font-semibold">Admin action log</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Latest audited staff actions across moderation, money, settings, and support.</p>
+            <h2 className="text-sm font-semibold">{t("admin.adminActionLog", "Admin action log")}</h2>
+            <p className="mt-1 text-xs text-muted-foreground">{t("admin.latestAuditedStaffActionsAcrossModeration", "Latest audited staff actions across moderation, money, settings, and support.")}</p>
           </div>
           <Badge variant="outline">{logsTotal.toLocaleString()} {t("ui.entries", "entries")}</Badge>
         </div>
         <div className="flex flex-wrap gap-2 pb-4">
-          <Input value={logQuery} onChange={(event) => { setLogQuery(event.target.value); setLogPage(1); }} placeholder="Search action or details…" className="max-w-xs" aria-label="Search admin log" />
-          <Input value={logAction} onChange={(event) => { setLogAction(event.target.value); setLogPage(1); }} placeholder="Exact action, e.g. user_banned" className="max-w-xs" aria-label="Filter by exact action" />
+          <Input value={logQuery} onChange={(event) => { setLogQuery(event.target.value); setLogPage(1); }} placeholder={t("admin.searchActionOrDetails", "Search action or details…")} className="max-w-xs" aria-label={t("admin.searchAdminLog", "Search admin log")} />
+          <Input value={logAction} onChange={(event) => { setLogAction(event.target.value); setLogPage(1); }} placeholder={t("admin.exactActionEGUserBanned", "Exact action, e.g. user_banned")} className="max-w-xs" aria-label={t("admin.filterByExactAction", "Filter by exact action")} />
           {(logQuery || logAction) && <Button variant="outline" size="sm" onClick={() => { setLogQuery(""); setLogAction(""); setLogPage(1); }}>{t("search.clearFilters", "Clear filters")}</Button>}
         </div>
-        {logsLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Loading admin actions…</p> : logs.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{logQuery || logAction ? "No admin actions match these filters." : t("ui.noAdminActionsRecordedYet", "No admin actions recorded yet.")}</p> : (
+        {logsLoading ? <p className="py-8 text-center text-sm text-muted-foreground">{t("admin.loadingAdminActions", "Loading admin actions…")}</p> : logs.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{logQuery || logAction ? t("admin.noAdminActionsMatchTheseFilters", "No admin actions match these filters.") : t("ui.noAdminActionsRecordedYet", "No admin actions recorded yet.")}</p> : (
           <div className="divide-y divide-border/60">
             {logs.map((log) => {
               const target = inspectTargetForReference(log.targetType, log.targetId);
@@ -273,7 +274,7 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
                     ? <button type="button" onClick={() => setInspectTarget({ kind: "user", id: log.adminId })} className="font-medium text-primary hover:underline">{log.adminDisplayName || (log.adminUsername ? `@${log.adminUsername}` : t("ui.staff", "Staff"))}</button>
                     : log.adminDisplayName || (log.adminUsername ? `@${log.adminUsername}` : t("ui.staff", "Staff"))}
                   {log.targetType ? <> · {target
-                    ? <button type="button" onClick={() => setInspectTarget(target)} className="font-medium text-primary hover:underline">Inspect {adminLabel(log.targetType).toLowerCase()}{log.targetId ? ` #${log.targetId}` : ""}</button>
+                    ? <button type="button" onClick={() => setInspectTarget(target)} className="font-medium text-primary hover:underline">{t("admin.inspect", "Inspect")} {adminLabel(log.targetType).toLowerCase()}{log.targetId ? ` #${log.targetId}` : ""}</button>
                     : `${adminLabel(log.targetType)}${log.targetId ? ` #${log.targetId}` : ""}`}</> : ""}
                 </span>
                 <Timestamp value={log.createdAt} mode="datetime" className="ms-auto text-xs text-muted-foreground" />
@@ -284,7 +285,7 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
           </div>
         )}
         <div className="flex items-center justify-between gap-3 pt-4">
-          <p className="text-xs text-muted-foreground">{t("ui.page", "Page")} {logPage} {t("ui.of", "of")} {Math.max(1, Math.ceil(logsTotal / 50))} · {logsTotal.toLocaleString()} matching entries</p>
+          <p className="text-xs text-muted-foreground">{t("ui.page", "Page")} {logPage} {t("ui.of", "of")} {Math.max(1, Math.ceil(logsTotal / 50))} · {logsTotal.toLocaleString()}  {t("admin.matchingEntries", "matching entries")}</p>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={logPage <= 1 || logsLoading} onClick={() => setLogPage((page) => page - 1)}>{t("common.previous", "Previous")}</Button>
             <Button variant="outline" size="sm" disabled={logPage * 50 >= logsTotal || logsLoading} onClick={() => setLogPage((page) => page + 1)}>{t("common.next", "Next")}</Button>
@@ -295,17 +296,17 @@ export default function AdminMonitoring({ token, toast, currentUser }: AdminProp
       <section className="min-w-0 rounded-xl border border-border/70 bg-background p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
           <div>
-            <h2 className="text-sm font-semibold">Blocked email attempts</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Disposable or low-reputation addresses refused at signup.</p>
+            <h2 className="text-sm font-semibold">{t("admin.blockedEmailAttempts", "Blocked email attempts")}</h2>
+            <p className="mt-1 text-xs text-muted-foreground">{t("admin.disposableOrLowReputationAddressesRefused", "Disposable or low-reputation addresses refused at signup.")}</p>
           </div>
           <Badge variant="outline">{blockedTotal.toLocaleString()} attempts</Badge>
         </div>
-        {blocked.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No blocked email attempts.</p> : (
+        {blocked.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{t("admin.noBlockedEmailAttempts", "No blocked email attempts.")}</p> : (
           <div className="divide-y divide-border/60">
             {blocked.map((row) => (
               <article key={row.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3 text-sm">
                 <span className="font-medium">{row.email}</span>
-                <span className="text-xs text-muted-foreground">{row.reason} · reputation {row.reputationScore}</span>
+                <span className="text-xs text-muted-foreground">{row.reason}  {t("admin.reputation", "· reputation")} {row.reputationScore}</span>
                 <Timestamp value={row.createdAt} mode="datetime" className="ms-auto text-xs text-muted-foreground" />
               </article>
             ))}

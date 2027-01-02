@@ -113,7 +113,7 @@ export default function CreateAd() {
     void loadCampaigns();
     void apiRequest("GET", "/api/ads/payment-methods")
       .then(async (res) => {
-        if (!res.ok) throw new Error(`payment status ${res.status}`);
+        if (!res.ok) throw new Error(t("ui.paymentStatus2", "payment status {{v1}}", { v1: res.status }));
         const data = await res.json() as { flutterwave?: boolean; stripe?: boolean; modes?: { flutterwave?: string; stripe?: string } };
         const configured = { flutterwave: Boolean(data.flutterwave), stripe: Boolean(data.stripe) };
         setGateways(configured);
@@ -350,7 +350,7 @@ export default function CreateAd() {
             <legend className={labelClass}>{t("ui.targeting", "Targeting")}</legend>
             <label className={labelClass} htmlFor="ad-countries">{t("ui.countriesCommaSeparatedCodesOrNames", "Countries (comma-separated codes or names, blank = everywhere)")}</label>
             <input id="ad-countries" className={inputClass} value={countries}
-              onChange={(e) => setCountries(e.target.value)} placeholder="NG, GB, US" />
+              onChange={(e) => setCountries(e.target.value)} placeholder={t("ui.nGGBUS", "NG, GB, US")} />
             <div className="mt-3 flex flex-wrap gap-1.5" aria-label={t("ui.targetTopics", "Target topics")}>
               {TOPIC_OPTIONS.map((topic) => (
                 <button
@@ -419,15 +419,18 @@ export default function CreateAd() {
 
           {gatewayCheckFailed ? (
             <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm" role="status">
-              We could not check payment status, the server did not answer. This does not mean payments are unconfigured. Refresh to try again; you have not been charged.
+              
+              {t("ui.weCouldNotCheckPaymentStatus2", "We could not check payment status, the server did not answer. This does not mean payments are unconfigured. Refresh to try again; you have not been charged.")}
             </p>
           ) : gatewaysKnown && !gateways.flutterwave && !gateways.stripe ? (
             <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm" role="status">
-              No payment provider is set up yet (Flutterwave: not set up · Stripe: not set up), so ads cannot be paid for right now. You have not been charged. An admin needs to add the payment keys on the API server (Render → Environment).
+              
+              {t("ui.noPaymentProviderIsSetUp2", "No payment provider is set up yet (Flutterwave: not set up · Stripe: not set up), so ads cannot be paid for right now. You have not been charged. An admin needs to add the payment keys on the API server (Render → Environment).")}
             </p>
           ) : gatewaysKnown && (gatewayModes.flutterwave === "test" || gatewayModes.stripe === "test") ? (
             <p className="text-sm text-muted-foreground" role="status">
-              Test mode is on for at least one provider: test purchases use test cards and move no real money.
+              
+              {t("ui.testModeIsOnForAt", "Test mode is on for at least one provider: test purchases use test cards and move no real money.")}
             </p>
           ) : null}
           <Button type="submit" disabled={!adsEnabled || submitting || uploadingMedia || (!gateways.flutterwave && !gateways.stripe)} className="w-full gap-2 rounded-xl">

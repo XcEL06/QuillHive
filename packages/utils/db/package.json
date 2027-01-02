@@ -17,7 +17,7 @@
     "push": "node scripts/guard-push.mjs && drizzle-kit push --config ./drizzle.config.ts",
     "push-force": "node scripts/guard-push.mjs && drizzle-kit push --force --config ./drizzle.config.ts",
     "db:studio": "drizzle-kit studio --config ./drizzle.config.ts",
-    "test": "node --test scripts/migrate-plan.test.mjs scripts/database-ssl.test.mjs"
+    "test": "node --test scripts/migrate-plan.test.mjs scripts/database-ssl.test.mjs scripts/migrate-timeouts.test.mjs"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",

@@ -497,7 +497,7 @@ export default function Pricing() {
                     id="contact-name"
                     value={requestForm.name}
                     onChange={e => setRequestForm(f => ({ ...f, name: e.target.value }))}
-                    placeholder="Jane Smith"
+                    placeholder={t("ui.janeSmith", "Jane Smith")}
                     maxLength={100}
                     className="flex h-9 w-full rounded-xl border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   />

@@ -4,8 +4,12 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
+// Compact density: the visible button is 36px tall (32px small, 40px
+// large) with tighter padding and radius, while an invisible ::after
+// layer extends the tap area to 44px so touch targets stay comfortable
+// without the button looking big or heavily surrounded.
 const buttonVariants = cva(
-  "inline-flex min-w-0 items-center justify-center gap-2 whitespace-normal break-words text-center rounded-lg text-[13px] leading-snug sm:text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0" +
+  "relative inline-flex min-w-0 items-center justify-center gap-1.5 whitespace-normal break-words text-center rounded-md text-[13px] leading-snug font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-[15px] [&_svg]:shrink-0" +
 " hover-elevate active-elevate-2",
   {
     variants: {
@@ -28,11 +32,10 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        // @replit changed sizes
-        default: "min-h-11 px-3 py-2 sm:min-h-10 sm:px-3.5",
-        sm: "min-h-9 rounded-lg px-2.5 text-xs",
-        lg: "min-h-11 rounded-lg px-5",
-        icon: "h-11 w-11 sm:h-10 sm:w-10",
+        default: "min-h-9 px-3 py-1.5 after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']",
+        sm: "min-h-8 rounded-md px-2.5 py-1 text-xs after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']",
+        lg: "min-h-10 rounded-md px-4 py-2 text-sm after:absolute after:inset-x-0 after:-inset-y-0.5 after:content-['']",
+        icon: "h-9 w-9 after:absolute after:-inset-1 after:content-['']",
       },
     },
     defaultVariants: {

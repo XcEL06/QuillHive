@@ -299,14 +299,13 @@ describe("referral surfaces", () => {
     }
   });
 
-  it("own profile shows the referral card; other profiles never do", () => {
+  it("profile has no referral card; Invite Friends lives in Settings only", () => {
     const profile = read("src/pages/profile/Profile.tsx");
-    expect(profile).toContain("{isMe && <div className=\"mb-6\"><ReferralCard /></div>}");
-    const card = read("src/components/profile/ReferralCard.tsx");
-    expect(card).toContain("useFeature('referral_program_enabled')");
-    expect(card).toContain("/api/rewards/mine");
-    expect(card).toContain('href="/settings#invites"');
-    expect(card).toContain("Try again");
+    expect(profile).not.toContain("ReferralCard");
+    expect(profile).not.toContain("profile-referral-card");
+    // Settings keeps the full Invite Friends surface.
+    expect(settings).toContain("activeSection === 'invites'");
+    expect(settings).toContain("/api/rewards/mine");
   });
 
   it("admin referrals shows program/reward state, flagged attempts and retry", () => {

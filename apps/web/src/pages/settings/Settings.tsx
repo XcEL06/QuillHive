@@ -78,10 +78,11 @@ function CharCounter({ value, max }: { value: string; max: number }) {
 }
 
 function DirtyBadge({ dirty }: { dirty: boolean }) {
+  const t = useT();
   if (!dirty) return null;
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400" role="status">
-      <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden /> Unsaved changes
+      <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden />  {t("settings.unsavedChanges", "Unsaved changes")}
     </span>
   );
 }
@@ -418,7 +419,7 @@ export default function Settings() {
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not save your privacy settings.'));
       const data = await res.json();
       setPrivacy((p) => ({ ...p, ...data }));
-      toast({ title: 'Privacy saved', description: 'Your visibility settings are up to date.' });
+      toast({ title: t("settings.privacySaved", "Privacy saved"), description: t("settings.yourVisibilitySettingsAreUpTo", "Your visibility settings are up to date.") });
     } catch (error) {
       setPrivacy(previous);
       toast({ title: error instanceof Error ? error.message : t('settings.couldNotSavePrivacy'), variant: 'destructive' });
@@ -511,7 +512,7 @@ export default function Settings() {
       });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not remove this passkey.'));
       setPasskeys((ps) => ps.filter((p) => p.id !== id));
-      toast({ title: 'Passkey removed' });
+      toast({ title: t("settings.passkeyRemoved", "Passkey removed") });
     } catch (error) {
       toast({ title: error instanceof Error ? error.message : t('settings.couldNotRemovePasskey'), variant: 'destructive' });
     }
@@ -555,7 +556,7 @@ export default function Settings() {
   };
 
   const unlinkProvider = async (provider: string) => {
-    if (!window.confirm(`Unlink ${provider}? You will no longer be able to sign in with it.`)) return;
+    if (!window.confirm(t("settings.unlinkYouWillNoLongerBe", "Unlink {{v1}}? You will no longer be able to sign in with it.", { v1: provider }))) return;
     setConnectedBusy(provider);
     try {
       const res = await apiFetch(`/api/auth/oauth/${provider}`, {
@@ -654,7 +655,7 @@ export default function Settings() {
 
   const handleSetPassword = async () => {
     if (newPasswordForm.newPassword !== newPasswordForm.confirmPassword) {
-      toast({ title: 'New passwords do not match', variant: 'destructive' });
+      toast({ title: t("settings.passwordsDoNotMatch", "New passwords do not match"), variant: 'destructive' });
       return;
     }
     setIsSettingPassword(true);
@@ -667,7 +668,7 @@ export default function Settings() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Unable to set password');
       logout();
-      toast({ title: 'Password set', description: data.message || 'Sign in again with your new password.' });
+      toast({ title: t("settings.passwordSet", "Password set"), description: data.message || 'Sign in again with your new password.' });
       window.location.href = '/login';
     } catch (error: any) {
       toast({ title: error?.message || 'Unable to set password', variant: 'destructive' });
@@ -684,7 +685,7 @@ export default function Settings() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Unable to request email change');
-      toast({ title: 'Confirmation sent', description: data.message });
+      toast({ title: t("settings.confirmationSent", "Confirmation sent"), description: data.message });
       setEmailChangeForm({ newEmail: '' });
       if (user) setUser({ ...user, pendingEmail: data.pendingEmail } as any);
     } catch (error: any) {
@@ -749,7 +750,7 @@ export default function Settings() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not deactivate your account.');
-      toast({ title: 'Account deactivated', description: data.message });
+      toast({ title: t("settings.accountDeactivated", "Account deactivated"), description: data.message });
       clearStoredToken();
       window.location.href = '/login';
     } catch (error: any) {
@@ -835,7 +836,7 @@ export default function Settings() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message || data.error || 'Could not send a verification email.');
-      toast({ title: 'Verification email sent', description: 'Check your inbox for a fresh link.' });
+      toast({ title: t("settings.verificationEmailSent", "Verification email sent"), description: t("settings.checkYourInboxForAFresh", "Check your inbox for a fresh link.") });
     } catch (error) {
       toast({ title: error instanceof Error ? error.message : 'Could not send a verification email.', variant: 'destructive' });
     }
@@ -945,7 +946,7 @@ export default function Settings() {
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not save notification preferences.'));
       const data = await res.json().catch(() => null) as { preferences?: NotifPrefs } | null;
       if (data?.preferences && isNotifPrefs(data.preferences)) setNotifPrefs(data.preferences);
-      toast({ title: 'Notification preference saved' });
+      toast({ title: t("settings.notificationPreferenceSaved", "Notification preference saved") });
     } catch (error) {
       setNotifPrefs(prev => prev ? { ...prev, [type]: previous } : prev);
       toast({ title: error instanceof Error ? error.message : 'Could not save notification preferences.', variant: 'destructive' });
@@ -972,7 +973,7 @@ export default function Settings() {
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not save notification preferences.'));
       const data = await res.json().catch(() => null) as { preferences?: NotifPrefs } | null;
       if (data?.preferences && isNotifPrefs(data.preferences)) setNotifPrefs(data.preferences);
-      toast({ title: 'Notification preferences saved' });
+      toast({ title: t("settings.notificationPreferencesSaved", "Notification preferences saved") });
     } catch (error) {
       setNotifPrefs(previous);
       toast({ title: error instanceof Error ? error.message : 'Could not save notification preferences.', variant: 'destructive' });
@@ -990,7 +991,7 @@ export default function Settings() {
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not reset notification preferences.'));
       const data = await res.json().catch(() => null) as { preferences?: NotifPrefs } | null;
       if (data?.preferences && isNotifPrefs(data.preferences)) setNotifPrefs(data.preferences);
-      toast({ title: 'Notification preferences reset to defaults' });
+      toast({ title: t("settings.notificationPreferencesResetToDefaults", "Notification preferences reset to defaults") });
     } catch (error) {
       toast({ title: error instanceof Error ? error.message : 'Could not reset notification preferences.', variant: 'destructive' });
     } finally { setIsSavingNotifPref(false); }
@@ -998,7 +999,7 @@ export default function Settings() {
 
   const saveQuietHours = async () => {
     if (quietHours.enabled && quietHours.start === quietHours.end) {
-      toast({ title: 'Quiet hours start and end cannot be the same time. Pick a window, or switch quiet hours off.', variant: 'destructive' });
+      toast({ title: t("settings.quietHoursStartAndEndCannot", "Quiet hours start and end cannot be the same time. Pick a window, or switch quiet hours off."), variant: 'destructive' });
       return;
     }
     setIsSavingQuietHours(true);
@@ -1014,7 +1015,7 @@ export default function Settings() {
         setQuietHours(data.quietHours);
         setQuietHoursSaved(data.quietHours);
       }
-      toast({ title: 'Quiet hours saved' });
+      toast({ title: t("settings.quietHoursSaved", "Quiet hours saved") });
     } catch (error) {
       toast({ title: error instanceof Error ? error.message : 'Could not save quiet hours.', variant: 'destructive' });
     } finally { setIsSavingQuietHours(false); }
@@ -1026,13 +1027,13 @@ export default function Settings() {
     try {
       const result = await enablePushNotifications(user.id);
       setPushPermission(typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported');
-      if (result === 'subscribed') toast({ title: 'Push notifications enabled on this device' });
-      else if (result === 'denied') toast({ title: 'Push is blocked in your browser settings for this site.', variant: 'destructive' });
-      else if (result === 'unsupported') toast({ title: 'Push notifications are not supported in this browser.', variant: 'destructive' });
-      else if (result === 'not-configured') toast({ title: 'Push notifications are not configured on the server yet.', variant: 'destructive' });
-      else toast({ title: 'Could not enable push notifications.', variant: 'destructive' });
+      if (result === 'subscribed') toast({ title: t("settings.pushNotificationsEnabledOnThisDevice", "Push notifications enabled on this device") });
+      else if (result === 'denied') toast({ title: t("settings.pushIsBlockedInYourBrowser", "Push is blocked in your browser settings for this site."), variant: 'destructive' });
+      else if (result === 'unsupported') toast({ title: t("settings.pushNotificationsAreNotSupportedIn", "Push notifications are not supported in this browser."), variant: 'destructive' });
+      else if (result === 'not-configured') toast({ title: t("settings.pushNotificationsAreNotConfiguredOn", "Push notifications are not configured on the server yet."), variant: 'destructive' });
+      else toast({ title: t("settings.couldNotEnablePushNotifications", "Could not enable push notifications."), variant: 'destructive' });
     } catch {
-      toast({ title: 'Could not enable push notifications. Please try again.', variant: 'destructive' });
+      toast({ title: t("settings.couldNotEnablePushNotificationsPlease", "Could not enable push notifications. Please try again."), variant: 'destructive' });
     } finally { setIsEnablingPush(false); }
   };
 
@@ -1052,8 +1053,8 @@ export default function Settings() {
       const connectError = params.get('connect_error');
       if (connected || connectError) {
         if (connected) toast({ title: `${connected} connected` });
-        if (connectError === 'already_linked') toast({ title: 'That account is already linked to a different QuillHive user.', variant: 'destructive' });
-        else if (connectError) toast({ title: 'Linking did not finish. Please try again.', variant: 'destructive' });
+        if (connectError === 'already_linked') toast({ title: t("settings.thatAccountIsAlreadyLinkedTo", "That account is already linked to a different QuillHive user."), variant: 'destructive' });
+        else if (connectError) toast({ title: t("settings.linkingDidNotFinishPleaseTry", "Linking did not finish. Please try again."), variant: 'destructive' });
         params.delete('connected');
         params.delete('connect_error');
         const query = params.toString();
@@ -1125,9 +1126,9 @@ export default function Settings() {
   const openEditWork = (entry: WorkEntry) => { setWorkForm({ title: entry.title, organization: entry.organization, startYear: entry.startYear, endYear: entry.endYear ? String(entry.endYear) : '', description: entry.description || '' }); setWorkDialog({ open: true, editing: entry }); };
   const handleSaveWork = async () => {
     if (!workForm.title.trim() || !workForm.organization.trim() || !workForm.startYear) { toast({ title: t('settings.titleOrgYearRequired'), variant: 'destructive' }); return; }
-    if (workForm.startYear > new Date().getFullYear()) { toast({ title: 'Start year cannot be in the future', variant: 'destructive' }); return; }
-    if (workForm.endYear && Number(workForm.endYear) < workForm.startYear) { toast({ title: 'End year cannot be before start year', variant: 'destructive' }); return; }
-    if (workForm.endYear && Number(workForm.endYear) > new Date().getFullYear()) { toast({ title: 'End year cannot be in the future, leave it blank if you still work here', variant: 'destructive' }); return; }
+    if (workForm.startYear > new Date().getFullYear()) { toast({ title: t("settings.startYearCannotBeInThe", "Start year cannot be in the future"), variant: 'destructive' }); return; }
+    if (workForm.endYear && Number(workForm.endYear) < workForm.startYear) { toast({ title: t("settings.endYearCannotBeBeforeStart", "End year cannot be before start year"), variant: 'destructive' }); return; }
+    if (workForm.endYear && Number(workForm.endYear) > new Date().getFullYear()) { toast({ title: t("settings.endYearCannotBeInThe", "End year cannot be in the future, leave it blank if you still work here"), variant: 'destructive' }); return; }
     setIsSavingWork(true);
     try {
       const body = { title: workForm.title, organization: workForm.organization, startYear: Number(workForm.startYear), endYear: workForm.endYear ? Number(workForm.endYear) : null, description: workForm.description || null };
@@ -1156,8 +1157,8 @@ export default function Settings() {
   const openEditEdu = (entry: EduEntry) => { setEduForm({ school: entry.school, degree: entry.degree, field: entry.field || '', startYear: entry.startYear, endYear: entry.endYear ? String(entry.endYear) : '', description: entry.description || '' }); setEduDialog({ open: true, editing: entry }); };
   const handleSaveEdu = async () => {
     if (!eduForm.school.trim() || !eduForm.degree.trim() || !eduForm.startYear) { toast({ title: t('settings.schoolDegreeYearRequired'), variant: 'destructive' }); return; }
-    if (eduForm.startYear > new Date().getFullYear()) { toast({ title: 'Start year cannot be in the future', variant: 'destructive' }); return; }
-    if (eduForm.endYear && Number(eduForm.endYear) < eduForm.startYear) { toast({ title: 'End year cannot be before start year', variant: 'destructive' }); return; }
+    if (eduForm.startYear > new Date().getFullYear()) { toast({ title: t("settings.startYearCannotBeInThe", "Start year cannot be in the future"), variant: 'destructive' }); return; }
+    if (eduForm.endYear && Number(eduForm.endYear) < eduForm.startYear) { toast({ title: t("settings.endYearCannotBeBeforeStart", "End year cannot be before start year"), variant: 'destructive' }); return; }
     setIsSavingEdu(true);
     try {
       const body = { school: eduForm.school, degree: eduForm.degree, field: eduForm.field || null, startYear: Number(eduForm.startYear), endYear: eduForm.endYear ? Number(eduForm.endYear) : null, description: eduForm.description || null };
@@ -1191,38 +1192,38 @@ export default function Settings() {
     id: Section; icon: typeof User; label: string; description: string;
     keywords: string; value?: string; danger?: boolean;
   }> = [
-    { id: 'profile', icon: User, label: t('settings.profile'), description: 'Photo, cover, bio and links people see', keywords: 'avatar cover photo bio headline location website birthday name', value: user?.username ? `@${user.username}` : undefined },
-    { id: 'account', icon: Lock, label: t('settings.account'), description: 'Username, email and sign-in details', keywords: 'username email change email display name', value: user?.email || undefined },
-    { id: 'connectedApps', icon: Link2, label: t('settings.connectedApps', 'Connected Accounts'), description: 'Google and other accounts linked to you', keywords: 'google oauth link unlink sign in providers' },
-    { id: 'creatorTools', icon: Briefcase, label: t('settings.creatorTools', 'Creator tools'), description: 'Hire-me, email digest and webhooks', keywords: 'hire me digest webhooks creator discoverability' },
-    { id: 'experience', icon: Briefcase, label: t('settings.workExperience'), description: 'Jobs and roles on your profile', keywords: 'work job career history' },
-    { id: 'education', icon: GraduationCap, label: t('settings.educationSection'), description: 'Schools and qualifications', keywords: 'school degree university study' },
-    { id: 'invites', icon: User, label: t('settings.inviteFriends'), description: 'Invite creators and track rewards', keywords: 'invite creators referral rewards friends link' },
-    { id: 'support', icon: LifeBuoy, label: t('nav.supportComplaints', 'Support & complaints'), description: 'Get help, report a problem or make a complaint', keywords: 'support help complaint contact problem report' },
-    { id: 'privacy', icon: Eye, label: t('settings.privacy'), description: 'Who can see you, message you and your Trust Score', keywords: 'trust score visibility public followers mutuals private discoverable messages' },
-    { id: 'blocked', icon: Eye, label: t('settings.blockedUsers'), description: 'People you have blocked', keywords: 'block unblock' },
-    { id: 'muted', icon: VolumeX, label: 'Muted users', description: 'People whose posts you muted', keywords: 'mute unmute silence' },
-    { id: 'notifications', icon: Bell, label: t('settings.notifications'), description: 'In-app, push and email alerts, quiet hours', keywords: 'push email alerts quiet hours digest mentions likes follows', value: quietHoursSaved?.enabled ? 'Quiet hours on' : undefined },
-    { id: 'security', icon: KeyRound, label: t('settings.security', 'Security'), description: 'Password, two-factor authentication and passkeys', keywords: 'password 2fa two factor authenticator passkey recovery codes', value: twofaStatus ? (twofaStatus.enabled ? '2FA on' : '2FA off') : undefined },
-    { id: 'sessions', icon: Smartphone, label: t('settings.groupSessions', 'Sessions'), description: 'Devices signed in to your account', keywords: 'devices logged in sign out revoke' },
-    { id: 'warnings', icon: AlertTriangle, label: t('settings.warnings'), description: 'Strikes and account warnings', keywords: 'strikes warnings moderation' },
+    { id: 'profile', icon: User, label: t('settings.profile'), description: t("settings.photoCoverBioAndLinksPeople", "Photo, cover, bio and links people see"), keywords: 'avatar cover photo bio headline location website birthday name', value: user?.username ? `@${user.username}` : undefined },
+    { id: 'account', icon: Lock, label: t('settings.account'), description: t("settings.usernameEmailAndSignInDetails", "Username, email and sign-in details"), keywords: 'username email change email display name', value: user?.email || undefined },
+    { id: 'connectedApps', icon: Link2, label: t('settings.connectedApps', 'Connected Accounts'), description: t("settings.googleAndOtherAccountsLinkedTo", "Google and other accounts linked to you"), keywords: 'google oauth link unlink sign in providers' },
+    { id: 'creatorTools', icon: Briefcase, label: t('settings.creatorTools', 'Creator tools'), description: t("settings.hireMeEmailDigestAndWebhooks", "Hire-me, email digest and webhooks"), keywords: 'hire me digest webhooks creator discoverability' },
+    { id: 'experience', icon: Briefcase, label: t('settings.workExperience'), description: t("settings.jobsAndRolesOnYourProfile", "Jobs and roles on your profile"), keywords: 'work job career history' },
+    { id: 'education', icon: GraduationCap, label: t('settings.educationSection'), description: t("settings.schoolsAndQualifications", "Schools and qualifications"), keywords: 'school degree university study' },
+    { id: 'invites', icon: User, label: t('settings.inviteFriends'), description: t("settings.inviteCreatorsAndTrackRewards", "Invite creators and track rewards"), keywords: 'invite creators referral rewards friends link' },
+    { id: 'support', icon: LifeBuoy, label: t('nav.supportComplaints', 'Support & complaints'), description: t("settings.getHelpReportAProblemOr", "Get help, report a problem or make a complaint"), keywords: 'support help complaint contact problem report' },
+    { id: 'privacy', icon: Eye, label: t('settings.privacy'), description: t("settings.whoCanSeeYouMessageYou", "Who can see you, message you and your Trust Score"), keywords: 'trust score visibility public followers mutuals private discoverable messages' },
+    { id: 'blocked', icon: Eye, label: t('settings.blockedUsers'), description: t("settings.peopleYouHaveBlocked", "People you have blocked"), keywords: 'block unblock' },
+    { id: 'muted', icon: VolumeX, label: t("settings.mutedUsers", "Muted users"), description: t("settings.peopleWhosePostsYouMuted", "People whose posts you muted"), keywords: 'mute unmute silence' },
+    { id: 'notifications', icon: Bell, label: t('settings.notifications'), description: t("settings.inAppPushAndEmailAlerts", "In-app, push and email alerts, quiet hours"), keywords: 'push email alerts quiet hours digest mentions likes follows', value: quietHoursSaved?.enabled ? 'Quiet hours on' : undefined },
+    { id: 'security', icon: KeyRound, label: t('settings.security', 'Security'), description: t("settings.passwordTwoFactorAuthenticationAndPasskeys", "Password, two-factor authentication and passkeys"), keywords: 'password 2fa two factor authenticator passkey recovery codes', value: twofaStatus ? (twofaStatus.enabled ? '2FA on' : '2FA off') : undefined },
+    { id: 'sessions', icon: Smartphone, label: t('settings.groupSessions', 'Sessions'), description: t("settings.devicesSignedInToYourAccount", "Devices signed in to your account"), keywords: 'devices logged in sign out revoke' },
+    { id: 'warnings', icon: AlertTriangle, label: t('settings.warnings'), description: t("settings.strikesAndAccountWarnings", "Strikes and account warnings"), keywords: 'strikes warnings moderation' },
     ...((user as { role?: string } | null)?.role === 'super_admin'
-      ? [{ id: 'apiKeys' as Section, icon: KeyRound, label: t('settings.apiKeys'), description: 'API keys for integrations', keywords: 'api keys tokens developer' }]
+      ? [{ id: 'apiKeys' as Section, icon: KeyRound, label: t('settings.apiKeys'), description: t("settings.aPIKeysForIntegrations", "API keys for integrations"), keywords: 'api keys tokens developer' }]
       : []),
-    { id: 'appearance', icon: Palette, label: t('settings.appearance'), description: 'Theme and text size', keywords: 'theme dark light mode system display text size font bigger smaller accessibility', value: themePreference ? themePreference[0].toUpperCase() + themePreference.slice(1) : undefined },
-    { id: 'language', icon: Globe, label: t('settings.language'), description: 'The language QuillHive speaks with you', keywords: 'language locale translate', value: languageName },
-    { id: 'billing', icon: CreditCard, label: t('settings.billingBoosts', 'Billing & Boosts'), description: 'Boosts, earnings and creator payouts', keywords: 'payments payout withdraw earnings balance boosts billing money' },
-    { id: 'danger', icon: Trash2, label: 'Your data', description: 'Export your data, deactivate or delete your account', keywords: 'export download data deactivate delete account danger', danger: true },
+    { id: 'appearance', icon: Palette, label: t('settings.appearance'), description: t("settings.themeAndTextSize", "Theme and text size"), keywords: 'theme dark light mode system display text size font bigger smaller accessibility', value: themePreference ? themePreference[0].toUpperCase() + themePreference.slice(1) : undefined },
+    { id: 'language', icon: Globe, label: t('settings.language'), description: t("settings.theLanguageQuillHiveSpeaksWithYou", "The language QuillHive speaks with you"), keywords: 'language locale translate', value: languageName },
+    { id: 'billing', icon: CreditCard, label: t('settings.billingBoosts', 'Billing & Boosts'), description: t("settings.boostsEarningsAndCreatorPayouts", "Boosts, earnings and creator payouts"), keywords: 'payments payout withdraw earnings balance boosts billing money' },
+    { id: 'danger', icon: Trash2, label: t("settings.yourData", "Your data"), description: t("settings.exportYourDataDeactivateOrDelete", "Export your data, deactivate or delete your account"), keywords: 'export download data deactivate delete account danger', danger: true },
   ];
   const sectionGroups: Array<{ id: string; icon: typeof User; label: string; description: string; sections: Section[] }> = [
-    { id: 'account', icon: User, label: t('settings.account', 'Account'), description: 'Your profile, sign-in accounts and how your work is presented.', sections: ['profile', 'account', 'connectedApps', 'creatorTools', 'experience', 'education', 'invites', 'support'] },
-    { id: 'privacy', icon: Eye, label: t('settings.groupPrivacy', 'Privacy'), description: 'Choose what your hive can see and how people can reach you.', sections: ['privacy', 'blocked', 'muted'] },
-    { id: 'notifications', icon: Bell, label: t('settings.notifications', 'Notifications'), description: 'Choose which signals are worth a tap, and where they should land.', sections: ['notifications'] },
-    { id: 'security', icon: Shield, label: t('settings.groupSecurity', 'Security'), description: 'Keep the keys to your voice in your hands.', sections: ['security', 'sessions', 'warnings', 'apiKeys'] },
-    { id: 'appearance', icon: Palette, label: t('settings.appearance', 'Appearance'), description: 'How QuillHive looks on this device.', sections: ['appearance'] },
-    { id: 'language', icon: Globe, label: t('settings.language', 'Language'), description: 'The language QuillHive speaks with you.', sections: ['language'] },
-    { id: 'payments', icon: CreditCard, label: 'Payments', description: 'Boosts, earnings and where your payouts go.', sections: ['billing'] },
-    { id: 'data', icon: Database, label: 'Data', description: 'Take your data with you, deactivate, or delete your QuillHive account.', sections: ['danger'] },
+    { id: 'account', icon: User, label: t('settings.account', 'Account'), description: t("settings.yourProfileSignInAccountsAnd", "Your profile, sign-in accounts and how your work is presented."), sections: ['profile', 'account', 'connectedApps', 'creatorTools', 'experience', 'education', 'invites', 'support'] },
+    { id: 'privacy', icon: Eye, label: t('settings.groupPrivacy', 'Privacy'), description: t("settings.groupPrivacyDesc", "Choose what your hive can see and how people can reach you."), sections: ['privacy', 'blocked', 'muted'] },
+    { id: 'notifications', icon: Bell, label: t('settings.notifications', 'Notifications'), description: t("settings.groupNotificationsDesc", "Choose which signals are worth a tap, and where they should land."), sections: ['notifications'] },
+    { id: 'security', icon: Shield, label: t('settings.groupSecurity', 'Security'), description: t("settings.groupSecurityDesc", "Keep the keys to your voice in your hands."), sections: ['security', 'sessions', 'warnings', 'apiKeys'] },
+    { id: 'appearance', icon: Palette, label: t('settings.appearance', 'Appearance'), description: t("settings.howQuillHiveLooksOnThisDevice", "How QuillHive looks on this device."), sections: ['appearance'] },
+    { id: 'language', icon: Globe, label: t('settings.language', 'Language'), description: t("settings.theLanguageQuillHiveSpeaksWithYou2", "The language QuillHive speaks with you."), sections: ['language'] },
+    { id: 'payments', icon: CreditCard, label: t("admin.payments", "Payments"), description: t("settings.boostsEarningsAndWhereYourPayouts", "Boosts, earnings and where your payouts go."), sections: ['billing'] },
+    { id: 'data', icon: Database, label: t("settings.data", "Data"), description: t("settings.takeYourDataWithYouDeactivate", "Take your data with you, deactivate, or delete your QuillHive account."), sections: ['danger'] },
   ];
   const getGroupId = (section: Section) =>
     sectionGroups.find((group) => group.sections.includes(section))?.id ?? 'account';
@@ -1268,12 +1269,12 @@ export default function Settings() {
       <div className="max-w-6xl mx-auto px-4 md:px-0 py-4">
         <BackButton />
         <h1 className="text-3xl font-serif font-bold mb-2">{t('settings.title')}</h1>
-        <p className="text-sm text-muted-foreground mb-6">Your quill is your voice. Your hive is where it grows.</p>
+        <p className="text-sm text-muted-foreground mb-6">{t("settings.yourQuillIsYourVoiceYour", "Your quill is your voice. Your hive is where it grows.")}</p>
 
         <div className="flex flex-col md:flex-row gap-6 items-start">
           {/* Left settings nav: profile header, search, grouped row cards.
               On mobile this is the list; tapping a row opens the detail. */}
-          <nav aria-label="Settings sections" data-testid="settings-nav"
+          <nav aria-label={t("settings.settingsSections", "Settings sections")} data-testid="settings-nav"
             className={`w-full shrink-0 md:w-72 lg:w-80 md:sticky md:top-4 md:max-h-[calc(100vh-2rem)] md:overflow-y-auto md:pe-1 ${mobileDetailOpen ? 'hidden md:block' : 'block'}`}>
             <button type="button" onClick={() => openSection('profile')} data-testid="settings-profile-header"
               className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3 text-start transition-colors hover:bg-muted/40">
@@ -1283,7 +1284,7 @@ export default function Settings() {
               </Avatar>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{profileForm.displayName || user?.displayName || user?.username || 'Your profile'}</span>
-                <span className="block truncate text-sm text-muted-foreground">{user?.username ? `@${user.username}` : 'View and edit your profile'}</span>
+                <span className="block truncate text-sm text-muted-foreground">{user?.username ? `@${user.username}` : t("settings.viewAndEditYourProfile", "View and edit your profile")}</span>
               </span>
               <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" />
             </button>
@@ -1291,14 +1292,14 @@ export default function Settings() {
             <div className="relative mb-5">
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input value={settingsQuery} onChange={(e) => setSettingsQuery(e.target.value)}
-                placeholder="Search settings" aria-label="Search settings" data-testid="settings-search"
+                placeholder={t("settings.searchSettings", "Search settings")} aria-label={t("settings.searchSettings", "Search settings")} data-testid="settings-search"
                 className="min-h-11 rounded-xl ps-9" />
             </div>
 
             {visibleGroups.length === 0 ? (
               <div className="rounded-2xl border border-border/60 bg-card px-4 py-6 text-center">
-                <p className="text-sm text-muted-foreground">No settings match “{settingsQuery.trim()}”.</p>
-                <Button type="button" variant="outline" className="mt-3 min-h-10 rounded-xl" onClick={() => setSettingsQuery('')}>Clear search</Button>
+                <p className="text-sm text-muted-foreground">{t("settings.noSettingsMatch", "No settings match “")}{settingsQuery.trim()}”.</p>
+                <Button type="button" variant="outline" className="mt-3 min-h-10 rounded-xl" onClick={() => setSettingsQuery('')}>{t("saved.clearSearch", "Clear search")}</Button>
               </div>
             ) : visibleGroups.map((group) => (
               <div key={group.id} className="mb-5">
@@ -1332,7 +1333,7 @@ export default function Settings() {
           <div data-testid="settings-detail" className={`min-w-0 flex-1 ${mobileDetailOpen ? 'block' : 'hidden md:block'}`}>
             <button type="button" onClick={() => setMobileDetailOpen(false)}
               className="mb-4 flex min-h-10 items-center gap-1.5 text-sm font-medium text-primary md:hidden">
-              <ArrowLeft className="h-4 w-4 rtl:rotate-180" /> All settings
+              <ArrowLeft className="h-4 w-4 rtl:rotate-180" />  {t("settings.allSettings", "All settings")}
             </button>
             <header className="mb-5">
               <h2 className="text-xl font-semibold mb-1">{activeGroup.label}</h2>
@@ -1361,8 +1362,8 @@ export default function Settings() {
                     <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wider">{t('settings.profilePhotos')}</h3>
                     <div>
                       <Label className="mb-2 block">{t('settings.coverPhoto')}</Label>
-                      <button type="button" aria-label="Change cover photo" className="relative block w-full h-32 rounded-xl overflow-hidden bg-muted border border-border group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => coverInputRef.current?.click()}>
-                        {profileForm.coverUrl ? <img src={mediaUrl(profileForm.coverUrl)} alt="Cover" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = `${import.meta.env.BASE_URL}images/default-cover.png`; }} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-muted-foreground"><Camera className="w-8 h-8" /></div>}
+                      <button type="button" aria-label={t("settings.changeCoverPhoto", "Change cover photo")} className="relative block w-full h-32 rounded-xl overflow-hidden bg-muted border border-border group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => coverInputRef.current?.click()}>
+                        {profileForm.coverUrl ? <img src={mediaUrl(profileForm.coverUrl)} alt={t("profile.cover", "Cover")} onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = `${import.meta.env.BASE_URL}images/default-cover.png`; }} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-muted-foreground"><Camera className="w-8 h-8" /></div>}
                         <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
                           {isUploadingCover ? <Loader2 className="w-6 h-6 text-white animate-spin" /> : <Upload className="w-6 h-6 text-white" />}
                         </span>
@@ -1375,7 +1376,7 @@ export default function Settings() {
                           <AvatarImage src={mediaUrl(profileForm.avatarUrl)} />
                           <AvatarFallback className="text-xl font-serif bg-primary/10 text-primary">{profileForm.displayName.substring(0, 2).toUpperCase() || 'QH'}</AvatarFallback>
                         </Avatar>
-                        <button type="button" aria-label="Change avatar" onClick={() => avatarInputRef.current?.click()} className="absolute -bottom-1 -end-1 bg-primary text-primary-foreground rounded-full p-1.5 shadow-md hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <button type="button" aria-label={t("settings.changeAvatar", "Change avatar")} onClick={() => avatarInputRef.current?.click()} className="absolute -bottom-1 -end-1 bg-primary text-primary-foreground rounded-full p-1.5 shadow-md hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                           {isUploadingAvatar ? <Loader2 className="w-3 h-3 animate-spin" /> : <Camera className="w-3 h-3" />}
                         </button>
                         <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
@@ -1393,7 +1394,7 @@ export default function Settings() {
                   <div className="space-y-4">
                     <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wider">{t('settings.basicInformation')}</h3>
                     <div>
-                      <Label htmlFor="profile-date-of-birth">Birthday</Label>
+                      <Label htmlFor="profile-date-of-birth">{t("settings.birthday", "Birthday")}</Label>
                       <Input
                         id="profile-date-of-birth"
                         type="date"
@@ -1403,7 +1404,7 @@ export default function Settings() {
                         onChange={event => setProfileForm(form => ({ ...form, dateOfBirth: event.target.value }))}
                         className="mt-1.5 max-w-xs rounded-xl"
                       />
-                      <p className="mt-1 text-xs text-muted-foreground">Optional. Used only to send you a private QuillHive birthday notification; it is never shown on your public profile.</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{t("settings.optionalUsedOnlyToSendYou", "Optional. Used only to send you a private QuillHive birthday notification; it is never shown on your public profile.")}</p>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div><div className="flex items-center justify-between gap-2"><Label htmlFor="profile-display-name">{t('settings.displayNameLabel')}</Label><CharCounter value={profileForm.displayName} max={120} /></div><Input id="profile-display-name" maxLength={120} value={profileForm.displayName} onChange={e => setProfileForm(f => ({ ...f, displayName: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.displayNamePlaceholder')} /></div>
@@ -1448,10 +1449,10 @@ export default function Settings() {
                     <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wider">{t('settings.socialLinks')}</h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       {[
-                        { icon: Facebook, key: 'facebook', placeholder: 'Facebook profile URL', color: 'text-blue-600', bg: 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800' },
-                        { icon: Linkedin, key: 'linkedin', placeholder: 'LinkedIn profile URL', color: 'text-blue-700', bg: 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800' },
-                        { icon: Twitter, key: 'twitter', placeholder: 'Twitter/X profile URL', color: 'text-slate-700 dark:text-slate-300', bg: 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700' },
-                        { icon: Instagram, key: 'instagram', placeholder: 'Instagram profile URL', color: 'text-pink-600', bg: 'bg-pink-50 dark:bg-pink-950/30 border-pink-200 dark:border-pink-800' },
+                        { icon: Facebook, key: 'facebook', placeholder: t("settings.facebookProfileURL", "Facebook profile URL"), color: 'text-blue-600', bg: 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800' },
+                        { icon: Linkedin, key: 'linkedin', placeholder: t("settings.linkedInProfileURL", "LinkedIn profile URL"), color: 'text-blue-700', bg: 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800' },
+                        { icon: Twitter, key: 'twitter', placeholder: t("settings.twitterXProfileURL", "Twitter/X profile URL"), color: 'text-slate-700 dark:text-slate-300', bg: 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700' },
+                        { icon: Instagram, key: 'instagram', placeholder: t("settings.instagramProfileURL", "Instagram profile URL"), color: 'text-pink-600', bg: 'bg-pink-50 dark:bg-pink-950/30 border-pink-200 dark:border-pink-800' },
                       ].map(({ icon: Icon, key, placeholder, color, bg }) => (
                         <div key={key} className="flex items-center gap-2">
                           <div className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${bg}`}><Icon className={`w-4 h-4 ${color}`} /></div>
@@ -1482,15 +1483,16 @@ export default function Settings() {
                       <div className="flex items-center justify-between gap-2"><Label htmlFor="account-username">{t('settings.username')}</Label><CharCounter value={profileForm.username} max={32} /></div>
                       <Input id="account-username" autoComplete="username" maxLength={32} aria-describedby="account-username-hint" value={profileForm.username} onChange={e => setProfileForm(f => ({ ...f, username: e.target.value }))} className="mt-1.5 rounded-lg" />
                       <p id="account-username-hint" className="text-xs text-muted-foreground mt-1.5">
-                        Use 3–32 letters, numbers, or underscores. Usernames are unique regardless of capitalisation, so “Alice” and “alice” cannot both exist. {((user as any)?.lastUsernameChangeAt && Date.now() - new Date((user as any).lastUsernameChangeAt).getTime() < 14 * 24 * 60 * 60 * 1000)
-                          ? `Your next handle change is available ${new Date(new Date((user as any).lastUsernameChangeAt).getTime() + 14 * 24 * 60 * 60 * 1000).toLocaleDateString()}.`
-                          : 'You can change your handle once every 14 days.'}
+                        
+                        {t("settings.use332LettersNumbersOr", "Use 3–32 letters, numbers, or underscores. Usernames are unique regardless of capitalisation, so “Alice” and “alice” cannot both exist.")} {((user as any)?.lastUsernameChangeAt && Date.now() - new Date((user as any).lastUsernameChangeAt).getTime() < 14 * 24 * 60 * 60 * 1000)
+                          ? t("settings.yourNextHandleChangeIsAvailable", "Your next handle change is available {{v1}}.", { v1: new Date(new Date((user as any).lastUsernameChangeAt).getTime() + 14 * 24 * 60 * 60 * 1000).toLocaleDateString() })
+                          : t("settings.youCanChangeYourHandleOnce", "You can change your handle once every 14 days.")}
                       </p>
                     </div>
                     <div><div className="flex items-center justify-between gap-2"><Label htmlFor="account-display-name">{t('settings.displayNameLabel', 'Display Name')}</Label><CharCounter value={profileForm.displayName} max={120} /></div><Input id="account-display-name" maxLength={120} value={profileForm.displayName} onChange={e => setProfileForm(f => ({ ...f, displayName: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
                     <div className="flex flex-wrap items-center gap-3">
                       <Button onClick={handleSaveAccountInfo} disabled={isSavingAccountInfo || !accountDirty} className="rounded-xl">
-                        {isSavingAccountInfo ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} Save changes
+                        {isSavingAccountInfo ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />}  {t("settings.save", "Save changes")}
                       </Button>
                       <DirtyBadge dirty={accountDirty} />
                     </div>
@@ -1500,32 +1502,33 @@ export default function Settings() {
                         <Input id="account-email" value={user?.email ?? ''} readOnly className="min-w-0 flex-1 rounded-xl" />
                         <span className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium ${Boolean((user as any)?.emailVerified) ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'}`}>
                           {Boolean((user as any)?.emailVerified) ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
-                          {Boolean((user as any)?.emailVerified) ? 'Verified' : 'Not verified'}
+                          {Boolean((user as any)?.emailVerified) ? t("settings.verified", "Verified") : t("settings.notVerified", "Not verified")}
                         </span>
                       </div>
                       {!Boolean((user as any)?.emailVerified) && (
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-xs text-muted-foreground">Verify this address to keep account recovery and important hive updates available.</p>
-                          <Button variant="outline" size="sm" className="min-h-10 rounded-lg" onClick={() => void resendEmailVerification()}>Resend verification</Button>
+                          <p className="text-xs text-muted-foreground">{t("settings.verifyThisAddressToKeepAccount", "Verify this address to keep account recovery and important hive updates available.")}</p>
+                          <Button variant="outline" size="sm" className="min-h-10 rounded-lg" onClick={() => void resendEmailVerification()}>{t("settings.resendVerification", "Resend verification")}</Button>
                         </div>
                       )}
                       {(user as any)?.pendingEmail && (
                         <p role="status" className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
-                          Confirmation pending for {(user as any).pendingEmail}. Your current email stays active until you open the confirmation link sent there. Confirming signs out every session.
+                          
+                          {t("settings.confirmationPendingFor", "Confirmation pending for")} {(user as any).pendingEmail}{t("settings.yourCurrentEmailStaysActiveUntil", ". Your current email stays active until you open the confirmation link sent there. Confirming signs out every session.")}
                         </p>
                       )}
                       <div className="mt-4 space-y-3 border-t border-border/40 pt-4">
                         <div>
-                          <Label htmlFor="account-new-email">Change email</Label>
+                          <Label htmlFor="account-new-email">{t("settings.changeEmail", "Change email")}</Label>
                           <Input id="account-new-email" type="email" autoComplete="email" value={emailChangeForm.newEmail} onChange={e => setEmailChangeForm({ newEmail: e.target.value })} className="mt-1.5 rounded-lg" placeholder="new@example.com" />
-                          <p className="mt-1 text-xs text-muted-foreground">We email a confirmation link to the new address and a warning to the current one. Nothing changes until you confirm.</p>
+                          <p className="mt-1 text-xs text-muted-foreground">{t("settings.weEmailAConfirmationLinkTo", "We email a confirmation link to the new address and a warning to the current one. Nothing changes until you confirm.")}</p>
                         </div>
                         <div className="grid gap-3 sm:grid-cols-2">
-                          <div><Label htmlFor="account-reauth-password">Current password (if you have one)</Label><Input id="account-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
-                          <div><Label htmlFor="account-reauth-code">Authenticator or recovery code (if 2FA is on)</Label><Input id="account-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                          <div><Label htmlFor="account-reauth-password">{t("settings.currentPasswordIfYouHaveOne", "Current password (if you have one)")}</Label><Input id="account-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                          <div><Label htmlFor="account-reauth-code">{t("settings.authenticatorOrRecoveryCodeIf2FA", "Authenticator or recovery code (if 2FA is on)")}</Label><Input id="account-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
                         </div>
                         <Button variant="outline" className="rounded-xl" disabled={isChangingEmail || !emailChangeForm.newEmail.trim()} onClick={() => void handleEmailChange()}>
-                          {isChangingEmail ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : null} Send confirmation link
+                          {isChangingEmail ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : null}  {t("settings.sendConfirmationLink", "Send confirmation link")}
                         </Button>
                       </div>
                     </div>
@@ -1563,7 +1566,7 @@ export default function Settings() {
                           if (!res.ok) throw new Error(updated.error || 'Could not save creator settings.');
                           setUser(updated as any);
                           setCreatorSettings((settings) => ({ ...settings, hireMeEnabled: updated.hireMeEnabled ?? settings.hireMeEnabled }));
-                          toast({ title: 'Creator settings saved' });
+                          toast({ title: t("settings.creatorSettingsSaved", "Creator settings saved") });
                         } catch (error) {
                           toast({ title: error instanceof Error ? error.message : 'Could not save creator settings.', variant: 'destructive' });
                         } finally {
@@ -1572,7 +1575,8 @@ export default function Settings() {
                       }}
                     >
                       {isSavingCreatorSettings ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />}
-                      Save creator settings
+                      
+                      {t("settings.saveCreatorSettings", "Save creator settings")}
                     </Button>
                     <DirtyBadge dirty={creatorDirty} />
                     </div>
@@ -1592,12 +1596,12 @@ export default function Settings() {
 
                   <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
                     <div>
-                      <h3 className="font-medium">Confirm it’s you</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">Sensitive changes below ask for proof again. Enter your current password, or an authenticator/recovery code if two-factor authentication is on. If your account has neither a password nor 2FA, your signed-in session is the only proof available, set a password or enable 2FA to strengthen it.</p>
+                      <h3 className="font-medium">{t("settings.confirmItSYou", "Confirm it’s you")}</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">{t("settings.sensitiveChangesBelowAskForProof", "Sensitive changes below ask for proof again. Enter your current password, or an authenticator/recovery code if two-factor authentication is on. If your account has neither a password nor 2FA, your signed-in session is the only proof available, set a password or enable 2FA to strengthen it.")}</p>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <div><Label htmlFor="security-reauth-password">Current password</Label><Input id="security-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
-                      <div><Label htmlFor="security-reauth-code">Authenticator or recovery code</Label><Input id="security-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="security-reauth-password">{t("settings.currentPassword2", "Current password")}</Label><Input id="security-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="security-reauth-code">{t("settings.authenticatorOrRecoveryCode", "Authenticator or recovery code")}</Label><Input id="security-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
                     </div>
                   </div>
 
@@ -1605,7 +1609,7 @@ export default function Settings() {
                   <div className="rounded-xl border border-border/60 p-4 space-y-4">
                     <div>
                       <h3 className="font-medium">{t('settings.changePassword')}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">Choose a password you do not use elsewhere. Changing it signs out every session, including this one.</p>
+                      <p className="mt-1 text-sm text-muted-foreground">{t("settings.chooseAPasswordYouDoNot", "Choose a password you do not use elsewhere. Changing it signs out every session, including this one.")}</p>
                     </div>
                     <div className="space-y-3">
                       <div><Label htmlFor="security-current-password">{t('settings.currentPassword')}</Label><Input id="security-current-password" type="password" autoComplete="current-password" value={passwordForm.currentPassword} onChange={e => setPasswordForm(f => ({ ...f, currentPassword: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
@@ -1619,26 +1623,26 @@ export default function Settings() {
                   ) : (
                   <div className="rounded-xl border border-border/60 p-4 space-y-4">
                     <div>
-                      <h3 className="font-medium">Set a password</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">This account was created with Google or GitHub and has no QuillHive password yet. Setting one adds another way to sign in and lets you confirm sensitive changes. It signs out every session, including this one.</p>
+                      <h3 className="font-medium">{t("settings.setAPassword", "Set a password")}</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">{t("settings.thisAccountWasCreatedWithGoogle", "This account was created with Google or GitHub and has no QuillHive password yet. Setting one adds another way to sign in and lets you confirm sensitive changes. It signs out every session, including this one.")}</p>
                     </div>
                     <div className="space-y-3">
-                      <div><Label htmlFor="security-set-password">New password</Label><Input id="security-set-password" type="password" autoComplete="new-password" value={newPasswordForm.newPassword} onChange={e => setNewPasswordForm(f => ({ ...f, newPassword: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
-                      <div><Label htmlFor="security-set-password-confirm">Confirm new password</Label><Input id="security-set-password-confirm" type="password" autoComplete="new-password" value={newPasswordForm.confirmPassword} onChange={e => setNewPasswordForm(f => ({ ...f, confirmPassword: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="security-set-password">{t("auth.newPassword", "New password")}</Label><Input id="security-set-password" type="password" autoComplete="new-password" value={newPasswordForm.newPassword} onChange={e => setNewPasswordForm(f => ({ ...f, newPassword: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="security-set-password-confirm">{t("settings.confirmNewPassword2", "Confirm new password")}</Label><Input id="security-set-password-confirm" type="password" autoComplete="new-password" value={newPasswordForm.confirmPassword} onChange={e => setNewPasswordForm(f => ({ ...f, confirmPassword: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
                     </div>
                     <Button className="rounded-xl" onClick={() => void handleSetPassword()} disabled={isSettingPassword || newPasswordForm.newPassword.length < 8 || !newPasswordForm.confirmPassword}>
-                      {isSettingPassword ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <KeyRound className="w-4 h-4 me-2" />} Set password
+                      {isSettingPassword ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <KeyRound className="w-4 h-4 me-2" />}  {t("settings.setPassword", "Set password")}
                     </Button>
                   </div>
                   )}
 
                   <div className="rounded-xl border border-border/60 bg-card p-4 space-y-4">
                     {twofaStatusLoading ? (
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Loading two-factor status…</div>
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" />  {t("settings.loadingTwoFactorStatus", "Loading two-factor status…")}</div>
                     ) : twofaStatusLoadError ? (
                       <div>
                         <p role="alert" className="text-sm text-destructive">{twofaStatusLoadError}</p>
-                        <Button variant="outline" className="mt-3 rounded-xl" onClick={() => void fetch2faStatus()}>Try again</Button>
+                        <Button variant="outline" className="mt-3 rounded-xl" onClick={() => void fetch2faStatus()}>{t("common.tryAgain", "Try again")}</Button>
                       </div>
                     ) : twofaStatus && <>
                     <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-4">
@@ -1669,16 +1673,16 @@ export default function Settings() {
                       <div className="space-y-3 border-t border-border/40 pt-4">
                         {twofaQrDataUrl && (
                           <div>
-                            <p className="text-sm font-medium">Scan this QR code with your authenticator app</p>
-                            <img src={twofaQrDataUrl} alt="QR code for setting up two-factor authentication" className="mt-2 h-[220px] w-[220px] rounded-xl border border-border bg-white p-2" />
+                            <p className="text-sm font-medium">{t("settings.scanThisQRCodeWithYour", "Scan this QR code with your authenticator app")}</p>
+                            <img src={twofaQrDataUrl} alt={t("settings.qRCodeForSettingUpTwo", "QR code for setting up two-factor authentication")} className="mt-2 h-[220px] w-[220px] rounded-xl border border-border bg-white p-2" />
                           </div>
                         )}
                         <div>
-                          <Label htmlFor="twofa-manual-secret" className="text-xs">Can’t scan? Enter this secret manually</Label>
+                          <Label htmlFor="twofa-manual-secret" className="text-xs">{t("settings.canTScanEnterThisSecret", "Can’t scan? Enter this secret manually")}</Label>
                           <div className="mt-1.5 flex gap-2">
                             <Input id="twofa-manual-secret" readOnly value={twofaSecret} className="rounded-xl font-mono text-xs" />
-                            <Button type="button" variant="outline" className="rounded-xl" onClick={async () => { try { await navigator.clipboard.writeText(twofaSecret); toast({ title: 'Secret copied' }); } catch { toast({ title: 'Could not copy the secret', variant: 'destructive' }); } }}>
-                              <Copy className="w-4 h-4 me-2" /> Copy
+                            <Button type="button" variant="outline" className="rounded-xl" onClick={async () => { try { await navigator.clipboard.writeText(twofaSecret); toast({ title: t("settings.secretCopied", "Secret copied") }); } catch { toast({ title: t("settings.couldNotCopyTheSecret", "Could not copy the secret"), variant: 'destructive' }); } }}>
+                              <Copy className="w-4 h-4 me-2" />  {t("common.copy", "Copy")}
                             </Button>
                           </div>
                         </div>
@@ -1705,21 +1709,23 @@ export default function Settings() {
                     {twofaStatus?.enabled && (
                       <div className="space-y-4 border-t border-border/40 pt-4">
                         <p className="text-sm text-muted-foreground">
-                          Recovery codes remaining: <strong className="text-foreground">{recoveryCodesRemaining ?? '-'}</strong>. Each code works once if you lose your authenticator. Enabling, disabling, or regenerating codes signs out your other sessions.
+                          
+                          {t("settings.recoveryCodesRemaining", "Recovery codes remaining:")} <strong className="text-foreground">{recoveryCodesRemaining ?? '-'}</strong>{t("settings.eachCodeWorksOnceIfYou", ". Each code works once if you lose your authenticator. Enabling, disabling, or regenerating codes signs out your other sessions.")}
                         </p>
                         <Button variant="outline" onClick={() => void regenerateRecoveryCodes()} disabled={twofaBusy} className="rounded-xl">
                           {twofaBusy ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <RotateCcw className="w-4 h-4 me-2" />}
-                          Generate new recovery codes
+                          
+                          {t("settings.generateNewRecoveryCodes", "Generate new recovery codes")}
                         </Button>
                         <div>
-                          <Label htmlFor="twofa-disable-code" className="text-xs">Enter an authenticator code or a recovery code to disable 2FA</Label>
+                          <Label htmlFor="twofa-disable-code" className="text-xs">{t("settings.enterAnAuthenticatorCodeOrA", "Enter an authenticator code or a recovery code to disable 2FA")}</Label>
                           <Input
                             id="twofa-disable-code"
                             autoComplete="one-time-code"
                             value={twofaCode}
                             onChange={e => setTwofaCode(e.target.value.slice(0, 32))}
                             className="mt-1.5 rounded-lg tracking-widest text-center font-mono"
-                            placeholder="123456 or XXXX-XXXX-XXXX"
+                            placeholder={t("settings.text123456OrXXXXXXXXXXXX", "123456 or XXXX-XXXX-XXXX")}
                           />
                         </div>
                         <Button variant="destructive" onClick={disable2fa} disabled={twofaBusy || twofaCode.length < 6} className="rounded-xl">
@@ -1731,18 +1737,18 @@ export default function Settings() {
                     {recoveryCodes && recoveryCodes.length > 0 && (
                       <div className="space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4" role="alert">
                         <div>
-                          <h4 className="font-medium">Save these recovery codes now</h4>
-                          <p className="mt-1 text-sm text-muted-foreground">They are shown only once and only their hashes are stored. Each code can be used once to sign in or confirm a sensitive change if you lose your authenticator.</p>
+                          <h4 className="font-medium">{t("settings.saveTheseRecoveryCodesNow", "Save these recovery codes now")}</h4>
+                          <p className="mt-1 text-sm text-muted-foreground">{t("settings.theyAreShownOnlyOnceAnd", "They are shown only once and only their hashes are stored. Each code can be used once to sign in or confirm a sensitive change if you lose your authenticator.")}</p>
                         </div>
                         <ul className="grid grid-cols-1 gap-1.5 font-mono text-sm sm:grid-cols-2">
                           {recoveryCodes.map((code) => <li key={code} className="rounded-lg bg-background px-3 py-2">{code}</li>)}
                         </ul>
                         <div className="flex flex-wrap gap-2">
-                          <Button type="button" variant="outline" className="rounded-xl" onClick={async () => { try { await navigator.clipboard.writeText(recoveryCodes.join('\n')); toast({ title: 'Recovery codes copied' }); } catch { toast({ title: 'Could not copy recovery codes', variant: 'destructive' }); } }}>
-                            <Copy className="w-4 h-4 me-2" /> Copy codes
+                          <Button type="button" variant="outline" className="rounded-xl" onClick={async () => { try { await navigator.clipboard.writeText(recoveryCodes.join('\n')); toast({ title: t("settings.recoveryCodesCopied", "Recovery codes copied") }); } catch { toast({ title: t("settings.couldNotCopyRecoveryCodes", "Could not copy recovery codes"), variant: 'destructive' }); } }}>
+                            <Copy className="w-4 h-4 me-2" />  {t("settings.copyCodes", "Copy codes")}
                           </Button>
                           <Button type="button" variant="outline" className="rounded-xl" onClick={() => {
-                            const blob = new Blob([`QuillHive recovery codes\n\n${recoveryCodes.join('\n')}\n`], { type: 'text/plain' });
+                            const blob = new Blob([t("settings.quillHiveRecoveryCodes", "QuillHive recovery codes {{v1}}", { v1: recoveryCodes.join('\n') })], { type: 'text/plain' });
                             const url = URL.createObjectURL(blob);
                             const a = document.createElement('a');
                             a.href = url;
@@ -1752,9 +1758,9 @@ export default function Settings() {
                             a.remove();
                             URL.revokeObjectURL(url);
                           }}>
-                            <Download className="w-4 h-4 me-2" /> Download codes
+                            <Download className="w-4 h-4 me-2" />  {t("settings.downloadCodes", "Download codes")}
                           </Button>
-                          <Button type="button" className="rounded-xl" onClick={() => setRecoveryCodes(null)}>I’ve saved them</Button>
+                          <Button type="button" className="rounded-xl" onClick={() => setRecoveryCodes(null)}>{t("settings.iVeSavedThem", "I’ve saved them")}</Button>
                         </div>
                       </div>
                     )}
@@ -1782,7 +1788,7 @@ export default function Settings() {
                     ) : passkeysLoadError ? (
                       <div>
                         <p role="alert" className="text-sm text-destructive">{passkeysLoadError}</p>
-                        <Button variant="outline" className="mt-3 rounded-xl" onClick={() => void fetchPasskeys()}>Try again</Button>
+                        <Button variant="outline" className="mt-3 rounded-xl" onClick={() => void fetchPasskeys()}>{t("common.tryAgain", "Try again")}</Button>
                       </div>
                     ) : passkeys.length === 0 ? (
                       <p className="text-xs text-muted-foreground border-t border-border/40 pt-3">{t('settings.noPasskeys')}</p>
@@ -1791,12 +1797,12 @@ export default function Settings() {
                         {passkeys.map((p) => (
                           <div key={p.id} className="flex items-center justify-between text-sm">
                             <div>
-                              <p className="font-medium">{p.deviceName || `Passkey #${p.id}`}</p>
+                              <p className="font-medium">{p.deviceName || t("settings.passkey", "Passkey #{{v1}}", { v1: p.id })}</p>
                               <p className="text-[11px] text-muted-foreground">
                                 {t('settings.added')} <Timestamp value={p.createdAt} mode="date" />{p.lastUsedAt && <> · {t('settings.lastUsed')} <Timestamp value={p.lastUsedAt} mode="date" /></>}
                               </p>
                             </div>
-                            <Button size="sm" variant="ghost" aria-label={`Remove passkey ${p.deviceName || p.id}`} onClick={() => removePasskey(p.id)} className="h-10 w-10 p-0 text-destructive hover:text-destructive" data-testid={`btn-remove-passkey-${p.id}`}>
+                            <Button size="sm" variant="ghost" aria-label={t("settings.removePasskey", "Remove passkey {{v1}}", { v1: p.deviceName || p.id })} onClick={() => removePasskey(p.id)} className="h-10 w-10 p-0 text-destructive hover:text-destructive" data-testid={`btn-remove-passkey-${p.id}`}>
                               <X className="w-4 h-4" />
                             </Button>
                           </div>
@@ -1820,11 +1826,11 @@ export default function Settings() {
                   {!privacyLoaded ? (
                     privacyLoadFailed ? (
                       <div className="py-6">
-                        <p className="text-sm text-muted-foreground">Your saved privacy choices are unavailable right now.</p>
-                        <Button className="mt-3 rounded-xl" variant="outline" onClick={() => void fetchPrivacy()}>Try again</Button>
+                        <p className="text-sm text-muted-foreground">{t("settings.yourSavedPrivacyChoicesAreUnavailable", "Your saved privacy choices are unavailable right now.")}</p>
+                        <Button className="mt-3 rounded-xl" variant="outline" onClick={() => void fetchPrivacy()}>{t("common.tryAgain", "Try again")}</Button>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> {privacyLoading ? 'Loading your privacy settings…' : 'Preparing privacy settings…'}</div>
+                      <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> {privacyLoading ? t("settings.loadingYourPrivacySettings", "Loading your privacy settings…") : t("settings.preparingPrivacySettings", "Preparing privacy settings…")}</div>
                     )
                   ) : (
                     <div className="space-y-4">
@@ -1833,9 +1839,9 @@ export default function Settings() {
                         <Select value={privacy.profileVisibility} onValueChange={(value) => updatePrivacy('profileVisibility', value as PrivacyPrefs['profileVisibility'])}>
                           <SelectTrigger className="mt-1.5 min-h-11 rounded-xl"><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="public">Public: visible across QuillHive</SelectItem>
-                            <SelectItem value="followers">Followers: visible to people who follow you</SelectItem>
-                            <SelectItem value="private">Private: only you can see your profile</SelectItem>
+                            <SelectItem value="public">{t("settings.publicVisibleAcrossQuillHive", "Public: visible across QuillHive")}</SelectItem>
+                            <SelectItem value="followers">{t("settings.followersVisibleToPeopleWhoFollow", "Followers: visible to people who follow you")}</SelectItem>
+                            <SelectItem value="private">{t("settings.privateOnlyYouCanSeeYour", "Private: only you can see your profile")}</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
@@ -1912,7 +1918,7 @@ export default function Settings() {
                         )}
                       </div>
                       <div className="divide-y divide-border/40 rounded-xl border border-border/50 px-4">
-                        <p className="py-3 text-sm font-medium">Profile details</p>
+                        <p className="py-3 text-sm font-medium">{t("settings.profileDetails", "Profile details")}</p>
                         {([
                           { key: 'showEmail', label: t('settings.showEmailAddress'), desc: t('settings.showEmailAddressDesc') },
                           { key: 'showWebsite', label: t('settings.showWebsiteLink'), desc: t('settings.showWebsiteLinkDesc') },
@@ -1940,11 +1946,12 @@ export default function Settings() {
                   <div>
                     <h3 className="text-base font-semibold mb-1">{t('settings.yourData')}</h3>
                     <p className="text-sm text-muted-foreground mb-4">
-                      Download a JSON copy of your profile, posts, comments, follows, likes, saved posts, work and education history, notifications, muted users, sessions, earnings and withdrawal requests, boosts, applications, opportunities, listings, commissions, and messages you sent. Messages other people sent you are listed without their content, because that content belongs to them. Very large sections are capped and the file names anything that was truncated. Confirm it's you first: enter your current password, or an authenticator/recovery code if two-factor authentication is on.
+                      
+                      {t("settings.downloadAJSONCopyOfYour", "Download a JSON copy of your profile, posts, comments, follows, likes, saved posts, work and education history, notifications, muted users, sessions, earnings and withdrawal requests, boosts, applications, opportunities, listings, commissions, and messages you sent. Messages other people sent you are listed without their content, because that content belongs to them. Very large sections are capped and the file names anything that was truncated. Confirm it's you first: enter your current password, or an authenticator/recovery code if two-factor authentication is on.")}
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2 mb-4">
-                      <div><Label htmlFor="export-reauth-password">Current password</Label><Input id="export-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
-                      <div><Label htmlFor="export-reauth-code">Authenticator or recovery code</Label><Input id="export-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="export-reauth-password">{t("settings.currentPassword2", "Current password")}</Label><Input id="export-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="export-reauth-code">{t("settings.authenticatorOrRecoveryCode", "Authenticator or recovery code")}</Label><Input id="export-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
                     </div>
                     <Button
                       variant="outline"
@@ -1956,7 +1963,7 @@ export default function Settings() {
                             headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                             body: JSON.stringify(reauthBody()),
                           });
-                          if (!res.ok) throw new Error(await getApiErrorMessage(res, `Export failed (${res.status})`));
+                          if (!res.ok) throw new Error(await getApiErrorMessage(res, t("settings.exportFailed2", "Export failed ({{v1}})", { v1: res.status })));
                           const blob = await res.blob();
                           const url = URL.createObjectURL(blob);
                           const a = document.createElement('a');
@@ -1994,7 +2001,7 @@ export default function Settings() {
                   ) : workHistoryLoadError ? (
                     <div className="py-6">
                       <p role="alert" className="text-sm text-destructive">{workHistoryLoadError}</p>
-                      <Button className="mt-3 rounded-xl" variant="outline" onClick={() => void fetchWorkHistory()}>Try again</Button>
+                      <Button className="mt-3 rounded-xl" variant="outline" onClick={() => void fetchWorkHistory()}>{t("common.tryAgain", "Try again")}</Button>
                     </div>
                   ) : workHistory.length === 0 ? (
                     <div className="text-center py-16 bg-muted/20 rounded-xl border border-dashed border-border">
@@ -2015,8 +2022,8 @@ export default function Settings() {
                                 <p className="text-xs text-muted-foreground mt-0.5">{entry.startYear} - {entry.endYear || t('settings.present')}</p>
                               </div>
                               <div className="flex shrink-0 gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-                                <Button size="sm" variant="ghost" aria-label={`Edit ${entry.title}`} onClick={() => openEditWork(entry)} className="h-10 w-10 p-0 rounded-lg"><Pencil className="w-3.5 h-3.5" /></Button>
-                                <Button size="sm" variant="ghost" aria-label={`Delete ${entry.title}`} onClick={() => handleDeleteWork(entry.id)} className="h-10 w-10 p-0 rounded-lg text-destructive hover:text-destructive"><X className="w-3.5 h-3.5" /></Button>
+                                <Button size="sm" variant="ghost" aria-label={t("settings.edit", "Edit {{v1}}", { v1: entry.title })} onClick={() => openEditWork(entry)} className="h-10 w-10 p-0 rounded-lg"><Pencil className="w-3.5 h-3.5" /></Button>
+                                <Button size="sm" variant="ghost" aria-label={t("settings.delete", "Delete {{v1}}", { v1: entry.title })} onClick={() => handleDeleteWork(entry.id)} className="h-10 w-10 p-0 rounded-lg text-destructive hover:text-destructive"><X className="w-3.5 h-3.5" /></Button>
                               </div>
                             </div>
                             {entry.description && <p className="text-sm text-muted-foreground mt-2">{entry.description}</p>}
@@ -2041,7 +2048,7 @@ export default function Settings() {
                   ) : educationLoadError ? (
                     <div className="py-6">
                       <p role="alert" className="text-sm text-destructive">{educationLoadError}</p>
-                      <Button className="mt-3 rounded-xl" variant="outline" onClick={() => void fetchEducation()}>Try again</Button>
+                      <Button className="mt-3 rounded-xl" variant="outline" onClick={() => void fetchEducation()}>{t("common.tryAgain", "Try again")}</Button>
                     </div>
                   ) : educationHistory.length === 0 ? (
                     <div className="text-center py-16 bg-muted/20 rounded-xl border border-dashed border-border">
@@ -2062,8 +2069,8 @@ export default function Settings() {
                                 <p className="text-xs text-muted-foreground mt-0.5">{entry.startYear} - {entry.endYear || t('settings.present')}</p>
                               </div>
                               <div className="flex shrink-0 gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-                                <Button size="sm" variant="ghost" aria-label={`Edit ${entry.school}`} onClick={() => openEditEdu(entry)} className="h-10 w-10 p-0 rounded-lg"><Pencil className="w-3.5 h-3.5" /></Button>
-                                <Button size="sm" variant="ghost" aria-label={`Delete ${entry.school}`} onClick={() => handleDeleteEdu(entry.id)} className="h-10 w-10 p-0 rounded-lg text-destructive hover:text-destructive"><X className="w-3.5 h-3.5" /></Button>
+                                <Button size="sm" variant="ghost" aria-label={t("settings.edit", "Edit {{v1}}", { v1: entry.school })} onClick={() => openEditEdu(entry)} className="h-10 w-10 p-0 rounded-lg"><Pencil className="w-3.5 h-3.5" /></Button>
+                                <Button size="sm" variant="ghost" aria-label={t("settings.delete", "Delete {{v1}}", { v1: entry.school })} onClick={() => handleDeleteEdu(entry.id)} className="h-10 w-10 p-0 rounded-lg text-destructive hover:text-destructive"><X className="w-3.5 h-3.5" /></Button>
                               </div>
                             </div>
                             {entry.description && <p className="text-sm text-muted-foreground mt-2">{entry.description}</p>}
@@ -2084,21 +2091,21 @@ export default function Settings() {
                   </div>
                   <Separator />
                   {isLoadingNotifPrefs && (
-                    <div className="flex items-center gap-2 text-muted-foreground py-6"><Loader2 className="w-4 h-4 animate-spin" /> Loading preferences…</div>
+                    <div className="flex items-center gap-2 text-muted-foreground py-6"><Loader2 className="w-4 h-4 animate-spin" />  {t("settings.loadingPreferences", "Loading preferences…")}</div>
                   )}
                   {!isLoadingNotifPrefs && !notifPrefs && notifPrefsLoadFailed && (
                     <div className="py-5">
-                      <p className="text-sm text-muted-foreground">Your notification choices could not be loaded. Nothing has been changed.</p>
-                      <Button variant="outline" className="mt-3 min-h-11 rounded-xl" onClick={() => void loadNotifPrefs()}>Try again</Button>
+                      <p className="text-sm text-muted-foreground">{t("settings.yourNotificationChoicesCouldNotBe", "Your notification choices could not be loaded. Nothing has been changed.")}</p>
+                      <Button variant="outline" className="mt-3 min-h-11 rounded-xl" onClick={() => void loadNotifPrefs()}>{t("common.tryAgain", "Try again")}</Button>
                     </div>
                   )}
                   {!isLoadingNotifPrefs && notifPrefs && (() => {
                     const visibleRegistry = notifRegistry.filter((entry) => creatorIncomeEnabled || !entry.earningsOnly);
                     const groupNames = Array.from(new Set(visibleRegistry.map((entry) => entry.group)));
                     const channels: Array<{ key: NotifChannel; label: string }> = [
-                      { key: 'inApp', label: 'In-app' },
-                      { key: 'push', label: 'Push' },
-                      { key: 'email', label: 'Email' },
+                      { key: 'inApp', label: t("settings.inApp", "In-app") },
+                      { key: 'push', label: t("settings.push", "Push") },
+                      { key: 'email', label: t("auth.email", "Email") },
                     ];
                     return (
                       <div className="space-y-4">
@@ -2107,41 +2114,42 @@ export default function Settings() {
                             <div className="flex items-start gap-3">
                               <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
                               <div className="min-w-0">
-                                <h3 className="font-medium">Push on this device</h3>
+                                <h3 className="font-medium">{t("settings.pushOnThisDevice", "Push on this device")}</h3>
                                 <p className="mt-1 text-sm text-muted-foreground">
                                   {pushPermission === 'granted'
-                                    ? 'This browser has granted notification permission. Push choices below decide which events can use it.'
+                                    ? t("settings.thisBrowserHasGrantedNotificationPermission", "This browser has granted notification permission. Push choices below decide which events can use it.")
                                     : pushPermission === 'denied'
-                                      ? 'Push is blocked for QuillHive in this browser. Allow notifications in your browser site settings, then come back.'
+                                      ? t("settings.pushIsBlockedForQuillHiveIn", "Push is blocked for QuillHive in this browser. Allow notifications in your browser site settings, then come back.")
                                       : pushPermission === 'unsupported'
-                                        ? 'This browser does not support web push notifications.'
-                                        : 'Push is not enabled on this device yet. Enabling it asks your browser for permission.'}
+                                        ? t("settings.thisBrowserDoesNotSupportWeb", "This browser does not support web push notifications.")
+                                        : t("settings.pushIsNotEnabledOnThis", "Push is not enabled on this device yet. Enabling it asks your browser for permission.")}
                                 </p>
                               </div>
                             </div>
                             {pushPermission !== 'granted' && pushPermission !== 'unsupported' && (
                               <Button variant="outline" className="rounded-xl" disabled={isEnablingPush} onClick={() => void handleEnablePush()}>
                                 {isEnablingPush ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <BellRing className="w-4 h-4 me-2" />}
-                                Enable push on this device
+                                
+                                {t("ui.enablePushOnThisDevice", "Enable push on this device")}
                               </Button>
                             )}
                           </div>
                           <div className="rounded-xl border border-border/60 bg-card p-4 space-y-3">
                             <div className="flex items-start justify-between gap-4">
                               <div>
-                                <h3 className="font-medium">Quiet hours</h3>
-                                <p className="mt-1 text-sm text-muted-foreground">During quiet hours, push and email are held and are not resent later. In-app notifications still arrive, so nothing is lost from your inbox. Account-safety and official notices are exempt.</p>
+                                <h3 className="font-medium">{t("settings.quietHours", "Quiet hours")}</h3>
+                                <p className="mt-1 text-sm text-muted-foreground">{t("settings.duringQuietHoursPushAndEmail", "During quiet hours, push and email are held and are not resent later. In-app notifications still arrive, so nothing is lost from your inbox. Account-safety and official notices are exempt.")}</p>
                               </div>
-                              <Switch aria-label="Enable quiet hours" checked={quietHours.enabled} onCheckedChange={(checked) => setQuietHours((q) => ({ ...q, enabled: checked, timezone: q.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || null }))} />
+                              <Switch aria-label={t("settings.enableQuietHours", "Enable quiet hours")} checked={quietHours.enabled} onCheckedChange={(checked) => setQuietHours((q) => ({ ...q, enabled: checked, timezone: q.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || null }))} />
                             </div>
                             <div className="grid grid-cols-2 gap-3">
-                              <div><Label htmlFor="quiet-hours-start">Start</Label><Input id="quiet-hours-start" type="time" value={quietHours.start} onChange={(e) => setQuietHours((q) => ({ ...q, start: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
-                              <div><Label htmlFor="quiet-hours-end">End</Label><Input id="quiet-hours-end" type="time" value={quietHours.end} onChange={(e) => setQuietHours((q) => ({ ...q, end: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
+                              <div><Label htmlFor="quiet-hours-start">{t("settings.start", "Start")}</Label><Input id="quiet-hours-start" type="time" value={quietHours.start} onChange={(e) => setQuietHours((q) => ({ ...q, start: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
+                              <div><Label htmlFor="quiet-hours-end">{t("settings.end", "End")}</Label><Input id="quiet-hours-end" type="time" value={quietHours.end} onChange={(e) => setQuietHours((q) => ({ ...q, end: e.target.value }))} className="mt-1.5 rounded-lg" /></div>
                             </div>
-                            <p className="text-xs text-muted-foreground">Timezone: {quietHours.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'}. Overnight windows such as 22:00–07:00 are supported.</p>
+                            <p className="text-xs text-muted-foreground">{t("settings.timezone", "Timezone:")} {quietHours.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'}{t("settings.overnightWindowsSuchAs2200", ". Overnight windows such as 22:00–07:00 are supported.")}</p>
                             <div className="flex flex-wrap items-center gap-3">
                               <Button variant="outline" className="rounded-xl" disabled={isSavingQuietHours || !quietHoursDirty} onClick={() => void saveQuietHours()}>
-                                {isSavingQuietHours ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />} Save quiet hours
+                                {isSavingQuietHours ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Save className="w-4 h-4 me-2" />}  {t("settings.saveQuietHours", "Save quiet hours")}
                               </Button>
                               <DirtyBadge dirty={quietHoursDirty} />
                             </div>
@@ -2150,8 +2158,8 @@ export default function Settings() {
 
                         {visibleRegistry.length === 0 ? (
                           <div>
-                            <p role="alert" className="text-sm text-destructive">Notification choices are unavailable right now. Nothing has been changed.</p>
-                            <Button variant="outline" className="mt-3 min-h-11 rounded-xl" onClick={() => { setNotifPrefs(null); void loadNotifPrefs(); }}>Try again</Button>
+                            <p role="alert" className="text-sm text-destructive">{t("settings.notificationChoicesAreUnavailableRightNow", "Notification choices are unavailable right now. Nothing has been changed.")}</p>
+                            <Button variant="outline" className="mt-3 min-h-11 rounded-xl" onClick={() => { setNotifPrefs(null); void loadNotifPrefs(); }}>{t("common.tryAgain", "Try again")}</Button>
                           </div>
                         ) : groupNames.map((groupName) => {
                           const entries = visibleRegistry.filter((entry) => entry.group === groupName);
@@ -2171,7 +2179,7 @@ export default function Settings() {
                                         checked={allOn}
                                         onCheckedChange={(value) => void patchNotifGroup(eligible.map((entry) => entry.key), channel.key, value)}
                                       />
-                                      <span className="text-[10px] text-muted-foreground">All</span>
+                                      <span className="text-[10px] text-muted-foreground">{t("motion.all", "All")}</span>
                                     </div>
                                   );
                                 })}
@@ -2192,7 +2200,7 @@ export default function Settings() {
                                           <div key={channel.key} className="flex justify-center">
                                             <Switch
                                               aria-label={`${entry.label}: ${channel.label.toLowerCase()}${unavailable ? ' (not available)' : forced ? ' (always on)' : ''}`}
-                                              title={unavailable ? `${channel.label} is not available for this notification` : forced ? `${channel.label} is always on for this notification` : undefined}
+                                              title={unavailable ? t("settings.isNotAvailableForThisNotification", "{{v1}} is not available for this notification", { v1: channel.label }) : forced ? t("settings.isAlwaysOnForThisNotification", "{{v1}} is always on for this notification", { v1: channel.label }) : undefined}
                                               disabled={isSavingNotifPref || unavailable || forced}
                                               checked={forced ? true : unavailable ? false : pref[channel.key]}
                                               onCheckedChange={(value) => void patchNotifPref(entry.key, channel.key, value)}
@@ -2210,11 +2218,11 @@ export default function Settings() {
 
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/20 p-4">
                           <div>
-                            <h3 className="font-medium">Reset notification choices</h3>
-                            <p className="mt-1 text-sm text-muted-foreground">Restore every notification type above to its default. Quiet hours stay as they are.</p>
+                            <h3 className="font-medium">{t("settings.resetNotificationChoices", "Reset notification choices")}</h3>
+                            <p className="mt-1 text-sm text-muted-foreground">{t("settings.restoreEveryNotificationTypeAboveTo", "Restore every notification type above to its default. Quiet hours stay as they are.")}</p>
                           </div>
                           <Button variant="outline" className="rounded-xl" disabled={isSavingNotifPref} onClick={() => void resetNotifPrefs()}>
-                            <RotateCcw className="w-4 h-4 me-2" /> Reset to defaults
+                            <RotateCcw className="w-4 h-4 me-2" />  {t("settings.resetToDefaults", "Reset to defaults")}
                           </Button>
                         </div>
                       </div>
@@ -2277,12 +2285,12 @@ export default function Settings() {
                   <Separator />
                   <div>
                     <h3 className="font-medium mb-2">{t('settings.themeSection')}</h3>
-                    <p className="mb-4 text-sm text-muted-foreground">System follows your device’s light or dark setting and updates if that changes.</p>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 max-w-xl" role="group" aria-label="Theme">
+                    <p className="mb-4 text-sm text-muted-foreground">{t("settings.systemFollowsYourDeviceSLight", "System follows your device’s light or dark setting and updates if that changes.")}</p>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 max-w-xl" role="group" aria-label={t("settings.theme", "Theme")}>
                       {([
                         { value: 'light' as const, label: t('settings.light'), icon: Sun, previewClass: 'bg-white border-gray-200', iconClass: 'text-amber-500' },
                         { value: 'dark' as const, label: t('settings.dark'), icon: Moon, previewClass: 'bg-gray-900 border-gray-700', iconClass: 'text-violet-400' },
-                        { value: 'system' as const, label: 'System', icon: MonitorSmartphone, previewClass: 'bg-gradient-to-r from-white to-gray-900 border-border', iconClass: 'text-primary' },
+                        { value: 'system' as const, label: t("admin.nav.system", "System"), icon: MonitorSmartphone, previewClass: 'bg-gradient-to-r from-white to-gray-900 border-border', iconClass: 'text-primary' },
                       ]).map((option) => {
                         const Icon = option.icon;
                         const selected = themePreference === option.value;
@@ -2298,7 +2306,7 @@ export default function Settings() {
                               <Icon className={`w-6 h-6 ${option.iconClass}`} aria-hidden />
                             </span>
                             <span className="font-medium text-sm">{option.label}</span>
-                            {option.value === 'system' && <span className="text-xs text-muted-foreground">Currently {theme}</span>}
+                            {option.value === 'system' && <span className="text-xs text-muted-foreground">{t("settings.currently", "Currently")} {theme}</span>}
                           </button>
                         );
                       })}
@@ -2349,32 +2357,32 @@ export default function Settings() {
                 <div className="space-y-4">
                   <div>
                     <h2 className="text-xl font-semibold mb-1">{t('settings.connectedApps', 'Connected Accounts')}</h2>
-                    <p className="text-sm text-muted-foreground">Link Google or GitHub so you can sign in with them. Linking and unlinking ask you to confirm it’s you first.</p>
+                    <p className="text-sm text-muted-foreground">{t("settings.linkGoogleOrGitHubSoYou", "Link Google or GitHub so you can sign in with them. Linking and unlinking ask you to confirm it’s you first.")}</p>
                   </div>
                   <Separator />
                   <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
                     <div>
-                      <h3 className="font-medium">Confirm it’s you</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">Enter your current password, or an authenticator/recovery code if two-factor authentication is on. If your account has neither, your signed-in session is the only proof available.</p>
+                      <h3 className="font-medium">{t("settings.confirmItSYou", "Confirm it’s you")}</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">{t("settings.enterYourCurrentPasswordOrAn", "Enter your current password, or an authenticator/recovery code if two-factor authentication is on. If your account has neither, your signed-in session is the only proof available.")}</p>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <div><Label htmlFor="connected-reauth-password">Current password</Label><Input id="connected-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
-                      <div><Label htmlFor="connected-reauth-code">Authenticator or recovery code</Label><Input id="connected-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="connected-reauth-password">{t("settings.currentPassword2", "Current password")}</Label><Input id="connected-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="connected-reauth-code">{t("settings.authenticatorOrRecoveryCode", "Authenticator or recovery code")}</Label><Input id="connected-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
                     </div>
                   </div>
                   {connectedLoading && !connectedProviders ? (
-                    <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Loading connected accounts…</div>
+                    <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" />  {t("settings.loadingConnectedAccounts", "Loading connected accounts…")}</div>
                   ) : connectedError ? (
                     <div className="py-6">
                       <p role="alert" className="text-sm text-destructive">{connectedError}</p>
-                      <Button variant="outline" className="mt-3 rounded-xl" onClick={() => void fetchConnectedAccounts()}>Try again</Button>
+                      <Button variant="outline" className="mt-3 rounded-xl" onClick={() => void fetchConnectedAccounts()}>{t("common.tryAgain", "Try again")}</Button>
                     </div>
                   ) : (
                     <div className="space-y-3">
                       {(connectedProviders ?? []).length === 0 && (
                         <div>
-                          <p className="text-sm text-muted-foreground">No connected-account providers are available right now.</p>
-                          <Button variant="outline" className="mt-3 min-h-11 rounded-xl" onClick={() => void fetchConnectedAccounts()}>Try again</Button>
+                          <p className="text-sm text-muted-foreground">{t("settings.noConnectedAccountProvidersAreAvailable", "No connected-account providers are available right now.")}</p>
+                          <Button variant="outline" className="mt-3 min-h-11 rounded-xl" onClick={() => void fetchConnectedAccounts()}>{t("common.tryAgain", "Try again")}</Button>
                         </div>
                       )}
                       {(connectedProviders ?? []).map((provider) => {
@@ -2391,25 +2399,27 @@ export default function Settings() {
                                 <h3 className="font-medium">{label}</h3>
                                 <p className="mt-1 text-sm text-muted-foreground">
                                   {provider.connected
-                                    ? <>Connected{provider.email ? <> as <span className="break-all">{provider.email}</span></> : ''}{provider.connectedAt ? <> since {new Date(provider.connectedAt).toLocaleDateString()}</> : ''}.</>
+                                    ? <>{t("settings.connected", "Connected")}{provider.email ? <> as <span className="break-all">{provider.email}</span></> : ''}{provider.connectedAt ? <> since {new Date(provider.connectedAt).toLocaleDateString()}</> : ''}.</>
                                     : unavailable
-                                      ? `${label} sign-in is not available right now.`
-                                      : `Not connected. Link ${label} to sign in with it.`}
+                                      ? t("settings.signInIsNotAvailableRight", "{{v1}} sign-in is not available right now.", { v1: label })
+                                      : t("settings.notConnectedLinkToSignIn", "Not connected. Link {{v1}} to sign in with it.", { v1: label })}
                                 </p>
                                 {isLastLoginMethod && (
-                                  <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">This is your only way to sign in, so it can’t be unlinked yet. Set a password in Security or add a passkey first.</p>
+                                  <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">{t("settings.thisIsYourOnlyWayTo", "This is your only way to sign in, so it can’t be unlinked yet. Set a password in Security or add a passkey first.")}</p>
                                 )}
                               </div>
                             </div>
                             {provider.connected ? (
                               <Button variant="outline" className="rounded-xl" disabled={connectedBusy === provider.provider || isLastLoginMethod} onClick={() => void unlinkProvider(provider.provider)}>
                                 {connectedBusy === provider.provider ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : null}
-                                Unlink {label}
+                                
+                                {t("settings.unlink", "Unlink")} {label}
                               </Button>
                             ) : (
                               <Button className="rounded-xl" disabled={connectedBusy === provider.provider || unavailable} onClick={() => void linkProvider(provider.provider)}>
                                 {connectedBusy === provider.provider ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Link2 className="w-4 h-4 me-2" />}
-                                Link {label}
+                                
+                                {t("settings.link", "Link")} {label}
                               </Button>
                             )}
                           </div>
@@ -2417,7 +2427,8 @@ export default function Settings() {
                       })}
                       {connectedMeta && (
                         <p className="text-xs text-muted-foreground">
-                          Sign-in methods on this account: {connectedMeta.loginMethodCount} ({connectedMeta.hasPassword ? 'password' : 'no password'}, {connectedMeta.passkeyCount} passkey{connectedMeta.passkeyCount === 1 ? '' : 's'}, plus any connected accounts above).
+                          
+                          {t("settings.signInMethodsOnThisAccount", "Sign-in methods on this account:")} {connectedMeta.loginMethodCount} ({connectedMeta.hasPassword ? 'password' : t("settings.noPassword", "no password")}, {connectedMeta.passkeyCount} passkey{connectedMeta.passkeyCount === 1 ? '' : 's'}{t("settings.plusAnyConnectedAccountsAbove", ", plus any connected accounts above).")}
                         </p>
                       )}
                     </div>
@@ -2474,8 +2485,8 @@ export default function Settings() {
               {activeSection === 'support' && (
                 <div className="space-y-3 rounded-xl border border-border/60 p-4">
                   <p className="text-sm font-medium">{t('nav.supportComplaints', 'Support & complaints')}</p>
-                  <p className="text-sm text-muted-foreground">Tell us what went wrong and we will reply to your account email. Your account details are attached automatically.</p>
-                  <a href="/support" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">Open Support</a>
+                  <p className="text-sm text-muted-foreground">{t("settings.tellUsWhatWentWrongAnd", "Tell us what went wrong and we will reply to your account email. Your account details are attached automatically.")}</p>
+                  <a href="/support" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">{t("settings.openSupport", "Open Support")}</a>
                 </div>
               )}
 
@@ -2495,8 +2506,8 @@ export default function Settings() {
               {activeSection === 'apiKeys' && user?.role !== 'super_admin' && (
                 <div className="space-y-3">
                   <h2 className="text-xl font-semibold">{t('settings.apiKeys')}</h2>
-                  <p className="text-sm text-muted-foreground">API keys are currently super-admin only, so there is nothing to manage here for your account. For your own integrations, use Webhooks under Creator tools.</p>
-                  <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => openSection('creatorTools')}>Open Creator tools</Button>
+                  <p className="text-sm text-muted-foreground">{t("settings.aPIKeysAreCurrentlySuperAdmin", "API keys are currently super-admin only, so there is nothing to manage here for your account. For your own integrations, use Webhooks under Creator tools.")}</p>
+                  <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => openSection('creatorTools')}>{t("settings.openCreatorTools", "Open Creator tools")}</Button>
                 </div>
               )}
 
@@ -2504,8 +2515,8 @@ export default function Settings() {
               {activeSection === 'danger' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="text-xl font-semibold mb-1">Your data, deactivation and deletion</h2>
-                    <p className="text-sm text-muted-foreground">Download your data first if you want a copy. Deactivation is reversible; deletion is not once the grace period ends or you choose immediate deletion.</p>
+                    <h2 className="text-xl font-semibold mb-1">{t("settings.yourDataDeactivationAndDeletion", "Your data, deactivation and deletion")}</h2>
+                    <p className="text-sm text-muted-foreground">{t("settings.downloadYourDataFirstIfYou", "Download your data first if you want a copy. Deactivation is reversible; deletion is not once the grace period ends or you choose immediate deletion.")}</p>
                   </div>
                   <Separator />
 
@@ -2516,7 +2527,7 @@ export default function Settings() {
                       </div>
                       <div>
                         <h3 className="font-medium">{t('settings.downloadYourData')}</h3>
-                        <p className="text-sm text-muted-foreground">A JSON copy of your profile, content, follows, likes, saved posts, history, notifications, muted users, sessions, earnings, boosts, applications, listings, commissions, and messages you sent. Messages other people sent you are listed without their content. Very large sections are capped and the file names anything truncated.</p>
+                        <p className="text-sm text-muted-foreground">{t("settings.aJSONCopyOfYourProfile", "A JSON copy of your profile, content, follows, likes, saved posts, history, notifications, muted users, sessions, earnings, boosts, applications, listings, commissions, and messages you sent. Messages other people sent you are listed without their content. Very large sections are capped and the file names anything truncated.")}</p>
                       </div>
                     </div>
                     <Button onClick={handleExportData} disabled={isExporting} variant="outline" className="rounded-xl">
@@ -2527,23 +2538,24 @@ export default function Settings() {
 
                   <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
                     <div>
-                      <h3 className="font-medium">Confirm it’s you</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">Deactivation and deletion ask for proof again. Enter your current password, or an authenticator/recovery code if two-factor authentication is on. If your account has neither, your signed-in session is the only proof available.</p>
+                      <h3 className="font-medium">{t("settings.confirmItSYou", "Confirm it’s you")}</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">{t("settings.deactivationAndDeletionAskForProof", "Deactivation and deletion ask for proof again. Enter your current password, or an authenticator/recovery code if two-factor authentication is on. If your account has neither, your signed-in session is the only proof available.")}</p>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <div><Label htmlFor="danger-reauth-password">Current password</Label><Input id="danger-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
-                      <div><Label htmlFor="danger-reauth-code">Authenticator or recovery code</Label><Input id="danger-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="danger-reauth-password">{t("settings.currentPassword2", "Current password")}</Label><Input id="danger-reauth-password" type="password" autoComplete="current-password" value={reauthPassword} onChange={e => setReauthPassword(e.target.value)} className="mt-1.5 rounded-lg" /></div>
+                      <div><Label htmlFor="danger-reauth-code">{t("settings.authenticatorOrRecoveryCode", "Authenticator or recovery code")}</Label><Input id="danger-reauth-code" autoComplete="one-time-code" value={reauthCode} onChange={e => setReauthCode(e.target.value)} className="mt-1.5 rounded-lg" /></div>
                     </div>
                   </div>
 
                   <div className="rounded-xl border border-border/60 bg-card p-4 space-y-4">
                     <div>
-                      <h3 className="font-medium">Deactivate account</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">Your profile and posts are hidden and every session is signed out. Nothing is deleted. Signing back in reactivates your account.</p>
+                      <h3 className="font-medium">{t("settings.deactivateAccount", "Deactivate account")}</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">{t("settings.yourProfileAndPostsAreHidden", "Your profile and posts are hidden and every session is signed out. Nothing is deleted. Signing back in reactivates your account.")}</p>
                     </div>
                     <Button variant="outline" className="rounded-xl" disabled={isDeactivating} onClick={() => void handleDeactivate()}>
                       {isDeactivating ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Eye className="w-4 h-4 me-2" />}
-                      Deactivate my account
+                      
+                      {t("settings.deactivateMyAccount", "Deactivate my account")}
                     </Button>
                   </div>
 
@@ -2555,24 +2567,25 @@ export default function Settings() {
                       <div>
                         <h3 className="font-semibold text-destructive">{t('settings.deleteAccount')}</h3>
                         <p className="text-sm text-muted-foreground">
-                          Deletion removes your content and scrubs your identity, credentials, connected accounts, passkeys, API keys, push subscriptions, follows, likes, saved posts, notifications, mutes, and profile history, and revokes every session. Payment, moderation, support, and message records that must be kept for accounting or safety may remain in anonymised form. Messages other people received cannot be erased from their accounts by deleting yours.
+                          
+                          {t("settings.deletionRemovesYourContentAndScrubs", "Deletion removes your content and scrubs your identity, credentials, connected accounts, passkeys, API keys, push subscriptions, follows, likes, saved posts, notifications, mutes, and profile history, and revokes every session. Payment, moderation, support, and message records that must be kept for accounting or safety may remain in anonymised form. Messages other people received cannot be erased from their accounts by deleting yours.")}
                         </p>
                       </div>
                     </div>
                     <fieldset className="space-y-2">
-                      <legend className="text-sm font-medium">Choose when deletion happens</legend>
+                      <legend className="text-sm font-medium">{t("settings.chooseWhenDeletionHappens", "Choose when deletion happens")}</legend>
                       <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border/60 bg-background p-3">
                         <input type="radio" name="delete-mode" value="grace" checked={deleteMode === 'grace'} onChange={() => setDeleteMode('grace')} className="mt-1" />
                         <span>
-                          <span className="block text-sm font-medium">Delete after 30 days (recommended)</span>
-                          <span className="mt-0.5 block text-xs text-muted-foreground">Your account is hidden and signed out now. Signing in again before the 30 days end cancels deletion.</span>
+                          <span className="block text-sm font-medium">{t("settings.deleteAfter30DaysRecommended", "Delete after 30 days (recommended)")}</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">{t("settings.yourAccountIsHiddenAndSigned", "Your account is hidden and signed out now. Signing in again before the 30 days end cancels deletion.")}</span>
                         </span>
                       </label>
                       <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-destructive/30 bg-background p-3">
                         <input type="radio" name="delete-mode" value="immediate" checked={deleteMode === 'immediate'} onChange={() => setDeleteMode('immediate')} className="mt-1" />
                         <span>
-                          <span className="block text-sm font-medium text-destructive">Delete immediately</span>
-                          <span className="mt-0.5 block text-xs text-muted-foreground">Permanent deletion starts now and cannot be cancelled.</span>
+                          <span className="block text-sm font-medium text-destructive">{t("settings.deleteImmediately", "Delete immediately")}</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">{t("settings.permanentDeletionStartsNowAndCannot", "Permanent deletion starts now and cannot be cancelled.")}</span>
                         </span>
                       </label>
                     </fieldset>
@@ -2594,7 +2607,7 @@ export default function Settings() {
                       onClick={handleDeleteAccount}
                     >
                       {isDeletingAccount ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Trash2 className="w-4 h-4 me-2" />}
-                      {deleteMode === 'grace' ? 'Schedule deletion in 30 days' : t('settings.permanentlyDeleteAccount')}
+                      {deleteMode === 'grace' ? t("settings.scheduleDeletionIn30Days", "Schedule deletion in 30 days") : t('settings.permanentlyDeleteAccount')}
                     </Button>
                   </div>
                 </div>
@@ -2613,7 +2626,7 @@ export default function Settings() {
               <div><div className="flex items-center justify-between gap-2"><Label htmlFor="work-title">{t('settings.jobTitle')} *</Label><CharCounter value={workForm.title} max={200} /></div><Input id="work-title" maxLength={200} value={workForm.title} onChange={e => setWorkForm(f => ({ ...f, title: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.seniorWriterPlaceholder')} /></div>
               <div><div className="flex items-center justify-between gap-2"><Label htmlFor="work-organization">{t('settings.organizationLabel')} *</Label><CharCounter value={workForm.organization} max={200} /></div><Input id="work-organization" maxLength={200} value={workForm.organization} onChange={e => setWorkForm(f => ({ ...f, organization: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.newYorkerPlaceholder')} /></div>
               <div><Label htmlFor="work-start-year">{t('settings.startYear')} *</Label><Input id="work-start-year" type="number" inputMode="numeric" value={workForm.startYear} onChange={e => setWorkForm(f => ({ ...f, startYear: Number(e.target.value) }))} className="mt-1.5 rounded-lg" min={1900} max={new Date().getFullYear()} /></div>
-              <div><Label htmlFor="work-end-year">{t('settings.endYear')} <span className="text-muted-foreground text-xs">{t('settings.endYearHint')}</span></Label><Input id="work-end-year" type="number" inputMode="numeric" value={workForm.endYear} onChange={e => setWorkForm(f => ({ ...f, endYear: e.target.value }))} className="mt-1.5 rounded-lg" min={workForm.startYear || 1900} max={new Date().getFullYear()} placeholder={t('settings.endYearPlaceholder')} />{workForm.endYear && Number(workForm.endYear) < workForm.startYear && <p role="alert" className="mt-1 text-xs text-destructive">End year cannot be before start year.</p>}</div>
+              <div><Label htmlFor="work-end-year">{t('settings.endYear')} <span className="text-muted-foreground text-xs">{t('settings.endYearHint')}</span></Label><Input id="work-end-year" type="number" inputMode="numeric" value={workForm.endYear} onChange={e => setWorkForm(f => ({ ...f, endYear: e.target.value }))} className="mt-1.5 rounded-lg" min={workForm.startYear || 1900} max={new Date().getFullYear()} placeholder={t('settings.endYearPlaceholder')} />{workForm.endYear && Number(workForm.endYear) < workForm.startYear && <p role="alert" className="mt-1 text-xs text-destructive">{t("settings.endYearCannotBeBeforeStart2", "End year cannot be before start year.")}</p>}</div>
             </div>
             <div><div className="flex items-center justify-between gap-2"><Label htmlFor="work-description">{t('settings.descriptionLabel')} <span className="text-muted-foreground text-xs">{t('settings.optional')}</span></Label><CharCounter value={workForm.description} max={1000} /></div><Textarea id="work-description" maxLength={1000} value={workForm.description} onChange={e => setWorkForm(f => ({ ...f, description: e.target.value }))} className="mt-1.5 rounded-lg resize-none" rows={3} placeholder={t('settings.describeRolePlaceholder')} /></div>
           </div>
@@ -2637,7 +2650,7 @@ export default function Settings() {
               <div><div className="flex items-center justify-between gap-2"><Label htmlFor="edu-field">{t('settings.fieldOfStudy')} <span className="text-muted-foreground text-xs">{t('settings.optional')}</span></Label><CharCounter value={eduForm.field} max={200} /></div><Input id="edu-field" maxLength={200} value={eduForm.field} onChange={e => setEduForm(f => ({ ...f, field: e.target.value }))} className="mt-1.5 rounded-lg" placeholder={t('settings.creativeWritingPlaceholder')} /></div>
               <div className="grid grid-cols-2 gap-2">
                 <div><Label htmlFor="edu-start-year">{t('settings.startYear')} *</Label><Input id="edu-start-year" type="number" inputMode="numeric" value={eduForm.startYear} onChange={e => setEduForm(f => ({ ...f, startYear: Number(e.target.value) }))} className="mt-1.5 rounded-lg" min={1900} max={new Date().getFullYear()} /></div>
-                <div><Label htmlFor="edu-end-year">{t('settings.endYear')}</Label><Input id="edu-end-year" type="number" inputMode="numeric" value={eduForm.endYear} onChange={e => setEduForm(f => ({ ...f, endYear: e.target.value }))} className="mt-1.5 rounded-lg" min={eduForm.startYear || 1900} max={new Date().getFullYear() + 10} placeholder={t('settings.endYearNowPlaceholder')} />{eduForm.endYear && Number(eduForm.endYear) < eduForm.startYear && <p role="alert" className="mt-1 text-xs text-destructive">End year cannot be before start year.</p>}</div>
+                <div><Label htmlFor="edu-end-year">{t('settings.endYear')}</Label><Input id="edu-end-year" type="number" inputMode="numeric" value={eduForm.endYear} onChange={e => setEduForm(f => ({ ...f, endYear: e.target.value }))} className="mt-1.5 rounded-lg" min={eduForm.startYear || 1900} max={new Date().getFullYear() + 10} placeholder={t('settings.endYearNowPlaceholder')} />{eduForm.endYear && Number(eduForm.endYear) < eduForm.startYear && <p role="alert" className="mt-1 text-xs text-destructive">{t("settings.endYearCannotBeBeforeStart2", "End year cannot be before start year.")}</p>}</div>
               </div>
             </div>
             <div><div className="flex items-center justify-between gap-2"><Label htmlFor="edu-description">{t('settings.descriptionLabel')} <span className="text-muted-foreground text-xs">{t('settings.optional')}</span></Label><CharCounter value={eduForm.description} max={1000} /></div><Textarea id="edu-description" maxLength={1000} value={eduForm.description} onChange={e => setEduForm(f => ({ ...f, description: e.target.value }))} className="mt-1.5 rounded-lg resize-none" rows={3} placeholder={t('settings.honorsPlaceholder')} /></div>
@@ -2655,6 +2668,7 @@ export default function Settings() {
 }
 
 function MutedSection() {
+  const t = useT();
   const { toast } = useToast();
   const [muted, setMuted] = useState<Array<{ id: number; username: string; displayName: string; avatarUrl: string | null }>>([]);
   const [loading, setLoading] = useState(true);
@@ -2688,7 +2702,7 @@ function MutedSection() {
       const res = await apiFetch(`/api/blocks/mute/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not unmute this user.'));
       setMuted((prev) => prev.filter((u) => u.id !== id));
-      toast({ title: 'User unmuted' });
+      toast({ title: t("settings.userUnmuted", "User unmuted") });
     } catch (error) {
       toast({ title: error instanceof Error ? error.message : 'Could not unmute this user.', variant: 'destructive' });
     } finally {
@@ -2699,21 +2713,21 @@ function MutedSection() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-semibold mb-1">Muted users</h2>
-        <p className="text-sm text-muted-foreground">People you muted. Their posts are hidden from you, but they can still see and interact with yours. Unmute to see them again.</p>
+        <h2 className="text-xl font-semibold mb-1">{t("settings.mutedUsers", "Muted users")}</h2>
+        <p className="text-sm text-muted-foreground">{t("settings.peopleYouMutedTheirPostsAre", "People you muted. Their posts are hidden from you, but they can still see and interact with yours. Unmute to see them again.")}</p>
       </div>
       <Separator />
       {loading ? (
-        <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Loading muted users…</div>
+        <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" />  {t("settings.loadingMutedUsers", "Loading muted users…")}</div>
       ) : loadError ? (
         <div className="py-6">
           <p role="alert" className="text-sm text-destructive">{loadError}</p>
-          <Button variant="outline" className="mt-3 rounded-xl" onClick={() => setRetryCount((c) => c + 1)}>Try again</Button>
+          <Button variant="outline" className="mt-3 rounded-xl" onClick={() => setRetryCount((c) => c + 1)}>{t("common.tryAgain", "Try again")}</Button>
         </div>
       ) : muted.length === 0 ? (
         <div className="py-12 text-center text-muted-foreground">
           <VolumeX className="w-12 h-12 mx-auto mb-3 opacity-30" aria-hidden />
-          <p>You haven’t muted anyone.</p>
+          <p>{t("settings.youHavenTMutedAnyone", "You haven’t muted anyone.")}</p>
         </div>
       ) : (
         <div className="divide-y divide-border/40 rounded-xl border border-border/50 px-4">
@@ -2730,7 +2744,7 @@ function MutedSection() {
                 </div>
               </div>
               <Button variant="outline" size="sm" className="min-h-10 rounded-lg" disabled={unmutingId === u.id} onClick={() => void unmute(u.id)}>
-                {unmutingId === u.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Unmute'}
+                {unmutingId === u.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t("motion.unmute", "Unmute")}
               </Button>
             </div>
           ))}
@@ -2774,7 +2788,7 @@ function BlockedSection() {
       const res = await apiFetch(`/api/blocks/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not unblock this user.'));
       setBlocked((prev) => prev.filter((u) => u.id !== id));
-      toast({ title: 'User unblocked' });
+      toast({ title: t("settings.userUnblocked", "User unblocked") });
     } catch (error) {
       toast({ title: error instanceof Error ? error.message : 'Could not unblock this user.', variant: 'destructive' });
     } finally {
@@ -2790,11 +2804,11 @@ function BlockedSection() {
       </div>
       <Separator />
       {loading ? (
-        <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Loading blocked users…</div>
+        <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" />  {t("settings.loadingBlockedUsers", "Loading blocked users…")}</div>
       ) : loadError ? (
         <div className="py-6">
           <p role="alert" className="text-sm text-destructive">{loadError}</p>
-          <Button variant="outline" className="mt-3 rounded-xl" onClick={() => setRetryCount((c) => c + 1)}>Try again</Button>
+          <Button variant="outline" className="mt-3 rounded-xl" onClick={() => setRetryCount((c) => c + 1)}>{t("common.tryAgain", "Try again")}</Button>
         </div>
       ) : blocked.length === 0 ? (
         <div className="py-12 text-center text-muted-foreground">
@@ -2816,7 +2830,7 @@ function BlockedSection() {
                 </div>
               </div>
               <Button variant="outline" size="sm" className="rounded-lg" disabled={unblockingId === u.id} onClick={() => void unblock(u.id)}>
-                {unblockingId === u.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Unblock'}
+                {unblockingId === u.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t("profile.unblock", "Unblock")}
               </Button>
             </div>
           ))}
@@ -2859,7 +2873,7 @@ function WarningsSection() {
         setStrikes(Array.isArray(json?.strikes) ? json.strikes : []);
       } catch {
         setLoadError(true);
-        toast({ title: 'Could not load warnings', variant: 'destructive' });
+        toast({ title: t("settings.couldNotLoadWarnings", "Could not load warnings"), variant: 'destructive' });
       } finally {
         setLoading(false);
       }
@@ -2888,8 +2902,8 @@ function WarningsSection() {
         <div className="py-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-muted-foreground" /></div>
       ) : loadError ? (
         <div className="py-6 text-center">
-          <p role="alert" className="text-sm text-destructive">Warnings could not be loaded. Try again.</p>
-          <Button variant="outline" className="mt-3" onClick={() => setRetryCount(count => count + 1)}>Try again</Button>
+          <p role="alert" className="text-sm text-destructive">{t("settings.warningsCouldNotBeLoadedTry", "Warnings could not be loaded. Try again.")}</p>
+          <Button variant="outline" className="mt-3" onClick={() => setRetryCount(count => count + 1)}>{t("common.tryAgain", "Try again")}</Button>
         </div>
       ) : strikes.length === 0 ? (
         <div className="py-12 text-center text-muted-foreground">
@@ -2979,13 +2993,13 @@ function InvitesSection() {
 
   const copyText = async (value: string, successTitle: string) => {
     try { await copyTextToClipboard(value); toast({ title: successTitle }); }
-    catch { toast({ title: t('settings.copyFailed'), description: 'Copy it from the field instead.', variant: 'destructive' }); }
+    catch { toast({ title: t('settings.copyFailed'), description: t("settings.copyItFromTheFieldInstead", "Copy it from the field instead."), variant: 'destructive' }); }
   };
 
   const shareLink = async (url: string) => {
     if (typeof navigator !== 'undefined' && 'share' in navigator) {
       try {
-        await navigator.share({ title: 'Join me on QuillHive', text: 'Join me on QuillHive, your quill is your voice, your hive is where it grows.', url });
+        await navigator.share({ title: t("settings.joinMeOnQuillHive", "Join me on QuillHive"), text: t("settings.joinMeOnQuillHiveYourQuill", "Join me on QuillHive, your quill is your voice, your hive is where it grows."), url });
         return;
       } catch { /* dismissed or unavailable: fall back to copying */ }
     }
@@ -3001,81 +3015,80 @@ function InvitesSection() {
       <Separator />
 
       {loading && <div className="py-6 text-center text-muted-foreground"><Loader2 className="mx-auto h-5 w-5 animate-spin" /></div>}
-      {loadError && !loading && <div className="py-3 text-center"><p role="alert" className="text-sm text-destructive">{loadError}</p><Button variant="outline" className="mt-3 min-h-11 rounded-xl" onClick={() => void load()}>Try again</Button></div>}
+      {loadError && !loading && <div className="py-3 text-center"><p role="alert" className="text-sm text-destructive">{loadError}</p><Button variant="outline" className="mt-3 min-h-11 rounded-xl" onClick={() => void load()}>{t("common.tryAgain", "Try again")}</Button></div>}
 
       {!loading && !loadError && referralProgramEnabled && summary?.referral && (
         <section className="rounded-xl border border-border/70 bg-background p-4">
-          <h3 className="font-semibold">Your personal referral link</h3>
+          <h3 className="font-semibold">{t("settings.yourPersonalReferralLink", "Your personal referral link")}</h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            You have one reusable referral code, unique to you. Share your link and anyone who signs up
-            through it is attributed to you automatically.
+            
+            {t("settings.youHaveOneReusableReferralCode", "You have one reusable referral code, unique to you. Share your link and anyone who signs up through it is attributed to you automatically.")}
             {summary.rewardsEnabled
-              ? ` Rewards are on: up to ${summary.caps.rewardedPerDay} rewarded referrals a day and ${summary.caps.rewardedLifetime} in total. Referrals past a cap still count, they just earn no further bonus.`
-              : ' Rewards are currently switched off, but referrals through your link still count.'}
+              ? t("settings.rewardsAreOnUpToRewarded", "Rewards are on: up to {{v1}} rewarded referrals a day and {{v2}} in total. Referrals past a cap still count, they just earn no further bonus.", { v1: summary.caps.rewardedPerDay, v2: summary.caps.rewardedLifetime })
+              : t("settings.rewardsAreCurrentlySwitchedOffBut", "Rewards are currently switched off, but referrals through your link still count.")}
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <code className="min-w-0 flex-1 break-all rounded-lg bg-muted px-3 py-2 text-sm">{summary.referral.code}</code>
-            <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void copyText(summary.referral!.code, 'Referral code copied')}><Copy className="me-2 h-4 w-4" />Copy code</Button>
-            <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void copyText(summary.referral!.shareUrl, t('settings.inviteLinkCopied'))}><Copy className="me-2 h-4 w-4" />Copy link</Button>
-            <Button className="min-h-11 rounded-xl" onClick={() => void shareLink(summary.referral!.shareUrl)}><Share2 className="me-2 h-4 w-4" />Share</Button>
+            <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void copyText(summary.referral!.code, 'Referral code copied')}><Copy className="me-2 h-4 w-4" />{t("settings.copyCode", "Copy code")}</Button>
+            <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void copyText(summary.referral!.shareUrl, t('settings.inviteLinkCopied'))}><Copy className="me-2 h-4 w-4" />{t("post.copyLink", "Copy link")}</Button>
+            <Button className="min-h-11 rounded-xl" onClick={() => void shareLink(summary.referral!.shareUrl)}><Share2 className="me-2 h-4 w-4" />{t("post.share", "Share")}</Button>
           </div>
           <p className="mt-2 break-all text-xs text-muted-foreground">{summary.referral.shareUrl}</p>
         </section>
       )}
       {!loading && !loadError && !referralProgramEnabled && (
         <p className="rounded-xl border border-muted p-4 text-sm text-muted-foreground">
-          The referral program is currently unavailable, so new signups cannot be attributed to you right now.
-          {summary && summary.counts.total > 0 ? ' Your past referrals below are unchanged.' : ''}
+          
+          {t("settings.theReferralProgramIsCurrentlyUnavailable", "The referral program is currently unavailable, so new signups cannot be attributed to you right now.")}
+          {summary && summary.counts.total > 0 ? t("settings.yourPastReferralsBelowAreUnchanged", "Your past referrals below are unchanged.") : ''}
         </p>
       )}
 
       {!loading && summary && (
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-xl border border-border/60 bg-card px-3 py-3 text-center">
-            <dt className="text-xs text-muted-foreground">Joined via you</dt>
+            <dt className="text-xs text-muted-foreground">{t("settings.joinedViaYou", "Joined via you")}</dt>
             <dd className="text-xl font-semibold tabular-nums">{summary.counts.total}</dd>
           </div>
           <div className="rounded-xl border border-border/60 bg-card px-3 py-3 text-center">
-            <dt className="text-xs text-muted-foreground">Rewarded</dt>
+            <dt className="text-xs text-muted-foreground">{t("settings.rewarded", "Rewarded")}</dt>
             <dd className="text-xl font-semibold tabular-nums">{summary.counts.credited}</dd>
           </div>
           <div className="rounded-xl border border-border/60 bg-card px-3 py-3 text-center">
-            <dt className="text-xs text-muted-foreground">Rewarded today</dt>
+            <dt className="text-xs text-muted-foreground">{t("settings.rewardedToday", "Rewarded today")}</dt>
             <dd className="text-xl font-semibold tabular-nums">{summary.counts.creditedToday} / {summary.caps.rewardedPerDay}</dd>
           </div>
           <div className="rounded-xl border border-border/60 bg-card px-3 py-3 text-center">
-            <dt className="text-xs text-muted-foreground">Next milestone</dt>
+            <dt className="text-xs text-muted-foreground">{t("settings.nextMilestone", "Next milestone")}</dt>
             <dd className="text-xl font-semibold tabular-nums">{summary.nextMilestone ?? 'Reached'}</dd>
           </div>
         </dl>
       )}
       {!loading && summary && summary.counts.flagged > 0 && (
         <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
-          {summary.counts.flagged} signup{summary.counts.flagged === 1 ? '' : 's'} through your link could not be
-          counted, for example, an account created from your own network, or using your own link. Those are
-          flagged for admin review and earn no reward.
+          {summary.counts.flagged} signup{summary.counts.flagged === 1 ? '' : 's'}  {t("settings.throughYourLinkCouldNotBe", "through your link could not be counted, for example, an account created from your own network, or using your own link. Those are flagged for admin review and earn no reward.")}
         </p>
       )}
 
       {coinsEnabled && !loading && summary && (
         <section className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4">
-          <div className="flex items-center gap-3"><Coins className="h-6 w-6 text-amber-500" /><div><p className="text-sm text-muted-foreground">Your QuillHive Coin balance</p><p className="text-2xl font-semibold tabular-nums">{summary?.totalCoins ?? 0} QHC</p></div></div>
-          <p className="mt-2 text-xs text-muted-foreground">Calculated from trust score ({summary.trustCoins}), referrals ({summary.referralCoins}), and original posts/comments ({summary.activityCoins}). QuillHive Coins are platform points, not cash.</p>
+          <div className="flex items-center gap-3"><Coins className="h-6 w-6 text-amber-500" /><div><p className="text-sm text-muted-foreground">{t("settings.yourQuillHiveCoinBalance", "Your QuillHive Coin balance")}</p><p className="text-2xl font-semibold tabular-nums">{summary?.totalCoins ?? 0} QHC</p></div></div>
+          <p className="mt-2 text-xs text-muted-foreground">{t("settings.calculatedFromTrustScore", "Calculated from trust score (")}{summary.trustCoins}{t("settings.referrals", "), referrals (")}{summary.referralCoins}{t("settings.andOriginalPostsComments", "), and original posts/comments (")}{summary.activityCoins}{t("settings.quillHiveCoinsArePlatformPointsNot", "). QuillHive Coins are platform points, not cash.")}</p>
         </section>
       )}
       {!loading && summary && (
         <section className="space-y-3">
           <div>
-            <h3 className="font-semibold">People you invited</h3>
+            <h3 className="font-semibold">{t("settings.peopleYouInvited", "People you invited")}</h3>
             <p className="text-sm text-muted-foreground">
-              {summary.counts.total} account{summary.counts.total === 1 ? '' : 's'} joined using your referral code
-              {summary.referralsShown < summary.counts.total ? `, showing the most recent ${summary.referralsShown}` : ''}.
+              {summary.counts.total} account{summary.counts.total === 1 ? '' : 's'}  {t("settings.joinedUsingYourReferralCode", "joined using your referral code")}
+              {summary.referralsShown < summary.counts.total ? t("settings.showingTheMostRecent", ", showing the most recent {{v1}}", { v1: summary.referralsShown }) : ''}.
             </p>
           </div>
-          {!summary.referrals.length ? <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No referred accounts yet. Share your link to invite creators.</p> : (
+          {!summary.referrals.length ? <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">{t("settings.noReferredAccountsYetShareYour", "No referred accounts yet. Share your link to invite creators.")}</p> : (
             <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70">
               {summary.referrals.map(referral => <div key={referral.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0"><p className="font-medium">{referral.displayName || referral.username}</p><p className="text-xs text-muted-foreground">@{referral.username} · Joined <Timestamp value={referral.joinedAt} mode="date" /></p></div>
+                <div className="min-w-0"><p className="font-medium">{referral.displayName || referral.username}</p><p className="text-xs text-muted-foreground">@{referral.username}  {t("settings.joined", "· Joined")} <Timestamp value={referral.joinedAt} mode="date" /></p></div>
                 <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{REFERRAL_STATUS_LABELS[referral.status] ?? 'Counted'}</span>
               </div>)}
             </div>
@@ -3133,10 +3146,10 @@ interface WithdrawRequestRow {
   paidAt?: string | null;
 }
 
-const PLAN_LABELS: Record<string, { label: string; amount: string }> = {
-  starter:   { label: 'Starter Boost',  amount: 'US$5.00' },
-  growth:    { label: 'Growth Boost',   amount: 'US$15.00' },
-  spotlight: { label: 'Spotlight',      amount: 'US$30.00' },
+const PLAN_LABELS: Record<string, { label: string; labelKey?: string; amount: string }> = {
+  starter:   { label: 'Starter Boost', labelKey: 'settings.plan.starter',  amount: 'US$5.00' },
+  growth:    { label: 'Growth Boost', labelKey: 'settings.plan.growth',   amount: 'US$15.00' },
+  spotlight: { label: 'Spotlight', labelKey: 'settings.plan.spotlight',      amount: 'US$30.00' },
 };
 
 function formatMoney(cents: number, currency: string) {
@@ -3144,18 +3157,20 @@ function formatMoney(cents: number, currency: string) {
 }
 
 function BoostStatusBadge({ status }: { status: string }) {
+  const t = useT();
   if (status === 'approved')
-    return <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30 px-2 py-0.5 rounded-full"><CheckCircle2 className="w-3 h-3" /> Active</span>;
+    return <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30 px-2 py-0.5 rounded-full"><CheckCircle2 className="w-3 h-3" />  {t("settings.activeStatus", "Active")}</span>;
   if (status === 'pending' || status === 'pending_payment')
-    return <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 px-2 py-0.5 rounded-full"><Clock className="w-3 h-3" /> Pending</span>;
+    return <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 px-2 py-0.5 rounded-full"><Clock className="w-3 h-3" />  {t("groups.pending", "Pending")}</span>;
   if (status === 'rejected')
-    return <span className="inline-flex items-center gap-1 text-xs font-medium text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/30 px-2 py-0.5 rounded-full"><XCircle className="w-3 h-3" /> Declined</span>;
+    return <span className="inline-flex items-center gap-1 text-xs font-medium text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/30 px-2 py-0.5 rounded-full"><XCircle className="w-3 h-3" />  {t("ui.declined", "Declined")}</span>;
   if (status === 'expired' || status === 'completed')
-    return <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full"><CheckCircle2 className="w-3 h-3" /> Finished</span>;
+    return <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full"><CheckCircle2 className="w-3 h-3" />  {t("settings.finished", "Finished")}</span>;
   return <span className="text-xs text-muted-foreground capitalize">{status}</span>;
 }
 
 function BillingSection() {
+  const t = useT();
   const { toast } = useToast();
   const token = getStoredToken();
   const [boosts, setBoosts] = useState<BoostHistoryRow[]>([]);
@@ -3197,7 +3212,7 @@ function BillingSection() {
   const submitWithdrawal = async () => {
     const amount = Number(withdrawForm.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
-      toast({ title: 'Enter an amount greater than zero.', variant: 'destructive' });
+      toast({ title: t("settings.enterAnAmountGreaterThanZero", "Enter an amount greater than zero."), variant: 'destructive' });
       return;
     }
     setWithdrawing(true);
@@ -3208,7 +3223,7 @@ function BillingSection() {
         body: JSON.stringify({ amount, currency: withdrawForm.currency, method: withdrawForm.method, payoutDetails: withdrawForm.payoutDetails.trim() }),
       });
       if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Could not request this withdrawal.'));
-      toast({ title: 'Withdrawal requested', description: 'The amount is reserved while an admin processes the payout manually.' });
+      toast({ title: t("workspace.services.withdrawRequested", "Withdrawal requested"), description: t("settings.theAmountIsReservedWhileAn", "The amount is reserved while an admin processes the payout manually.") });
       setWithdrawForm((form) => ({ ...form, amount: '', payoutDetails: '' }));
       await loadPayouts();
     } catch (error) {
@@ -3243,39 +3258,40 @@ function BillingSection() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-semibold mb-1">Billing &amp; Boosts</h2>
-        <p className="text-sm text-muted-foreground">Your boost payment history in US dollars (USD). Each row names the provider recorded for that payment, where one is known.</p>
+        <h2 className="text-xl font-semibold mb-1">{t("settings.billingAmpBoosts", "Billing &amp; Boosts")}</h2>
+        <p className="text-sm text-muted-foreground">{t("settings.yourBoostPaymentHistoryInUS", "Your boost payment history in US dollars (USD). Each row names the provider recorded for that payment, where one is known.")}</p>
       </div>
       <Separator />
 
       {!loading && !loadError && <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div className="rounded-xl border border-border/60 bg-card p-4">
-          <p className="text-xs text-muted-foreground mb-1">Total Boosts</p>
+          <p className="text-xs text-muted-foreground mb-1">{t("settings.totalBoosts", "Total Boosts")}</p>
           <p className="text-2xl font-bold">{boosts.length}</p>
         </div>
         <div className="rounded-xl border border-border/60 bg-card p-4">
-          <p className="text-xs text-muted-foreground mb-1">Active Now</p>
+          <p className="text-xs text-muted-foreground mb-1">{t("settings.activeNow", "Active Now")}</p>
           <p className="text-2xl font-bold text-emerald-500">{activeCount}</p>
         </div>
         <div className="rounded-xl border border-border/60 bg-card p-4">
-          <p className="text-xs text-muted-foreground mb-1">Total Spent (USD)</p>
-          <p className="text-2xl font-bold">US${totalSpent.toFixed(2)}</p>
+          <p className="text-xs text-muted-foreground mb-1">{t("settings.totalSpentUSD", "Total Spent (USD)")}</p>
+          <p className="text-2xl font-bold">{t("settings.uS", "US$")}{totalSpent.toFixed(2)}</p>
         </div>
       </div>}
 
       {payoutLoading ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Checking payout balance…</div>
+        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" />  {t("settings.checkingPayoutBalance", "Checking payout balance…")}</div>
       ) : payoutError ? (
         <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
           <p role="alert" className="text-sm text-destructive">{payoutError}</p>
-          <Button variant="outline" className="mt-3" onClick={() => void loadPayouts()}>Try again</Button>
+          <Button variant="outline" className="mt-3" onClick={() => void loadPayouts()}>{t("common.tryAgain", "Try again")}</Button>
         </div>
       ) : (balances.some((b) => b.pendingCents !== 0 || b.availableCents !== 0 || b.withdrawableCents !== 0 || b.reservedCents !== 0) || withdrawRequests.length > 0) && (
         <section className="rounded-xl border border-border/60 bg-card p-4 space-y-4" aria-labelledby="payouts-heading">
           <div>
-            <h3 id="payouts-heading" className="font-semibold">Creator payouts</h3>
+            <h3 id="payouts-heading" className="font-semibold">{t("settings.creatorPayouts", "Creator payouts")}</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Released earnings sit in your QuillHive balance. There is no automated payout provider: a withdrawal request reserves the amount, an admin pays you out-of-band using the details you provide, then marks the request paid. Earnings are not paid until that final step.
+              
+              {t("settings.releasedEarningsSitInYourQuillHive", "Released earnings sit in your QuillHive balance. There is no automated payout provider: a withdrawal request reserves the amount, an admin pays you out-of-band using the details you provide, then marks the request paid. Earnings are not paid until that final step.")}
               {!earningsEnabled && ' Creator earnings are currently switched off, so new withdrawal requests are paused, but your existing balance and requests remain visible here.'}
             </p>
           </div>
@@ -3285,9 +3301,9 @@ function BillingSection() {
                 <div key={balance.currency} className="rounded-xl border border-border/50 p-4">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{balance.currency} balance</p>
                   <dl className="mt-3 space-y-1.5 text-sm">
-                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Withdrawable</dt><dd className="font-semibold tabular-nums">{formatMoney(balance.withdrawableCents, balance.currency)}</dd></div>
-                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Reserved in requests</dt><dd className="tabular-nums">{formatMoney(balance.reservedCents, balance.currency)}</dd></div>
-                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Pending release</dt><dd className="tabular-nums">{formatMoney(balance.pendingCents, balance.currency)}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t("workspace.services.withdrawable", "Withdrawable")}</dt><dd className="font-semibold tabular-nums">{formatMoney(balance.withdrawableCents, balance.currency)}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t("settings.reservedInRequests", "Reserved in requests")}</dt><dd className="tabular-nums">{formatMoney(balance.reservedCents, balance.currency)}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t("settings.pendingRelease", "Pending release")}</dt><dd className="tabular-nums">{formatMoney(balance.pendingCents, balance.currency)}</dd></div>
                   </dl>
                 </div>
               ))}
@@ -3295,14 +3311,14 @@ function BillingSection() {
           )}
           {earningsEnabled && balances.some((b) => b.withdrawableCents > 0) && (
             <div className="space-y-3 border-t border-border/40 pt-4">
-              <h4 className="font-medium">Request a withdrawal</h4>
+              <h4 className="font-medium">{t("settings.requestAWithdrawal", "Request a withdrawal")}</h4>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <Label htmlFor="withdraw-amount">Amount</Label>
+                  <Label htmlFor="withdraw-amount">{t("income.amount", "Amount")}</Label>
                   <Input id="withdraw-amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={withdrawForm.amount} onChange={(e) => setWithdrawForm((f) => ({ ...f, amount: e.target.value }))} className="mt-1.5 rounded-lg" />
                 </div>
                 <div>
-                  <Label htmlFor="withdraw-currency">Currency</Label>
+                  <Label htmlFor="withdraw-currency">{t("income.currency", "Currency")}</Label>
                   <Select value={withdrawForm.currency} onValueChange={(value) => setWithdrawForm((f) => ({ ...f, currency: value }))}>
                     <SelectTrigger id="withdraw-currency" className="mt-1.5 rounded-lg"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -3313,42 +3329,44 @@ function BillingSection() {
                   </Select>
                 </div>
                 <div>
-                  <Label htmlFor="withdraw-method">Method</Label>
+                  <Label htmlFor="withdraw-method">{t("settings.method", "Method")}</Label>
                   <Select value={withdrawForm.method} onValueChange={(value) => setWithdrawForm((f) => ({ ...f, method: value }))}>
                     <SelectTrigger id="withdraw-method" className="mt-1.5 rounded-lg"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="bank_transfer">Bank transfer</SelectItem>
-                      <SelectItem value="mobile_money">Mobile money</SelectItem>
-                      <SelectItem value="paypal">PayPal</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
+                      <SelectItem value="bank_transfer">{t("workspace.services.bankTransfer", "Bank transfer")}</SelectItem>
+                      <SelectItem value="mobile_money">{t("workspace.services.mobileMoney", "Mobile money")}</SelectItem>
+                      <SelectItem value="paypal">{t("workspace.payPal", "PayPal")}</SelectItem>
+                      <SelectItem value="other">{t("profile.otherIdentity", "Other")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               </div>
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="withdraw-details">Payout details</Label>
+                  <Label htmlFor="withdraw-details">{t("workspace.services.payoutDetails", "Payout details")}</Label>
                   <CharCounter value={withdrawForm.payoutDetails} max={500} />
                 </div>
-                <Textarea id="withdraw-details" maxLength={500} value={withdrawForm.payoutDetails} onChange={(e) => setWithdrawForm((f) => ({ ...f, payoutDetails: e.target.value }))} className="mt-1.5 rounded-lg" rows={3} placeholder="Account name, bank and account number, or the mobile-money/PayPal details an admin should pay." />
-                <p className="mt-1 text-xs text-muted-foreground">Only used to process this payout manually. Double-check the details before submitting.</p>
+                <Textarea id="withdraw-details" maxLength={500} value={withdrawForm.payoutDetails} onChange={(e) => setWithdrawForm((f) => ({ ...f, payoutDetails: e.target.value }))} className="mt-1.5 rounded-lg" rows={3} placeholder={t("settings.accountNameBankAndAccountNumber", "Account name, bank and account number, or the mobile-money/PayPal details an admin should pay.")} />
+                <p className="mt-1 text-xs text-muted-foreground">{t("settings.onlyUsedToProcessThisPayout", "Only used to process this payout manually. Double-check the details before submitting.")}</p>
               </div>
               <Button className="rounded-xl" disabled={withdrawing || !withdrawForm.amount || !withdrawForm.currency || withdrawForm.payoutDetails.trim().length < 3} onClick={() => void submitWithdrawal()}>
                 {withdrawing ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : <Coins className="w-4 h-4 me-2" />}
-                Request withdrawal
+                
+                {t("workspace.services.requestWithdraw", "Request withdrawal")}
               </Button>
             </div>
           )}
           {withdrawRequests.length > 0 && (
             <div className="space-y-2 border-t border-border/40 pt-4">
-              <h4 className="font-medium">Withdrawal requests</h4>
+              <h4 className="font-medium">{t("settings.withdrawalRequests", "Withdrawal requests")}</h4>
               {withdrawRequests.map((request) => (
                 <div key={request.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/50 px-4 py-3">
                   <div className="min-w-0">
                     <p className="text-sm font-medium tabular-nums">{request.currency} {Number(request.amount).toFixed(2)} · <span className="capitalize">{request.method.split('_').join(' ')}</span></p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      Requested <Timestamp value={request.createdAt} mode="date" />
-                      {request.paidAt && <> · paid <Timestamp value={request.paidAt} mode="date" /></>}
+                      
+                      {t("settings.requested", "Requested")} <Timestamp value={request.createdAt} mode="date" />
+                      {request.paidAt && <>  {t("settings.paid", "· paid")} <Timestamp value={request.paidAt} mode="date" /></>}
                       {request.adminNote && <> · {request.adminNote}</>}
                     </p>
                   </div>
@@ -3361,7 +3379,7 @@ function BillingSection() {
       )}
 
       <div>
-        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">Payment History</h3>
+        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">{t("settings.paymentHistory", "Payment History")}</h3>
         {loading ? (
           <div className="space-y-2">
             {[1, 2, 3].map(i => <div key={i} className="h-16 rounded-xl bg-muted animate-pulse" />)}
@@ -3369,13 +3387,13 @@ function BillingSection() {
         ) : loadError ? (
           <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
             <p role="alert" className="text-sm text-destructive">{loadError}</p>
-            <Button variant="outline" className="mt-3" onClick={() => setRetryCount(count => count + 1)}>Try again</Button>
+            <Button variant="outline" className="mt-3" onClick={() => setRetryCount(count => count + 1)}>{t("common.tryAgain", "Try again")}</Button>
           </div>
         ) : boosts.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border/60 py-12 text-center">
             <Rocket className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" />
-            <p className="text-sm text-muted-foreground">No boosts yet.</p>
-            <p className="text-xs text-muted-foreground mt-1">Boost a post to amplify your reach.</p>
+            <p className="text-sm text-muted-foreground">{t("settings.noBoostsYet", "No boosts yet.")}</p>
+            <p className="text-xs text-muted-foreground mt-1">{t("settings.boostAPostToAmplifyYour", "Boost a post to amplify your reach.")}</p>
           </div>
         ) : (
           <div className="space-y-2">
@@ -3385,11 +3403,11 @@ function BillingSection() {
                 <div key={b.id} className="flex items-center justify-between gap-3 border border-border/60 rounded-xl px-4 py-3 bg-card">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-medium text-sm">{planInfo.label}</span>
+                      <span className="font-medium text-sm">{planInfo.labelKey ? t(planInfo.labelKey, planInfo.label) : planInfo.label}</span>
                       <span className="text-xs font-semibold text-primary">{b.paidAmountCents != null ? `US$${(b.paidAmountCents / 100).toFixed(2)}` : planInfo.amount}</span>
                       {b.provider && <span className="text-xs text-muted-foreground">via {b.provider}</span>}
                       {b.refundStatus === 'credit_owed' && b.refundCreditCents ? (
-                        <span className="text-xs font-medium text-amber-600">Refund credit US${(b.refundCreditCents / 100).toFixed(2)} owed</span>
+                        <span className="text-xs font-medium text-amber-600">{t("settings.refundCreditUS", "Refund credit US$")}{(b.refundCreditCents / 100).toFixed(2)} owed</span>
                       ) : null}
                       <BoostStatusBadge status={b.status} />
                     </div>
@@ -3399,7 +3417,7 @@ function BillingSection() {
                     <p className="text-xs text-muted-foreground mt-0.5">
                       <Timestamp value={b.createdAt} mode="date" />
                       {b.boostEndsAt && b.status === 'approved' && (
-                        <> · ends {new Date(b.boostEndsAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</>
+                        <>  {t("settings.ends", "· ends")} {new Date(b.boostEndsAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</>
                       )}
                     </p>
                     {b.adminNote && b.status === 'rejected' && (
@@ -3414,9 +3432,9 @@ function BillingSection() {
       </div>
 
       <div className="rounded-xl border border-border/60 bg-muted/30 p-4 text-xs text-muted-foreground space-y-1">
-        <p className="font-medium text-foreground text-sm">Payments and support</p>
-        <p>Boost prices are in US dollars (USD). Card payments are handled by the provider named on each row above; QuillHive does not store your card details.</p>
-        <p>For disputes or refunds, use the in-app <a href="/support" className="underline hover:text-primary">Support</a> page so your account and payment history are attached to the request.</p>
+        <p className="font-medium text-foreground text-sm">{t("settings.paymentsAndSupport", "Payments and support")}</p>
+        <p>{t("settings.boostPricesAreInUSDollars", "Boost prices are in US dollars (USD). Card payments are handled by the provider named on each row above; QuillHive does not store your card details.")}</p>
+        <p>{t("settings.forDisputesOrRefundsUseThe", "For disputes or refunds, use the in-app")} <a href="/support" className="underline hover:text-primary">{t("nav.support", "Support")}</a>  {t("settings.pageSoYourAccountAndPayment", "page so your account and payment history are attached to the request.")}</p>
       </div>
     </div>
   );
@@ -3502,7 +3520,7 @@ function ApiKeysSection() {
     if (!revealedKey) return;
     try {
       await copyTextToClipboard(revealedKey);
-      toast({ title: 'API key copied' });
+      toast({ title: t("settings.aPIKeyCopied", "API key copied") });
     } catch {
       toast({ title: t('settings.couldNotCopy'), variant: 'destructive' });
     }
@@ -3516,9 +3534,8 @@ function ApiKeysSection() {
           {t('settings.apiKeysDesc')}
         </p>
         <p className="text-sm text-muted-foreground">
-          API keys are currently super-admin only, they are not per-user keys and
-          regular members cannot create them. For your own integrations, use
-          Webhooks under Creator tools instead.
+          
+          {t("settings.aPIKeysAreCurrentlySuperAdmin2", "API keys are currently super-admin only, they are not per-user keys and regular members cannot create them. For your own integrations, use Webhooks under Creator tools instead.")}
         </p>
       </div>
       <Separator />
@@ -3558,7 +3575,7 @@ function ApiKeysSection() {
       ) : loadError ? (
         <div>
           <p role="alert" className="text-sm text-destructive">{loadError}</p>
-          <Button variant="outline" className="mt-3" onClick={() => void load()}>Try again</Button>
+          <Button variant="outline" className="mt-3" onClick={() => void load()}>{t("common.tryAgain", "Try again")}</Button>
         </div>
       ) : keys.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('settings.noApiKeysYet')}</p>

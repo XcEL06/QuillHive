@@ -95,7 +95,7 @@ export function ProfileStrengthMeter() {
           <p className="text-xs text-muted-foreground">
             {missing.length === 0
               ? t("ui.yourProfileIsFullyOptimised", "Your profile is fully optimised!")
-              : `${missing.length} item${missing.length !== 1 ? 's' : ''} left to maximise visibility`}
+              : t("profile.itemLeftToMaximiseVisibility", "{{v1}} item{{v2}} left to maximise visibility", { v1: missing.length, v2: missing.length !== 1 ? 's' : '' })}
           </p>
         </div>
       </div>

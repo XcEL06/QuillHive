@@ -58,7 +58,7 @@ export default function AdminOpportunities({ token, toast, currentUser }: AdminP
       const data = await fetchAdmin("/api/admin/jobs");
       setOpportunities(Array.isArray(data.jobs) ? data.jobs : []);
     } catch (error) {
-      toast({ title: "Could not load opportunities", description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
+      toast({ title: t("admin.couldNotLoadOpportunities", "Could not load opportunities"), description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -68,10 +68,10 @@ export default function AdminOpportunities({ token, toast, currentUser }: AdminP
 
   const updateOpportunity = async (opportunity: Opportunity, action: "approve" | "reject" | "feature") => {
     const consequence = action === "approve"
-      ? `Approve "${opportunity.title}"? It becomes publicly listed and open for applications.`
+      ? t("admin.approveItBecomesPubliclyListedAnd", "Approve \"{{v1}}\"? It becomes publicly listed and open for applications.", { v1: opportunity.title })
       : action === "reject"
-        ? `Reject "${opportunity.title}"? It is removed from public listing and cannot receive applications.`
-        : `Feature "${opportunity.title}"? It is surfaced ahead of unfeatured opportunities.`;
+        ? t("admin.rejectItIsRemovedFromPublic", "Reject \"{{v1}}\"? It is removed from public listing and cannot receive applications.", { v1: opportunity.title })
+        : t("admin.featureItIsSurfacedAheadOf", "Feature \"{{v1}}\"? It is surfaced ahead of unfeatured opportunities.", { v1: opportunity.title });
     if (!window.confirm(consequence)) return;
     setActingId(opportunity.id);
     try {
@@ -84,7 +84,7 @@ export default function AdminOpportunities({ token, toast, currentUser }: AdminP
       }));
       toast({ title: action === "feature" ? "Opportunity featured" : action === "approve" ? "Opportunity approved" : "Opportunity rejected" });
     } catch (error) {
-      toast({ title: `Could not ${action} opportunity`, description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
+      toast({ title: t("admin.couldNotOpportunity", "Could not {{v1}} opportunity", { v1: action }), description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
     } finally {
       setActingId(null);
     }
@@ -103,41 +103,41 @@ export default function AdminOpportunities({ token, toast, currentUser }: AdminP
   return (
     <div className="space-y-5">
       <AdminOverviewStats items={[
-        { label: "Recent opportunities", value: opportunities.length, detail: "Latest records returned by admin API" },
-        { label: "Pending review", value: pendingCount, detail: "Unapproved or under review" },
-        { label: "Active listings", value: activeCount, detail: "Approved and available" },
-        { label: "Closed listings", value: closedCount },
-        { label: "Featured listings", value: featuredCount, detail: "Currently marked featured" },
+        { label: t("admin.recentOpportunities", "Recent opportunities"), value: opportunities.length, detail: "Latest records returned by admin API" },
+        { label: t("admin.pendingReview", "Pending review"), value: pendingCount, detail: "Unapproved or under review" },
+        { label: t("admin.activeListings", "Active listings"), value: activeCount, detail: "Approved and available" },
+        { label: t("admin.closedListings", "Closed listings"), value: closedCount },
+        { label: t("admin.featuredListings", "Featured listings"), value: featuredCount, detail: "Currently marked featured" },
       ]} />
       <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 p-4 sm:px-5">
-          <div><h2 className="font-semibold">Opportunity moderation</h2><p className="mt-1 text-xs text-muted-foreground">Open any listing to inspect it here in Admin, then approve, reject, or feature it.</p></div>
+          <div><h2 className="font-semibold">{t("admin.opportunityModeration", "Opportunity moderation")}</h2><p className="mt-1 text-xs text-muted-foreground">{t("admin.openAnyListingToInspectIt", "Open any listing to inspect it here in Admin, then approve, reject, or feature it.")}</p></div>
           <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}><RefreshCw className="me-2 h-4 w-4" />{t("ui.refresh", "Refresh")}</Button>
         </header>
         <div className="border-b border-border/70 p-4 sm:px-5">
-          <div className="flex flex-wrap items-center gap-3"><div className="relative w-full max-w-md"><Search className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search title, type, description, or ID" className="ps-9" /></div><label className="flex items-center gap-2 text-sm"><span className="text-muted-foreground">{t("footer.status", "Status")}</span><select value={statusFilter} onChange={event => setStatusFilter(event.target.value as typeof statusFilter)} className="h-9 rounded-md border border-input bg-background px-3 text-sm"><option value="all">All opportunities</option><option value="open">{t("groups.open", "Open")}</option><option value="closed">{t("ui.closed", "Closed")}</option></select></label></div>
-          <p className="mt-2 text-xs text-muted-foreground">{filtered.length} matching opportunities · latest 200 records</p>
+          <div className="flex flex-wrap items-center gap-3"><div className="relative w-full max-w-md"><Search className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={event => setSearch(event.target.value)} placeholder={t("admin.searchTitleTypeDescriptionOrID", "Search title, type, description, or ID")} className="ps-9" /></div><label className="flex items-center gap-2 text-sm"><span className="text-muted-foreground">{t("footer.status", "Status")}</span><select value={statusFilter} onChange={event => setStatusFilter(event.target.value as typeof statusFilter)} className="h-9 rounded-md border border-input bg-background px-3 text-sm"><option value="all">{t("admin.allOpportunities", "All opportunities")}</option><option value="open">{t("groups.open", "Open")}</option><option value="closed">{t("ui.closed", "Closed")}</option></select></label></div>
+          <p className="mt-2 text-xs text-muted-foreground">{filtered.length}  {t("admin.matchingOpportunitiesLatest200Records", "matching opportunities · latest 200 records")}</p>
         </div>
-        {loading ? <p className="p-8 text-center text-sm text-muted-foreground">Loading opportunities…</p> : filtered.length === 0 ? <p className="p-12 text-center text-sm text-muted-foreground">No opportunities match this search.</p> : (
+        {loading ? <p className="p-8 text-center text-sm text-muted-foreground">{t("admin.loadingOpportunities", "Loading opportunities…")}</p> : filtered.length === 0 ? <p className="p-12 text-center text-sm text-muted-foreground">{t("admin.noOpportunitiesMatchThisSearch", "No opportunities match this search.")}</p> : (
           <div className="divide-y divide-border/60">
             {filtered.map(opportunity => (
               <article key={opportunity.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" onClick={() => setInspectTarget({ kind: "opportunity", id: opportunity.id, snapshot: opportunity })} aria-label={`Inspect ${opportunity.title} inside Admin`} className="text-start font-medium hover:underline">{opportunity.title}</button>
+                    <button type="button" onClick={() => setInspectTarget({ kind: "opportunity", id: opportunity.id, snapshot: opportunity })} aria-label={t("admin.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: opportunity.title })} className="text-start font-medium hover:underline">{opportunity.title}</button>
                     <Badge variant="outline">{adminLabel(opportunity.type)}</Badge>
                     <Badge variant={opportunity.isApproved ? "secondary" : "destructive"}>{adminLabel(opportunity.moderationStatus || (opportunity.isApproved ? "approved" : "pending"))}</Badge>
                     {isClosed(opportunity) && <Badge variant="outline">{t("ui.closed", "Closed")}</Badge>}
                     {opportunity.isFeatured && <Badge variant="outline" className="gap-1"><Star className="h-3 w-3" />{t("levels.featured", "Featured")}</Badge>}
                   </div>
                   <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground">{opportunity.description}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">#{opportunity.id} · Creator <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: opportunity.authorId })}>#{opportunity.authorId}</button> · <Timestamp value={opportunity.createdAt} mode="date" /></p>
+                  <p className="mt-1 text-xs text-muted-foreground">#{opportunity.id}  {t("admin.creator", "· Creator")} <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: opportunity.authorId })}>#{opportunity.authorId}</button> · <Timestamp value={opportunity.createdAt} mode="date" /></p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setInspectTarget({ kind: "opportunity", id: opportunity.id, snapshot: opportunity })} aria-label={`Inspect ${opportunity.title} inside Admin`}><Eye className="me-1.5 h-3.5 w-3.5" />Inspect</Button>
+                  <Button size="sm" variant="outline" onClick={() => setInspectTarget({ kind: "opportunity", id: opportunity.id, snapshot: opportunity })} aria-label={t("admin.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: opportunity.title })}><Eye className="me-1.5 h-3.5 w-3.5" />{t("admin.inspect", "Inspect")}</Button>
                   {!opportunity.isApproved && <Button size="sm" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "approve")}>{t("ui.approve", "Approve")}</Button>}
                   {(opportunity.isApproved || opportunity.isActive) && <Button size="sm" variant="destructive" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "reject")}>{t("ui.reject", "Reject")}</Button>}
-                  {!opportunity.isFeatured && opportunity.isApproved && <Button size="sm" variant="outline" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "feature")}><Star className="me-1.5 h-3.5 w-3.5" />Feature</Button>}
+                  {!opportunity.isFeatured && opportunity.isApproved && <Button size="sm" variant="outline" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "feature")}><Star className="me-1.5 h-3.5 w-3.5" />{t("admin.feature", "Feature")}</Button>}
                 </div>
               </article>
             ))}

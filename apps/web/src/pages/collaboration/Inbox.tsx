@@ -356,7 +356,7 @@ export default function Inbox() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           requestId: request.id,
-          title: `Project with ${counterpart?.displayName ?? counterpart?.username ?? "Creator"}`,
+          title: t("ui.projectWith", "Project with {{v1}}", { v1: counterpart?.displayName ?? counterpart?.username ?? "Creator" }),
           brief: request.message,
           splitSuggestion: { You: 50, [counterpart?.displayName ?? "Collaborator"]: 50 },
         }),
@@ -399,7 +399,7 @@ export default function Inbox() {
       });
       if (!res.ok) throw new Error("Failed");
       const label = status === "accepted" ? "accepted" : status === "declined" ? "declined" : "counter-offer sent";
-      toast({ title: `Commission ${label}` });
+      toast({ title: t("ui.commission2", "Commission {{v1}}", { v1: label }) });
       await load();
     } catch {
       toast({ title: t("ui.failedToRespond", "Failed to respond"), variant: "destructive" });
@@ -620,7 +620,7 @@ export default function Inbox() {
         <SmartProjectDraft
           open={!!draftCollab}
           onOpenChange={(v) => { if (!v) setDraftCollab(null); }}
-          defaultTitle={`Collaboration with ${draftCollab.sender?.displayName ?? draftCollab.sender?.username ?? 'Creator'}`}
+          defaultTitle={t("ui.collaborationWith", "Collaboration with {{v1}}", { v1: draftCollab.sender?.displayName ?? draftCollab.sender?.username ?? 'Creator' })}
           collaborators={[
             { displayName: 'You', share: 50 },
             { displayName: draftCollab.sender?.displayName ?? draftCollab.sender?.username ?? 'Creator', share: 50 },

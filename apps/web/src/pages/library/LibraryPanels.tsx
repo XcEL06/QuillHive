@@ -798,7 +798,7 @@ export function ReportLibraryEntryButton({ entryId, entryTitle }: { entryId: num
           targetId: entryId,
           reason,
           category: reason,
-          details: `Library entry #${entryId}${entryTitle ? ` "${entryTitle}"` : ""}: ${details.trim() || reason}`,
+          details: t("ui.libraryEntry", "Library entry #{{v1}}{{v2}}: {{v3}}", { v1: entryId, v2: entryTitle ? ` "${entryTitle}"` : "", v3: details.trim() || reason }),
         }),
       });
     }

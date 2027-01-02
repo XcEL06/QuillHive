@@ -163,7 +163,7 @@ export default function Library() {
     } else if (!isAppend) {
       setLoadError(
         res
-          ? `Could not load the Library (${res.status}). Please try again.`
+          ? t("ui.couldNotLoadTheLibraryPlease", "Could not load the Library ({{v1}}). Please try again.", { v1: res.status })
           : "Could not load the Library. Check your connection and try again.",
       );
       setEntries([]);

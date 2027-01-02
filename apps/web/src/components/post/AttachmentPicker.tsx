@@ -61,7 +61,7 @@ export function AttachmentPicker({ attachments, onChange, max = MAX_ATTACHMENTS,
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     if (attachments.length + files.length > max) {
-      toast({ title: t("ui.tooManyFiles", "Too many files"), description: `You can attach up to ${max} files.`, variant: 'destructive' });
+      toast({ title: t("ui.tooManyFiles", "Too many files"), description: t("ui.youCanAttachUpToFiles", "You can attach up to {{v1}} files.", { v1: max }), variant: 'destructive' });
       return;
     }
     setUploading(true);
@@ -70,11 +70,11 @@ export function AttachmentPicker({ attachments, onChange, max = MAX_ATTACHMENTS,
     try {
       for (const file of Array.from(files)) {
         if (!isAcceptedMimeType(file.type)) {
-          toast({ title: t("ui.unsupportedFile", "Unsupported file"), description: `${file.name} (${file.type || 'unknown type'}) is not allowed.`, variant: 'destructive' });
+          toast({ title: t("ui.unsupportedFile", "Unsupported file"), description: t("ui.isNotAllowed", "{{v1}} ({{v2}}) is not allowed.", { v1: file.name, v2: file.type || 'unknown type' }), variant: 'destructive' });
           continue;
         }
         if (category === 'spark' && file.type.startsWith('video/') && file.size > 25 * 1024 * 1024) {
-          toast({ title: t("ui.fileTooLarge", "File too large"), description: `${file.name} exceeds the 25MB Spark video limit.`, variant: 'destructive' });
+          toast({ title: t("ui.fileTooLarge", "File too large"), description: t("ui.exceedsThe25MBSparkVideoLimit", "{{v1}} exceeds the 25MB Spark video limit.", { v1: file.name }), variant: 'destructive' });
           continue;
         }
         if (file.size > MAX_SIZE) {
