@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Eye, Search, Users } from "lucide-react";
+import { BadgeCheck, Eye, Search, Star, Users } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { AdminProps } from "./types";
@@ -7,6 +7,7 @@ import { AdminOverviewStats } from "./AdminOverviewStats";
 import { useAdminFetch } from "../hooks/useAdminFetch";
 import { adminLabel } from "./adminLabels";
 import AdminInspectDrawer, { type InspectTarget } from "./AdminInspectDrawer";
+import AdminActionMenu from "./AdminActionMenu";
 import { useT } from "@/lib/i18n";
 
 interface GroupRow {
@@ -85,10 +86,14 @@ export default function AdminGroups({ token, toast, currentUser }: AdminProps) {
     <div className="divide-y divide-border border-y border-border">
       {loading ? <p className="py-8 text-center text-sm text-muted-foreground">{t("ui.loadingGroups", "Loading groups...")}</p> : filtered.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{t("ui.noGroupsFound", "No groups found.")}</p> : filtered.map(group => <div key={group.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
         <div className="flex min-w-0 items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><Users className="h-4 w-4" /></span><div className="min-w-0"><button type="button" onClick={() => setInspectTarget({ kind: "group", id: group.id, snapshot: group })} aria-label={t("admin.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: group.name })} className="block max-w-full truncate text-start text-sm font-semibold hover:underline">{group.name}</button><p className="truncate text-xs text-muted-foreground">{adminLabel(group.type)} · {group.slug}{group.isArchived ? t("ui.archived_f087b8", "· Archived") : ""}{group.isDeleted ? t("ui.deleted_76ad52", "· Deleted") : ""}</p></div></div>
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => void groupAction(group, "verify")} className="rounded-md border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-muted">{group.isVerified ? t("ui.unverify", "Unverify") : t("ui.verify", "Verify")}</button>
-          <button type="button" onClick={() => void groupAction(group, group.isPromoted ? "unpromote" : "promote")} className="rounded-md border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-muted">{group.isPromoted ? t("ui.unpromote", "Unpromote") : t("ui.promote", "Promote")}</button>
-          <label className="flex items-center gap-2 text-sm text-muted-foreground"><span>{t("ui.eventsNotYetAvailable", "Events (not yet available)")}</span><Switch checked={Boolean(group.features?.eventsEnabled)} disabled aria-label={t("ui.groupEventsAreNotYetAvailable", "Group events are not yet available")} /></label><button type="button" onClick={() => setInspectTarget({ kind: "group", id: group.id, snapshot: group })} aria-label={t("admin.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: group.name })} title={t("admin.inspectGroup", "Inspect group")} className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-muted"><Eye className="h-3.5 w-3.5" />{t("admin.inspect", "Inspect")}</button></div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <label className="me-1 flex items-center gap-2 text-xs text-muted-foreground" title={t("ui.groupEventsAreNotYetAvailable", "Group events are not yet available")}><span>{t("ui.eventsNotYetAvailable", "Events (not yet available)")}</span><Switch checked={Boolean(group.features?.eventsEnabled)} disabled aria-label={`${t("ui.groupEventsAreNotYetAvailable", "Group events are not yet available")}: ${group.name}`} /></label>
+          <button type="button" onClick={() => setInspectTarget({ kind: "group", id: group.id, snapshot: group })} aria-label={t("admin.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: group.name })} title={t("admin.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: group.name })} className="flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"><Eye className="h-3.5 w-3.5" aria-hidden="true" />{t("admin.inspect", "Inspect")}</button>
+          <AdminActionMenu subject={group.name} actions={[
+            { key: "verify", label: group.isVerified ? t("ui.unverify", "Unverify") : t("ui.verify", "Verify"), icon: BadgeCheck, onSelect: () => void groupAction(group, "verify") },
+            { key: "promote", label: group.isPromoted ? t("ui.unpromote", "Unpromote") : t("ui.promote", "Promote"), icon: Star, onSelect: () => void groupAction(group, group.isPromoted ? "unpromote" : "promote") },
+          ]} />
+        </div>
       </div>)}
     </div>
     <p className="text-xs text-muted-foreground">{t("ui.groupEventsHasNoFeatureBehind", "Group Events has no feature behind it yet; the switch will be enabled when Events ships.")}</p>

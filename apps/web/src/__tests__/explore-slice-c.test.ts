@@ -83,7 +83,7 @@ describe("slice C wiring", () => {
     expect(profile).toContain("quillhive:author-blocked");
     expect(profile).toContain("value: 'about'");
     expect(profile).toContain("value: 'media'");
-    expect(profile).toContain("!isMe && user.trustBadge");
+    expect(profile).toContain("user.trustBadge");
     expect(profile).toContain("Sign in to follow");
   });
 

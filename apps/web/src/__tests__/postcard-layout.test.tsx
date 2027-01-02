@@ -72,15 +72,15 @@ describe("PostCard redesigned layout", () => {
   it("row variant is a borderless py-4 row; card variant stays boxed", () => {
     const row = renderCard(makePost(), "row");
     expect(row).toContain('data-variant="row"');
-    expect(row).toContain("border-b-2 border-border py-4");
+    expect(row).toContain("border-b border-border/60 py-3.5");
     expect(row).toContain('data-testid="post-card-42"');
     expect(row).toContain("cursor-pointer");
-    expect(row).not.toContain("rounded-xl border bg-card");
+    expect(row).not.toContain("rounded-2xl border bg-card");
     // Legacy boolean true still means row.
     expect(renderCard(makePost(), true)).toContain('data-variant="row"');
     const card = renderCard(makePost(), "card");
     expect(card).toContain('data-variant="card"');
-    expect(card).toContain("rounded-xl");
+    expect(card).toContain("rounded-2xl");
     expect(card).toContain("bg-card");
     expect(card).toContain("border-border/70");
     expect(renderCard(makePost(), false)).toContain('data-variant="card"');
@@ -146,7 +146,7 @@ describe("PostCard redesigned layout", () => {
     expect(poem).toContain('data-testid="post-type-eyebrow-42"');
     expect(poem).toContain("poem");
     expect(poem).toContain("min read");
-    expect(poem).toContain("font-serif text-lg");
+    expect(poem).toContain("font-serif text-[19px]");
     const short = renderCard(makePost({ type: "post", title: null, content: "Short and sweet.", imageUrl: null }), "row");
     expect(short).not.toContain("min read");
     const spark = renderCard(makePost({ type: "spark", title: null, content: "word ".repeat(200), imageUrl: null }), "row");
@@ -178,6 +178,18 @@ describe("PostCard redesigned layout", () => {
     }), "row");
     expect(html).toContain('data-testid="post-link-preview-42"');
     expect(html).toContain("example.com");
+    // Domain leads, violet-to-amber spine, no tall grey box.
+    expect(html.indexOf("example.com")).toBeLessThan(html.indexOf("A story"));
+    expect(html).toContain("from-primary to-accent");
+    expect(html).not.toContain("min-h-24");
+    // Thumbnail (or icon tile) is visible at 360px, never hidden on mobile.
+    const withImage = renderCard(makePost({
+      imageUrl: null,
+      linkPreview: { url: "https://example.com/story", title: "A story", description: "Desc", image: "https://example.com/thumb.jpg" },
+    }), "row");
+    expect(withImage).toContain("thumb.jpg");
+    expect(withImage).toContain("h-[72px] w-[72px]");
+    expect(withImage).not.toContain("hidden w-28");
     const bad = renderCard(makePost({
       imageUrl: null,
       linkPreview: { url: "javascript:alert(1)", title: "x" },
@@ -203,8 +215,10 @@ describe("PostCard redesigned layout", () => {
     expect(footer).toContain('aria-label="Comment (2)"');
     expect(footer).toContain('aria-label="Repost (1)"');
     expect(footer).not.toContain('aria-label="Bookmark"');
-    // Evenly distributed, comfortable touch targets.
-    expect(footer).toContain("flex-1");
+    // Compact clustered pills, comfortable touch targets, Share at the end.
+    expect(footer).not.toContain("flex-1");
+    expect(footer).toContain("rounded-full");
+    expect(footer).toContain("ms-auto");
     expect(footer).toContain("min-h-11");
     expect(footer).toContain("focus-visible:ring-2");
   });

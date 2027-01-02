@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Timestamp } from '@/lib/postTimestamp';
-import { Eye, RefreshCw, Search, Star } from "lucide-react";
+import { Check, Eye, RefreshCw, Search, Star, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { useAdminFetch } from "../hooks/useAdminFetch";
 import { AdminOverviewStats } from "./AdminOverviewStats";
 import { adminLabel } from "./adminLabels";
 import AdminInspectDrawer, { type InspectTarget } from "./AdminInspectDrawer";
+import AdminActionMenu from "./AdminActionMenu";
 import { useT } from "@/lib/i18n";
 
 interface Opportunity {
@@ -133,11 +134,13 @@ export default function AdminOpportunities({ token, toast, currentUser }: AdminP
                   <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground">{opportunity.description}</p>
                   <p className="mt-1 text-xs text-muted-foreground">#{opportunity.id}  {t("admin.creator", "· Creator")} <button type="button" className="font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: opportunity.authorId })}>#{opportunity.authorId}</button> · <Timestamp value={opportunity.createdAt} mode="date" /></p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setInspectTarget({ kind: "opportunity", id: opportunity.id, snapshot: opportunity })} aria-label={t("admin.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: opportunity.title })}><Eye className="me-1.5 h-3.5 w-3.5" />{t("admin.inspect", "Inspect")}</Button>
-                  {!opportunity.isApproved && <Button size="sm" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "approve")}>{t("ui.approve", "Approve")}</Button>}
-                  {(opportunity.isApproved || opportunity.isActive) && <Button size="sm" variant="destructive" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "reject")}>{t("ui.reject", "Reject")}</Button>}
-                  {!opportunity.isFeatured && opportunity.isApproved && <Button size="sm" variant="outline" disabled={actingId === opportunity.id} onClick={() => void updateOpportunity(opportunity, "feature")}><Star className="me-1.5 h-3.5 w-3.5" />{t("admin.feature", "Feature")}</Button>}
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" onClick={() => setInspectTarget({ kind: "opportunity", id: opportunity.id, snapshot: opportunity })} aria-label={t("admin.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: opportunity.title })} title={t("admin.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: opportunity.title })}><Eye className="me-1 h-3.5 w-3.5" aria-hidden="true" />{t("admin.inspect", "Inspect")}</Button>
+                  {!opportunity.isApproved && <Button size="sm" className="h-8 px-2.5 text-xs" disabled={actingId === opportunity.id} aria-label={`${t("ui.approve", "Approve")}: ${opportunity.title}`} title={`${t("ui.approve", "Approve")}: ${opportunity.title}`} onClick={() => void updateOpportunity(opportunity, "approve")}><Check className="me-1 h-3.5 w-3.5" aria-hidden="true" />{t("ui.approve", "Approve")}</Button>}
+                  <AdminActionMenu subject={opportunity.title} actions={[
+                    ...(!opportunity.isFeatured && opportunity.isApproved ? [{ key: "feature", label: t("admin.feature", "Feature"), icon: Star, disabled: actingId === opportunity.id, onSelect: () => void updateOpportunity(opportunity, "feature") }] : []),
+                    ...((opportunity.isApproved || opportunity.isActive) ? [{ key: "reject", label: t("ui.reject", "Reject"), icon: X, destructive: true, separatorBefore: !opportunity.isFeatured && opportunity.isApproved, disabled: actingId === opportunity.id, onSelect: () => void updateOpportunity(opportunity, "reject") }] : []),
+                  ]} />
                 </div>
               </article>
             ))}

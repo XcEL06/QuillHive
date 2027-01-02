@@ -992,8 +992,8 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         className={boxedInRow
           ? `my-4 overflow-hidden rounded-2xl border bg-card px-4 py-4 text-card-foreground ${post.isOfficialPost ? 'border-blue-500/30 bg-blue-500/[0.025]' : 'border-border/70'}`
           : isRow
-            ? 'cursor-pointer border-b-2 border-border py-4 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-            : `cursor-pointer overflow-hidden rounded-xl border bg-card px-3.5 py-3 text-card-foreground transition-colors duration-200 sm:px-4 ${
+            ? 'cursor-pointer border-b border-border/60 py-3.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+            : `cursor-pointer overflow-hidden rounded-2xl border bg-card px-3.5 py-3.5 text-card-foreground transition-colors duration-200 sm:px-4 ${
                 post.isOfficialPost
                   ? 'border-blue-500/30 bg-blue-500/[0.025]'
                   : 'border-border/70 hover:border-primary/25'
@@ -1027,9 +1027,9 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             href={`/u/${encodeURIComponent(post.author.username)}`}
             className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           >
-            <Avatar className="h-10 w-10 border border-border/70 ring-2 ring-primary/10">
+            <Avatar className="h-9 w-9 ring-2 ring-primary/15 ring-offset-1 ring-offset-background">
               <AvatarImage src={post.author.avatarUrl || ''} alt={post.author.displayName || post.author.username || "Author"} />
-              <AvatarFallback className="bg-primary/10 font-semibold text-primary">{post.author.displayName.substring(0, 2)}</AvatarFallback>
+              <AvatarFallback className="bg-gradient-to-br from-primary to-accent text-[13px] font-bold text-white">{post.author.displayName.substring(0, 2)}</AvatarFallback>
             </Avatar>
           </Link>
 
@@ -1037,7 +1037,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
             {/* Name always shows in full: it wraps, and badges wrap around it
                 instead of squeezing it into a truncation. */}
             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="min-w-0 break-words text-[15px] font-semibold leading-snug text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
+              <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="min-w-0 break-words text-[15px] font-bold leading-snug tracking-tight text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
                 {post.author.displayName}
               </Link>
 
@@ -1172,25 +1172,26 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         )}
 
         {/* Body: title, text, See more/less, Translate, tags */}
-        <div className="mt-3">
+        <div className="mt-2.5">
           <Link href={`/post/${post.id}`} className="group block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={handleAbClickTrack}>
             {isLongForm && (
-              <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground" data-testid={`post-type-eyebrow-${post.id}`}>
+              <p className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-primary" data-testid={`post-type-eyebrow-${post.id}`}>
+                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
                 {t(`post.type.${post.type}`, String(post.type))} · {readingLabel}
               </p>
             )}
             {!isSpark && (post.title || abDisplayedTitle) && (
-              <h2 className={`mb-1 line-clamp-2 font-bold leading-snug text-foreground transition-colors group-hover:text-primary ${isLongForm ? 'font-serif text-lg' : 'text-base'}`}>
+              <h2 className={`mb-1 line-clamp-2 font-bold leading-snug tracking-tight text-foreground transition-colors group-hover:text-primary ${isLongForm ? 'font-serif text-[19px]' : 'text-base'}`}>
                 {abDisplayedTitle || post.title}
               </h2>
             )}
 
             {duplicatePollCopy ? null : isSpark ? (
-              <p className="whitespace-pre-wrap text-[15px] leading-6 text-foreground">
+              <p className="whitespace-pre-wrap text-[15px] leading-[1.55] text-foreground">
                 {renderHashtags(showTranslated && translatedContent ? translatedContent : post.content || '')}
               </p>
             ) : (
-              <div className="text-[15px] leading-6 text-foreground/90">
+              <div className="text-[15px] leading-[1.55] text-foreground/85">
                 <AnimatePresence mode="wait">
                   {showTranslated && translatedContent ? (
                     <motion.p
@@ -1256,7 +1257,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                   >
                     <Badge
                       variant="outline"
-                      className="cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
+                      className="cursor-pointer rounded-full border-primary/20 bg-primary/[0.04] px-2 py-0 text-[11px] font-medium text-primary/90 transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
                     >
                       #{cleanTag}
                     </Badge>
@@ -1282,7 +1283,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
           <div data-testid={`post-media-${post.id}`}>
             {post.imageUrl && (
               <div className={isRow
-                ? 'relative mt-3 aspect-[16/9] w-full overflow-hidden rounded-2xl bg-muted ring-1 ring-inset ring-border/50'
+                ? 'relative mt-3 aspect-[16/9] w-full overflow-hidden rounded-xl bg-muted ring-1 ring-inset ring-border/50'
                 : 'relative -mx-1.5 mt-3 aspect-[16/9] overflow-hidden rounded-xl bg-muted ring-1 ring-inset ring-border/50 sm:-mx-2'}>
                 <ImageLightbox
                   src={post.imageUrl}
@@ -1317,16 +1318,25 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                className="group mt-3 flex min-h-24 items-stretch overflow-hidden rounded-2xl border border-border/70 bg-muted/25 no-underline transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group relative mt-3 flex items-center gap-3 overflow-hidden rounded-xl border border-primary/20 bg-gradient-to-br from-primary/[0.05] to-accent/[0.05] p-3 ps-4 no-underline transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 data-testid={`post-link-preview-${post.id}`}
               >
-                {linkPreview.image && <img src={linkPreview.image} alt="" loading="lazy" className="hidden w-28 shrink-0 object-cover sm:block" />}
-                <span className="min-w-0 flex-1 p-4">
-                  <span className="line-clamp-2 text-sm font-semibold text-foreground group-hover:text-primary">{linkPreview.title || linkPreview.hostname}</span>
-                  {linkPreview.description && <span className="mt-1 line-clamp-2 text-xs text-muted-foreground">{linkPreview.description}</span>}
-                  <span className="mt-2 block truncate text-[11px] text-muted-foreground">{linkPreview.hostname}</span>
+                <span aria-hidden="true" className="absolute inset-y-0 start-0 w-1 bg-gradient-to-b from-primary to-accent" />
+                {linkPreview.image ? (
+                  <img src={linkPreview.image} alt="" loading="lazy" className="h-[72px] w-[72px] shrink-0 rounded-lg object-cover ring-1 ring-inset ring-border/50 sm:h-20 sm:w-24" />
+                ) : (
+                  <span aria-hidden="true" className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:h-20 sm:w-24">
+                    <ExternalLink className="h-5 w-5" />
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-primary">
+                    <span className="min-w-0 truncate">{linkPreview.hostname}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  </span>
+                  <span className="mt-0.5 line-clamp-2 text-sm font-bold leading-snug text-foreground group-hover:text-primary">{linkPreview.title || linkPreview.hostname}</span>
+                  {linkPreview.description && <span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{linkPreview.description}</span>}
                 </span>
-                <ExternalLink className="m-4 h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
               </a>
             )}
 
@@ -1334,8 +1344,9 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               <Link
                 href={`/post/${post.quotedPost.id}`}
                 onClick={(e) => e.stopPropagation()}
-                className="mt-3 block rounded-xl border border-border/70 bg-muted/25 p-3 transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="relative mt-3 block overflow-hidden rounded-xl border border-primary/15 bg-primary/[0.03] p-3 ps-4 transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
+                <span aria-hidden="true" className="absolute inset-y-0 start-0 w-1 bg-gradient-to-b from-primary to-accent" />
                 <div className="mb-2 flex items-center gap-2">
                   <QuoteIcon className="h-3.5 w-3.5 shrink-0 text-primary/60" aria-hidden="true" />
                   {post.quotedPost.author?.username ? (
@@ -1389,11 +1400,11 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
         )}
 
         {/* Action row: hairline-separated, evenly distributed icon actions */}
-        <footer className={isRow ? 'mt-1' : 'mt-3 border-t border-border/60 pt-1'}>
-          <div className="flex items-stretch gap-1 text-muted-foreground">
+        <footer className={isRow ? 'mt-1.5' : 'mt-2.5 border-t border-border/60 pt-1'}>
+          <div className="flex items-center gap-0.5 text-muted-foreground">
             {post.likesEnabled !== false && (
               <div
-                className="relative flex-1"
+                className="relative"
                 onMouseEnter={() => {
                   clearHoldTimer();
                   holdTimerRef.current = window.setTimeout(() => setPickerOpen(true), 350);
@@ -1449,7 +1460,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                   aria-pressed={optimisticLiked}
                   aria-haspopup="true"
                   aria-expanded={pickerOpen}
-                  className={`flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-medium tabular-nums transition-colors select-none [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[13px] font-medium tabular-nums transition-colors select-none [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     optimisticLiked
                       ? 'text-rose-500 bg-rose-500/10'
                       : 'hover:text-rose-500 hover:bg-rose-500/10'
@@ -1480,7 +1491,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               onClick={() => setShowComments(s => !s)}
               title={t('post.comment', 'Comment')}
               aria-label={`${t('post.comment', 'Comment')}${post.commentsCount > 0 ? ` (${post.commentsCount})` : ''}`}
-              className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-medium tabular-nums transition-colors hover:text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[13px] font-medium tabular-nums transition-colors hover:text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <MessageCircle className={`h-[17px] w-[17px] ${showComments ? 'fill-primary/20 text-primary' : ''}`} strokeWidth={1.75} aria-hidden="true" />
               {post.commentsCount > 0 && <span>{post.commentsCount}</span>}
@@ -1493,7 +1504,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
               title={post.isReposted ? t('post.undoRepost', 'Undo repost') : t('post.repost', 'Repost')}
               aria-label={`${post.isReposted ? t('post.undoRepost', 'Undo repost') : t('post.repost', 'Repost')}${(post.repostsCount ?? 0) > 0 ? ` (${post.repostsCount})` : ''}`}
               aria-pressed={Boolean(post.isReposted)}
-              className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[13px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 post.isReposted
                   ? 'text-primary bg-primary/10'
                   : 'hover:text-primary hover:bg-primary/10'
@@ -1514,7 +1525,7 @@ export function PostCard({ post: initialPost, compact = false, feedStyle = false
                     onClick={(event) => event.stopPropagation()}
                     title={t('post.share', 'Share')}
                     aria-label={`${t('post.share', 'Share')}${(post.sharesCount ?? 0) > 0 ? ` (${post.sharesCount})` : ''}`}
-                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-medium tabular-nums transition-colors hover:text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="ms-auto flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[13px] font-medium tabular-nums transition-colors hover:text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     data-testid={`button-share-${post.id}`}
                   >
                     <Share2 className="h-[17px] w-[17px]" strokeWidth={1.75} aria-hidden="true" />

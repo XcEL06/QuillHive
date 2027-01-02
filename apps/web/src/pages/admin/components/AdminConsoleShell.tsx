@@ -19,7 +19,7 @@ export const ADMIN_SECTION_DESCRIPTIONS: Record<AdminTabKey, string> = {
   content: "Posts and reports, inspect, take down, limit or delete content.",
   groups: "Group controls: visibility, archiving and feature switches.",
   opportunities: "Workspace listings awaiting review, approval or featuring.",
-  revenue: "Boosts, ads, refunds and payouts, money in and money owed.",
+  revenue: "Boost and ad platform revenue and refunds, plus any creator payout records still needing settlement.",
   trust: "Trust scores, strikes, bans and the moderation queues.",
   chains: "Collaborative chains and their moderation state.",
   scheduled: "Posts waiting for their scheduled publish time.",
@@ -71,14 +71,14 @@ export default function AdminConsoleShell({ groups, activeTab, onSelectTab, curr
       <div className="border-b border-border/70 px-4 py-4">
         <button onClick={() => onSelectTab("dashboard")} className="flex items-center gap-3 text-start">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground"><BookOpen className="h-4 w-4" /></span>
-          <span><span className="block text-sm font-semibold tracking-tight">QuillHive</span><span className="block text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground">{t("admin.nav.console", "Admin console")}</span></span>
+          <span><span className="block text-sm font-semibold tracking-tight">QuillHive</span><span className="block whitespace-nowrap text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground">{t("admin.nav.console", "Admin console")}</span></span>
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
         <div className="relative mb-4">
           <Search className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("admin.nav.jumpToSection", "Jump to a section")} className="min-h-10 h-10 sm:h-10 border-border/70 bg-muted/40 ps-9 text-sm" />
-          {search && <button onClick={() => setSearch("")} className="absolute end-2 top-2 text-muted-foreground" aria-label={t("saved.clearSearch", "Clear search")}><X className="h-4 w-4" /></button>}
+          {search && <button type="button" onClick={() => setSearch("")} className="absolute end-1 top-1 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted" aria-label={t("saved.clearSearch", "Clear search")} title={t("saved.clearSearch", "Clear search")}><X className="h-4 w-4" /></button>}
         </div>
         <nav className="space-y-4">
           {filteredGroups.map((group) => (
@@ -112,15 +112,15 @@ export default function AdminConsoleShell({ groups, activeTab, onSelectTab, curr
         <header className="sticky top-0 z-20 border-b border-border/70 bg-background/85 backdrop-blur-xl">
           <div className="flex min-h-14 items-center justify-between gap-3 px-3 py-2 sm:px-4 lg:px-6">
             <div className="flex min-w-0 items-center gap-3">
-              <button onClick={() => setSidebarOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted md:hidden" aria-label={t("ui.openAdminNavigation", "Open admin navigation")}><Menu className="h-5 w-5" /></button>
-              <div className="min-w-0"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground"><span>{t("nav.admin", "Admin")}</span><ChevronRight className="h-3 w-3 shrink-0" /><span className="truncate text-foreground">{active[1]}</span></div><h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">{active[1]}</h1><p className="hidden truncate text-xs text-muted-foreground sm:block">{ADMIN_SECTION_DESCRIPTIONS[activeTab]}</p></div>
+              <button type="button" onClick={() => setSidebarOpen(true)} className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted md:hidden" aria-label={t("ui.openAdminNavigation", "Open admin navigation")} title={t("ui.openAdminNavigation", "Open admin navigation")}><Menu className="h-5 w-5" /></button>
+              <div className="min-w-0"><div className="flex min-w-0 items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground"><span className="shrink-0 whitespace-nowrap">{t("nav.admin", "Admin")}</span><ChevronRight className="h-3 w-3 shrink-0" /><span className="min-w-0 truncate text-foreground">{active[1]}</span></div><h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">{active[1]}</h1><p className="hidden truncate text-xs text-muted-foreground sm:block">{ADMIN_SECTION_DESCRIPTIONS[activeTab]}</p></div>
             </div>
             <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-              <button type="button" onClick={onBackToApp} aria-label={t("admin.nav.backToApp", "Back to QuillHive")} className="flex min-h-10 items-center gap-1.5 rounded-lg border border-border/70 bg-background px-2.5 text-xs font-medium transition-colors hover:bg-muted sm:px-3 sm:text-sm"><ArrowLeft className="h-4 w-4 shrink-0" /><span className="whitespace-nowrap">{t("admin.nav.backToApp", "Back to QuillHive")}</span></button>
+              <button type="button" onClick={onBackToApp} aria-label={t("admin.nav.backToApp", "Back to QuillHive")} title={t("admin.nav.backToApp", "Back to QuillHive")} className="flex min-h-10 items-center gap-1.5 rounded-lg border border-border/70 bg-background px-2.5 text-xs font-medium transition-colors hover:bg-muted sm:px-3 sm:text-sm"><ArrowLeft className="h-4 w-4 shrink-0" /><span className="hidden whitespace-nowrap min-[420px]:inline">{t("admin.nav.backToApp", "Back to QuillHive")}</span></button>
               <div className="hidden items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground lg:flex">{t("ui.adminWorkspace", "Admin workspace")}</div>
               <div className="hidden items-center gap-2 text-xs text-muted-foreground lg:flex"><MonitorCog className="h-4 w-4" />{t("ui.operationsConsole", "Operations console")}</div>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild><button className="flex items-center gap-2 rounded-lg p-1.5 text-start hover:bg-muted"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-xs font-semibold text-primary">{initials(currentUser.displayName || "Administrator")}</span><span className="hidden max-w-32 truncate text-sm font-medium sm:block">{currentUser.displayName || t("ui.administrator", "Administrator")}</span><ChevronRight className="hidden h-3.5 w-3.5 rotate-90 text-muted-foreground sm:block" /></button></DropdownMenuTrigger>
+                <DropdownMenuTrigger asChild><button type="button" aria-label={t("ui.moreActionsFor", "More actions for {{v1}}", { v1: currentUser.displayName || t("ui.administrator", "Administrator") })} title={t("ui.moreActionsFor", "More actions for {{v1}}", { v1: currentUser.displayName || t("ui.administrator", "Administrator") })} className="flex items-center gap-2 rounded-lg p-1.5 text-start hover:bg-muted"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-xs font-semibold text-primary">{initials(currentUser.displayName || "Administrator")}</span><span className="hidden max-w-32 truncate text-sm font-medium sm:block">{currentUser.displayName || t("ui.administrator", "Administrator")}</span><ChevronRight className="hidden h-3.5 w-3.5 rotate-90 text-muted-foreground sm:block" /></button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-52"><div className="px-2 py-2"><p className="text-sm font-medium">{currentUser.displayName || t("ui.administrator", "Administrator")}</p><p className="text-xs text-muted-foreground">{adminLabel(currentUser.role, "Staff")}</p></div><DropdownMenuSeparator /><DropdownMenuItem onClick={onBackToApp}><ArrowLeft className="me-2 h-4 w-4" />{t("admin.nav.backToApp", "Back to QuillHive")}</DropdownMenuItem><DropdownMenuItem onClick={onLogout}><LogOut className="me-2 h-4 w-4" />{t("admin.nav.signOut", "Sign out")}</DropdownMenuItem></DropdownMenuContent>
               </DropdownMenu>
             </div>

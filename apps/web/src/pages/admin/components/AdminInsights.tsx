@@ -221,7 +221,7 @@ export default function AdminInsights({ token, toast, currentUser }: AdminProps)
                     {note.adminDisplayName || note.adminUsername || t("ui.staff", "Staff")} · {new Date(note.createdAt).toLocaleString()}
                   </span>
                 </span>
-                <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={async () => {
+                <Button type="button" size="sm" variant="ghost" className="h-8 shrink-0 px-2.5 text-xs text-destructive" aria-label={`${t("common.delete", "Delete")}: ${note.note.slice(0, 60)}`} title={`${t("common.delete", "Delete")}: ${note.note.slice(0, 60)}`} onClick={async () => {
                   try {
                     await fetchAdmin(`/api/admin/notes/${note.id}`, { method: "DELETE" });
                     setNotes((prev) => prev?.filter((row) => row.id !== note.id) ?? prev);
@@ -248,7 +248,7 @@ export default function AdminInsights({ token, toast, currentUser }: AdminProps)
                     <span className="block truncate text-muted-foreground">{row.preview}</span>
                   </span>
                   {currentUser.role === "super_admin" && (
-                    <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={async () => {
+                    <Button type="button" size="sm" variant="ghost" className="h-8 shrink-0 px-2.5 text-xs text-destructive" aria-label={`${t("ui.invalidate", "Invalidate")}: ${row.sourceLang} → ${row.targetLang}`} title={`${t("ui.invalidate", "Invalidate")}: ${row.sourceLang} → ${row.targetLang}`} onClick={async () => {
                       try {
                         await fetchAdmin(`/api/admin/translation-cache?id=${row.id}`, { method: "DELETE" });
                         setCache((prev) => prev?.filter((entry) => entry.id !== row.id) ?? prev);

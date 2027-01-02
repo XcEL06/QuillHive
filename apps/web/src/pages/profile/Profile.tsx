@@ -25,7 +25,7 @@ import { useToast } from '@/hooks/use-toast';
 import {
   MapPin, Link as LinkIcon, Calendar, UserPlus, UserCheck, Plus, Loader2, Handshake,
   Pencil, X, ExternalLink, Sparkles, Globe, Facebook, Linkedin, Twitter, Instagram,
-  MessageCircle, Zap, Camera, Share2, MoreHorizontal, Download, Ban, VolumeX, ShieldCheck,
+  MessageCircle, Zap, Camera, Share2, MoreHorizontal, Download, Ban, VolumeX,
   Copy, QrCode, Eye, Flag,
 } from 'lucide-react';
 import { format } from 'date-fns';
@@ -539,9 +539,9 @@ export default function Profile() {
   if (isLoading) {
     return (
       <AppLayout>
-        <div className="w-full h-32 md:h-48 bg-muted animate-pulse rounded-b-2xl" />
-        <div className="max-w-4xl mx-auto relative -top-12">
-          <Skeleton className="w-24 h-24 rounded-full border-4 border-background" />
+        <div className="h-24 w-full animate-pulse bg-muted md:h-36 md:rounded-b-[28px]" />
+        <div className="relative mx-auto -mt-10 max-w-3xl px-4 sm:px-6">
+          <Skeleton className="h-20 w-20 rounded-full border-4 border-background md:h-24 md:w-24" />
           <div className="mt-4 space-y-3"><Skeleton className="h-8 w-48" /><Skeleton className="h-4 w-32" /></div>
         </div>
       </AppLayout>
@@ -574,7 +574,7 @@ export default function Profile() {
         <BackButton />
       </div>
       {/* Cover Photo */}
-      <div className="w-full h-32 md:h-48 bg-muted relative md:rounded-b-2xl overflow-hidden">
+      <div className="relative h-24 w-full overflow-hidden bg-gradient-to-br from-primary/25 via-muted to-accent/20 md:h-36 md:rounded-b-[28px]">
         {user.coverUrl && !coverImageError ? (
           <img
             src={mediaUrl(user.coverUrl)}
@@ -622,12 +622,12 @@ export default function Profile() {
         )}
       </div>
 
-      <div className="max-w-5xl mx-auto relative -top-12 md:-top-14 pb-10 md:pb-0">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-4">
+      <div className="relative mx-auto -mt-10 max-w-3xl px-4 pb-10 sm:px-6 md:-mt-12 md:pb-0">
+        <div className="mb-3 flex items-end justify-between gap-3">
           <div className="flex items-end gap-4">
-            <Avatar className="relative w-24 h-24 md:w-28 md:h-28 border-4 border-background">
+            <Avatar className="relative h-20 w-20 border-4 border-background ring-2 ring-accent/50 md:h-24 md:w-24">
               <AvatarImage src={mediaUrl(user.avatarUrl)} />
-              <AvatarFallback className="text-3xl bg-primary/10 text-primary font-serif">
+              <AvatarFallback className="bg-gradient-to-br from-primary to-accent text-2xl font-bold text-white">
                 {user.displayName.substring(0, 2).toUpperCase()}
               </AvatarFallback>
               {isMe && (
@@ -668,9 +668,9 @@ export default function Profile() {
         </div>
 
         {/* User Info */}
-        <div className="mb-5">
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-2xl font-serif font-bold text-foreground">{user.displayName}</h1>
+        <div className="mb-4">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            <h1 className="break-words text-[22px] font-bold leading-tight tracking-tight text-foreground">{user.displayName}</h1>
             <TrustBadge badge={user.trustBadge} isAi={resolveIsAi(user)} size="md" showNewVoice />
             {isMe && (
               <Link href="/trust" className="text-xs font-medium text-primary hover:underline">
@@ -695,9 +695,9 @@ export default function Profile() {
           </div>
 
           {user.headline && (
-            <p className="text-base font-medium text-primary/90 mt-0.5 mb-1">{user.headline}</p>
+            <p className="mt-1 text-sm font-medium leading-snug text-primary">{user.headline}</p>
           )}
-          <div className="flex items-center gap-2 mb-3 flex-wrap">
+          <div className="mb-3 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="text-sm text-muted-foreground">@{user.username}</p>
             {user.identityType && (() => {
               const label = identityLabel(user.identityType, t);
@@ -711,7 +711,7 @@ export default function Profile() {
           </div>
 
           {user.bio ? (
-            <p className="text-foreground/90 max-w-2xl mb-4 leading-relaxed">{user.bio}</p>
+            <p className="mb-3 max-w-prose text-[15px] leading-relaxed text-foreground/90">{user.bio}</p>
           ) : isMe ? (
             <div className="mb-4 flex max-w-2xl flex-col gap-3 rounded-xl border border-dashed border-primary/30 bg-primary/5 p-3.5 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -724,10 +724,10 @@ export default function Profile() {
 
           {/* Skills */}
           {creatorProfile.skills.length > 0 && (
-            <div className="flex flex-wrap gap-2 mb-4">
+            <div className="mb-3 flex flex-wrap gap-1.5">
               {creatorProfile.skills.map(skill => (
                 <div key={skill} className="flex items-center gap-1">
-                  <Badge variant="secondary" className="rounded-full px-3 py-1 text-sm font-medium bg-primary/8 text-primary border-primary/20">
+                  <Badge variant="secondary" className="rounded-full border-primary/20 bg-primary/[0.06] px-2.5 py-0.5 text-xs font-medium text-primary">
                     {skill}
                     {(endorsements[skill.toLowerCase()] ?? 0) > 0 && (
                       <span className="ms-1.5 text-xs font-bold text-primary/60">{endorsements[skill.toLowerCase()]}</span>
@@ -769,7 +769,7 @@ export default function Profile() {
 
           {/* Links */}
           {creatorProfile.links.length > 0 && (
-            <div className="flex flex-wrap gap-3 mb-4">
+            <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1.5">
               {creatorProfile.links.map((link, i) => (
                 <a key={i} href={link.url} target="_blank" rel="noreferrer"
                   className="flex items-center gap-1.5 text-sm text-primary hover:underline font-medium">
@@ -785,7 +785,7 @@ export default function Profile() {
             </button>
           )}
 
-          <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mb-4">
+          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
             {user.location && <span className="flex items-center gap-1.5"><MapPin className="w-4 h-4" /> {user.location}{user.country ? `, ${user.country}` : ''}</span>}
             {!user.location && user.country && <span className="flex items-center gap-1.5"><Globe className="w-4 h-4" /> {user.country}</span>}
             {user.website && (
@@ -797,44 +797,44 @@ export default function Profile() {
 
           {/* Social Links */}
           {(user.facebook || user.linkedin || user.twitter || user.instagram) && (
-            <div className="flex flex-wrap items-center gap-3 mb-4">
-              {user.facebook && <a href={user.facebook} target="_blank" rel="noreferrer" className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground hover:text-primary" aria-label={t("ui.facebook", "Facebook")}><Facebook className="w-4 h-4" /></a>}
-              {user.linkedin && <a href={user.linkedin} target="_blank" rel="noreferrer" className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground hover:text-primary" aria-label={t("ui.linkedIn", "LinkedIn")}><Linkedin className="w-4 h-4" /></a>}
-              {user.twitter && <a href={user.twitter} target="_blank" rel="noreferrer" className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground hover:text-primary" aria-label={t("ui.twitter", "Twitter")}><Twitter className="w-4 h-4" /></a>}
-              {user.instagram && <a href={user.instagram} target="_blank" rel="noreferrer" className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground hover:text-primary" aria-label={t("profile.instagram", "Instagram")}><Instagram className="w-4 h-4" /></a>}
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              {user.facebook && <a href={user.facebook} target="_blank" rel="noreferrer" className="flex h-9 w-9 items-center justify-center rounded-full border border-border/60 text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary" aria-label={t("ui.facebook", "Facebook")}><Facebook className="w-4 h-4" /></a>}
+              {user.linkedin && <a href={user.linkedin} target="_blank" rel="noreferrer" className="flex h-9 w-9 items-center justify-center rounded-full border border-border/60 text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary" aria-label={t("ui.linkedIn", "LinkedIn")}><Linkedin className="w-4 h-4" /></a>}
+              {user.twitter && <a href={user.twitter} target="_blank" rel="noreferrer" className="flex h-9 w-9 items-center justify-center rounded-full border border-border/60 text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary" aria-label={t("ui.twitter", "Twitter")}><Twitter className="w-4 h-4" /></a>}
+              {user.instagram && <a href={user.instagram} target="_blank" rel="noreferrer" className="flex h-9 w-9 items-center justify-center rounded-full border border-border/60 text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary" aria-label={t("profile.instagram", "Instagram")}><Instagram className="w-4 h-4" /></a>}
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-            <button type="button" className="flex flex-col text-start hover:underline" onClick={() => setFollowList('followers')} aria-label={t("profile.viewFollowers", "View followers")}><span className="text-lg font-bold text-foreground">{user.followersCount}</span><span className="text-sm text-muted-foreground">{t('profile.followers', 'Followers')}</span></button>
-            <button type="button" className="flex flex-col text-start hover:underline" onClick={() => setFollowList('following')} aria-label={t("profile.viewFollowing", "View following")}><span className="text-lg font-bold text-foreground">{user.followingCount}</span><span className="text-sm text-muted-foreground">{t('profile.following', 'Following')}</span></button>
-            <Link href={`/portfolio/${encodeURIComponent(user.username)}`} className="flex flex-col hover:underline" aria-label={t("profile.viewPortfolio", "View portfolio")}><span className="text-lg font-bold text-foreground">{t("motion.portfolio", "Portfolio")}</span><span className="text-sm text-muted-foreground">{t("profile.projectsAmpWork", "Projects &amp; work")}</span></Link>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <button type="button" className="hover:underline" onClick={() => setFollowList('followers')} aria-label={t("profile.viewFollowers", "View followers")}><span className="font-bold tabular-nums text-foreground">{user.followersCount}</span> <span className="text-muted-foreground">{t('profile.followers', 'Followers')}</span></button>
+            <button type="button" className="hover:underline" onClick={() => setFollowList('following')} aria-label={t("profile.viewFollowing", "View following")}><span className="font-bold tabular-nums text-foreground">{user.followingCount}</span> <span className="text-muted-foreground">{t('profile.following', 'Following')}</span></button>
+            <Link href={`/portfolio/${encodeURIComponent(user.username)}`} className="font-semibold text-primary hover:underline" aria-label={t("profile.viewPortfolio", "View portfolio")}>{t("motion.portfolio", "Portfolio")} <span aria-hidden="true">→</span></Link>
           </div>
         </div>
-        <div className="mb-6 flex w-full max-w-md items-center gap-2">
+        <div className="mb-4 flex w-full items-center gap-2 sm:max-w-md">
           {visitorView ? (
-            <Button type="button" variant="outline" onClick={() => setVisitorView(false)} className="min-w-0 flex-1 min-h-10 w-full rounded-lg border-border/80 px-3 text-sm"><Eye className="h-4 w-4" />{t("profile.exitVisitorView", "Exit visitor view")}</Button>
+            <Button type="button" variant="outline" onClick={() => setVisitorView(false)} className="min-w-0 flex-1 min-h-10 w-full rounded-full border-border/80 px-4 text-sm font-semibold"><Eye className="h-4 w-4" />{t("profile.exitVisitorView", "Exit visitor view")}</Button>
           ) : isMe ? (
-            <Button asChild variant="outline" className="min-w-0 flex-1 min-h-10 w-full rounded-lg border-border/80 px-3 text-sm"><Link href="/settings#profile"><Pencil className="h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Link></Button>
+            <Button asChild variant="outline" className="min-w-0 flex-1 min-h-10 w-full rounded-full border-border/80 px-4 text-sm font-semibold"><Link href="/settings#profile"><Pencil className="h-4 w-4" />{t('profile.editProfile', 'Edit Profile')}</Link></Button>
           ) : (
             <>
               {!currentUser ? (
-                <Button asChild className="min-h-10 min-w-0 flex-1 rounded-lg px-3 text-sm">
+                <Button asChild className="min-h-10 min-w-0 flex-1 rounded-full px-4 text-sm font-semibold">
                   <Link href="/login"><UserPlus className="me-2 h-4 w-4" />{t("profile.signInToFollow", "Sign in to follow")}</Link>
                 </Button>
               ) : (
-              <Button onClick={() => toggleFollow({ username })} disabled={isFollowing} aria-label={user.isFollowing ? t('profile.following', 'Following') : t('profile.follow', 'Follow')} className={`min-h-10 min-w-0 flex-1 rounded-lg px-3 text-sm ${user.isFollowing ? 'bg-secondary text-secondary-foreground hover:bg-destructive hover:text-destructive-foreground' : 'bg-primary text-primary-foreground'}`}>
+              <Button onClick={() => toggleFollow({ username })} disabled={isFollowing} aria-label={user.isFollowing ? t('profile.following', 'Following') : t('profile.follow', 'Follow')} className={`min-h-10 min-w-0 flex-1 rounded-full px-4 text-sm font-semibold ${user.isFollowing ? 'bg-secondary text-secondary-foreground hover:bg-destructive hover:text-destructive-foreground' : 'bg-primary text-primary-foreground'}`}>
                 {user.isFollowing ? <><UserCheck className="me-2 h-4 w-4" />{t('profile.following', 'Following')}</> : <><UserPlus className="me-2 h-4 w-4" />{t('profile.follow', 'Follow')}</>}
               </Button>
               )}
-              {currentUser && <Button onClick={() => void openDirectMessage()} disabled={isOpeningMessage} variant="outline" className="min-h-10 min-w-0 flex-1 rounded-lg px-3 text-sm">
+              {currentUser && <Button onClick={() => void openDirectMessage()} disabled={isOpeningMessage} variant="outline" className="min-h-10 min-w-0 flex-1 rounded-full px-4 text-sm font-semibold">
                 <MessageCircle className="h-4 w-4 shrink-0" /><span className="truncate">{isOpeningMessage ? t("ui.opening", "Opening…") : t('profile.message', 'Message')}</span>
               </Button>}
             </>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="icon" className="h-10 w-10 shrink-0 rounded-lg" aria-label={t('profile.moreActions', 'More profile actions')} title={t('profile.moreActions', 'More profile actions')}>
+              <Button type="button" variant="outline" size="icon" className="h-10 w-10 shrink-0 rounded-full" aria-label={t('profile.moreActions', 'More profile actions')} title={t('profile.moreActions', 'More profile actions')}>
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -896,26 +896,7 @@ export default function Profile() {
             <Button variant="outline" size="sm" className="rounded-lg" disabled={safetyPending} onClick={() => void toggleSafety('mute')}>{t("motion.unmute", "Unmute")}</Button>
           </div>
         )}
-        {!isMe && user.trustBadge && (
-          <section aria-label={t("ui.trust", "Trust")} className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3">
-            <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-            <span className="text-sm font-semibold">{t("ui.trust", "Trust")}</span>
-            <TrustBadge badge={user.trustBadge} isAi={resolveIsAi(user)} size="md" showNewVoice />
-            <span className="text-xs text-muted-foreground">
-              
-              {t("profile.shownBecause", "Shown because")} {user.displayName}  {t("profile.allowsThisLevelOfTrustScore", "allows this level of Trust Score visibility.")}
-            </span>
-          </section>
-        )}
 
-        <div className="mb-4 grid gap-3 md:grid-cols-2">
-          <WritingStreakWidget username={user.username} />
-          <ProfileAchievements username={user.username} />
-        </div>
-
-        <div className="mb-4">
-          <ReviewSection userId={user.id} />
-        </div>
 
         {followList && (
           <FollowListDialog username={user.username} direction={followList} open onOpenChange={(open) => { if (!open) setFollowList(null); }} />
@@ -928,20 +909,20 @@ export default function Profile() {
           if (tab === 'posts') params.delete('tab'); else params.set('tab', tab);
           window.history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}`);
         }} className="w-full">
-          <TabsList className="sticky top-16 z-20 w-full justify-start border-b border-border rounded-none bg-background/95 p-0 mb-4 h-auto gap-6 overflow-x-auto hide-scrollbar backdrop-blur">
+          <TabsList className="hide-scrollbar sticky top-16 z-20 mb-2 flex h-auto w-full justify-start gap-1 overflow-x-auto border-b border-border/60 bg-background/95 px-0 py-2 backdrop-blur">
             {[
               { value: 'posts', label: t('profile.recentPosts', 'Recent Posts') },
               { value: 'sparks', label: t("nav.sparks", "Sparks") },
               { value: 'media', label: t("ui.media", "Media") },
               { value: 'about', label: t("footer.aboutUs", "About") },
             ].map(tab => (
-              <TabsTrigger key={tab.value} value={tab.value} className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-2.5 pt-2 text-sm data-[state=active]:text-foreground text-muted-foreground font-medium whitespace-nowrap">
+              <TabsTrigger key={tab.value} value={tab.value} className="min-h-9 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-none">
                 {tab.label}
               </TabsTrigger>
             ))}
           </TabsList>
 
-          <TabsContent value="posts" className="space-y-3 focus-visible:outline-none">
+          <TabsContent value="posts" className="focus-visible:outline-none">
             {profileContentError ? (
               <div className="rounded-xl border border-border/60 bg-card px-4 py-8 text-center">
                 <p className="text-sm text-muted-foreground">{t('profile.postsLoadFailed', 'Posts could not be loaded. Nothing has been changed.')}</p>
@@ -1044,6 +1025,11 @@ export default function Profile() {
           </TabsContent>
 
           <TabsContent value="about" className="space-y-4 focus-visible:outline-none">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <WritingStreakWidget username={user.username} />
+              <ProfileAchievements username={user.username} />
+            </div>
+            <ReviewSection userId={user.id} />
             <div className="rounded-2xl border border-border/60 bg-card p-5 space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-semibold">{user.displayName}</h2>

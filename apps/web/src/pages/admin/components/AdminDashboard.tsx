@@ -12,6 +12,7 @@ import { useAdminFetch } from "../hooks/useAdminFetch";
 import { adminLabel } from "./adminLabels";
 import AdminInspectDrawer, { inspectTargetForReference, type InspectTarget } from "./AdminInspectDrawer";
 import { useT } from "@/lib/i18n";
+import { useFeature } from "@/lib/features";
 
 type Dashboard = {
   generatedAt: string;
@@ -44,6 +45,7 @@ const countryName = (code: string | null) => {
 
 export default function AdminDashboard({ token, toast, currentUser }: AdminProps) {
   const t = useT();
+  const creatorIncomeEnabled = useFeature("creator_income_enabled");
   const fetchAdmin = useAdminFetch(token);
   const [range, setRange] = useState<number>(30);
   const [data, setData] = useState<Dashboard | null>(null);
@@ -95,14 +97,18 @@ export default function AdminDashboard({ token, toast, currentUser }: AdminProps
     ["Published posts", k.totalPosts, FileText, `${fmt(k.postsRange)} in last ${range}d`, "content"],
     ["Groups", k.totalGroups, Users, "Archived excluded", "groups"],
     ["Open jobs", k.openJobs, Briefcase, `${fmt(k.applicationsRange)} applications · ${range}d`, "opportunities"],
-    ["Revenue (Boost+Ads)", undefined, CircleDollarSign, data ? t("admin.boostAds", "Boost {{v1}} · Ads {{v2}}", { v1: money(data.money.boostRevenueCents), v2: money(data.money.adsRevenueCents) }) : "Unavailable", "revenue"],
+    ["Platform revenue (Boost+Ads)", undefined, CircleDollarSign, data ? `${t("admin.boostAds", "Boost {{v1}} · Ads {{v2}}", { v1: money(data.money.boostRevenueCents), v2: money(data.money.adsRevenueCents) })} · not user earnings` : "Unavailable", "revenue"],
   ] as const;
+  // Creator withdrawals are earnings UI: hidden while creator_income is
+  // off, unless a real pending record still needs admin settlement.
+  // Boost/Ad refund credits are platform money and always shown.
+  const showWithdrawalsQueue = creatorIncomeEnabled || (data?.queues.withdrawalsPending ?? 0) > 0;
   const queues = [
     ["Reports pending", data?.queues.reportsPending, Flag, "trust"],
     ["Support open", data?.queues.supportOpen, LifeBuoy, "support"],
     ["Library awaiting approval", data?.queues.libraryPending, BookOpen, "content"],
-    ["Withdrawals pending", data?.queues.withdrawalsPending, CircleDollarSign, "revenue"],
-    ["Refund owed", undefined, CircleDollarSign, "revenue"],
+    ...(showWithdrawalsQueue ? [["Withdrawals pending", data?.queues.withdrawalsPending, CircleDollarSign, "revenue"]] as const : []),
+    ["Boost/Ad refund owed", undefined, CircleDollarSign, "revenue"],
     ["Bans in force", k.bansInForce, ShieldCheck, "users"],
   ] as const;
   const maxCountry = Math.max(1, ...(data?.signupsByCountry ?? []).map((c) => c.signups));
@@ -150,7 +156,7 @@ export default function AdminDashboard({ token, toast, currentUser }: AdminProps
             <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${cardAccents[index % cardAccents.length]}`}><Icon className="h-4 w-4" /></span>
           </div>
           <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-lg font-bold tracking-tight tabular-nums sm:text-2xl">
-            {label.startsWith("Revenue") ? (data ? money(data.money.boostRevenueCents + data.money.adsRevenueCents) : "-") : fmt(value as number | undefined)}
+            {label.startsWith("Platform revenue") ? (data ? money(data.money.boostRevenueCents + data.money.adsRevenueCents) : "-") : fmt(value as number | undefined)}
             {label.startsWith("Signups ·") && change != null && (change >= 0
               ? <ArrowUpRight className="h-4 w-4 text-emerald-600" />
               : <ArrowDownRight className="h-4 w-4 text-rose-600" />)}
@@ -226,8 +232,8 @@ export default function AdminDashboard({ token, toast, currentUser }: AdminProps
           {queues.map(([label, value, Icon, section]) => (
             <Link key={label} href={`/admin?section=${section}`} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-muted/20">
               <span className="flex items-center gap-2 text-sm"><Icon className="h-4 w-4 text-primary" />{label}</span>
-              <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${(typeof value === "number" && value > 0) || (label === "Refund owed" && (data?.money.refundOwedCents ?? 0) > 0) ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-muted text-muted-foreground"}`}>
-                {label === "Refund owed" ? (data ? money(data.money.refundOwedCents) : "-") : fmt(value)}
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${(typeof value === "number" && value > 0) || (label === "Boost/Ad refund owed" && (data?.money.refundOwedCents ?? 0) > 0) ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-muted text-muted-foreground"}`}>
+                {label === "Boost/Ad refund owed" ? (data ? money(data.money.refundOwedCents) : "-") : fmt(value)}
               </span>
             </Link>
           ))}

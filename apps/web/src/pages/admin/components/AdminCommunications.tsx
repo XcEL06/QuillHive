@@ -207,6 +207,8 @@ export default function AdminCommunications({ token, toast, currentUser }: Admin
                 <button
                   type="button"
                   aria-expanded={isExpanded}
+                  aria-label={`${announcement.title} · ${isExpanded ? t("ui.hideDetails", "Hide details") : t("ui.viewDetails", "View details")}`}
+                  title={announcement.title}
                   onClick={() => setExpandedAnnouncementId(isExpanded ? null : announcement.historyId)}
                   className="flex w-full min-w-0 flex-col gap-3 text-start sm:flex-row sm:items-center sm:justify-between"
                 >

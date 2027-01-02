@@ -78,6 +78,7 @@ export function Terms() {
             <p className="leading-relaxed">
               
               {t("legal.creatorEarningsFeaturesPaidServicesCommissions", "Creator earnings features (paid services, commissions, balances and withdrawals) are available only when enabled by the platform; while they are disabled, creators do not earn through QuillHive, QuillHive does not hold Workspace earnings, and users arrange any payment for work directly with each other. Creators may still find opportunities, collaborations, professional visibility, freelance contracts, and recruiter discovery facilitated through the platform. All paid features (Boosts, Spotlight, Featured Placement) are promotional tools, not income guarantee services.")}
+              {" "}{t("legal.boostAndAdPaymentsArePlatformRevenue", "Boost and Create Ad payments are platform revenue, kept separate from creator earnings: paying for promotion does not create a creator balance, and no user is owed a share of it. Records of any earlier earnings, balances, withdrawals or refunds are preserved so amounts already owed can still be settled.")}
             </p>
           </section>
 

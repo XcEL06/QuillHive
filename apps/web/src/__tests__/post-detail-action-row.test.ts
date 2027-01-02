@@ -30,18 +30,22 @@ describe("PostDetail header layout (no vertical action rail)", () => {
     expect(header).not.toContain("justify-end");
   });
 
-  it("message button sits below the author row, full width on mobile", () => {
+  it("message is a compact pill at the author-row end, label hidden at 360px", () => {
     const authorRow = detail.indexOf('data-testid="post-author-row"');
     const message = detail.indexOf("Message about this post");
     const actionRow = detail.indexOf('data-testid="post-action-row"');
     expect(message).toBeGreaterThan(authorRow);
     expect(message).toBeLessThan(actionRow);
-    expect(detail).toContain('className="mt-4 min-h-11 w-full sm:w-auto"');
+    expect(detail).toContain("min-h-9 shrink-0 rounded-full border-primary/30");
+    expect(detail).toContain('className="hidden min-[420px]:inline"');
+    expect(detail).not.toContain("min-h-11 w-full sm:w-auto");
+    // Handle is part of the meta hierarchy.
+    expect(detail).toContain("@{post.author.username}");
   });
 
   it("actions form one horizontal wrapping row under the author", () => {
     expect(detail).toContain(
-      'data-testid="post-action-row" className="mt-4 flex flex-wrap items-center gap-1 border-y border-border/60 py-1.5"',
+      'data-testid="post-action-row" className="mt-3 flex flex-wrap items-center gap-0.5 border-y border-border/60 py-1"',
     );
     const row = detail.slice(detail.indexOf('data-testid="post-action-row"'));
     const order = [

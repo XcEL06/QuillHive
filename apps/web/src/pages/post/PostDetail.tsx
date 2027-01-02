@@ -847,7 +847,7 @@ export default function PostDetail() {
   return (
     <AppLayout>
       <ReadingProgressBar percent={progress} />
-      <div className={`${widthClass} mx-auto px-4 md:px-0 pb-20 pt-6 transition-all`}>
+      <div className={`${widthClass} mx-auto px-4 md:px-0 pb-20 pt-4 transition-all`}>
         <BackButton />
 
         {isGroupPost && groupContext && (
@@ -884,22 +884,22 @@ export default function PostDetail() {
         )}
 
         {/* Post Header */}
-        <div className="mb-8">
+        <div className="mb-5">
           {postTypeLabel && (
-            <Badge variant="outline" className="mb-4 capitalize bg-secondary text-secondary-foreground">
+            <Badge variant="outline" className="mb-3 gap-1.5 border-primary/25 bg-primary/[0.05] capitalize text-primary"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
               {postTypeLabel}
             </Badge>
           )}
-          {post.title && <h1 className="text-[28px] md:text-4xl font-serif font-bold text-foreground mb-5 leading-tight">{post.title}</h1>}
+          {post.title && <h1 className="mb-4 font-serif text-[26px] font-bold leading-[1.15] tracking-tight text-foreground md:text-[34px]">{post.title}</h1>}
 
           <div data-testid="post-author-row" className="flex min-w-0 items-center gap-3">
             <Link href={`/u/${encodeURIComponent(post.author.username)}`} className="flex min-w-0 flex-1 items-center gap-3 group">
-              <Avatar className="h-12 w-12 shrink-0 border-2 border-transparent group-hover:border-primary transition-colors">
+              <Avatar className="h-10 w-10 shrink-0 ring-2 ring-primary/15 ring-offset-1 ring-offset-background transition-colors group-hover:ring-primary/40">
                 <AvatarImage src={post.author.avatarUrl || ''} />
                 <AvatarFallback>{post.author.displayName.substring(0, 2)}</AvatarFallback>
               </Avatar>
               <div className="min-w-0">
-                <h3 className="font-semibold text-base text-foreground group-hover:text-primary transition-colors flex flex-wrap items-center gap-1">
+                <h3 className="flex flex-wrap items-center gap-1 text-[15px] font-bold tracking-tight text-foreground transition-colors group-hover:text-primary">
                   <span className="min-w-0 break-words">{post.author.displayName}</span>
                   <AiBadge isAi={resolveIsAi(post, post.author)} />
                   {isGroupPost && (groupPost?.authorRole ?? (post as any).authorGroupRole) && (
@@ -918,7 +918,9 @@ export default function PostDetail() {
                     </Tooltip>
                   )}
                 </h3>
-                <p className="text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
+                <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                  <span className="font-medium">@{post.author.username}</span>
+                  <span aria-hidden="true" className="text-accent">·</span>
                   <Timestamp value={post.createdAt} mode="date" />
                   {(post.updatedAt && post.updatedAt !== post.createdAt) || (post as { isEdited?: boolean }).isEdited ? (
                     <button
@@ -942,12 +944,17 @@ export default function PostDetail() {
                 </p>
               </div>
             </Link>
+            {user && !isOwner && (
+              <Button asChild size="sm" variant="outline" className="min-h-9 shrink-0 rounded-full border-primary/30 px-3 text-xs font-semibold text-primary hover:bg-primary/10">
+                <Link href={`/messages?userId=${post.author.id}&contextType=post&contextId=${post.id}`} aria-label={t("ui.messageAboutThisPost", "Message about this post")}>
+                  <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden min-[420px]:inline">{t("ui.messageAboutThisPost", "Message about this post")}</span>
+                </Link>
+              </Button>
+            )}
           </div>
-          {user && !isOwner && (
-            <Button asChild size="sm" variant="outline" className="mt-4 min-h-11 w-full sm:w-auto"><Link href={`/messages?userId=${post.author.id}&contextType=post&contextId=${post.id}`}>{t("ui.messageAboutThisPost", "Message about this post")}</Link></Button>
-          )}
 
-          <div data-testid="post-action-row" className="mt-4 flex flex-wrap items-center gap-1 border-y border-border/60 py-1.5">
+          <div data-testid="post-action-row" className="mt-3 flex flex-wrap items-center gap-0.5 border-y border-border/60 py-1">
               {likesEnabled && (
                 <div className="relative">
                   {pickerOpen && (
@@ -1077,7 +1084,7 @@ export default function PostDetail() {
         <div className={readerMode ? '' : 'xl:grid xl:grid-cols-[1fr_220px] xl:gap-10'}>
           <div>
             {post.imageUrl && (
-              <div className="mb-10 rounded-2xl overflow-hidden border border-border shadow-sm">
+              <div className="mb-6 overflow-hidden rounded-xl border border-border/60">
                 <ImageLightbox
                   src={post.imageUrl}
                   alt={post.title || t("write.typeArtwork", "Artwork")}

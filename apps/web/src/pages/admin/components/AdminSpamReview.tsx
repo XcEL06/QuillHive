@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Timestamp } from '@/lib/postTimestamp';
-import { AlertTriangle, Check, RefreshCw, ShieldAlert, UserRound } from "lucide-react";
+import { AlertTriangle, Ban, Check, RefreshCw, ShieldAlert, UserRound, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,10 +25,10 @@ interface ReviewFlag {
 }
 
 const ACTIONS = [
-  ["dismiss", "Dismiss"],
-  ["warn", "Warn"],
-  ["strike", "Issue strike"],
-  ["ban", "Ban account"],
+  ["dismiss", "common.dismiss", "Dismiss", Check],
+  ["warn", "ui.warn", "Warn", AlertTriangle],
+  ["strike", "admin.issueStrike", "Issue strike", Zap],
+  ["ban", "admin.banIndefinitely", "Ban indefinitely", Ban],
 ] as const;
 
 export default function AdminSpamReview({ token, toast, currentUser }: AdminProps) {
@@ -98,14 +98,14 @@ export default function AdminSpamReview({ token, toast, currentUser }: AdminProp
               <span className="rounded-lg bg-amber-500/10 p-2 text-amber-600"><ShieldAlert className="h-4 w-4" /></span>
               <div className="min-w-0"><p className="font-semibold">{flag.displayName || t("admin.account2", "Account #{{v1}}", { v1: flag.userId })} <span className="font-normal text-muted-foreground">@{flag.username}</span></p><p className="mt-1 text-sm">{flag.reason}</p><div className="mt-2 flex flex-wrap gap-2"><Badge variant="outline">{adminLabel(flag.ruleKey)}</Badge>{flag.isBanned && <Badge variant="destructive">{t("admin.alreadyBanned", "Already banned")}</Badge>}<span className="text-xs text-muted-foreground">{t("admin.accountCreated", "Account created")} <Timestamp value={flag.accountCreatedAt} mode="datetime" /></span></div></div>
             </div>
-            <button type="button" className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline" onClick={() => setInspectTarget({ kind: "user", id: flag.userId })}><UserRound className="h-3.5 w-3.5" />{t("ui.inspectAccount", "Inspect account")}</button>
+            <button type="button" className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted" aria-label={t("ui.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: `@${flag.username}` })} title={t("ui.inspectInsideAdmin", "Inspect {{v1}} inside Admin", { v1: `@${flag.username}` })} onClick={() => setInspectTarget({ kind: "user", id: flag.userId })}><UserRound className="h-3.5 w-3.5" />{t("ui.inspectAccount", "Inspect account")}</button>
           </div>
           <details className="mt-4 rounded-lg bg-muted/30 p-3">
             <summary className="cursor-pointer text-xs font-medium">{t("admin.whatTriggeredThisFlag", "What triggered this flag?")}</summary>
             <EvidenceSummary evidence={flag.evidence} onInspectPost={(postId) => setInspectTarget({ kind: "post", id: postId })} />
           </details>
           <Textarea value={reasons[flag.id] ?? flag.reason} onChange={(event) => setReasons((current) => ({ ...current, [flag.id]: event.target.value }))} aria-label={t("admin.decisionReasonFor", "Decision reason for @{{v1}}", { v1: flag.username })} className="mt-4 min-h-16" />
-          <div className="mt-3 flex flex-wrap justify-end gap-2">{ACTIONS.map(([decision, label]) => <Button key={decision} size="sm" variant={decision === "ban" ? "destructive" : decision === "dismiss" ? "outline" : "default"} disabled={busyId === flag.id} onClick={() => void decide(flag, decision)}>{decision === "dismiss" && <Check className="me-1.5 h-3.5 w-3.5" />}{busyId === flag.id ? t("settings.working", "Working…") : label}</Button>)}</div>
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-1.5" role="group" aria-label={`${t("ui.actions", "Actions")}: @${flag.username}`}>{ACTIONS.map(([decision, labelKey, fallback, Icon]) => <Button key={decision} size="sm" className="h-8 px-2.5 text-xs" variant={decision === "ban" ? "destructive" : decision === "dismiss" ? "outline" : "default"} disabled={busyId === flag.id} aria-label={`${t(labelKey, fallback)}: @${flag.username}`} title={`${t(labelKey, fallback)}: @${flag.username}`} onClick={() => void decide(flag, decision)}><Icon className="me-1 h-3.5 w-3.5" aria-hidden="true" />{busyId === flag.id ? t("settings.working", "Working…") : t(labelKey, fallback)}</Button>)}</div>
         </article>
       ))}</div>
     )}

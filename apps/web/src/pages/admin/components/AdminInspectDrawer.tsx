@@ -259,7 +259,7 @@ export default function AdminInspectDrawer({ target, onClose, onChanged, token, 
         <SheetHeader className="border-b border-border/70 px-3 py-2.5 pe-11 text-start">
           <div className="flex items-center gap-1.5">
             {stack.length > 1 && (
-              <Button variant="ghost" size="sm" className="h-7 min-h-0 w-7 shrink-0 px-0" onClick={back} aria-label={t("ui.backToPreviousInspection", "Back to previous inspection")}>
+              <Button variant="ghost" size="sm" className="h-7 min-h-0 w-7 shrink-0 px-0" onClick={back} aria-label={t("ui.backToPreviousInspection", "Back to previous inspection")} title={t("ui.backToPreviousInspection", "Back to previous inspection")}>
                 <ArrowLeft />
               </Button>
             )}

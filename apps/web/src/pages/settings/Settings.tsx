@@ -1212,7 +1212,7 @@ export default function Settings() {
       : []),
     { id: 'appearance', icon: Palette, label: t('settings.appearance'), description: t("settings.themeAndTextSize", "Theme and text size"), keywords: 'theme dark light mode system display text size font bigger smaller accessibility', value: themePreference ? themePreference[0].toUpperCase() + themePreference.slice(1) : undefined },
     { id: 'language', icon: Globe, label: t('settings.language'), description: t("settings.theLanguageQuillHiveSpeaksWithYou", "The language QuillHive speaks with you"), keywords: 'language locale translate', value: languageName },
-    { id: 'billing', icon: CreditCard, label: t('settings.billingBoosts', 'Billing & Boosts'), description: t("settings.boostsEarningsAndCreatorPayouts", "Boosts, earnings and creator payouts"), keywords: 'payments payout withdraw earnings balance boosts billing money' },
+    { id: 'billing', icon: CreditCard, label: t('settings.billingBoosts', 'Billing & Boosts'), description: creatorIncomeEnabled ? t("settings.boostsEarningsAndCreatorPayouts", "Boosts, earnings and creator payouts") : t("settings.boostsAndPaymentHistory", "Boosts and payment history"), keywords: creatorIncomeEnabled ? 'payments payout withdraw earnings balance boosts billing money' : 'payments boosts billing money' },
     { id: 'danger', icon: Trash2, label: t("settings.yourData", "Your data"), description: t("settings.exportYourDataDeactivateOrDelete", "Export your data, deactivate or delete your account"), keywords: 'export download data deactivate delete account danger', danger: true },
   ];
   const sectionGroups: Array<{ id: string; icon: typeof User; label: string; description: string; sections: Section[] }> = [
@@ -1222,7 +1222,7 @@ export default function Settings() {
     { id: 'security', icon: Shield, label: t('settings.groupSecurity', 'Security'), description: t("settings.groupSecurityDesc", "Keep the keys to your voice in your hands."), sections: ['security', 'sessions', 'warnings', 'apiKeys'] },
     { id: 'appearance', icon: Palette, label: t('settings.appearance', 'Appearance'), description: t("settings.howQuillHiveLooksOnThisDevice", "How QuillHive looks on this device."), sections: ['appearance'] },
     { id: 'language', icon: Globe, label: t('settings.language', 'Language'), description: t("settings.theLanguageQuillHiveSpeaksWithYou2", "The language QuillHive speaks with you."), sections: ['language'] },
-    { id: 'payments', icon: CreditCard, label: t("admin.payments", "Payments"), description: t("settings.boostsEarningsAndWhereYourPayouts", "Boosts, earnings and where your payouts go."), sections: ['billing'] },
+    { id: 'payments', icon: CreditCard, label: t("admin.payments", "Payments"), description: creatorIncomeEnabled ? t("settings.boostsEarningsAndWhereYourPayouts", "Boosts, earnings and where your payouts go.") : t("settings.boostsAndPaymentHistory", "Boosts and payment history"), sections: ['billing'] },
     { id: 'data', icon: Database, label: t("settings.data", "Data"), description: t("settings.takeYourDataWithYouDeactivate", "Take your data with you, deactivate, or delete your QuillHive account."), sections: ['danger'] },
   ];
   const getGroupId = (section: Section) =>
@@ -3171,6 +3171,7 @@ function BoostStatusBadge({ status }: { status: string }) {
 
 function BillingSection() {
   const t = useT();
+  const creatorIncomeEnabled = useFeature('creator_income_enabled');
   const { toast } = useToast();
   const token = getStoredToken();
   const [boosts, setBoosts] = useState<BoostHistoryRow[]>([]);
@@ -3278,7 +3279,7 @@ function BillingSection() {
         </div>
       </div>}
 
-      {payoutLoading ? (
+      {payoutLoading && creatorIncomeEnabled ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" />  {t("settings.checkingPayoutBalance", "Checking payout balance…")}</div>
       ) : payoutError ? (
         <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
@@ -3291,8 +3292,9 @@ function BillingSection() {
             <h3 id="payouts-heading" className="font-semibold">{t("settings.creatorPayouts", "Creator payouts")}</h3>
             <p className="mt-1 text-sm text-muted-foreground">
               
-              {t("settings.releasedEarningsSitInYourQuillHive", "Released earnings sit in your QuillHive balance. There is no automated payout provider: a withdrawal request reserves the amount, an admin pays you out-of-band using the details you provide, then marks the request paid. Earnings are not paid until that final step.")}
-              {!earningsEnabled && ' Creator earnings are currently switched off, so new withdrawal requests are paused, but your existing balance and requests remain visible here.'}
+              {earningsEnabled
+                ? t("settings.releasedEarningsSitInYourQuillHive", "Released earnings sit in your QuillHive balance. There is no automated payout provider: a withdrawal request reserves the amount, an admin pays you out-of-band using the details you provide, then marks the request paid. Earnings are not paid until that final step.")
+                : t("settings.creatorEarningsOffSettlementOnly", "Creator earnings are switched off and QuillHive does not hold new Workspace earnings. This section only shows records from before the switch-off, so any amount already owed can still be settled. New withdrawal requests are paused, and there is no automated payout provider.")}
             </p>
           </div>
           {balances.length > 0 && (

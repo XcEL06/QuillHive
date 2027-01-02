@@ -9,9 +9,11 @@ import { AdminOverviewStats } from "./AdminOverviewStats";
 import AdminInspectDrawer, { type InspectTarget } from "./AdminInspectDrawer";
 import { adminLabel } from "./adminLabels";
 import { useT } from "@/lib/i18n";
+import { useFeature } from "@/lib/features";
 
 export default function AdminRevenue({ token, toast, currentUser }: AdminProps) {
   const t = useT();
+  const creatorIncomeEnabled = useFeature("creator_income_enabled");
   const fetchAdmin = useAdminFetch(token);
   const [boosts, setBoosts] = useState<any[]>([]);
   const [ads, setAds] = useState<any[]>([]);
@@ -104,6 +106,13 @@ export default function AdminRevenue({ token, toast, currentUser }: AdminProps) 
       await load();
     } catch (err) { toast({ title: t("admin.couldNotWithdrawal", "Could not {{v1}} withdrawal", { v1: action }), description: err instanceof Error ? err.message : "Request failed", variant: "destructive" }); }
   };
+  // Creator-earnings queues (withdrawals, Workspace service refunds) are
+  // hidden while creator_income is off, unless real records or a load
+  // error need admin settlement. Records and admin API access are
+  // preserved either way; turning earnings on restores the full queues.
+  // Boost/Ad money below is platform revenue, separate from earnings.
+  const showWithdrawals = creatorIncomeEnabled || withdrawals.length > 0 || Boolean(withdrawalsError);
+  const showServiceRefunds = creatorIncomeEnabled || serviceRefunds.length > 0 || Boolean(serviceRefundsError);
   const pendingBoosts = boostTotals?.pendingCount ?? boosts.filter(boost => boost.status === "pending").length;
   const approvedBoosts = boostTotals?.activeCount ?? 0;
   const paidCents = boostTotals?.paidCents ?? 0;
@@ -113,14 +122,14 @@ export default function AdminRevenue({ token, toast, currentUser }: AdminProps) 
       { label: t("admin.boostRequests", "Boost requests"), value: boostTotals?.totalCount ?? boosts.length, detail: t("admin.allRecordsShownBelow", "All records · {{v1}} shown below", { v1: boosts.length }) },
       { label: t("ui.awaitingReview", "Awaiting review"), value: pendingBoosts, detail: "Pending decision (unpaid checkouts excluded)" },
       { label: t("admin.liveBoosts", "Live boosts"), value: approvedBoosts, detail: "Approved and inside their window now" },
-      { label: t("admin.boostPaymentsReceived", "Boost payments received"), value: `$${(paidCents / 100).toFixed(2)}`, detail: "Gross paid, all boosts" },
+      { label: t("admin.boostPaymentsReceived", "Boost payments received"), value: `$${(paidCents / 100).toFixed(2)}`, detail: "Platform revenue, gross paid, all boosts, not user earnings" },
       { label: t("admin.boostRefundCreditsOwed", "Boost refund credits owed"), value: `$${(((boostTotals?.refundOwedCents) || 0) / 100).toFixed(2)}`, detail: t("admin.alreadyPaidOut", "${{v1}} already paid out", { v1: (((boostTotals?.refundPaidCents) || 0) / 100).toFixed(2) }) },
-      { label: t("admin.adRevenuePaidCampaigns", "Ad revenue (paid campaigns)"), value: `$${(((adTotals?.paidCents) || 0) / 100).toFixed(2)}`, detail: `${adTotals?.activeCount ?? 0} active · ${adTotals?.suspendedCount ?? 0} suspended` },
+      { label: t("admin.adRevenuePaidCampaigns", "Ad platform revenue (paid campaigns)"), value: `$${(((adTotals?.paidCents) || 0) / 100).toFixed(2)}`, detail: `${adTotals?.activeCount ?? 0} active · ${adTotals?.suspendedCount ?? 0} suspended · not user earnings` },
       { label: t("admin.adRefundCreditsOwed", "Ad refund credits owed"), value: `$${(((adTotals?.refundOwedCents) || 0) / 100).toFixed(2)}` },
-      { label: t("admin.workspaceServiceRefundsOwed", "Workspace service refunds owed"), value: Object.keys(serviceRefundTotals).length ? Object.entries(serviceRefundTotals).map(([cur, cents]) => `${cur} ${(Number(cents) / 100).toFixed(2)}`).join(" · ") : "0", detail: `${serviceRefunds.length} owed · Flutterwave + Stripe` },
+      ...(showServiceRefunds ? [{ label: t("admin.workspaceServiceRefundsOwed", "Workspace service refunds owed"), value: Object.keys(serviceRefundTotals).length ? Object.entries(serviceRefundTotals).map(([cur, cents]) => `${cur} ${(Number(cents) / 100).toFixed(2)}`).join(" · ") : "0", detail: `${serviceRefunds.length} owed · Flutterwave + Stripe` }] : []),
     ]} />
     <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
-    <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3 sm:px-5"><div><h2 className="text-sm font-semibold">{t("admin.boostRequests", "Boost requests")}</h2><p className="text-xs text-muted-foreground">{t("admin.paidPromotionRequestsOpenOneTo", "Paid promotion requests. Open one to inspect the post inline before deciding.")}</p></div><button onClick={() => void load()} title={t("ui.refresh", "Refresh")} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><RefreshCw className="h-4 w-4" /></button></div>
+    <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3 sm:px-5"><div><h2 className="text-sm font-semibold">{t("admin.boostRequests", "Boost requests")}</h2><p className="text-xs text-muted-foreground">{t("admin.paidPromotionRequestsOpenOneTo", "Paid promotion requests. Open one to inspect the post inline before deciding.")} Platform revenue, separate from creator earnings.</p></div><button onClick={() => void load()} title={t("ui.refresh", "Refresh")} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><RefreshCw className="h-4 w-4" /></button></div>
     {loading ? <p className="p-8 text-sm text-muted-foreground">{t("admin.loadingRequests", "Loading requests...")}</p> : boosts.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">{t("admin.noBoostRequests", "No boost requests.")}</p> : <div className="divide-y divide-border/60">{boosts.map((b) => <div key={b.id} className="px-5 py-4 text-sm">
       <div className="flex items-start justify-between gap-3"><button type="button" disabled={!b.postId} onClick={() => b.postId && openPostPreview(b.postId)} className="min-w-0 text-start hover:underline disabled:no-underline"><div className="flex flex-wrap items-center gap-2"><p className="font-medium">#{b.id} · {adminLabel(b.plan)} plan</p><Badge variant={b.status === "pending" ? "secondary" : "outline"} className="text-[10px]">{adminLabel(b.status)}</Badge></div><p className="mt-1 truncate text-muted-foreground">{b.postTitle ?? "Post unavailable"} · {b.authorDisplayName ?? b.authorUsername ?? "Creator unavailable"}</p><p className="mt-1 text-xs text-muted-foreground">{b.paidAmountCents != null ? `$${(b.paidAmountCents / 100).toFixed(2)} paid${b.provider ? ` via ${adminLabel(b.provider)}` : ""}` : t("ui.paymentPending", "Payment pending")} · <Timestamp value={b.createdAt} mode="date" /></p></button>
       <div className="flex shrink-0 items-center gap-1">
@@ -133,7 +142,7 @@ export default function AdminRevenue({ token, toast, currentUser }: AdminProps) 
     </div>)}</div>}
     </section>
     <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
-      <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3 sm:px-5"><div><h2 className="text-sm font-semibold">{t("admin.adCampaignsCreateAd", "Ad campaigns (Create Ad)")}</h2><p className="text-xs text-muted-foreground">{t("admin.advertiserCampaignsSpendAndDeliverySo", "Advertiser campaigns, spend and delivery so far.")}</p></div><button onClick={() => void load()} title={t("ui.refresh", "Refresh")} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><RefreshCw className="h-4 w-4" /></button></div>
+      <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3 sm:px-5"><div><h2 className="text-sm font-semibold">{t("admin.adCampaignsCreateAd", "Ad campaigns (Create Ad)")}</h2><p className="text-xs text-muted-foreground">{t("admin.advertiserCampaignsSpendAndDeliverySo", "Advertiser campaigns, spend and delivery so far.")} Platform revenue, separate from creator earnings.</p></div><button onClick={() => void load()} title={t("ui.refresh", "Refresh")} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><RefreshCw className="h-4 w-4" /></button></div>
       {loading ? <p className="p-8 text-sm text-muted-foreground">{t("admin.loadingAdCampaigns", "Loading ad campaigns...")}</p> : ads.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">{t("admin.noAdCampaigns", "No ad campaigns.")}</p> : <div className="divide-y divide-border/60">{ads.map((ad) => <div key={ad.id} className="px-5 py-4 text-sm">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -161,8 +170,8 @@ export default function AdminRevenue({ token, toast, currentUser }: AdminProps) 
         </div>
       </div>)}</div>}
     </section>
-    <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
-      <div className="border-b border-border/70 px-4 py-3 sm:px-5"><h2 className="text-sm font-semibold">{t("admin.workspaceServiceRefundsOwed", "Workspace service refunds owed")}</h2><p className="text-xs text-muted-foreground">{t("admin.cancelledPaidCommissionsAndDuplicatePayments", "Cancelled paid commissions and duplicate payments, Flutterwave and Stripe. Refund in the provider dashboard first, then mark paid, there is no automated gateway refund.")}</p></div>
+    {showServiceRefunds && <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
+      <div className="border-b border-border/70 px-4 py-3 sm:px-5"><h2 className="text-sm font-semibold">{t("admin.workspaceServiceRefundsOwed", "Workspace service refunds owed")}</h2><p className="text-xs text-muted-foreground">{t("admin.cancelledPaidCommissionsAndDuplicatePayments", "Cancelled paid commissions and duplicate payments, Flutterwave and Stripe. Refund in the provider dashboard first, then mark paid, there is no automated gateway refund.")}{!creatorIncomeEnabled && " Creator earnings are off: this queue only settles records from before the switch-off."}</p></div>
       {serviceRefundsError ? <p className="p-8 text-center text-sm text-destructive">{t("admin.couldNotLoadServiceRefunds", "Could not load service refunds:")} {serviceRefundsError}</p> : serviceRefunds.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">{t("admin.noServiceRefundsOwed", "No service refunds owed.")}</p> : <div className="divide-y divide-border/60">{serviceRefunds.map((r) => <div key={`${r.kind}-${r.id}`} className="flex flex-wrap items-center gap-3 px-5 py-4 text-sm">
         <div className="min-w-0 flex-1">
           <p className="font-medium">{r.currency} {Number(r.amount).toFixed(2)} · {adminLabel(r.provider)} · {r.reason === "duplicate_payment" ? t("admin.duplicatePayment", "Duplicate payment") : t("admin.cancelledPaidCommission", "Cancelled paid commission")}</p>
@@ -170,9 +179,9 @@ export default function AdminRevenue({ token, toast, currentUser }: AdminProps) 
         </div>
         <Button size="sm" variant="outline" onClick={() => void markServiceRefundPaid(r)}>{t("admin.markRefundPaid", "Mark refund paid")}</Button>
       </div>)}</div>}
-    </section>
-    <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
-      <div className="border-b border-border/70 px-4 py-3 sm:px-5"><h2 className="text-sm font-semibold">{t("admin.creatorWithdrawalRequests", "Creator withdrawal requests")}</h2><p className="text-xs text-muted-foreground">{t("admin.manualPayoutApprovePayOutOf", "Manual payout: approve, pay out-of-band using the payout details, then mark paid.")}</p></div>
+    </section>}
+    {showWithdrawals && <section className="overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
+      <div className="border-b border-border/70 px-4 py-3 sm:px-5"><h2 className="text-sm font-semibold">{t("admin.creatorWithdrawalRequests", "Creator withdrawal requests")}</h2><p className="text-xs text-muted-foreground">{t("admin.manualPayoutApprovePayOutOf", "Manual payout: approve, pay out-of-band using the payout details, then mark paid.")}{!creatorIncomeEnabled && " Creator earnings are off: this queue only settles records from before the switch-off."}</p></div>
       {withdrawalsError ? <p className="p-8 text-center text-sm text-destructive">{t("admin.couldNotLoadWithdrawalRequests", "Could not load withdrawal requests:")} {withdrawalsError}</p> : withdrawals.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">{t("admin.noWithdrawalRequests", "No withdrawal requests.")}</p> : <div className="divide-y divide-border/60">{withdrawals.map((w) => <div key={w.id} className="flex flex-wrap items-center gap-3 px-5 py-4 text-sm">
         <div className="min-w-0 flex-1">
           <p className="font-medium">#{w.id} · {w.currency} {Number(w.amount).toFixed(2)} · {adminLabel(w.method)}</p>
@@ -182,7 +191,7 @@ export default function AdminRevenue({ token, toast, currentUser }: AdminProps) 
         {w.status === "pending" && <><Button size="sm" variant="outline" onClick={() => void actWithdraw(w.id, "approved")}>{t("ui.approve", "Approve")}</Button><Button size="sm" variant="outline" onClick={() => void actWithdraw(w.id, "rejected")}>{t("ui.reject", "Reject")}</Button></>}
         {w.status === "approved" && <><Button size="sm" onClick={() => void actWithdraw(w.id, "paid")}>{t("admin.markPaid", "Mark paid")}</Button><Button size="sm" variant="outline" onClick={() => void actWithdraw(w.id, "rejected")}>{t("ui.reject", "Reject")}</Button></>}
       </div>)}</div>}
-    </section>
+    </section>}
     <AdminInspectDrawer target={inspectTarget} onClose={() => setInspectTarget(null)} onChanged={() => void load()} token={token} toast={toast} currentUser={currentUser} />
   </>;
 }
